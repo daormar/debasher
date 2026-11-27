@@ -85,7 +85,7 @@ def _count_source(program: Program, node: ProgramProcess) -> ProgramOption | Non
     that reaches no such family: the families of the Supervisor that face
     it then have no count source option, and count the number of tasks of
     the node, which the Supervisor asks the engine for (see
-    _fanout_count_process in script_generation.py).
+    _find_fanout_count_process in script_generation.py).
     """
     processes_by_id = {process.id: process for process in program.processes}
     seen = {node.id}

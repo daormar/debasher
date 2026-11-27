@@ -12,7 +12,7 @@ data/programs/debasher_dynamic_fanout*.sh:
 - a process's code must keep every function debasher::_show_proc_
   implem_bash_func bundled alongside it (a same-script helper the
   process calls), not just one of them (see program_import.py's
-  _verbatim_code / markdown_parsing.split_function_blocks).
+  _get_verbatim_code / markdown_parsing.split_function_blocks).
 - a sibling process's code must NOT be pulled in just because its name
   also happens to be used as a local variable, or appears as a word
   inside a string or an embedded other-language script (see

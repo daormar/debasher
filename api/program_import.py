@@ -24,7 +24,7 @@ from .additional_methods_import import resolve_additional_methods
 from .function_files_import import recover_function_files
 from .markdown_parsing import (
     ProcessInfoOption,
-    function_header_name,
+    get_function_header_name,
     parse_proc_info_markdown,
     split_function_blocks,
 )
@@ -55,16 +55,16 @@ from .script_generation import SCRIPT_HEADER
 _FUNCTION_DEF_RE = re.compile(r"^(?:function\s+)?[A-Za-z_][A-Za-z0-9_]*\s*\(\s*\)\s*\{?\s*$")
 
 
-def _option_direction(label: str) -> Literal["input", "output"]:
+def _get_option_direction(label: str) -> Literal["input", "output"]:
     """Mirrors frontend/src/models/option.ts's getOptionDirection."""
     return "output" if label.startswith("-out") or label.startswith("--out") else "input"
 
 
-def _to_program_option(info: ProcessInfoOption) -> ProgramOption:
+def _build_program_option(info: ProcessInfoOption) -> ProgramOption:
     return ProgramOption(
         id=str(uuid.uuid4()),
         label=info.label,
-        direction=_option_direction(info.label),
+        direction=_get_option_direction(info.label),
         dataType=info.dataType,
         description=info.description,
         value="",
@@ -74,7 +74,7 @@ def _to_program_option(info: ProcessInfoOption) -> ProgramOption:
     )
 
 
-def _synthesized_option(label: str) -> ProgramOption:
+def _synthesize_option(label: str) -> ProgramOption:
     """
     A minimal stand-in ProgramOption for a label that a recovered
     connection references but that debasher_doc_mod's "Process Options"
@@ -88,7 +88,7 @@ def _synthesized_option(label: str) -> ProgramOption:
     return ProgramOption(
         id=str(uuid.uuid4()),
         label=label,
-        direction=_option_direction(label),
+        direction=_get_option_direction(label),
         dataType="string",
         description="",
         value="",
@@ -97,14 +97,14 @@ def _synthesized_option(label: str) -> ProgramOption:
     )
 
 
-def _to_float(raw: str) -> float | None:
+def _parse_float(raw: str) -> float | None:
     try:
         return float(raw)
     except ValueError:
         return None
 
 
-def _to_computational_specs(raw: dict[str, str]) -> ComputationalSpecs:
+def _build_computational_specs(raw: dict[str, str]) -> ComputationalSpecs:
     """
     Maps debasher::_show_proc_specs's raw "### Computational
     Specifications" attribute dict (engine attribute names: cpus, mem,
@@ -116,21 +116,21 @@ def _to_computational_specs(raw: dict[str, str]) -> ComputationalSpecs:
     mem = raw.get("mem")
     # The specifications that the nodes of a resident program read, which
     # debasher_doc_mod prints only when the process gives them.
-    resident = {name: _to_float(raw[name]) for name in _RESIDENT_NUMERIC_SPECS if name in raw}
+    resident = {name: _parse_float(raw[name]) for name in _RESIDENT_NUMERIC_SPECS if name in raw}
     if "max_concurrent_runs" in resident and resident["max_concurrent_runs"] is not None:
         resident["max_concurrent_runs"] = int(resident["max_concurrent_runs"])
     return ComputationalSpecs(
-        cpus=_to_float(cpus) if cpus is not None else None,
-        mem=_to_float(mem) if mem is not None else None,
+        cpus=_parse_float(cpus) if cpus is not None else None,
+        mem=_parse_float(mem) if mem is not None else None,
         time=raw.get("time"),
         batch_sched=raw.get("batch_sched"),
-        batch_conda_support=_yes_or_no(raw.get("batch_conda_support")),
-        batch_docker_support=_yes_or_no(raw.get("batch_docker_support")),
+        batch_conda_support=_parse_yes_or_no(raw.get("batch_conda_support")),
+        batch_docker_support=_parse_yes_or_no(raw.get("batch_docker_support")),
         **resident,
     )
 
 
-def _yes_or_no(value):
+def _parse_yes_or_no(value):
     """The bool of a specification written yes or no, None when not given."""
     if value is None:
         return None
@@ -149,7 +149,7 @@ _RESIDENT_NUMERIC_SPECS = (
 )
 
 
-def _to_alias_opt_map(raw_value: str | None) -> list[AliasOptMapping]:
+def _parse_alias_opt_map(raw_value: str | None) -> list[AliasOptMapping]:
     """
     Parses the engine's "alias_opt_map" attribute value
     ("OLD:NEW[,OLD:NEW...]", see
@@ -165,24 +165,24 @@ def _to_alias_opt_map(raw_value: str | None) -> list[AliasOptMapping]:
     return mappings
 
 
-def _to_additional_specs(raw: dict[str, str]) -> AdditionalSpecs:
+def _build_additional_specs(raw: dict[str, str]) -> AdditionalSpecs:
     """
     Maps debasher::_show_proc_specs's raw "### Additional
     Specifications" attribute dict onto the app's typed AdditionalSpecs.
     "force" (engine value "yes", see script_generation.py's
-    _additional_specs_str) is treated as a boolean by presence alone, so
+    _format_additional_specs) is treated as a boolean by presence alone, so
     unlike the other fields it isn't passed through by value.
     """
     return AdditionalSpecs(
         force="force" in raw,
         processdeps=raw.get("processdeps"),
         alias=raw.get("alias"),
-        aliasOptMap=_to_alias_opt_map(raw.get("alias_opt_map")),
+        aliasOptMap=_parse_alias_opt_map(raw.get("alias_opt_map")),
         externalAlias=raw.get("ext_alias"),
     )
 
 
-def _verbatim_code(script_path: Path, code: str, debasher_mod_dir: str) -> str:
+def _get_verbatim_code(script_path: Path, code: str, debasher_mod_dir: str) -> str:
     """
     Takes the script being imported, the `declare -f` code of one of its
     processes (from debasher_doc_mod's Markdown, see
@@ -201,7 +201,7 @@ def _verbatim_code(script_path: Path, code: str, debasher_mod_dir: str) -> str:
     # the whole of it to the source of the function named on its first
     # line would drop every other function in it
     for block in split_function_blocks(code):
-        funcname = function_header_name(block)
+        funcname = get_function_header_name(block)
         verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir) if funcname else None
         upgraded_blocks.append(verbatim if verbatim else block)
     return "\n\n".join(upgraded_blocks)
@@ -273,7 +273,7 @@ def _downgrade_unverifiable_task_indexed_connections(
         # Task N pairs with task N of the source only when the source is
         # sure to have a task N, and script generation writes such a
         # connection only for a pair of _TASK_INDEXED_MODES (see
-        # _option_definition_line in script_generation.py): any other
+        # _write_option_definition_lines in script_generation.py): any other
         # source (or one of another module) could not be written back
         source = processes_by_name.get(connection.source_process)
         if source is not None and source.optionsHandler.mode in _TASK_INDEXED_MODES:
@@ -311,7 +311,7 @@ def _downgrade_unverifiable_fanout_counts(
 
     # The model counts a family without a count source option only by the
     # tasks of the process at the other end of its connections, in "array"
-    # or "generator" mode (see _fanout_count_process in
+    # or "generator" mode (see _find_fanout_count_process in
     # script_generation.py): asking any other process could not be written
     # back
     for process_name, fanout_label, count_process in pending_count_processes:
@@ -352,7 +352,7 @@ def _build_edges(
     options); returns one edge, by ids, per connection between two
     processes of the program. A connection with a process outside the
     program is dropped; an option missing from its process is added to it
-    (see _synthesized_option).
+    (see _synthesize_option).
     """
     processes_by_name = {process.name: process for process in processes}
     edges: list[ProgramEdge] = []
@@ -374,7 +374,7 @@ def _build_edges(
             None,
         )
         if target_option is None:
-            target_option = _synthesized_option(connection.option_label)
+            target_option = _synthesize_option(connection.option_label)
             target_process.options.append(target_option)
 
         source_option = next(
@@ -382,7 +382,7 @@ def _build_edges(
             None,
         )
         if source_option is None:
-            source_option = _synthesized_option(connection.source_option)
+            source_option = _synthesize_option(connection.source_option)
             source_process.options.append(source_option)
 
         edges.append(
@@ -486,7 +486,7 @@ def _build_shared_dir_edges(processes: list[ProgramProcess]) -> list[ProgramEdge
     return edges
 
 
-def _to_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_dir: str) -> SeqProcess:
+def _build_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_dir: str) -> SeqProcess:
     """
     A sequential process from its section of the module documentation (see
     doc_mod.split_seq_process_chunks), with its code replaced by its
@@ -495,14 +495,14 @@ def _to_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_dir: 
     and SeqAdditionalSpecs).
     """
     info = parse_proc_info_markdown(chunk)
-    comp = _to_computational_specs(info.computationalSpecs)
-    add = _to_additional_specs(info.additionalSpecs)
+    comp = _build_computational_specs(info.computationalSpecs)
+    add = _build_additional_specs(info.additionalSpecs)
     return SeqProcess(
         id=str(uuid.uuid4()),
         name=name,
         description=info.description,
         language=info.language,
-        code=_verbatim_code(script_path, info.code, debasher_mod_dir),
+        code=_get_verbatim_code(script_path, info.code, debasher_mod_dir),
         computationalSpecs=SeqComputationalSpecs(cpus=comp.cpus, mem=comp.mem, time=comp.time),
         additionalSpecs=SeqAdditionalSpecs(
             alias=add.alias,
@@ -547,7 +547,7 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
 
     for process_name, chunk in process_chunks:
         info = parse_proc_info_markdown(chunk)
-        options = [_to_program_option(option) for option in info.options]
+        options = [_build_program_option(option) for option in info.options]
         option_handler_code_by_process[process_name] = info.optionHandler
 
         result = resolve_options_handler(info.optionHandler, script_path, debasher_mod_dir)
@@ -620,9 +620,9 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
                 options=options,
                 optionsHandler=result.handler,
                 language=info.language,
-                code=_verbatim_code(script_path, info.code, debasher_mod_dir),
-                computationalSpecs=_to_computational_specs(info.computationalSpecs),
-                additionalSpecs=_to_additional_specs(info.additionalSpecs),
+                code=_get_verbatim_code(script_path, info.code, debasher_mod_dir),
+                computationalSpecs=_build_computational_specs(info.computationalSpecs),
+                additionalSpecs=_build_additional_specs(info.additionalSpecs),
                 additionalMethods=resolve_additional_methods(info.methods, script_path, debasher_mod_dir),
             )
         )
@@ -654,7 +654,7 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
         edges=edges,
         available_shared_dirs=available_shared_dirs,
         seq_processes=[
-            _to_seq_process(seq_process_name, chunk, script_path, debasher_mod_dir)
+            _build_seq_process(seq_process_name, chunk, script_path, debasher_mod_dir)
             for seq_process_name, chunk in seq_process_chunks
         ],
     )

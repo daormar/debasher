@@ -17,7 +17,7 @@ export type EdgeEndpoints = Omit<ProgramEdge, "id">;
 // `process`: the one that an input family reads, the ones that read an
 // output family. A family without a count source option counts the tasks
 // of that process, which has to be the only one and in "array" or
-// "generator" mode (see _fanout_count_process in api/script_generation.py).
+// "generator" mode (see _find_fanout_count_process in api/script_generation.py).
 export function findFanoutCountProcesses(
   program: Program,
   process: ProgramProcess,

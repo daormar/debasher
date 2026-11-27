@@ -26,10 +26,10 @@ from .debasher_constants import (
 )
 from .doc_mod import run_get_verbatim_func_source
 from .markdown_parsing import (
-    function_body_lines,
-    function_header_name,
+    get_function_body_lines,
+    get_function_header_name,
     join_verbatim_body_lines,
-    verbatim_function_body_lines,
+    get_verbatim_function_body_lines,
 )
 from .models import AdditionalMethods
 
@@ -53,7 +53,7 @@ def resolve_additional_methods(
         source = methods_code.get(suffix.removeprefix("_"))
         if not source:
             continue
-        body = function_body_lines(source)
+        body = get_function_body_lines(source)
         if not body:
             continue
         fields[field_name] = "\n".join(body).strip()
@@ -64,13 +64,13 @@ def resolve_additional_methods(
         # since script_generation.py's _add_method_body_func wraps the
         # stored body straight into "<name><suffix>() { ... }" with no
         # header lines of its own: see this module's own docstring.
-        funcname = function_header_name(source)
+        funcname = get_function_header_name(source)
         if funcname is None:
             continue
         verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
         if not verbatim:
             continue
-        verbatim_body = verbatim_function_body_lines(verbatim)
+        verbatim_body = get_verbatim_function_body_lines(verbatim)
         if verbatim_body is not None:
             fields[field_name] = join_verbatim_body_lines(verbatim_body)
 

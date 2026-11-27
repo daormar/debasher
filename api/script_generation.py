@@ -42,7 +42,7 @@ def _indent_block(text: str, indent: str) -> str:
     return "\n".join(indent + line if line else line for line in text.splitlines())
 SCRIPT_HEADER = "# AUTOMATICALLY GENERATED DEBASHER SCRIPT"
 
-def _with_default_specs(specs: ComputationalSpecs) -> ComputationalSpecs:
+def _fill_default_specs(specs: ComputationalSpecs) -> ComputationalSpecs:
     """The computational specifications of a process with the default of
     each of cpus, mem and time that it does not give, which the engine
     requires of a process; a sequential process keeps its own, all of them
@@ -56,7 +56,7 @@ def _with_default_specs(specs: ComputationalSpecs) -> ComputationalSpecs:
     )
 
 
-def _computational_specs_str(specs: ComputationalSpecs | SeqComputationalSpecs) -> str:
+def _format_computational_specs(specs: ComputationalSpecs | SeqComputationalSpecs) -> str:
     parts = []
     if specs.cpus is not None:
         parts.append(f"cpus={specs.cpus:g}")
@@ -98,13 +98,13 @@ RESIDENT_COMP_SPEC_NAMES = (
 )
 
 
-def _alias_opt_map_str(specs: AdditionalSpecs) -> str | None:
+def _format_alias_opt_map(specs: AdditionalSpecs) -> str | None:
     if not specs.aliasOptMap:
         return None
     return ",".join(f"{m.fromLabel}:{m.toLabel}" for m in specs.aliasOptMap)
 
 
-def _additional_specs_str(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str:
+def _format_additional_specs(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str:
     parts = []
     # A sequential process has neither "force" nor "processdeps"
     if getattr(specs, "force", False):
@@ -126,7 +126,7 @@ def _additional_specs_str(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str:
         # "alias" or "ext_alias". "alias" wins when both are somehow
         # set (see debasher::add_debasher_process's own precedence), so
         # it claims the map first.
-        alias_opt_map = _alias_opt_map_str(specs)
+        alias_opt_map = _format_alias_opt_map(specs)
         if alias_opt_map:
             parts.append(f"alias_opt_map={alias_opt_map}")
     if specs.externalAlias:
@@ -136,7 +136,7 @@ def _additional_specs_str(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str:
         # "externalAlias" is only this app's field name for it.
         parts.append(f"ext_alias={specs.externalAlias}")
         if not specs.alias:
-            alias_opt_map = _alias_opt_map_str(specs)
+            alias_opt_map = _format_alias_opt_map(specs)
             if alias_opt_map:
                 parts.append(f"alias_opt_map={alias_opt_map}")
     # Only a sequential process has "sched"
@@ -159,8 +159,8 @@ _DOUBLE_QUOTED_SPECIAL_CHARS = ("\\", '"', "$", "`")
 # written as it is would be expanded (a "$" or a pair of backquotes in it
 # would change it, or run a command, when the module is loaded), and one
 # with a double quote would break the module. Option values are not
-# escaped: they are Bash words on purpose (see _option_definition_line).
-def _double_quoted_text(text: str) -> str:
+# escaped: they are Bash words on purpose (see _write_option_definition_lines).
+def _quote_text(text: str) -> str:
     """Takes a text; returns it escaped for use inside a double-quoted Bash
     string, which then stands for exactly that text, never expanded or
     run."""
@@ -179,7 +179,7 @@ def _add_preamble(preamble):
 def _add_document_module_func(name, description):
     lines = [f"{name}{MODULE_DOCUMENT_SUFFIX}()", "{"]
     if description:
-        lines.append(f'{INDENT}debasher::document_module "{_double_quoted_text(description)}"')
+        lines.append(f'{INDENT}debasher::document_module "{_quote_text(description)}"')
     else:
         lines.append(INDENT + ":")
     lines.append("}")
@@ -195,7 +195,7 @@ def _add_program_type_func(name, durability):
     return [f"{name}{MODULE_PROGRAM_TYPE_SUFFIX}()", "{", f'{INDENT}debasher::program_type "resident"{mode}', "}"]
 
 
-def _fifo_tag_flag(option) -> str:
+def _get_fifo_tag_flag(option) -> str:
     """The fifo tag of a resident program, written as the last argument of
     define_fifo_opt, where a general program writes --mirror."""
     return f" --{option.fifoTag}" if option.fifoTag else ""
@@ -215,14 +215,14 @@ def _add_shared_dirs_func(name, shared_dirs):
 def _add_document_proc_func(process):
     lines = [f"{process.name}{PROCESS_METHOD_DOCUMENT_SUFFIX}()", "{"]
     if process.description:
-        lines.append(f'{INDENT}debasher::document_process "{_double_quoted_text(process.description)}"')
+        lines.append(f'{INDENT}debasher::document_process "{_quote_text(process.description)}"')
     else:
         lines.append(INDENT + ":")
     lines.append("}")
     return lines
 
 
-def _task_options(process):
+def _list_task_options(process):
     """The options that the tasks of the process receive: all but its task
     shaping options."""
     return [option for option in process.options if not option.taskShaping]
@@ -230,17 +230,17 @@ def _task_options(process):
 
 def _add_explain_opts_func(process):
     lines = [f"{process.name}{PROCESS_METHOD_EXPLAIN_OPTS_SUFFIX}()", "{"]
-    task_options = _task_options(process)
+    task_options = _list_task_options(process)
     if task_options:
         for option in task_options:
             if option.dataType == "None":
-                lines.append(f'{INDENT}debasher::explain_flag "{option.label}" "{_double_quoted_text(option.description)}"')
+                lines.append(f'{INDENT}debasher::explain_flag "{option.label}" "{_quote_text(option.description)}"')
             else:
                 # By convention throughout data/programs, e.g. "<int>",
                 # "<string>", purely the value's type; how it's
                 # delivered (option.channel) isn't encoded here, see
                 # markdown_parsing.py's _OPTION_TYPE_RE.
-                lines.append(f'{INDENT}debasher::explain_opt "{option.label}" "<{option.dataType}>" "{_double_quoted_text(option.description)}"')
+                lines.append(f'{INDENT}debasher::explain_opt "{option.label}" "<{option.dataType}>" "{_quote_text(option.description)}"')
     else:
         lines.append(INDENT + ":")
     lines.append("}")
@@ -281,7 +281,7 @@ def _add_explain_task_shaping_opts_func(process):
     lines = [f"{process.name}{PROCESS_METHOD_EXPLAIN_TASK_SHAPING_OPTS_SUFFIX}()", "{"]
     for option in shaping_options:
         _check_task_shaping(process, option)
-        lines.append(f'{INDENT}debasher::explain_task_shaping_opt "{option.label}" "<{option.dataType}>" "{_double_quoted_text(option.description)}"')
+        lines.append(f'{INDENT}debasher::explain_task_shaping_opt "{option.label}" "<{option.dataType}>" "{_quote_text(option.description)}"')
     lines.append("}")
     return lines
 
@@ -290,7 +290,7 @@ def _add_identify_cmdline_opts_func(process):
     # A task shaping option is a command line option already, and the
     # engine refuses a mark on it
     lines = [f"{process.name}{PROCESS_METHOD_IDENTIFY_CMDLINE_OPTS_SUFFIX}()", "{"]
-    task_options = _task_options(process)
+    task_options = _list_task_options(process)
     if task_options:
         cmdline_option_found = False
         for option in task_options:
@@ -308,7 +308,7 @@ def _add_identify_cmdline_opts_func(process):
     return lines
 
 
-def _define_opts_func_header():
+def _write_define_opts_func_header():
     lines = []
     lines.append(INDENT + "# Initialize variables")
     lines.append(INDENT + "local cmdline=$1")
@@ -319,15 +319,15 @@ def _define_opts_func_header():
     return lines
 
 
-def _generate_opts_func_header():
-    # Same as _define_opts_func_header, plus the per-task index the
+def _write_generate_opts_func_header():
+    # Same as _write_define_opts_func_header, plus the per-task index the
     # engine calls _generate_opts with (see debasher_lib_processes.sh).
-    lines = _define_opts_func_header()
+    lines = _write_define_opts_func_header()
     lines.insert(-1, INDENT + f"local {TASK_IDX_VAR}=$5")
     return lines
 
 
-def _define_opts_func_foot():
+def _write_define_opts_func_foot():
     lines = []
     lines.append(INDENT + "save_opt_list optlist")
     return lines
@@ -430,7 +430,7 @@ def _normalize_connected_inputs(program: Program) -> Program:
     return program.model_copy(update={"processes": processes})
 
 
-def _connections_by_option(program: Program) -> dict[tuple[str, str], Connections]:
+def _map_connections_by_option(program: Program) -> dict[tuple[str, str], Connections]:
     """
     Maps a target option, as (process id, option id), to the edges
     connected to it, as (source process name, source option label, source
@@ -466,11 +466,11 @@ def _connections_by_option(program: Program) -> dict[tuple[str, str], Connection
 Readers = list[tuple[str, str]]
 
 
-def _readers_by_option(program: Program) -> dict[tuple[str, str], Readers]:
+def _map_readers_by_option(program: Program) -> dict[tuple[str, str], Readers]:
     """
     Maps a source option, as (process id, option id), to the processes
     that its edges reach. Only a fanout family without a count source
-    option reads it (see _fanout_count_process): its count is then the
+    option reads it (see _find_fanout_count_process): its count is then the
     number of tasks of the process that reads it.
     """
     processes_by_id = {process.id: process for process in program.processes}
@@ -512,7 +512,7 @@ _FANOUT_PARTNER_MODES = {"array", "generator"}
 _FANOUT_SUFFIX = "-ith"
 
 
-def _fanout_base_label(label: str) -> str:
+def _get_fanout_base_label(label: str) -> str:
     return label[: -len(_FANOUT_SUFFIX)]
 
 
@@ -520,10 +520,10 @@ def _is_fanout_label(label: str) -> bool:
     if not label.endswith(_FANOUT_SUFFIX):
         return False
     # Excludes the degenerate bare "-ith"/"--ith".
-    return _fanout_base_label(label).lstrip("-") != ""
+    return _get_fanout_base_label(label).lstrip("-") != ""
 
 
-def _fanout_count_var(count_source_label: str) -> str:
+def _get_fanout_count_var(count_source_label: str) -> str:
     # Derived from the count-source option's own label (e.g. "-w" ->
     # "w") so generated code reads like the hand-written reference
     # script. Two fanout options sharing one count source each emit a
@@ -531,14 +531,14 @@ def _fanout_count_var(count_source_label: str) -> str:
     return re.sub(r"[^a-zA-Z0-9]+", "_", count_source_label.lstrip("-")) or "n"
 
 
-def _fanout_tasks_count_var(option_label: str) -> str:
+def _get_fanout_tasks_count_var(option_label: str) -> str:
     # The count of a family counted by the tasks of another process,
     # named after the family itself ("-reportdir-ith" -> "n_reportdir"),
     # so that two families of a process never share it.
-    return "n_" + (re.sub(r"[^a-zA-Z0-9]+", "_", _fanout_base_label(option_label).lstrip("-")) or "family")
+    return "n_" + (re.sub(r"[^a-zA-Z0-9]+", "_", _get_fanout_base_label(option_label).lstrip("-")) or "family")
 
 
-def _fanout_count_source_option(process, option):
+def _find_fanout_count_source_option(process, option):
     source = next(
         (o for o in process.options if o.id == option.countSourceOptionId),
         None,
@@ -567,7 +567,7 @@ def _fanout_count_source_option(process, option):
     return source
 
 
-def _fanout_count_process(process, option, process_modes, connections: Connections, readers: Readers) -> str:
+def _find_fanout_count_process(process, option, process_modes, connections: Connections, readers: Readers) -> str:
     """
     The process whose number of tasks counts a fanout family without a
     count source option: the one at the other end of its connections, the
@@ -658,7 +658,7 @@ def _validate_fanout_option(process, option, process_modes, connections: Connect
             )
 
 
-def _fanout_definition_lines(
+def _write_fanout_definition_lines(
     process, option, process_modes, connections_by_option, readers_by_option, indent: str
 ) -> list[str]:
     """
@@ -672,13 +672,13 @@ def _fanout_definition_lines(
     """
     connections = connections_by_option.get((process.id, option.id), [])
     _validate_fanout_option(process, option, process_modes, connections)
-    base_label = _fanout_base_label(option.label)
+    base_label = _get_fanout_base_label(option.label)
 
     if option.countSourceOptionId:
         # The count is the value of another command line option of the
         # same process
-        count_source = _fanout_count_source_option(process, option)
-        count_var = _fanout_count_var(count_source.label)
+        count_source = _find_fanout_count_source_option(process, option)
+        count_var = _get_fanout_count_var(count_source.label)
         lines = [
             f'{indent}local {count_var}=$(debasher::read_opt_value_from_line "${{cmdline}}" "{count_source.label}")',
         ]
@@ -688,8 +688,8 @@ def _fanout_definition_lines(
         # apart from the "local" that declares it, so that a failure to
         # know it stops the function
         readers = readers_by_option.get((process.id, option.id), [])
-        count_process = _fanout_count_process(process, option, process_modes, connections, readers)
-        count_var = _fanout_tasks_count_var(option.label)
+        count_process = _find_fanout_count_process(process, option, process_modes, connections, readers)
+        count_var = _get_fanout_tasks_count_var(option.label)
         lines = [
             f'{indent}local {count_var}',
             f'{indent}{count_var}=$(debasher::get_process_num_tasks "{count_process}") || return 1',
@@ -702,7 +702,7 @@ def _fanout_definition_lines(
     if option.direction == "output":
         # Scatter: an output whose literal value refers to "$i"
         func = "define_fifo_opt" if option.channel == "fifo" else "define_opt"
-        tag_flag = _fifo_tag_flag(option) if option.channel == "fifo" else ""
+        tag_flag = _get_fifo_tag_flag(option) if option.channel == "fifo" else ""
         lines.append(
             f'{indent}{INDENT}debasher::{func} "{base_label}${{i}}" "{option.value}" optlist{tag_flag} || return 1'
         )
@@ -784,7 +784,7 @@ def _write_channel_lines(option) -> list[str]:
         mirror_flag = " --mirror" if option.mirror and option.direction == "output" else ""
         return [
             f'debasher::define_fifo_opt "{option.label}" "{option.value}" optlist'
-            f"{mirror_flag}{_fifo_tag_flag(option)} || return 1"
+            f"{mirror_flag}{_get_fifo_tag_flag(option)} || return 1"
         ]
     # "shared_dir": always define_opt_from_shared_dir, regardless of any
     # edges into/out of this option, those exist purely to document how
@@ -847,7 +847,7 @@ def _write_connection_lines(process, option, process_modes, connections: Connect
                 '"array"- or "generator"-mode, v1 only supports standard <-> '
                 "array/generator fanout pairings."
             )
-        base_conn_opt = _fanout_base_label(conn_opt)
+        base_conn_opt = _get_fanout_base_label(conn_opt)
         return [f'debasher::define_opt_from_proc_out "{option.label}" "{conn_proc}" "{base_conn_opt}${{{TASK_IDX_VAR}}}" optlist || return 1']
 
     # One connection: an input with several reads a shared directory, and
@@ -880,7 +880,7 @@ def _write_literal_lines(process, option) -> list[str]:
     return [f'debasher::define_opt "{option.label}" "{option.value}" optlist || return 1']
 
 
-def _option_definition_line(process, option, process_modes, connections_by_option):
+def _write_option_definition_lines(process, option, process_modes, connections_by_option):
     """
     Returns the _define_opts/_generate_opts lines for `option`: one, or
     none for a task shaping option. The order of the checks below is the
@@ -916,17 +916,17 @@ def _add_opts_definition_func(process, suffix, header_lines, process_modes, conn
         for option in process.options:
             if process.optionsHandler.mode == "standard" and _is_fanout_label(option.label):
                 lines.extend(
-                    _fanout_definition_lines(
+                    _write_fanout_definition_lines(
                         process, option, process_modes, connections_by_option, readers_by_option, INDENT
                     )
                 )
             else:
                 lines.extend(
                     INDENT + line
-                    for line in _option_definition_line(process, option, process_modes, connections_by_option)
+                    for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
                 )
     lines.append("")
-    lines.extend(_define_opts_func_foot())
+    lines.extend(_write_define_opts_func_foot())
     lines.append("}")
     return lines
 
@@ -936,12 +936,12 @@ def _add_array_opts_func(process, process_modes, connections_by_option):
     Takes a process in array mode, the modes of the processes and the
     connections of each option; returns the lines of its _define_opts,
     which builds the array and defines the options of each task in a loop
-    over it. Raises ValueError as _option_definition_line does.
+    over it. Raises ValueError as _write_option_definition_lines does.
     """
     lines = [f"{process.name}{PROCESS_METHOD_DEFINE_OPTS_SUFFIX}()", "{"]
     # The header without its "local optlist=": each task declares its own
     # list, empty, at the top of its turn of the loop
-    lines.extend(_define_opts_func_header()[:-1])
+    lines.extend(_write_define_opts_func_header()[:-1])
     lines.append("")
     if process.optionsHandler.language == "python":
         # The tasks file in Python gives the elements of the array, which
@@ -949,7 +949,7 @@ def _add_array_opts_func(process, process_modes, connections_by_option):
         # doc/design_doc_engine.md)
         lines.append(f"{INDENT}local array")
         lines.append(
-            f'{INDENT}debasher::tasks_from_file array {_func_file_word(process, tasks_file_path(process))} '
+            f'{INDENT}debasher::tasks_from_file array {_quote_func_file_path(process, tasks_file_path(process))} '
             f'{_PY_TASKS_ARGS} || return 1'
         )
         lines.append("")
@@ -968,7 +968,7 @@ def _add_array_opts_func(process, process_modes, connections_by_option):
         for option in process.options:
             lines.extend(
                 INDENT * 2 + line
-                for line in _option_definition_line(process, option, process_modes, connections_by_option)
+                for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
             )
     lines.append(f'{INDENT * 2}save_opt_list optlist')
     lines.append(f'{INDENT}done')
@@ -985,12 +985,12 @@ def _add_generate_opts_size_func(process):
     # The engine gives it the arguments of _define_opts
     # (debasher::_define_opts_generator), so it gets the same header, but
     # for "local optlist=", which a count does not use
-    lines.extend(_define_opts_func_header()[:-1])
+    lines.extend(_write_define_opts_func_header()[:-1])
     lines.append("")
     if process.optionsHandler.language == "python":
         # The tasks file in Python prints the number of tasks
         lines.append(
-            f"{INDENT}debasher::num_tasks_from_file {_func_file_word(process, tasks_file_path(process))} {_PY_TASKS_ARGS}"
+            f"{INDENT}debasher::num_tasks_from_file {_quote_func_file_path(process, tasks_file_path(process))} {_PY_TASKS_ARGS}"
         )
     elif process.optionsHandler.generatorSizeCode:
         # The user's code as it is, which only has to print the count
@@ -1009,7 +1009,7 @@ _PY_TASKS_ARGS = '"${cmdline}" "${process_name}" "${process_outdir}"'
 _UNQUOTABLE_RE = re.compile(r'["$`\\\n]')
 
 
-def _quoted_word(text: str, what: str) -> str:
+def _quote_word(text: str, what: str) -> str:
     """`text` between double quotes, as a word of the module; refused when
     Bash would read it as something else."""
     if not text or _UNQUOTABLE_RE.search(text):
@@ -1017,8 +1017,8 @@ def _quoted_word(text: str, what: str) -> str:
     return f'"{text}"'
 
 
-def _func_file_word(process, path: str) -> str:
-    return _quoted_word(path, f'The path of a Python file of process "{process.name}",')
+def _quote_func_file_path(process, path: str) -> str:
+    return _quote_word(path, f'The path of a Python file of process "{process.name}",')
 
 
 def _add_opts_handler(process, process_modes, connections_by_option, readers_by_option):
@@ -1027,14 +1027,14 @@ def _add_opts_handler(process, process_modes, connections_by_option, readers_by_
     option and the readers of each output; returns the lines of the
     functions that define the options of its tasks, as its options handler
     mode says. Raises ValueError for a manual process whose options
-    handler is in Python, and as _option_definition_line does.
+    handler is in Python, and as _write_option_definition_lines does.
     """
     handler = process.optionsHandler
     if handler.mode == "standard":
         return _add_opts_definition_func(
             process,
             PROCESS_METHOD_DEFINE_OPTS_SUFFIX,
-            _define_opts_func_header(),
+            _write_define_opts_func_header(),
             process_modes,
             connections_by_option,
             readers_by_option,
@@ -1046,7 +1046,7 @@ def _add_opts_handler(process, process_modes, connections_by_option, readers_by_
             _add_opts_definition_func(
                 process,
                 PROCESS_METHOD_GENERATE_OPTS_SUFFIX,
-                _generate_opts_func_header(),
+                _write_generate_opts_func_header(),
                 process_modes,
                 connections_by_option,
                 readers_by_option,
@@ -1087,7 +1087,7 @@ _HEREDOC_FUNCNAME_SUFFIXES = {
 }
 
 
-def _code_definition_lines(process_name: str, language: str, code: str) -> list[str]:
+def _write_code_definition_lines(process_name: str, language: str, code: str) -> list[str]:
     if language == "bash":
         return [code]
     suffix = _HEREDOC_FUNCNAME_SUFFIXES[language]
@@ -1105,7 +1105,7 @@ def _add_exec_func(process):
         return []
     if not process.code:
         return []
-    return _code_definition_lines(process.name, process.language, process.code)
+    return _write_code_definition_lines(process.name, process.language, process.code)
 
 
 # The DEBASHER_PROCESS_METHODS (engine/debasher_lib.sh) not covered by any
@@ -1126,7 +1126,7 @@ _ADDITIONAL_METHOD_SUFFIXES = (
 )
 
 
-def _method_bodies(process) -> dict[str, str]:
+def _get_method_bodies(process) -> dict[str, str]:
     """The body of each additional method of a process, by the field of
     AdditionalMethods that holds it: as the process gives it, but for a skip
     method in Python, which calls its skip file, and for the Conda
@@ -1135,21 +1135,21 @@ def _method_bodies(process) -> dict[str, str]:
     methods = process.additionalMethods
     bodies = {field: getattr(methods, field) for field, _ in _ADDITIONAL_METHOD_SUFFIXES}
     if methods.skipLanguage == "python" and methods.skipCode:
-        path = _func_file_word(process, method_file_path(process, "skip"))
+        path = _quote_func_file_path(process, method_file_path(process, "skip"))
         bodies["skipCode"] = f'debasher::skip_from_file "{process.name}" {path} "$@"'
     for data, field, line in (
         (
             methods.condaEnvs,
             "condaEnvsCode",
             lambda env: (
-                f"debasher::define_conda_env {_quoted_word(env.name, 'A Conda environment name')} "
-                f"{_quoted_word(env.file, 'A Conda environment file')} || return 1"
+                f"debasher::define_conda_env {_quote_word(env.name, 'A Conda environment name')} "
+                f"{_quote_word(env.file, 'A Conda environment file')} || return 1"
             ),
         ),
         (
             methods.dockerImgs,
             "dockerImgsCode",
-            lambda img: f"debasher::pull_docker_img {_quoted_word(img, 'A Docker image')} || return 1",
+            lambda img: f"debasher::pull_docker_img {_quote_word(img, 'A Docker image')} || return 1",
         ),
     ):
         if not data:
@@ -1175,7 +1175,7 @@ def _add_method_body_func(process_name, suffix, code):
 
 def _add_additional_methods_funcs(process):
     lines = []
-    bodies = _method_bodies(process)
+    bodies = _get_method_bodies(process)
     for field, suffix in _ADDITIONAL_METHOD_SUFFIXES:
         method_lines = _add_method_body_func(process.name, suffix, bodies[field])
         if method_lines:
@@ -1260,9 +1260,9 @@ def _add_program_function(program):
             continue
         specs = member.computationalSpecs
         if add_function == "add_debasher_process":
-            specs = _with_default_specs(specs)
-        comp_specs = _computational_specs_str(specs)
-        add_specs = _additional_specs_str(member.additionalSpecs)
+            specs = _fill_default_specs(specs)
+        comp_specs = _format_computational_specs(specs)
+        add_specs = _format_additional_specs(member.additionalSpecs)
         lines.append(
             f'{INDENT}{add_function} "{member.name}" "{comp_specs}" "{add_specs}"'
         )
@@ -1337,7 +1337,7 @@ def _defines_bash_function(code: str, name: str) -> bool:
     return re.search(pattern, code, re.MULTILINE) is not None
 
 
-def _alias_target_codes(program: Program) -> dict[str, str]:
+def _collect_alias_target_codes(program: Program) -> dict[str, str]:
     """
     Takes a program; returns, keyed by target name, the code to write for
     each alias target that is not a process or a sequential process of the
@@ -1383,8 +1383,8 @@ def _build_script(
     process_modes = {p.name: p.optionsHandler.mode for p in program.processes}
     _check_inputs_with_several_connections(program)
     program = _normalize_connected_inputs(program)
-    connections_by_option = _connections_by_option(program)
-    readers_by_option = _readers_by_option(program)
+    connections_by_option = _map_connections_by_option(program)
+    readers_by_option = _map_readers_by_option(program)
 
     # Add preamble
     preamble_lines = _add_preamble(program.preamble)
@@ -1452,7 +1452,7 @@ def _build_script(
                 lines.extend(["", ""])
 
     # Add the functions that aliases run and nothing else in the program
-    # writes (see _alias_target_codes)
+    # writes (see _collect_alias_target_codes)
     for code in (alias_target_codes or {}).values():
         lines.append(code)
         lines.extend(["", ""])
@@ -1463,12 +1463,12 @@ def _build_script(
     return "\n".join(lines) + "\n"
 
 
-def _proc_info_code(script_path: Path, process_name: str, debasher_mod_dir: str) -> str:
+def _get_proc_info_code(script_path: Path, process_name: str, debasher_mod_dir: str) -> str:
     markdown = run_get_proc_info(script_path, process_name, debasher_mod_dir)
     return parse_proc_info_markdown(markdown).code
 
 
-def _module_provided_code(process_name: str, preamble: str, debasher_mod_dir: str) -> str:
+def _get_module_provided_code(process_name: str, preamble: str, debasher_mod_dir: str) -> str:
     """
     Takes a process name, a preamble and the DEBASHER_MOD_DIR to load
     modules from; returns the code that debasher_get_proc_info reports for
@@ -1482,15 +1482,15 @@ def _module_provided_code(process_name: str, preamble: str, debasher_mod_dir: st
     with tempfile.TemporaryDirectory() as tmp_dir:
         preamble_path = Path(tmp_dir) / "preamble.sh"
         preamble_path.write_text(preamble)
-        return _proc_info_code(preamble_path, process_name, debasher_mod_dir)
+        return _get_proc_info_code(preamble_path, process_name, debasher_mod_dir)
 
 
-def _own_code_canonicalized(process_name: str, language: str, code: str, debasher_mod_dir: str) -> str:
+def _canonicalize_own_code(process_name: str, language: str, code: str, debasher_mod_dir: str) -> str:
     """
     Takes a process name, the language and code of the process and the
     DEBASHER_MOD_DIR to load modules from; returns the code that
     debasher_get_proc_info reports for that name from a file holding only
-    that code, in the same printed form as _module_provided_code returns.
+    that code, in the same printed form as _get_module_provided_code returns.
     Raises RuntimeError when debasher_get_proc_info is missing, fails or
     times out.
     """
@@ -1501,8 +1501,8 @@ def _own_code_canonicalized(process_name: str, language: str, code: str, debashe
     # it as it would in the generated script
     with tempfile.TemporaryDirectory() as tmp_dir:
         code_path = Path(tmp_dir) / "code.sh"
-        code_path.write_text("\n".join(_code_definition_lines(process_name, language, code)) + "\n")
-        return _proc_info_code(code_path, process_name, debasher_mod_dir)
+        code_path.write_text("\n".join(_write_code_definition_lines(process_name, language, code)) + "\n")
+        return _get_proc_info_code(code_path, process_name, debasher_mod_dir)
 
 
 def _stub_processes_missing_code(program: Program) -> Program:
@@ -1593,7 +1593,7 @@ def get_all_envvars(program: Program) -> dict[str, str]:
         except RuntimeError:
             # A failure of the tool is a convenience miss, not an error, as
             # _find_redundant_exec_funcs treats a failing
-            # _module_provided_code
+            # _get_module_provided_code
             return {}
     return parse_all_envvars_markdown(markdown)
 
@@ -1626,10 +1626,10 @@ def _find_redundant_exec_funcs(program: Program) -> frozenset[str]:
         # that fails (tool missing, timeout, code that does not source
         # cleanly) leaves only that process embedded
         try:
-            module_code = _module_provided_code(process.name, program.preamble, debasher_mod_dir)
+            module_code = _get_module_provided_code(process.name, program.preamble, debasher_mod_dir)
             if not module_code:
                 continue
-            own_code = _own_code_canonicalized(process.name, process.language, process.code, debasher_mod_dir)
+            own_code = _canonicalize_own_code(process.name, process.language, process.code, debasher_mod_dir)
         except RuntimeError:
             continue
         # Redundant when the same non-empty code is reported for the bare
@@ -1657,10 +1657,10 @@ def _find_module_provided_alias_targets(program: Program, alias_target_codes: di
     provided: set[str] = set()
     for target, code in alias_target_codes.items():
         try:
-            module_code = _module_provided_code(target, program.preamble, debasher_mod_dir)
+            module_code = _get_module_provided_code(target, program.preamble, debasher_mod_dir)
             if not module_code:
                 continue
-            own_code = _own_code_canonicalized(target, "bash", code, debasher_mod_dir)
+            own_code = _canonicalize_own_code(target, "bash", code, debasher_mod_dir)
         except RuntimeError:
             continue
         if module_code == own_code:
@@ -1681,7 +1681,7 @@ def _refers_to_code_file(process) -> bool:
     )
 
 
-def with_code_files_referenced(program: Program) -> Program:
+def refer_to_code_files(program: Program) -> Program:
     """
     Takes a program; returns a copy in which every process and sequential
     process that _refers_to_code_file selects is an external alias of its
@@ -1728,9 +1728,9 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
         # from a module that the preamble loads, so there is nothing
         # redundant to leave out.
         return _build_script(resident_program_for_generation(program))
-    program = with_code_files_referenced(program)
+    program = refer_to_code_files(program)
     skip_exec_for = frozenset() if skip_redundant_check else _find_redundant_exec_funcs(program)
-    alias_target_codes = _alias_target_codes(program)
+    alias_target_codes = _collect_alias_target_codes(program)
     # Whether a module of the preamble already provides an alias target is
     # checked apart from the codes found, like the code of a process
     if not skip_redundant_check:

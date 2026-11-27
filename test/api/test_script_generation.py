@@ -12,7 +12,7 @@ from api.models import (
     ProgramOption,
     ProgramProcess,
 )
-from api.script_generation import _option_definition_line
+from api.script_generation import _write_option_definition_lines
 
 
 def _make_process(options):
@@ -55,7 +55,7 @@ def test_output_file_option_uses_plain_define_opt():
     option = _make_file_option("output")
     process = _make_process([option])
 
-    lines = _option_definition_line(process, option, {}, {})
+    lines = _write_option_definition_lines(process, option, {}, {})
 
     assert len(lines) == 1
     assert "debasher::define_opt " in lines[0]
@@ -66,7 +66,7 @@ def test_input_file_option_still_uses_define_infile_opt():
     option = _make_file_option("input", label="-inf")
     process = _make_process([option])
 
-    lines = _option_definition_line(process, option, {}, {})
+    lines = _write_option_definition_lines(process, option, {}, {})
 
     assert len(lines) == 1
     assert "debasher::define_infile_opt " in lines[0]
@@ -81,13 +81,13 @@ def test_a_dir_option_uses_the_directory_variants():
     optional = mandatory.model_copy(update={"label": "-opt", "mandatory": False})
     process = _make_process([literal, mandatory, optional])
 
-    assert _option_definition_line(process, literal, {}, {}) == [
+    assert _write_option_definition_lines(process, literal, {}, {}) == [
         'debasher::define_indir_opt "-ref" "refdir" optlist "count" || return 1'
     ]
-    assert _option_definition_line(process, mandatory, {}, {}) == [
+    assert _write_option_definition_lines(process, mandatory, {}, {}) == [
         'debasher::define_cmdline_indir_opt "${cmdline}" "-ind" optlist || return 1'
     ]
-    assert _option_definition_line(process, optional, {}, {}) == [
+    assert _write_option_definition_lines(process, optional, {}, {}) == [
         'debasher::define_cmdline_indir_opt_if_given "${cmdline}" "-opt" optlist || return 1'
     ]
 
@@ -96,7 +96,7 @@ def test_an_output_dir_option_uses_plain_define_opt():
     option = _make_file_option("output", label="-outd", value="${process_outdir}/d").model_copy(update={"dataType": "dir"})
     process = _make_process([option])
 
-    assert _option_definition_line(process, option, {}, {}) == [
+    assert _write_option_definition_lines(process, option, {}, {}) == [
         'debasher::define_opt "-outd" "${process_outdir}/d" optlist || return 1'
     ]
 
@@ -110,8 +110,8 @@ def test_the_edges_alone_say_what_is_connected():
     process = _make_process([option])
     connections = {("p1", "o1"): [("producer", "-outf", "standard")]}
 
-    connected = _option_definition_line(process, option, {}, connections)
-    stale = _option_definition_line(
+    connected = _write_option_definition_lines(process, option, {}, connections)
+    stale = _write_option_definition_lines(
         process, option.model_copy(update={"value": "[producer;-outf]", "dataType": "string"}), {}, {}
     )
 
@@ -138,7 +138,7 @@ def test_command_line_option_with_an_option_channel_is_refused():
     process = _make_process([option])
 
     with pytest.raises(ValueError, match="command-line and delivered through channel"):
-        _option_definition_line(process, option, {}, {})
+        _write_option_definition_lines(process, option, {}, {})
 
 
 # --- Task shaping options -------------------------------------------------
@@ -178,7 +178,7 @@ def test_a_task_shaping_option_is_declared_apart_and_never_defined():
     ]
     assert not any("-w" in line for line in _add_explain_opts_func(process))
     assert not any("-w" in line for line in _add_identify_cmdline_opts_func(process))
-    assert _option_definition_line(process, shaping, {}, {}) == []
+    assert _write_option_definition_lines(process, shaping, {}, {}) == []
 
 
 def test_a_process_without_task_shaping_options_gets_no_method_for_them():
@@ -213,7 +213,7 @@ def test_a_task_shaping_option_that_the_engine_would_not_take_is_refused(fields,
 
 
 def test_a_task_shaping_option_cannot_count_a_fanout_family():
-    from api.script_generation import _fanout_count_source_option
+    from api.script_generation import _find_fanout_count_source_option
 
     count = _shaping_option()
     family = ProgramOption(
@@ -229,7 +229,7 @@ def test_a_task_shaping_option_cannot_count_a_fanout_family():
     process = _make_process([count, family])
 
     with pytest.raises(ValueError, match="a task shaping option, which no task receives"):
-        _fanout_count_source_option(process, family)
+        _find_fanout_count_source_option(process, family)
 
 
 # --- Sequential processes ------------------------------------------------
@@ -276,7 +276,7 @@ def test_a_sequential_process_is_written_after_the_processes_and_added_with_its_
     assert script.index("count_document()") < script.index("step_document()")
     assert 'debasher::document_process "Adds two."' in script
     # A sequential process in Python is run from its process file, as a
-    # process is (see with_code_files_referenced)
+    # process is (see refer_to_code_files)
     assert "step_heredoc_py()" not in script
     assert script.index('add_debasher_process "count"') < script.index(
         'add_debasher_seq_process "step" "cpus=1 mem=32 time=00:01:00" "ext_alias=step.py"'
@@ -504,16 +504,16 @@ def test_a_shared_directory_and_a_process_output_directory_are_written_with_thei
     plain_outdir = _make_dir_option("output", "-outq", "process_outdir")
     process = _make_process([shared, plain_shared, outdir, plain_outdir])
 
-    assert _option_definition_line(process, shared, {}, {}) == [
+    assert _write_option_definition_lines(process, shared, {}, {}) == [
         'debasher::define_opt_from_shared_dir "-outd" "data" optlist --subdir "${task_idx}" || return 1'
     ]
-    assert _option_definition_line(process, plain_shared, {}, {}) == [
+    assert _write_option_definition_lines(process, plain_shared, {}, {}) == [
         'debasher::define_opt_from_shared_dir "-ind" "data" optlist || return 1'
     ]
-    assert _option_definition_line(process, outdir, {}, {}) == [
+    assert _write_option_definition_lines(process, outdir, {}, {}) == [
         'debasher::define_opt_from_process_outdir "-outp" optlist --subdir "${array[$task_idx]}" || return 1'
     ]
-    assert _option_definition_line(process, plain_outdir, {}, {}) == [
+    assert _write_option_definition_lines(process, plain_outdir, {}, {}) == [
         'debasher::define_opt_from_process_outdir "-outq" optlist || return 1'
     ]
 
@@ -521,26 +521,26 @@ def test_a_shared_directory_and_a_process_output_directory_are_written_with_thei
 def test_a_process_output_directory_on_an_input_is_refused():
     option = _make_dir_option("input", "-ind", "process_outdir")
     with pytest.raises(ValueError, match="only an output"):
-        _option_definition_line(_make_process([option]), option, {}, {})
+        _write_option_definition_lines(_make_process([option]), option, {}, {})
 
 
 def test_a_value_descriptor_on_an_option_not_labeled_as_an_output_is_refused():
     option = _make_dir_option("input", "-inv", "value_desc")
     with pytest.raises(ValueError, match='uses channel "value_desc", which only an output'):
-        _option_definition_line(_make_process([option]), option, {}, {})
+        _write_option_definition_lines(_make_process([option]), option, {}, {})
 
 
 def test_a_subpath_on_an_option_of_another_channel_is_refused():
     option = _make_dir_option("output", "-outf", "none", value="x", subpath="${task_idx}")
     with pytest.raises(ValueError, match="has a subpath"):
-        _option_definition_line(_make_process([option]), option, {}, {})
+        _write_option_definition_lines(_make_process([option]), option, {}, {})
 
 
 def test_an_output_taken_from_the_process_specifications_is_refused():
     option = _make_dir_option("output", "-outn", "none", value="cpus")
     option.fromProcessSpec = True
     with pytest.raises(ValueError, match="is an output"):
-        _option_definition_line(_make_process([option]), option, {}, {})
+        _write_option_definition_lines(_make_process([option]), option, {}, {})
 
 
 # --- The channel of a connected input --------------------------------------
@@ -582,7 +582,7 @@ def test_a_reader_of_several_tasks_reads_a_source_of_several_tasks_task_by_task(
     program = _connected_program("none")
     reader = program.processes[1]
     reader.optionsHandler = OptionsHandler(mode=reader_mode)
-    lines = _option_definition_line(
+    lines = _write_option_definition_lines(
         reader, reader.options[0], {"counter": counter_mode, "reader": reader_mode},
         {("r", "in"): [("counter", "-outf", counter_mode)]},
     )

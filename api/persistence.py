@@ -322,7 +322,7 @@ def copy_ext_alias_files(program: Program, output_dir: str) -> None:
     """
     Copies each process's, and each sequential process's, external-alias
     script (AdditionalSpecs.externalAlias, see AdditionalSpecsEditor.tsx
-    and script_generation.py's _additional_specs_str, which writes it into
+    and script_generation.py's _format_additional_specs, which writes it into
     the generated .sh as "ext_alias=<path>") from where `program` was
     originally imported from (program.sourceDir) into `output_dir`,
     preserving the same relative path.

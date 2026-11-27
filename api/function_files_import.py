@@ -42,18 +42,18 @@ _CONDA_RE = re.compile(
 _DOCKER_RE = re.compile(rf"^{_PREFIX}pull_docker_img\s+{_WORD.format('img')}(?:\s*\|\|\s*return 1)?$")
 
 
-def _word(match: re.Match, name: str) -> str:
+def _get_matched_word(match: re.Match, name: str) -> str:
     quoted = match.group(f"{name}q")
     return quoted if quoted is not None else match.group(f"{name}b")
 
 
-def _statements(code: str | None) -> list[str]:
+def _split_statements(code: str | None) -> list[str]:
     """The lines of a body that say something, stripped, leaving out empty
     lines and comments."""
     return [line.strip() for line in (code or "").splitlines() if line.strip() and not line.strip().startswith("#")]
 
 
-def _python_file_text(module_dir: Path, path: str) -> str | None:
+def _read_python_file_text(module_dir: Path, path: str) -> str | None:
     """The code in the Python file `path` of the module, without the
     newlines that end it, or None when the path is not that of a Python
     file beside the module that can be read."""
@@ -68,17 +68,17 @@ def _python_file_text(module_dir: Path, path: str) -> str | None:
 def _recover_tasks_file(process: ProgramProcess, module_dir: Path) -> None:
     handler = process.optionsHandler
     if handler.mode == "array":
-        match = _ARRAY_RE.match("\n".join(_statements(handler.arrayCode)))
+        match = _ARRAY_RE.match("\n".join(_split_statements(handler.arrayCode)))
         field = "arrayCode"
     elif handler.mode == "generator":
-        match = _COUNT_RE.match("\n".join(_statements(handler.generatorSizeCode)))
+        match = _COUNT_RE.match("\n".join(_split_statements(handler.generatorSizeCode)))
         field = "generatorSizeCode"
     else:
         return
     if match is None:
         return
-    path = _word(match, "path")
-    text = _python_file_text(module_dir, path)
+    path = _get_matched_word(match, "path")
+    text = _read_python_file_text(module_dir, path)
     if text is None:
         return
     setattr(handler, field, text)
@@ -88,12 +88,12 @@ def _recover_tasks_file(process: ProgramProcess, module_dir: Path) -> None:
 
 def _recover_skip_file(process: ProgramProcess, module_dir: Path) -> None:
     methods = process.additionalMethods
-    statements = _statements(methods.skipCode)
+    statements = _split_statements(methods.skipCode)
     match = _SKIP_RE.match(statements[0]) if len(statements) == 1 else None
-    if match is None or _word(match, "proc") != process.name:
+    if match is None or _get_matched_word(match, "proc") != process.name:
         return
-    path = _word(match, "path")
-    text = _python_file_text(module_dir, path)
+    path = _get_matched_word(match, "path")
+    text = _read_python_file_text(module_dir, path)
     if text is None:
         return
     methods.skipCode = text
@@ -103,13 +103,13 @@ def _recover_skip_file(process: ProgramProcess, module_dir: Path) -> None:
 
 def _recover_env_data(process: ProgramProcess) -> None:
     methods = process.additionalMethods
-    conda = [_CONDA_RE.match(line) for line in _statements(methods.condaEnvsCode)]
+    conda = [_CONDA_RE.match(line) for line in _split_statements(methods.condaEnvsCode)]
     if conda and all(conda):
-        methods.condaEnvs = [CondaEnv(name=_word(m, "name"), file=_word(m, "file")) for m in conda]
+        methods.condaEnvs = [CondaEnv(name=_get_matched_word(m, "name"), file=_get_matched_word(m, "file")) for m in conda]
         methods.condaEnvsCode = None
-    docker = [_DOCKER_RE.match(line) for line in _statements(methods.dockerImgsCode)]
+    docker = [_DOCKER_RE.match(line) for line in _split_statements(methods.dockerImgsCode)]
     if docker and all(docker):
-        methods.dockerImgs = [_word(m, "img") for m in docker]
+        methods.dockerImgs = [_get_matched_word(m, "img") for m in docker]
         methods.dockerImgsCode = None
 
 

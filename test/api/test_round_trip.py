@@ -89,7 +89,7 @@ def _canonical_program(program: Program) -> dict:
     code of its own is taken as the module writes it, an external alias
     of its process file, which is how import gives it back.
     """
-    program = script_generation.with_code_files_referenced(program)
+    program = script_generation.refer_to_code_files(program)
     processes_by_id = {process.id: process for process in program.processes}
     connected = {
         (edge.targetProcessId, edge.targetOptionId)

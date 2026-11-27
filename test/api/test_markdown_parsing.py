@@ -1,4 +1,4 @@
-from api.markdown_parsing import function_header_name, split_function_blocks
+from api.markdown_parsing import get_function_header_name, split_function_blocks
 
 
 def test_split_function_blocks_returns_a_single_block_when_there_are_no_helpers():
@@ -23,11 +23,11 @@ def test_split_function_blocks_returns_no_blocks_for_empty_code():
 
 
 def test_function_header_name_reads_the_first_lines_function_name():
-    assert function_header_name("count_chars ()\n{\n    :\n}") == "count_chars"
+    assert get_function_header_name("count_chars ()\n{\n    :\n}") == "count_chars"
 
 
 def test_function_header_name_returns_none_for_empty_source():
-    assert function_header_name("") is None
+    assert get_function_header_name("") is None
 
 
 def test_parse_proc_info_markdown_reads_the_task_shaping_options_apart():

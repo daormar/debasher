@@ -80,10 +80,10 @@ from .debasher_constants import (
 )
 from .doc_mod import run_get_verbatim_func_source
 from .markdown_parsing import (
-    function_body_lines,
-    function_header_name,
+    get_function_body_lines,
+    get_function_header_name,
     join_verbatim_body_lines,
-    verbatim_function_body_lines,
+    get_verbatim_function_body_lines,
 )
 from .models import OptionsHandler
 
@@ -137,7 +137,7 @@ class OptionHandlerResult:
     mirrored_fifo_labels: set[str] = field(default_factory=set)
     # The fifo tag of each fifo whose define_fifo_opt[_generator] call
     # carried one as its last token ("external" or "control", see
-    # script_generation.py's _fifo_tag_flag), by option label: that of a
+    # script_generation.py's _get_fifo_tag_flag), by option label: that of a
     # fanout family for a call in one of its blocks. Scanned from the source
     # in every mode (see scan_fifo_tags), since a tag says nothing about the
     # shape of the function.
@@ -154,7 +154,7 @@ class OptionHandlerResult:
     # Fanout family option label (e.g. "-outf-ith") -> the label of the
     # command-line option on the SAME process that supplies its runtime
     # count (e.g. "-w"): see script_generation.py's
-    # _fanout_definition_lines/_FANOUT_SUFFIX. Only ever populated for
+    # _write_fanout_definition_lines/_FANOUT_SUFFIX. Only ever populated for
     # "standard" mode (see _parse_primitive_calls's allow_fanout_blocks);
     # program_import.py resolves the label into an actual
     # ProgramOption.countSourceOptionId once both options have real ids.
@@ -163,7 +163,7 @@ class OptionHandlerResult:
     # tasks counts it (get_process_num_tasks), for a family without a count
     # source option. program_import.py keeps it only when that process is
     # the one at the other end of the connections of the family, which is
-    # all that the model can say (see _fanout_count_process in
+    # all that the model can say (see _find_fanout_count_process in
     # script_generation.py).
     fanout_count_processes: dict[str, str] = field(default_factory=dict)
     # Option label -> SharedDirRef, for every define_opt_from_shared_dir
@@ -329,7 +329,7 @@ _VALUE_DESC_SCAN_RE = re.compile(r'(?:debasher::)?define_value_desc_opt\s+"(?P<l
 _FIFO_SCAN_RE = re.compile(r'(?:debasher::)?define_fifo_opt(?:_generator)?\s+"(?P<label>[^"]*)"')
 # Best-effort companion to _FIFO_SCAN_RE: same call, but only when its
 # line also carries a trailing "--mirror" token (see
-# script_generation.py's _option_definition_line).
+# script_generation.py's _write_option_definition_lines).
 _MIRRORED_FIFO_SCAN_RE = re.compile(
     r'(?:debasher::)?define_fifo_opt(?:_generator)?\s+"(?P<label>[^"]*)"[^\n]*--mirror\b'
 )
@@ -385,7 +385,7 @@ def _tokenize(args: str) -> list[tuple[str, bool]]:
     return tokens
 
 
-# Fanout block (see script_generation.py's _fanout_definition_lines).
+# Fanout block (see script_generation.py's _write_fanout_definition_lines).
 # Written by script_generation.py as:
 #     local <var>=$(debasher::read_opt_value_from_line "${cmdline}" "<count_label>")
 #     for ((i=0; i<<var>; i++)); do
@@ -419,7 +419,7 @@ _FANOUT_DO_LINE = "do"
 _FANOUT_DONE_LINE = "done"
 
 
-def _shared_dir_ref_from_arg(arg: str) -> SharedDirRef:
+def _parse_shared_dir_ref(arg: str) -> SharedDirRef:
     var_match = _VAR_REF_RE.match(arg)
     if var_match:
         return SharedDirRef(var_name=var_match.group("name"))
@@ -452,17 +452,17 @@ def scan_subpaths(source: str) -> dict[str, str]:
 def scan_shared_dir_refs(source: str) -> dict[str, SharedDirRef]:
     """Best-effort companion to scan_connections/..., same reasoning."""
     return {
-        match.group("label"): _shared_dir_ref_from_arg(match.group("arg"))
+        match.group("label"): _parse_shared_dir_ref(match.group("arg"))
         for match in _SHARED_DIR_SCAN_RE.finditer(source)
     }
 
 
-def _fanout_for_re(var: str) -> re.Pattern:
+def _build_fanout_for_re(var: str) -> re.Pattern:
     return re.compile(rf'^for\s+\(\(i=0;\s*i<{re.escape(var)};\s*i\+\+\)\)$')
 
 
 # The consumer side of a scatter connection (see script_generation.py's
-# "Case B" branch in _option_definition_line): an array- or
+# "Case B" branch in _write_option_definition_lines): an array- or
 # generator-mode process's own option, connected to a "standard"
 # process's fanout family, referencing the member picked by the index of
 # its own task, e.g. "-outf${task_idx}". Only meaningful when
@@ -516,7 +516,7 @@ def _try_parse_fanout_block(
     if loop + 3 >= len(body):
         return None
 
-    if not _fanout_for_re(count_var).match(body[loop]):
+    if not _build_fanout_for_re(count_var).match(body[loop]):
         return None
     if body[loop + 1] != _FANOUT_DO_LINE:
         return None
@@ -574,7 +574,7 @@ class _OptionFacts:
     """
     What parsing a function body learns of the options of a process: the
     part of OptionHandlerResult that does not depend on the mode of the
-    options handler (see _result), with the same meaning for each field.
+    options handler (see _make_handler_result), with the same meaning for each field.
     """
 
     values: dict[str, str] = field(default_factory=dict)
@@ -661,7 +661,7 @@ def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, bool, str | No
             return tokens[:-2], False, tokens[-1][0]
         return tokens, False, None
     # A define_fifo_opt[_generator] call may end with "--mirror" (see
-    # script_generation.py's _option_definition_line), or with a fifo tag
+    # script_generation.py's _write_option_definition_lines), or with a fifo tag
     # in the same place (see scan_fifo_tags, which recovers it)
     tokens, mirrored = _strip_trailing_fifo_flags(func, tokens)
     return tokens, mirrored, None
@@ -737,7 +737,7 @@ def _record_shared_dir(state: _ParseState, func: str, tokens: list, mirrored: bo
     label, shdirname = tokens[0], tokens[1]
     if not label[1]:
         return False
-    state.facts.shared_dir_refs[label[0]] = _shared_dir_ref_from_arg(shdirname[0])
+    state.facts.shared_dir_refs[label[0]] = _parse_shared_dir_ref(shdirname[0])
     # Kept as the option's ordinary value too (see
     # OptionHandlerResult.shared_dir_refs): a synthesized, behavior-
     # preserving expression, used only if program_import.py can't confirm
@@ -902,7 +902,7 @@ def _parse_function_source(
     allow_fanout_blocks: bool = False,
     allow_fanout_consumer: bool = False,
 ) -> _OptionFacts | None:
-    body = function_body_lines(source)
+    body = get_function_body_lines(source)
     if body is None:
         return None
     return _parse_primitive_calls(
@@ -912,7 +912,7 @@ def _parse_function_source(
     )
 
 
-# _define_opts_func_header() without the "local optlist=..." line: array
+# _write_define_opts_func_header() without the "local optlist=..." line: array
 # mode has no persistent optlist to declare up front (see
 # _add_array_opts_func: each loop iteration declares its own, fresh).
 _ARRAY_HEADER_RES = [
@@ -963,7 +963,7 @@ def _scan_locals(lines: list[str]) -> tuple[dict[str, str], set[str]]:
     return locals_table, known_local_names
 
 
-def _array_code_end(lines: list[str], for_index: int, normalize) -> int:
+def _find_array_code_end(lines: list[str], for_index: int, normalize) -> int:
     """
     Where arrayCode ends in `lines`, the part of an array-mode body after
     its header: at the loop (`for_index`), or at the `local task_idx`
@@ -987,7 +987,7 @@ def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
     outside the grammar in the loop body), for the caller to fall back to
     "manual".
     """
-    body = function_body_lines(source)
+    body = get_function_body_lines(source)
     if body is None:
         return None
 
@@ -1014,7 +1014,7 @@ def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
     # loop body is a plain option definition body: the boilerplate
     # skipping of _parse_primitive_calls takes its `local optlist=""` and
     # `save_opt_list optlist` lines
-    code_end = _array_code_end(rest, for_index, lambda line: line)
+    code_end = _find_array_code_end(rest, for_index, lambda line: line)
     array_code = "\n".join(rest[:code_end]).strip()
     loop_body = rest[for_index + 2:-1]
 
@@ -1061,7 +1061,7 @@ def scan_value_descriptor_labels(source: str) -> set[str]:
     """
     Takes the source of an option definition function; returns the labels
     of its define_value_desc_opt calls, found by a scan of the text, best
-    effort, for a function outside the grammar (see _scanned_facts).
+    effort, for a function outside the grammar (see _scan_facts).
     """
     return {match.group("label") for match in _VALUE_DESC_SCAN_RE.finditer(source)}
 
@@ -1095,7 +1095,7 @@ def scan_procspec_values(source: str) -> dict[str, str]:
     Takes the source of an option definition function; returns the
     specification attribute name of each define_procspec_opt call, by
     option label (see _PROCSPEC_SCAN_RE), found by a scan of the text,
-    best effort, for a function outside the grammar (see _scanned_facts).
+    best effort, for a function outside the grammar (see _scan_facts).
     """
     return {
         match.group("label"): match.group("specname")
@@ -1112,12 +1112,12 @@ def _extract_generator_size_code(source: str) -> str | None:
     """
     Takes the `declare -f` source of a _generate_opts_size; returns its
     body without the fixed header that script_generation.py's
-    _add_generate_opts_size_func writes, normalized as function_body_lines
+    _add_generate_opts_size_func writes, normalized as get_function_body_lines
     does (relative indentation flattened, as in the arrayCode of
     _parse_array_define_opts). None when the source is not a well formed
     function dump or does not start with that header.
     """
-    body = function_body_lines(source)
+    body = get_function_body_lines(source)
     if body is None:
         return None
     # The header of _define_opts without "local optlist=...": the engine
@@ -1131,7 +1131,7 @@ def _extract_generator_size_code(source: str) -> str | None:
     return "\n".join(body[len(_ARRAY_HEADER_RES):]).strip()
 
 
-def _verbatim_whole_function(script_path: Path, code: str, debasher_mod_dir: str) -> str:
+def _get_verbatim_whole_function(script_path: Path, code: str, debasher_mod_dir: str) -> str:
     """
     Takes the module path, the `declare -f` source of a function and the
     DeBasher module directory; returns the original source of the whole
@@ -1139,11 +1139,11 @@ def _verbatim_whole_function(script_path: Path, code: str, debasher_mod_dir: str
     doc_mod.run_get_verbatim_func_source), or `code` unchanged when it
     cannot be recovered.
     """
-    # The same upgrade as program_import._verbatim_code and
-    # routers/processes._verbatim_code
+    # The same upgrade as program_import._get_verbatim_code and
+    # routers/processes._get_verbatim_code
     if not code:
         return code
-    funcname = function_header_name(code)
+    funcname = get_function_header_name(code)
     if funcname is None:
         return code
     verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
@@ -1173,7 +1173,7 @@ def _skip_verbatim_header(body: list[str]) -> int | None:
     return end
 
 
-def _verbatim_header_stripped_body(script_path: Path, code: str, debasher_mod_dir: str) -> str | None:
+def _get_verbatim_header_stripped_body(script_path: Path, code: str, debasher_mod_dir: str) -> str | None:
     """
     Takes the module path, the `declare -f` source of a function and the
     DeBasher module directory; returns the original body of that function
@@ -1185,13 +1185,13 @@ def _verbatim_header_stripped_body(script_path: Path, code: str, debasher_mod_di
     """
     if not code:
         return None
-    funcname = function_header_name(code)
+    funcname = get_function_header_name(code)
     if funcname is None:
         return None
     verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
     if not verbatim:
         return None
-    body = verbatim_function_body_lines(verbatim)
+    body = get_verbatim_function_body_lines(verbatim)
     if body is None:
         return None
     # Each header line is matched without its indentation, so the
@@ -1222,10 +1222,10 @@ def _find_verbatim_array_for_index(rest: list[str]) -> int | None:
     return None
 
 
-def _verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str) -> str | None:
+def _get_verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str) -> str | None:
     """
     Best-effort verbatim counterpart to _parse_array_define_opts's own
-    header/loop-boundary trim: same idea as _verbatim_header_stripped_body,
+    header/loop-boundary trim: same idea as _get_verbatim_header_stripped_body,
     but additionally cuts off at the "for task_idx in ..." loop marker
     (see _ARRAY_FOR_RE), and at the "local task_idx" right before it
     when there is one: arrayCode is only ever the code *before* that loop;
@@ -1234,13 +1234,13 @@ def _verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str) ->
     """
     if not code:
         return None
-    funcname = function_header_name(code)
+    funcname = get_function_header_name(code)
     if funcname is None:
         return None
     verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
     if not verbatim:
         return None
-    body = verbatim_function_body_lines(verbatim)
+    body = get_verbatim_function_body_lines(verbatim)
     if body is None:
         return None
     header_end = _skip_verbatim_header(body)
@@ -1250,7 +1250,7 @@ def _verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str) ->
     for_index = _find_verbatim_array_for_index(rest)
     if for_index is None:
         return None
-    return join_verbatim_body_lines(rest[:_array_code_end(rest, for_index, str.strip)])
+    return join_verbatim_body_lines(rest[:_find_array_code_end(rest, for_index, str.strip)])
 
 
 def resolve_options_handler(
@@ -1261,7 +1261,7 @@ def resolve_options_handler(
     return result
 
 
-def _result(handler: OptionsHandler, facts: _OptionFacts | None = None) -> OptionHandlerResult:
+def _make_handler_result(handler: OptionsHandler, facts: _OptionFacts | None = None) -> OptionHandlerResult:
     """The result of resolving an options handler, with the facts learned
     of its options, none for a handler whose options are unknown."""
     facts = facts or _OptionFacts()
@@ -1281,7 +1281,7 @@ def _result(handler: OptionsHandler, facts: _OptionFacts | None = None) -> Optio
     )
 
 
-def _scanned_facts(source: str) -> _OptionFacts:
+def _scan_facts(source: str) -> _OptionFacts:
     """
     What can still be recovered, on a best-effort basis, of the options of
     a function that does not fit the grammar: a process that falls back to
@@ -1322,21 +1322,21 @@ def _resolve_generator(
     # needs the latter once the former exists): it is treated as an
     # incomplete generator, with no facts, rather than guessing further.
     if generator_size_code is not None and (facts is not None or not generate_opts):
-        verbatim_size_code = _verbatim_header_stripped_body(script_path, generate_opts_size, debasher_mod_dir)
+        verbatim_size_code = _get_verbatim_header_stripped_body(script_path, generate_opts_size, debasher_mod_dir)
         handler = OptionsHandler(
             mode="generator",
             generatorSizeCode=verbatim_size_code if verbatim_size_code is not None else generator_size_code,
         )
-        return _result(handler, facts)
+        return _make_handler_result(handler, facts)
 
     # generate_opts doesn't fit the primitive-call grammar:
     # script_generation.py can't reproduce it, so this falls back to manual
     # with everything kept verbatim.
     combined = f"{generate_opts_size}\n\n{generate_opts}" if generate_opts else generate_opts_size
-    combined_verbatim = _verbatim_whole_function(script_path, generate_opts_size, debasher_mod_dir)
+    combined_verbatim = _get_verbatim_whole_function(script_path, generate_opts_size, debasher_mod_dir)
     if generate_opts:
-        combined_verbatim = f"{combined_verbatim}\n\n{_verbatim_whole_function(script_path, generate_opts, debasher_mod_dir)}"
-    return _result(OptionsHandler(mode="manual", manualCode=combined_verbatim), _scanned_facts(combined))
+        combined_verbatim = f"{combined_verbatim}\n\n{_get_verbatim_whole_function(script_path, generate_opts, debasher_mod_dir)}"
+    return _make_handler_result(OptionsHandler(mode="manual", manualCode=combined_verbatim), _scan_facts(combined))
 
 
 def _resolve_define_opts(define_opts: str, script_path: Path, debasher_mod_dir: str) -> OptionHandlerResult:
@@ -1345,7 +1345,7 @@ def _resolve_define_opts(define_opts: str, script_path: Path, debasher_mod_dir: 
     # the flat primitive calls.
     facts = _parse_function_source(define_opts, allow_fanout_blocks=True)
     if facts is not None:
-        return _result(OptionsHandler(mode="standard"), facts)
+        return _make_handler_result(OptionsHandler(mode="standard"), facts)
 
     # Not the flat "standard" grammar: try script_generation.py's fixed
     # array-mode shape (see _parse_array_define_opts) before giving up to
@@ -1353,19 +1353,19 @@ def _resolve_define_opts(define_opts: str, script_path: Path, debasher_mod_dir: 
     array_parsed = _parse_array_define_opts(define_opts)
     if array_parsed is not None:
         array_code, facts = array_parsed
-        verbatim_array_code = _verbatim_array_code(script_path, define_opts, debasher_mod_dir)
+        verbatim_array_code = _get_verbatim_array_code(script_path, define_opts, debasher_mod_dir)
         handler = OptionsHandler(
             mode="array",
             arrayCode=verbatim_array_code if verbatim_array_code is not None else array_code,
         )
-        return _result(handler, facts)
+        return _make_handler_result(handler, facts)
 
     # manualCode is written back whole, header included (script
     # generation's "manual" mode returns it as it is, with no wrapping),
     # unlike arrayCode and generatorSizeCode: so the whole function is
     # kept verbatim
-    manual_code = _verbatim_whole_function(script_path, define_opts, debasher_mod_dir)
-    return _result(OptionsHandler(mode="manual", manualCode=manual_code), _scanned_facts(define_opts))
+    manual_code = _get_verbatim_whole_function(script_path, define_opts, debasher_mod_dir)
+    return _make_handler_result(OptionsHandler(mode="manual", manualCode=manual_code), _scan_facts(define_opts))
 
 
 def _resolve_options_handler_mode(
@@ -1381,4 +1381,4 @@ def _resolve_options_handler_mode(
     define_opts = option_handler_code.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX)
     if define_opts:
         return _resolve_define_opts(define_opts, script_path, debasher_mod_dir)
-    return _result(OptionsHandler(mode="standard"))
+    return _make_handler_result(OptionsHandler(mode="standard"))

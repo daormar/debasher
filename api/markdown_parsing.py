@@ -213,7 +213,7 @@ def parse_code(lines: list[str]) -> tuple[ProcessLanguage, str]:
     return language, "\n".join(code_lines)
 
 
-def function_body_lines(source: str) -> list[str] | None:
+def get_function_body_lines(source: str) -> list[str] | None:
     """
     Takes a `declare -f` dump ("<name> ()\\n{\\n ... \\n}"); returns its
     body, one stripped statement per line without a trailing ";". None
@@ -239,7 +239,7 @@ def function_body_lines(source: str) -> list[str] | None:
     return body
 
 
-def function_header_name(source: str) -> str | None:
+def get_function_header_name(source: str) -> str | None:
     """
     Takes a `declare -f` dump; returns the function name of its header
     line ("<name> ()", see _FUNC_HEADER_RE), or None when the source is
@@ -274,13 +274,13 @@ def split_function_blocks(code: str) -> list[str]:
 def join_verbatim_body_lines(lines: list[str]) -> str:
     """
     Takes the lines of a verbatim function body (see
-    verbatim_function_body_lines); returns them joined into text, without
+    get_verbatim_function_body_lines); returns them joined into text, without
     the blank lines at either end and without the indentation that every
     line shares.
     """
     # Only whole blank lines are trimmed: a str.strip() would also eat the
     # indentation of the first line kept (the normalized
-    # "\n".join(body).strip() is safe only because function_body_lines
+    # "\n".join(body).strip() is safe only because get_function_body_lines
     # strips every line, which a verbatim body must not be)
     start = 0
     end = len(lines)
@@ -295,7 +295,7 @@ def join_verbatim_body_lines(lines: list[str]) -> str:
     return textwrap.dedent("\n".join(lines[start:end]))
 
 
-def verbatim_function_body_lines(source: str) -> list[str] | None:
+def get_verbatim_function_body_lines(source: str) -> list[str] | None:
     """
     Takes the original source of a function (see
     doc_mod.run_get_verbatim_func_source), which comment lines may
@@ -303,7 +303,7 @@ def verbatim_function_body_lines(source: str) -> list[str] | None:
     indentation, comments and any trailing ";". None when no header
     ("<name> ()", see _FUNC_HEADER_RE) is found or what follows it is not
     the "{\\n...\\n}" shape (e.g. "name() { ... }" on one line, or a body
-    without braces); the caller then falls back to function_body_lines on
+    without braces); the caller then falls back to get_function_body_lines on
     the `declare -f` source, as if the original source were unavailable.
     """
     # The header is found by its shape, not taken from the first line: a

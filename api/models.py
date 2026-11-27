@@ -69,7 +69,7 @@ class ProgramOption(BaseModel):
     # sourced option is an ordinary literal once resolved: this is
     # define-time provenance only, the same kind of thing commandLine
     # already captures for cmdline-sourced options. Mutually exclusive
-    # with commandLine (see script_generation.py's _option_definition_line).
+    # with commandLine (see script_generation.py's _write_option_definition_lines).
     # When true, `value` holds the spec attribute's name (e.g. "cpus"),
     # not its runtime value: mirroring how a "shared_dir"-channel
     # option's `value` holds the shared directory's name rather than its
@@ -80,7 +80,7 @@ class ProgramOption(BaseModel):
     # for a fanout family (a label ending in "-ith"). None means the
     # family counts the tasks of the generator at the other end of its
     # connections; see script_generation.py's _is_fanout_label/
-    # _fanout_definition_lines/_fanout_count_process.
+    # _write_fanout_definition_lines/_find_fanout_count_process.
     countSourceOptionId: Optional[str] = None
     # A task shaping option: a command line option that only the options
     # handler of the process reads (arrayCode, generatorSizeCode or the
@@ -127,7 +127,7 @@ class AdditionalSpecs(BaseModel):
     alias: Optional[str] = None
     # Only meaningful alongside "alias" or "externalAlias" (mutually
     # exclusive with each other, see script_generation.py's
-    # _additional_specs_str): renames this process's own option labels
+    # _format_additional_specs): renames this process's own option labels
     # (fromLabel) into the ones the aliased implementation expects
     # (toLabel) before delegating, via the engine's "alias_opt_map"
     # process spec attribute (see debasher::_add_debasher_alias_process

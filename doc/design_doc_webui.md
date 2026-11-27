@@ -1996,7 +1996,7 @@ by the language. A Bash function is embedded in the module, since it relies on
 the library of the engine (`read_opt_value_from_func_args` and the rest),
 which a script run on its own would not have. A process file of another
 language is referred to as an external alias and run as it is
-(`with_code_files_referenced` in `script_generation.py`), which at run
+(`refer_to_code_files` in `script_generation.py`), which at run
 time is what a heredoc function does (the interpreter given the code and
 `"$@"`, against the interpreter given the file and `"$@"`), and lets the
 file import a module beside it; for such a file, `code` and `script` differ

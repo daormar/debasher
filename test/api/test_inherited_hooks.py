@@ -12,7 +12,7 @@ from api.resident_node_code import NODE_HOOKS
 
 @pytest.mark.parametrize("kind", ["ProgramLauncher", "DirectoryWatcher"])
 def test_every_hook_of_a_class_of_the_library_is_read_with_its_signature(kind):
-    hooks = inherited_hooks.inherited_hooks(kind)
+    hooks = inherited_hooks.read_inherited_hooks(kind)
 
     assert set(hooks) == {field for field, _, _ in NODE_HOOKS}
     for field, hook, params in NODE_HOOKS:
@@ -22,22 +22,22 @@ def test_every_hook_of_a_class_of_the_library_is_read_with_its_signature(kind):
 
 
 def test_the_code_is_the_one_the_node_runs():
-    hooks = inherited_hooks.inherited_hooks("ProgramLauncher")
+    hooks = inherited_hooks.read_inherited_hooks("ProgramLauncher")
 
     assert "self._register(packet)" in hooks["processData"]
     assert '"announced"' in hooks["captureNodeState"]
 
 
 def test_a_node_kind_whose_class_implements_no_hook_inherits_nothing():
-    assert inherited_hooks.inherited_hooks("FBPProcess") == {}
-    assert inherited_hooks.inherited_hooks("Supervisor") == {}
+    assert inherited_hooks.read_inherited_hooks("FBPProcess") == {}
+    assert inherited_hooks.read_inherited_hooks("Supervisor") == {}
 
 
 def test_a_runtime_library_that_is_not_found_is_an_error(monkeypatch):
     monkeypatch.setattr(paths, "find_runtime_module", lambda name: None)
 
     with pytest.raises(inherited_hooks.InheritedHooksError, match="not found"):
-        inherited_hooks.inherited_hooks("ProgramLauncher")
+        inherited_hooks.read_inherited_hooks("ProgramLauncher")
 
 
 def test_the_installed_library_comes_first(tmp_path, monkeypatch):
@@ -47,7 +47,7 @@ def test_the_installed_library_comes_first(tmp_path, monkeypatch):
     monkeypatch.setenv("DEBASHER_WEBUI_PYTHON_DIR", str(tmp_path))
 
     assert paths.find_runtime_module("debasher_runtime_launcher.py") == tmp_path / "debasher_runtime_launcher.py"
-    assert inherited_hooks.inherited_hooks("ProgramLauncher") == {
+    assert inherited_hooks.read_inherited_hooks("ProgramLauncher") == {
         "observe": "def observe(self):\n    return 'installed'"
     }
 

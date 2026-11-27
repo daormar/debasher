@@ -13,7 +13,7 @@ from ..resident_import import preamble_node_kinds, reuse_node
 from ..markdown_parsing import (
     ProcessInfo,
     ProcessInfoOption,
-    function_header_name,
+    get_function_header_name,
     parse_proc_info_markdown,
     split_function_blocks,
 )
@@ -172,10 +172,10 @@ def _get_proc_info(
     if not info.description and not info.options and not info.code:
         return None
 
-    return info.copy(update={"code": _verbatim_code(info.code, preamble, program_env_vars)})
+    return info.copy(update={"code": _get_verbatim_code(info.code, preamble, program_env_vars)})
 
 
-def _verbatim_code(code: str, preamble: str, program_env_vars: dict[str, str]) -> str:
+def _get_verbatim_code(code: str, preamble: str, program_env_vars: dict[str, str]) -> str:
     """
     Best-effort upgrade of a process's `declare -f`-derived `code` (see
     _get_proc_info) to its exact original source -- comments and
@@ -200,7 +200,7 @@ def _verbatim_code(code: str, preamble: str, program_env_vars: dict[str, str]) -
 
     upgraded_blocks = []
     for block in split_function_blocks(code):
-        funcname = function_header_name(block)
+        funcname = get_function_header_name(block)
         verbatim = (
             _run_preamble_tool(_GET_VERBATIM_FUNC_SOURCE_SCRIPT, preamble, program_env_vars, funcname)
             if funcname
@@ -346,7 +346,7 @@ def get_inherited_hooks(request: InheritedHooksRequest) -> InheritedHooksRespons
     next to each hook: a body given for the hook replaces it.
     """
     try:
-        return InheritedHooksResponse(hooks=inherited_hooks.inherited_hooks(request.kind))
+        return InheritedHooksResponse(hooks=inherited_hooks.read_inherited_hooks(request.kind))
     except inherited_hooks.InheritedHooksError as exc:
         return InheritedHooksResponse(error=str(exc))
 

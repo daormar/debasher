@@ -649,7 +649,7 @@ export function findGroupsTouchedBy(program: Program, edits: EditOp[]): TouchedG
     // An edit touches the group of a process whose definition it changes or
     // that it removes, and that of the target of an edge it adds or removes:
     // the definition of a connected input lives in the function of its
-    // target (see _option_definition_line in api/script_generation.py)
+    // target (see _write_option_definition_lines in api/script_generation.py)
     const touched = (() => {
       switch (edit.op) {
         case "removeProcess":

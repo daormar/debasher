@@ -80,7 +80,7 @@ function fanoutOptionsOf(process: ProgramProcess): ProgramOption[] {
 // "<base>1", ... (never the "-outf-ith" label itself). With a count source
 // option, as many as its value, which the template has already read into
 // the identifier countId; without one, as many as the tasks of the process
-// at the other end of its connections (see _fanout_count_process in
+// at the other end of its connections (see _find_fanout_count_process in
 // api/script_generation.py), a number that the task does not receive, so
 // countId is null and the template counts the options of the family among
 // its arguments.

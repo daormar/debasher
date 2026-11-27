@@ -27,7 +27,7 @@ class InheritedHooksError(Exception):
     """The runtime library could not be found or read."""
 
 
-def inherited_hooks(kind: str) -> dict[str, str]:
+def read_inherited_hooks(kind: str) -> dict[str, str]:
     """
     {field of NodeCode: source of the method} for each hook that the class
     of `kind` defines, with its signature and its docstring, dedented. Empty
