@@ -215,17 +215,11 @@ def parse_code(lines: list[str]) -> tuple[ProcessLanguage, str]:
 
 def function_body_lines(source: str) -> list[str] | None:
     """
-    Strips a `declare -f` dump ("<name> ()\\n{\\n ... \\n}") down to its
-    body, one stripped statement per line. None if the source doesn't
-    have that exact three-part shape (header, opening brace, closing
-    brace): declare -f always produces it, so this only trips on
-    malformed/truncated input.
-
-    declare -f also reprints every simple statement with its trailing
-    ";" statement terminator, even when the original source had one
-    statement per line and never needed it (bash normalizes this): so
-    a single trailing ";" is stripped from each line here rather than
-    threading that through every regex below.
+    Takes a `declare -f` dump ("<name> ()\\n{\\n ... \\n}"); returns its
+    body, one stripped statement per line without a trailing ";". None
+    when the source lacks that shape of header, opening brace and closing
+    brace, which declare -f always writes, so only for a malformed or
+    truncated source.
     """
     lines = source.splitlines()
     if len(lines) < 3:
@@ -236,6 +230,9 @@ def function_body_lines(source: str) -> list[str] | None:
     body = []
     for line in lines[2:-1]:
         stripped = line.strip()
+        # declare -f ends every simple statement with ";", even one alone
+        # on its line in the original source: stripped here once rather
+        # than in every regex that reads the body
         if stripped.endswith(";"):
             stripped = stripped[:-1].rstrip()
         body.append(stripped)
@@ -244,14 +241,14 @@ def function_body_lines(source: str) -> list[str] | None:
 
 def function_header_name(source: str) -> str | None:
     """
-    Pulls the function name out of a `declare -f` dump's own header line
-    ("<name> ()", see _FUNC_HEADER_RE): this is the *actual*, fully
-    resolved name debasher::_search_process_func found (a process's exec
-    function, an alias target's, a method's, an option-handler's, ...),
-    so it's what should be handed to
-    doc_mod.run_get_verbatim_func_source rather than re-deriving it from
-    the process name and a guessed suffix.
+    Takes a `declare -f` dump; returns the function name of its header
+    line ("<name> ()", see _FUNC_HEADER_RE), or None when the source is
+    empty or its first line is no such header.
     """
+    # This is the name that debasher::_search_process_func resolved (of
+    # an exec function, an alias target, a method, an option handler):
+    # the one to give doc_mod.run_get_verbatim_func_source, rather than a
+    # name derived from the process name and a guessed suffix
     if not source:
         return None
     match = _FUNC_HEADER_RE.match(source.splitlines()[0])
@@ -260,19 +257,15 @@ def function_header_name(source: str) -> str | None:
 
 def split_function_blocks(code: str) -> list[str]:
     """
-    Splits a "Process Implementation" code fence back into its
-    individual per-function `declare -f` dumps. debasher::_show_proc_
-    implem_bash_func (engine/debasher_lib_proc_doc.sh) pulls in any
-    same-script helper function the process's exec function calls
-    alongside it, one blank line apart, exec function always last: so
-    a process with no such helpers still round-trips here as a single-
-    element list.
-
-    Splitting on blank lines is safe because `declare -f` never emits
-    one inside a function body (it reprints one statement per line with
-    no blank-line separators of its own): only between the dumps this
-    concatenates, exactly like this splits back apart.
+    Takes the code of a "Process Implementation" code fence; returns its
+    `declare -f` dumps, one per function (a single one for a process with
+    no helpers), or an empty list for empty code.
     """
+    # debasher::_show_proc_implem_bash_func (engine/debasher_lib_proc_doc.sh)
+    # writes each helper of the same script that the exec function calls,
+    # then the exec function, one blank line apart. declare -f writes no
+    # blank line between the statements of a body, so a blank line
+    # separates two dumps
     if not code:
         return []
     return [block for block in code.split("\n\n") if block.strip()]
@@ -280,59 +273,47 @@ def split_function_blocks(code: str) -> list[str]:
 
 def join_verbatim_body_lines(lines: list[str]) -> str:
     """
-    Joins a verbatim function body (see verbatim_function_body_lines)
-    back into text, trimming only whole blank lines off either end.
-    Never a plain str.strip(), which would also eat the first
-    remaining line's own leading indentation (the normalized
-    `declare -f` equivalent, "\\n".join(body).strip(), is safe there only
-    because function_body_lines already stripped every line
-    individually, which a verbatim body must not be).
-
-    The indentation every line shares (the body's own indentation inside
-    its function) is removed, keeping only the relative indentation
-    within the body: script_generation.py indents a stored body again
-    when it wraps it back into a function (see _indent_block), so a body
-    stored with its original indentation would gain one more level on
-    every import and generation.
+    Takes the lines of a verbatim function body (see
+    verbatim_function_body_lines); returns them joined into text, without
+    the blank lines at either end and without the indentation that every
+    line shares.
     """
+    # Only whole blank lines are trimmed: a str.strip() would also eat the
+    # indentation of the first line kept (the normalized
+    # "\n".join(body).strip() is safe only because function_body_lines
+    # strips every line, which a verbatim body must not be)
     start = 0
     end = len(lines)
     while start < end and not lines[start].strip():
         start += 1
     while end > start and not lines[end - 1].strip():
         end -= 1
+    # Only the relative indentation within the body is kept:
+    # script_generation.py indents a stored body again when it wraps it in
+    # a function (see _indent_block), so the original indentation would
+    # gain one more level on every import and generation
     return textwrap.dedent("\n".join(lines[start:end]))
 
 
 def verbatim_function_body_lines(source: str) -> list[str] | None:
     """
-    Like function_body_lines, but for a verbatim source string (see
-    doc_mod.run_get_verbatim_func_source) rather than a `declare -f`
-    dump: strips the header/opening-brace/closing-brace shape down to
-    the body, but keeps every body line exactly as written (no
-    stripping, no trailing-";" removal) since the whole point of a
-    verbatim source is to preserve the author's own indentation and
-    comments.
-
-    Unlike function_body_lines, the header isn't assumed to be on the
-    very first line: a verbatim source may carry a leading "# ..."
-    doc-comment block ahead of it (see
-    debasher::_get_verbatim_func_source), so this locates the header by
-    its own "name ()" shape (_FUNC_HEADER_RE) first, dropping any
-    comment lines before it: a doc-comment describes the *original*
-    function, which is meaningless once its body is spliced into a
-    freshly synthesized one (see script_generation.py's
-    _add_method_body_func/_add_array_opts_func/
-    _add_generate_opts_size_func, the only callers that use this rather
-    than embedding a verbatim source whole).
-
-    None whenever no such header can be found, or what follows it isn't
-    the exact "{\\n...\\n}" shape (e.g. "name() { ... }" all on the
-    header's own line, or a brace-less single-statement body): callers
-    should fall back to function_body_lines on the `declare -f` version
-    of the same function in that case, same as if the verbatim source
-    were unavailable at all.
+    Takes the original source of a function (see
+    doc_mod.run_get_verbatim_func_source), which comment lines may
+    precede; returns the lines of its body exactly as written, with their
+    indentation, comments and any trailing ";". None when no header
+    ("<name> ()", see _FUNC_HEADER_RE) is found or what follows it is not
+    the "{\\n...\\n}" shape (e.g. "name() { ... }" on one line, or a body
+    without braces); the caller then falls back to function_body_lines on
+    the `declare -f` source, as if the original source were unavailable.
     """
+    # The header is found by its shape, not taken from the first line: a
+    # doc comment may come before it (see
+    # debasher::_get_verbatim_func_source), and is dropped, since it
+    # describes the original function and means nothing once the body is
+    # spliced into a newly written one (script_generation.py's
+    # _add_method_body_func, _add_array_opts_func and
+    # _add_generate_opts_size_func, which use the body, not the whole
+    # source)
     lines = source.splitlines()
     header_index = next((i for i, line in enumerate(lines) if _FUNC_HEADER_RE.match(line)), None)
     if header_index is None:

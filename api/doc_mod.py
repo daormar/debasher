@@ -56,24 +56,21 @@ def run_doc_mod(
     flags: tuple[str, ...] = DEFAULT_FLAGS,
 ) -> str:
     """
-    Run debasher_doc_mod over `script_path` and return its Markdown
-    documentation. `flags` selects which "## Shared Directories"/
-    "### <section>" blocks it prints (see engine/debasher_doc_mod's
-    usage): defaults to every section (shared directories, options,
-    option handler, implementation, specs); pass a narrower tuple (e.g.
-    ("--show-impl",)) when the caller only needs one of them, to skip
-    the rest of the work debasher_doc_mod would otherwise do.
-
-    `debasher_mod_dir`, if given, is forwarded as DEBASHER_MOD_DIR so
-    the script's own `load_debasher_module` calls (for shared modules
-    outside its own directory) can resolve: mirroring how
-    routers/execution.py's _debasher_env and routers/processes.py's
-    _run_preamble_tool forward it from a program's own envVars.
+    Takes the path of a module, the DEBASHER_MOD_DIR to run with and the
+    flags of debasher_doc_mod that select the sections it prints (by
+    default every one: shared directories, options, option handler,
+    implementation, specs; a narrower tuple such as ("--show-impl",) saves
+    the work of the others); returns the Markdown that debasher_doc_mod
+    prints. Raises RuntimeError when the tool is missing, times out or
+    fails.
     """
     tool = paths.find_bin_tool(_DOC_MOD_TOOL_NAME)
     if tool is None:
         raise RuntimeError(f"{_DOC_MOD_TOOL_NAME} tool not found")
 
+    # For the load_debasher_module calls of the script (modules outside its
+    # own directory), as routers/execution.py's _debasher_env and
+    # routers/processes.py's _run_preamble_tool forward it
     env = os.environ.copy()
     env["DEBASHER_MOD_DIR"] = debasher_mod_dir
 
@@ -98,22 +95,13 @@ def run_doc_mod(
 
 def run_get_proc_info(script_path: Path, process_name: str, debasher_mod_dir: str = "") -> str:
     """
-    Run debasher_get_proc_info over `script_path` for `process_name` and
-    return its Markdown documentation (markdown_parsing.
-    parse_proc_info_markdown parses it directly, same as run_doc_mod's
-    per-process chunks).
-
-    Unlike run_doc_mod, this never runs `script_path`'s own module
-    "_program" function or registers any process via
-    add_debasher_process: it calls
-    debasher::_show_process_documentation directly for the one process
-    name given, so it works on a file that declares no processes of its
-    own at all (e.g. just a program's preamble, or a single process's
-    own code in isolation) and can't fail just because some other,
-    unrelated process in a full script has no implementation (see
-    debasher::_add_debasher_regular_process in
-    engine/debasher_lib_programs.sh, which add_debasher_process (and so
-    only a real "_program" run) would otherwise enforce).
+    Takes the path of a script, the name of a process it defines and the
+    DEBASHER_MOD_DIR to run with; returns the Markdown documentation of
+    that process (for markdown_parsing.parse_proc_info_markdown). The
+    script need not have a _program function, nor register any process
+    (a preamble alone, or the code of one process, will do), and another
+    process without implementation does not make it fail. Raises
+    RuntimeError when the tool is missing, times out or fails.
     """
     tool = paths.find_libexec_tool(_GET_PROC_INFO_TOOL_NAME)
     if tool is None:
@@ -122,6 +110,10 @@ def run_get_proc_info(script_path: Path, process_name: str, debasher_mod_dir: st
     env = os.environ.copy()
     env["DEBASHER_MOD_DIR"] = debasher_mod_dir
 
+    # debasher_get_proc_info calls debasher::_show_process_documentation for
+    # this one process, without running _program: the check that every
+    # process has an implementation (debasher::_add_debasher_regular_process
+    # in engine/debasher_lib_programs.sh) belongs to add_debasher_process
     try:
         result = subprocess.run(
             [str(tool), str(script_path), process_name],
@@ -145,29 +137,19 @@ def run_get_verbatim_func_source(
     script_path: Path, funcname: str, debasher_mod_dir: str = ""
 ) -> str | None:
     """
-    Run debasher_get_verbatim_func_source over `script_path` for
-    `funcname` and return its exact original source text -- comments and
-    indentation intact -- or None if it couldn't be recovered (tool
-    missing, funcname not found, timeout, or the file it actually turned
-    out to be defined in couldn't be sliced -- see
-    debasher::_get_verbatim_func_source in
-    engine/debasher_lib_utils.sh for when that happens).
+    Takes the path of a script, the exact name of a function (as the
+    header of its `declare -f` dump gives it: no resolution of process
+    methods, aliases or ext_alias, unlike debasher_get_proc_info) and the
+    DEBASHER_MOD_DIR to run with; returns the verbatim source of that
+    function, comments and indentation intact, or None when it cannot be
+    recovered (tool missing, function not found, timeout, or a file that
+    debasher::_get_verbatim_func_source in engine/debasher_lib_utils.sh
+    cannot slice).
 
-    `funcname` must already be the exact, fully resolved function name
-    (e.g. pulled from the header line of a `declare -f` dump this same
-    caller also fetched, via markdown_parsing._function_header_name) --
-    this never does any process/method-name resolution of its own (no
-    DEBASHER_PROCESS_METHODS suffix search, no alias/ext_alias
-    dispatch), unlike debasher_get_proc_info.
-
-    This is a best-effort enhancement over the `declare -f` source
-    markdown_parsing.parse_code/parse_methods_with_code/
-    parse_option_handler already recover from run_doc_mod/
-    run_get_proc_info -- callers should keep using that as the fallback
-    (and as the only source for anything that needs `declare -f`'s
-    predictable one-statement-per-line shape, e.g. option_handler_import.
-    py's grammar matching), swapping in this verbatim text only for
-    fields that are stored and re-embedded byte for byte.
+    Callers keep the `declare -f` source as the fallback, and as the only
+    source for what needs its one statement per line (the grammar of
+    option_handler_import.py): the verbatim text is for fields stored and
+    written back byte for byte.
     """
     tool = paths.find_libexec_tool(_GET_VERBATIM_FUNC_SOURCE_TOOL_NAME)
     if tool is None:
@@ -221,12 +203,11 @@ def _parse_bullet_section(
 
 def parse_all_shared_dirs_markdown(markdown: str) -> list[str]:
     """
-    Parse the output of run_doc_mod_all_shared_dirs: every shared
-    directory reachable from a program (the module named after -m plus
-    every module it loads, transitively, see
-    debasher::_show_all_program_shared_dirs), as opposed to
-    parse_module_markdown's `shared_dirs`, which is scoped to the named
-    module's own declarations only.
+    Takes the Markdown of debasher_doc_mod --show-all-shdirs; returns the
+    names of every shared directory reachable from the program (its module
+    and every module it loads, transitively, see
+    debasher::_show_all_program_shared_dirs), unlike the `shared_dirs` of
+    parse_module_markdown, which are those the module itself defines.
     """
     return [
         m.group("name").strip()
@@ -236,14 +217,12 @@ def parse_all_shared_dirs_markdown(markdown: str) -> list[str]:
 
 def parse_all_envvars_markdown(markdown: str) -> dict[str, str]:
     """
-    Parse the output of debasher_doc_mod --show-all-envvars: every
-    variable newly bound while sourcing the module (plus every module it
-    loads, transitively) (see debasher::_show_all_program_envvars)
-    as opposed to parse_resolved_vars_markdown, which requires already
-    knowing the name to look up. Used by script_generation.get_all_envvars
-    against a program's own (possibly stubbed, see there) generated
-    script, run with only this one flag, so no other "## ..." section
-    precedes it: see _parse_bullet_section.
+    Takes the Markdown of debasher_doc_mod run with --show-all-envvars
+    alone (no other "## ..." section before it, see _parse_bullet_section);
+    returns each variable newly bound while sourcing the module and every
+    module it loads, transitively (see debasher::_show_all_program_envvars),
+    mapped to its value. Unlike parse_resolved_vars_markdown, it needs no
+    names to look up.
     """
     return {
         m.group("name").strip(): m.group("value")
@@ -264,13 +243,13 @@ def parse_resolved_vars_markdown(markdown: str) -> dict[str, str]:
 
 def run_doc_mod_all_shared_dirs(script_path: Path, debasher_mod_dir: str = "") -> list[str]:
     """
-    Return every shared directory reachable from `script_path`'s
-    program: its own plus every module it `load_debasher_module`s,
-    transitively (--show-all-shdirs). Runs debasher_doc_mod with only
-    that one flag, since the caller typically only wants this set on
-    its own (e.g. to cross-check a resolved shared-dir name from
-    run_doc_mod_resolve_vars).
+    Takes the path of a module and the DEBASHER_MOD_DIR to run with;
+    returns every shared directory reachable from its program: its own and
+    those of every module it loads, transitively. Raises RuntimeError as
+    run_doc_mod does.
     """
+    # The flag alone: callers want this set by itself (to check a shared
+    # directory name resolved by run_doc_mod_resolve_vars)
     markdown = run_doc_mod(script_path, debasher_mod_dir, flags=("--show-all-shdirs",))
     return parse_all_shared_dirs_markdown(markdown)
 
@@ -279,21 +258,17 @@ def run_doc_mod_resolve_vars(
     script_path: Path, names: list[str] | tuple[str, ...], debasher_mod_dir: str = ""
 ) -> dict[str, str]:
     """
-    Resolve each name in `names` to its value once `script_path`'s
-    module (and everything it loads) has been sourced, via
-    debasher_doc_mod --resolve-var. This is a plain bash
-    indirect-expansion read (`${!name}`), not a function call, so it
-    carries no more execution risk than any other run_doc_mod call:
-    important since `script_path` can be caller-supplied (see
-    routers/programs.py's import endpoint).
-
-    Used by program_import.py to resolve a bare-variable argument to
-    get_absolute_shdirname (e.g. `` `get_absolute_shdirname
-    ${SOME_BASENAME}` ``) to the literal directory name it names,
-    without ever executing the process function that contains it.
+    Takes the path of a module, the names of variables and the
+    DEBASHER_MOD_DIR to run with; returns each name mapped to its value
+    once the module and every module it loads are sourced ("" for a name
+    never set), or {} without names. Raises RuntimeError as run_doc_mod
+    does.
     """
     if not names:
         return {}
+    # --resolve-var reads `${!name}`, calling no function, so it adds no
+    # risk to that of any run_doc_mod call, though `script_path` can come
+    # from the client (the import endpoint in routers/programs.py)
     flags = tuple(flag for name in names for flag in ("--resolve-var", name))
     markdown = run_doc_mod(script_path, debasher_mod_dir, flags=flags)
     return parse_resolved_vars_markdown(markdown)
@@ -316,19 +291,20 @@ def _parse_module_section_value(markdown: str, title: str) -> str | None:
 
 def parse_program_type(markdown: str) -> str:
     """
-    The program type that debasher_doc_mod prints in the "## Program Type"
-    section of a module, the one that the engine resolved: "resident", or
-    "general" for a module without the section or with any other type.
+    Takes the Markdown of debasher_doc_mod for a module; returns the
+    program type that the engine resolved, from its "## Program Type"
+    section: "resident", or "general" without the section or for any
+    other type.
     """
     return "resident" if _parse_module_section_value(markdown, "Program Type") == "resident" else "general"
 
 
 def parse_program_durability(markdown: str) -> str:
     """
-    The durability mode that debasher_doc_mod prints in the "## Durability"
-    section of a resident module (see "The non-durable mode" in
-    doc/design_doc_resident.md): "non-durable", or "durable" for a module
-    without the section or with any other value.
+    Takes the Markdown of debasher_doc_mod for a module; returns the
+    durability mode of its "## Durability" section (see "The non-durable
+    mode" in doc/design_doc_resident.md): "non-durable", or "durable"
+    without the section or for any other value.
     """
     return "non-durable" if _parse_module_section_value(markdown, "Durability") == "non-durable" else "durable"
 
@@ -337,17 +313,15 @@ def parse_module_markdown(
     markdown: str,
 ) -> tuple[str, str, list[str], list[tuple[str, str]]]:
     """
-    Split debasher_doc_mod's output into the module name, its
-    description, the names listed under its "## Shared Directories"
-    section (present only when debasher_doc_mod was run with
-    --show-shdirs, see debasher::_show_module_shared_dirs in
-    engine/debasher_lib_modules.sh, which lists one "- `<name>`" bullet
-    per directory the module itself defines directly), and a (process
-    name, per-process Markdown) pair for each "## <process>" section:
-    each of which markdown_parsing.parse_proc_info_markdown can parse on
-    its own, exactly as it does for a single-process
-    debasher_get_proc_info block. Any other module section (see
-    _MODULE_SECTION_TITLES, e.g. "## Program Type") is skipped.
+    Takes the Markdown of debasher_doc_mod for a module; returns its name,
+    its description, the shared directories the module itself defines
+    (the "- `<name>`" bullets of "## Shared Directories", printed only
+    with --show-shdirs, see debasher::_show_module_shared_dirs in
+    engine/debasher_lib_modules.sh) and a (process name, Markdown) pair
+    per "## <process>" section, each one for
+    markdown_parsing.parse_proc_info_markdown as a debasher_get_proc_info
+    block is. The other module sections (_MODULE_SECTION_TITLES) are
+    skipped.
     """
     name = ""
     description_lines: list[str] = []

@@ -220,28 +220,18 @@ def _strip_one_quote_layer(text: str) -> str:
 
 def _resolve_embedded_refs(expr: str, locals_table: dict[str, str], known_local_names: set[str]) -> str | None:
     """
-    Substitutes every ${name}/$name occurrence *embedded* in `expr` (as
-    opposed to a bare whole-string reference, see _VAR_REF_RE) that
-    names an already-resolved local with that local's own (already
-    self-contained) text: e.g. geno-debasher's
-    `local abs_datadir=`get_absolute_shdirname "${DATADIR_BASENAME}"``
-    then `local outfile="${abs_datadir}"/out.bam`: without this, a
-    define_opt using `$outfile` as its value would inline "${abs_datadir}"/out.bam
-    verbatim: a dangling reference, since script_generation.py never
-    re-emits a local's own declaration, only the option value ultimately
-    built from it.
-
-    Returns None if `expr` embeds a reference to a *different* local
-    name that wasn't itself resolved this way (known to be a local at
-    all, i.e. in `known_local_names`, but not in `locals_table`):
-    leaving that reference as literal text would dangle the same way, so
-    the caller must reject the whole body rather than guess. A reference
-    to anything else (a header arg, such as cmdline, process_spec,
-    process_name, process_outdir or task_idx, or a genuinely global name
-    sourced from elsewhere) is left untouched either way, since those are
-    equally available once regenerated; they're just never local-scoped to the
-    function.
+    Takes an expression, the resolved locals (name to self-contained text)
+    and the names of every local seen so far; returns the expression with
+    each ${name} or $name in it that names a resolved local replaced by
+    the text of that local, or None when it references a known local that
+    could not be resolved. Any other name is left as it is.
     """
+    # Script generation never writes the declaration of a local, only the
+    # option value built from it, so a reference to a local left as text
+    # would dangle: e.g. geno-debasher's
+    # `local abs_datadir=`get_absolute_shdirname "${DATADIR_BASENAME}"``
+    # then `local outfile="${abs_datadir}"/out.bam`, with `$outfile` as
+    # the value of a define_opt
     unresolved = False
 
     def substitute(match: re.Match) -> str:
@@ -249,8 +239,13 @@ def _resolve_embedded_refs(expr: str, locals_table: dict[str, str], known_local_
         name = match.group("braced") or match.group("bare")
         if name in locals_table:
             return locals_table[name]
+        # A local that could not be resolved would dangle the same way:
+        # the caller rejects the whole body rather than guess
         if name in known_local_names:
             unresolved = True
+        # A header argument (cmdline, process_spec, process_name,
+        # process_outdir, task_idx) or a global sourced from elsewhere:
+        # as available once the function is generated again
         return match.group(0)
 
     resolved = _EMBEDDED_VAR_RE.sub(substitute, expr)
@@ -261,19 +256,17 @@ def _chase_local_value(
     value_text: str, locals_table: dict[str, str], known_local_names: set[str]
 ) -> tuple[str, bool]:
     """
-    Resolves every local reference in a define_opt/define_fifo_opt value
-    token: whether it's a *bare* whole-string reference (e.g. "$outfile",
-    the common case, produced by chasing an intermediate local per
-    _LOCAL_ASSIGN_RE) or one *embedded* alongside other literal text (e.g.
-    "${abs_datadir}/normal.bam", skipping the intermediate local): into
-    self-contained text, via _resolve_embedded_refs (a bare reference is
-    just the embedded case spanning the whole string). Returns
-    (value_text, False) instead (the caller must reject the whole body)
-    if the token references a local that itself couldn't be resolved to
-    something self-contained: leaving that reference as literal text
-    would dangle, since script_generation.py never re-emits a local's own
-    declaration.
+    Takes the text of a value token of a define_opt or define_fifo_opt
+    call, the resolved locals and the names of every known local; returns
+    (the text with every local reference resolved, True), or (the text
+    unchanged, False) when it references a local that could not be
+    resolved, for which the caller rejects the whole body.
     """
+    # A bare reference ("$outfile", to a local of its own, see
+    # _LOCAL_ASSIGN_RE) is the embedded case ("${abs_datadir}/normal.bam")
+    # spanning the whole token, so one resolution covers both. Left as
+    # text, an unresolved one would dangle: script generation never
+    # writes the declaration of a local
     resolved = _resolve_embedded_refs(value_text, locals_table, known_local_names)
     if resolved is None:
         return value_text, False
@@ -362,23 +355,17 @@ _PROCSPEC_SCAN_RE = re.compile(
 
 def _tokenize(args: str) -> list[tuple[str, bool]]:
     """
-    Splits a call's argument text into (text, is_literal) pairs.
-    Double-quoted text with no "$"/backtick inside is literal: usable
-    as a static label/proc/opt name; anything else (bare words,
-    interpolated strings) is not, but its raw text is still returned
-    since a value argument (unlike a label/proc/opt one) is carried
-    through unevaluated regardless of literalness.
-
-    Adjacent matches with no gap between them (e.g. "${abs_datadir}"/out.bam,
-    a quoted piece directly concatenated with a bare one, no space) are one
-    shell word, not two: merged into a single (non-literal) token so a
-    later embedded-reference resolution (_resolve_embedded_refs) sees the
-    whole value at once, same as if it had all been written inside one
-    pair of quotes.
+    Takes the argument text of a call; returns its shell words as
+    (text, is_literal) pairs, literal only for a double-quoted word with
+    no "$" or backtick in it. Pieces with no space between them are
+    merged into one non-literal word.
     """
     tokens: list[tuple[str, bool]] = []
     prev_end: int | None = None
     for match in _TOKEN_RE.finditer(args):
+        # Only a literal can be a static label, process or option name;
+        # any other word (a bare word, an interpolated string) still keeps
+        # its text, since a value argument is carried through unevaluated
         if match.group("q") is not None:
             text = match.group("q")
             is_literal = "$" not in text and "`" not in text
@@ -386,6 +373,9 @@ def _tokenize(args: str) -> list[tuple[str, bool]]:
             text = match.group("bare")
             is_literal = False
 
+        # Pieces with no gap between them ("${abs_datadir}"/out.bam) are
+        # one shell word: merged, so that _resolve_embedded_refs sees the
+        # whole value at once, as if written inside one pair of quotes
         if tokens and match.start() == prev_end:
             prev_text, _ = tokens[-1]
             tokens[-1] = (prev_text + text, False)
@@ -508,20 +498,15 @@ def _try_parse_fanout_block(
     body: list[str], start: int
 ) -> tuple[int, str, str | None, str | None, str | None, ConnectionRef | None, bool] | None:
     """
-    Recognizes one fanout-family block (see the comment above
-    _FANOUT_COUNT_RE) starting at body[start]. Returns (lines consumed,
-    fanout option label (e.g. "-outf-ith"), count-source option label
-    (e.g. "-w") or None, the process whose number of tasks counts the
-    family or None (see _parse_fanout_count), literal value text or None,
-    ConnectionRef or None, is a fifo name rather than a plain value); the
-    value/connection pair is mutually exclusive, matching
-    define_opt/define_fifo_opt (scatter) vs define_opt_from_proc_task_out
-    (gather, connected to an array-mode process's per-task output)
-    respectively: the last element is only ever True for a
-    define_fifo_opt scatter (see
-    data/programs/debasher_dynamic_fanout_fifos.sh's dispatch). None if
-    body[start:] doesn't match this exact shape, leaving the caller to
-    fall back to normal single-line parsing of body[start] itself.
+    Takes a body and the index of one of its lines; returns, for a
+    fanout-family block (see the comment above _FANOUT_COUNT_RE) that
+    starts there, (lines it takes, label of the family such as "-outf-ith",
+    label of the count source option such as "-w" or None, process whose
+    number of tasks counts the family or None, value text or None,
+    ConnectionRef or None, whether the value is a fifo name). Exactly one
+    of the count source and the process is set, and one of the value and
+    the connection. None if the lines there have another shape, for the
+    caller to parse that line on its own.
     """
     count = _parse_fanout_count(body, start)
     if count is None:
@@ -551,6 +536,9 @@ def _try_parse_fanout_block(
     if len(tokens) != _CALL_TOKEN_COUNTS.get(func, -1):
         return None
 
+    # A scatter: each member takes a value, a fifo name for a
+    # define_fifo_opt (see data/programs/debasher_dynamic_fanout_fifos.sh's
+    # dispatch)
     if func in ("define_opt", "define_fifo_opt"):
         label_match = _FANOUT_BLOCK_LABEL_RE.match(tokens[0][0])
         if label_match is None or tokens[-1][0] != "optlist":
@@ -558,6 +546,8 @@ def _try_parse_fanout_block(
         fanout_label = f"{label_match.group('base')}-ith"
         return (consumed, fanout_label, count_label, count_process, tokens[1][0], None, func == "define_fifo_opt")
 
+    # A gather: each member reads the output of one task of an array-mode
+    # process
     if func == "define_opt_from_proc_task_out":
         label_match = _FANOUT_BLOCK_LABEL_RE.match(tokens[0][0])
         if (
@@ -660,20 +650,19 @@ def _record_fanout_block(state: _ParseState, fanout_match) -> None:
 
 def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, bool, str | None]:
     """
-    The positional arguments of a call, whether it is mirrored, and the
-    subpath that it gives with --subdir, if any. A
-    define_fifo_opt[_generator] call may carry one extra trailing
-    "--mirror" token beyond its ordinary positional args (see
-    script_generation.py's _option_definition_line), or a fifo tag in the
-    same place (see scan_fifo_tags, which recovers it); a
-    define_opt_from_shared_dir or define_opt_from_process_outdir call may
-    end with "--subdir <subpath>". All of them are stripped before the
-    exact positional-count check, same as every other primitive here.
+    Takes the name of a call and its tokens; returns (its positional
+    tokens, whether it carries "--mirror", the subpath it gives with
+    "--subdir" or None).
     """
+    # A define_opt_from_shared_dir or define_opt_from_process_outdir call
+    # may end with "--subdir <subpath>"
     if func in ("define_opt_from_shared_dir", "define_opt_from_process_outdir"):
         if len(tokens) >= 2 and tokens[-2] == ("--subdir", False):
             return tokens[:-2], False, tokens[-1][0]
         return tokens, False, None
+    # A define_fifo_opt[_generator] call may end with "--mirror" (see
+    # script_generation.py's _option_definition_line), or with a fifo tag
+    # in the same place (see scan_fifo_tags, which recovers it)
     tokens, mirrored = _strip_trailing_fifo_flags(func, tokens)
     return tokens, mirrored, None
 
@@ -849,36 +838,19 @@ def _parse_primitive_calls(
     initial_known_local_names: set[str] | None = None,
 ) -> _OptionFacts | None:
     """
-    Parses a function body against the closed grammar of option-
-    definition primitives, and returns what it learns of the options
-    (_OptionFacts). It is used for _define_opts (standard and, inside
-    the loop, array mode) and (per-task) _generate_opts bodies alike,
-    which all share the same call vocabulary. None means the body
-    contains something outside that grammar (control flow, a computed
-    call target, an unsupported call).
-
-    `allow_fanout_blocks` (only ever set for a "standard" _define_opts
-    body, see resolve_options_handler) additionally recognizes the
-    fanout-family block shape (see _try_parse_fanout_block).
-
-    `allow_fanout_consumer` (only ever set for an array-mode loop body
-    or a generator body, see _parse_array_define_opts and
-    _resolve_generator) additionally accepts a define_opt_from_proc_out
-    whose connected option name is "<base>${task_idx}" instead of a
-    plain literal, reconstructing it as a connection to that "standard"
-    process's "<base>-ith" fanout family.
-
-    `initial_locals`/`initial_known_local_names` seed the local-chasing
-    state (see _resolve_embedded_refs/_chase_local_value): only ever
-    set for an array-mode loop body, whose preceding arrayCode section
-    is otherwise kept opaque/verbatim (see _parse_array_define_opts):
-    without this, a local declared there (e.g. geno-debasher's
-    `local abs_splitdir=`get_absolute_shdirname ...``, used by a loop-
-    body option built as `"${abs_splitdir}"/name_${contig}.bam`) would
-    look like a genuinely global name to the loop body's own parse,
-    since it never saw the declaration: letting a dangling reference
-    to it through instead of correctly rejecting the body to "manual".
+    Takes a function body and what it may hold beyond the flat calls that
+    define options: fanout-family blocks (`allow_fanout_blocks`, see
+    _try_parse_fanout_block), a define_opt_from_proc_out whose option is
+    "<base>${task_idx}", read as a connection to the "<base>-ith" fanout
+    family of a "standard" process (`allow_fanout_consumer`), and the
+    locals declared before the body (`initial_locals`,
+    `initial_known_local_names`). Returns what the body says of the
+    options, or None when it holds something outside the grammar of those
+    calls (control flow, a computed call target, an unsupported call).
     """
+    # One grammar for every body that defines options (a standard
+    # _define_opts, the loop of an array-mode one, a _generate_opts):
+    # they all share the same calls
     state = _ParseState(
         facts=_OptionFacts(),
         locals_table=dict(initial_locals) if initial_locals else {},
@@ -912,6 +884,8 @@ def _parse_primitive_calls(
             return None
 
         func = call_match.group("func")
+        # The trailing flags go before the exact count of positional
+        # arguments is checked
         tokens, mirrored, state.subpath = _strip_trailing_flags(func, _tokenize(call_match.group("args") or ""))
         if len(tokens) != _CALL_TOKEN_COUNTS[func]:
             return None
@@ -1006,25 +980,18 @@ def _array_code_end(lines: list[str], for_index: int, normalize) -> int:
 
 def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
     """
-    Recognizes script_generation.py's exact array-mode shape (see
-    _add_array_opts_func) in a _define_opts body: the standard header
-    minus "local optlist=...", then arbitrary user code (kept verbatim
-    as the returned arrayCode), then an optional `local task_idx`, then
-    `for task_idx in "${!array[@]}"; do`, then a loop body that's itself
-    just a plain option-definition body (`local optlist=""`, a flat
-    sequence of option-definition primitives, `save_opt_list optlist`),
-    parsed by _parse_primitive_calls exactly like a standard/generator
-    body (its own header/footer-boilerplate skipping handles those two
-    lines), then `done` and nothing else.
-
-    None for anything that deviates from that (a different loop shape,
-    trailing statements after the loop, a stray non-primitive call in
-    the loop body, etc.), leaving the caller to fall back to "manual".
+    Takes the `declare -f` source of a _define_opts; returns (arrayCode,
+    what the loop body says of the options) when it has the array-mode
+    shape that script_generation.py's _add_array_opts_func writes, or None
+    for any other shape (another loop, statements after the loop, a call
+    outside the grammar in the loop body), for the caller to fall back to
+    "manual".
     """
     body = function_body_lines(source)
     if body is None:
         return None
 
+    # The header of _define_opts without "local optlist=..."
     if len(body) <= len(_ARRAY_HEADER_RES):
         return None
     for regex, line in zip(_ARRAY_HEADER_RES, body):
@@ -1032,6 +999,8 @@ def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
             return None
     rest = body[len(_ARRAY_HEADER_RES):]
 
+    # Then `for task_idx in "${!array[@]}"`, "do" on the next line, and
+    # "done" as the last line, with nothing after the loop
     for_index = next((i for i, line in enumerate(rest) if _ARRAY_FOR_RE.match(line)), None)
     if for_index is None:
         return None
@@ -1040,6 +1009,11 @@ def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
     if rest[-1] != _ARRAY_DONE_LINE:
         return None
 
+    # arrayCode is the code of the user between the header and the loop
+    # (or the optional `local task_idx` before it), kept verbatim. The
+    # loop body is a plain option definition body: the boilerplate
+    # skipping of _parse_primitive_calls takes its `local optlist=""` and
+    # `save_opt_list optlist` lines
     code_end = _array_code_end(rest, for_index, lambda line: line)
     array_code = "\n".join(rest[:code_end]).strip()
     loop_body = rest[for_index + 2:-1]
@@ -1047,9 +1021,13 @@ def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
     # array_code precedes the loop and is otherwise kept opaque/verbatim
     # (arbitrary user code): but a local it declares (e.g. geno-
     # debasher's `local abs_splitdir=`get_absolute_shdirname ...``) may
-    # still be referenced by a loop-body option's own local (see
-    # _resolve_embedded_refs), so its locals are scanned (not otherwise
-    # parsed/validated) to seed the loop body's chasing state.
+    # still be referenced by a loop-body option (e.g. one built as
+    # `"${abs_splitdir}"/name_${contig}.bam`, see _resolve_embedded_refs),
+    # so its locals are scanned (not otherwise parsed/validated) to seed
+    # the loop body's chasing state. Without them, the parse of the loop
+    # body, which never sees their declaration, would take such a local
+    # for a global and let a dangling reference through instead of
+    # rejecting the body to "manual".
     seed_locals, seed_known_local_names = _scan_locals(rest[:code_end])
 
     # allow_fanout_consumer: the loop body may connect to a "standard"
@@ -1081,11 +1059,9 @@ def scan_connections(source: str) -> list[ConnectionRef]:
 
 def scan_value_descriptor_labels(source: str) -> set[str]:
     """
-    Best-effort companion to scan_connections, for the same reason: a
-    process that falls back to "manual"/opaque capture still shouldn't
-    show a value-descriptor option as if it were a fixed-value one just
-    because its define_value_desc_opt call happened to sit inside
-    whatever unparseable statement caused the fallback.
+    Takes the source of an option definition function; returns the labels
+    of its define_value_desc_opt calls, found by a scan of the text, best
+    effort, for a function outside the grammar (see _scanned_facts).
     """
     return {match.group("label") for match in _VALUE_DESC_SCAN_RE.finditer(source)}
 
@@ -1116,13 +1092,10 @@ def scan_mirrored_fifo_labels(source: str) -> set[str]:
 
 def scan_procspec_values(source: str) -> dict[str, str]:
     """
-    Best-effort companion to scan_connections, for the same reason:
-    but unlike scan_value_descriptor_labels/scan_fifo_labels, the spec
-    attribute name is captured too (see _PROCSPEC_SCAN_RE), the same way
-    scan_shared_dir_refs captures its own dirname: label -> spec
-    attribute name, doubling as the option's option_values entry so a
-    process that falls back to "manual" still shows the right dropdown
-    selection instead of a blank one.
+    Takes the source of an option definition function; returns the
+    specification attribute name of each define_procspec_opt call, by
+    option label (see _PROCSPEC_SCAN_RE), found by a scan of the text,
+    best effort, for a function outside the grammar (see _scanned_facts).
     """
     return {
         match.group("label"): match.group("specname")
@@ -1137,19 +1110,19 @@ def scan_procspec_labels(source: str) -> set[str]:
 
 def _extract_generator_size_code(source: str) -> str | None:
     """
-    Returns _generate_opts_size's body, verbatim (declare -f-normalized,
-    see function_body_lines, so relative indentation within it is
-    flattened, same as arrayCode via _parse_array_define_opts), minus the
-    fixed header script_generation.py's _add_generate_opts_size_func
-    always emits ahead of it (the same header as _define_opts minus
-    "local optlist=", engine calls this with the same 4 positional args,
-    see debasher::_define_opts_generator). None if the header isn't
-    present in that exact form, or the source isn't a well-formed
-    function dump.
+    Takes the `declare -f` source of a _generate_opts_size; returns its
+    body without the fixed header that script_generation.py's
+    _add_generate_opts_size_func writes, normalized as function_body_lines
+    does (relative indentation flattened, as in the arrayCode of
+    _parse_array_define_opts). None when the source is not a well formed
+    function dump or does not start with that header.
     """
     body = function_body_lines(source)
     if body is None:
         return None
+    # The header of _define_opts without "local optlist=...": the engine
+    # calls this function with the same four arguments (see
+    # debasher::_define_opts_generator)
     if len(body) < len(_ARRAY_HEADER_RES):
         return None
     for regex, line in zip(_ARRAY_HEADER_RES, body):
@@ -1160,16 +1133,14 @@ def _extract_generator_size_code(source: str) -> str | None:
 
 def _verbatim_whole_function(script_path: Path, code: str, debasher_mod_dir: str) -> str:
     """
-    Best-effort upgrade of a whole `declare -f` function dump to its
-    exact original source, comments and indentation intact (see
-    doc_mod.run_get_verbatim_func_source) -- mirrors program_import.
-    _verbatim_code/routers/processes._verbatim_code, used here for
-    manualCode, which -- unlike arrayCode/generatorSizeCode -- is
-    embedded as a complete function definition, header included (see
-    script_generation.py's "manual" mode, which returns handler.
-    manualCode as-is with no re-wrapping). Falls back to `code` unchanged
-    whenever the upgrade isn't available.
+    Takes the module path, the `declare -f` source of a function and the
+    DeBasher module directory; returns the original source of the whole
+    function, header, comments and indentation included (see
+    doc_mod.run_get_verbatim_func_source), or `code` unchanged when it
+    cannot be recovered.
     """
+    # The same upgrade as program_import._verbatim_code and
+    # routers/processes._verbatim_code
     if not code:
         return code
     funcname = function_header_name(code)
@@ -1181,19 +1152,15 @@ def _verbatim_whole_function(script_path: Path, code: str, debasher_mod_dir: str
 
 def _skip_verbatim_header(body: list[str]) -> int | None:
     """
-    Finds where the shared _ARRAY_HEADER_RES 4-line boilerplate ends
-    within a verbatim function body, tolerating any number of leading
-    blank/comment-only lines before it -- e.g. a "# Initialize
-    variables" comment, which is how virtually every DeBasher-authored
-    process introduces its header (see share/debasher/programs/*.sh).
-    Matching straight against body[:4] (as if the header always were the
-    body's literal first 4 lines, true of the normalized `declare -f`
-    body this mirrors, since declare -f strips comments entirely) would
-    essentially never match a verbatim body in practice.
-
-    None if no such 4-line run immediately follows the leading blank/
-    comment lines.
+    Takes the lines of a verbatim function body; returns the index of the
+    line after its four-line header (_ARRAY_HEADER_RES), which blank and
+    comment lines may precede, or None when the header does not follow
+    them.
     """
+    # Unlike a `declare -f` body, which has no comments, a verbatim one
+    # seldom starts with the header: virtually every DeBasher process
+    # introduces it with a "# Initialize variables" comment (see
+    # share/debasher/programs/*.sh)
     start = 0
     while start < len(body) and (not body[start].strip() or body[start].strip().startswith("#")):
         start += 1
@@ -1208,20 +1175,13 @@ def _skip_verbatim_header(body: list[str]) -> int | None:
 
 def _verbatim_header_stripped_body(script_path: Path, code: str, debasher_mod_dir: str) -> str | None:
     """
-    Best-effort verbatim counterpart to _extract_generator_size_code's
-    normalized header-stripping: recovers the exact original body of the
-    function whose `declare -f` dump is `code`, with the shared
-    _ARRAY_HEADER_RES boilerplate (_define_opts_func_header's 4 fixed
-    lines) removed from the front -- matched against each line's own
-    stripped text, so the author's original indentation never affects
-    whether the header is recognized -- keeping every remaining line
-    exactly as written otherwise.
-
-    None if `code` is empty, has no resolvable function name, the
-    verbatim source can't be recovered at all, or that verbatim source
-    doesn't happen to start with the same 4-line header in that exact
-    form -- the caller falls back to the already-normalized value in
-    every such case, same as if this verbatim upgrade didn't exist.
+    Takes the module path, the `declare -f` source of a function and the
+    DeBasher module directory; returns the original body of that function
+    without its four-line header (_ARRAY_HEADER_RES), every other line as
+    written: the verbatim counterpart of _extract_generator_size_code.
+    None when `code` is empty or has no function name, or the original
+    source cannot be recovered or does not start with that header; the
+    caller then keeps the normalized body.
     """
     if not code:
         return None
@@ -1234,6 +1194,8 @@ def _verbatim_header_stripped_body(script_path: Path, code: str, debasher_mod_di
     body = verbatim_function_body_lines(verbatim)
     if body is None:
         return None
+    # Each header line is matched without its indentation, so the
+    # indentation of the author never hides the header
     header_end = _skip_verbatim_header(body)
     if header_end is None:
         return None
@@ -1329,6 +1291,9 @@ def _scanned_facts(source: str) -> _OptionFacts:
     fallback.
     """
     return _OptionFacts(
+        # The specification attribute name is the value of a process-spec
+        # option, so that a manual process still shows the right dropdown
+        # selection instead of a blank one
         values=scan_procspec_values(source),
         connections=scan_connections(source),
         value_descriptor_labels=scan_value_descriptor_labels(source),
@@ -1395,6 +1360,10 @@ def _resolve_define_opts(define_opts: str, script_path: Path, debasher_mod_dir: 
         )
         return _result(handler, facts)
 
+    # manualCode is written back whole, header included (script
+    # generation's "manual" mode returns it as it is, with no wrapping),
+    # unlike arrayCode and generatorSizeCode: so the whole function is
+    # kept verbatim
     manual_code = _verbatim_whole_function(script_path, define_opts, debasher_mod_dir)
     return _result(OptionsHandler(mode="manual", manualCode=manual_code), _scanned_facts(define_opts))
 

@@ -155,17 +155,15 @@ def _additional_specs_str(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str:
 _DOUBLE_QUOTED_SPECIAL_CHARS = ("\\", '"', "$", "`")
 
 
+# Descriptions are text, so their callers escape them: a description
+# written as it is would be expanded (a "$" or a pair of backquotes in it
+# would change it, or run a command, when the module is loaded), and one
+# with a double quote would break the module. Option values are not
+# escaped: they are Bash words on purpose (see _option_definition_line).
 def _double_quoted_text(text: str) -> str:
-    """
-    Escapes `text` for use inside a double-quoted Bash string, so that it
-    is taken as plain text, never expanded or run.
-
-    Used for descriptions, which are text: a description written as it is
-    would be expanded (a "$" or a pair of backquotes in it would change
-    it, or run a command, when the module is loaded), and one with a
-    double quote would break the module. Option values are not escaped:
-    they are Bash words on purpose (see _option_definition_line).
-    """
+    """Takes a text; returns it escaped for use inside a double-quoted Bash
+    string, which then stands for exactly that text, never expanded or
+    run."""
     for char in _DOUBLE_QUOTED_SPECIAL_CHARS:
         text = text.replace(char, "\\" + char)
     return text
@@ -664,30 +662,31 @@ def _fanout_definition_lines(
     process, option, process_modes, connections_by_option, readers_by_option, indent: str
 ) -> list[str]:
     """
-    Multi-line _define_opts codegen for a fanout family option on a
-    "standard" process: reads its runtime count off another cmdline
-    option on the same process (option.countSourceOptionId), or, without
-    one, asks the engine for the number of tasks of the process at the
-    other end of its connections (see _fanout_count_process), then loops
-    0..count-1 emitting one define_opt (scatter, an output with a literal
-    "$i"-referencing value) or one define_opt_from_proc_task_out (gather,
-    an input connected to an "array"- or "generator"-mode process's
-    output) per iteration, see data/programs/debasher_dynamic_fanout.sh's
-    dispatch_define_opts/aggregate_define_opts for the hand-written
-    equivalent. The number of tasks is assigned apart from the "local"
-    that declares it, so that a failure to know it stops the function.
+    Takes a "standard" process, one of its fanout family options, the
+    modes of the processes by name, the connections and the readers by
+    option, and the indent of the lines; returns the lines of its
+    _define_opts function that define the members of the family, one per
+    iteration of a loop over their count. Raises ValueError for a family
+    that cannot be written: a flag, a command line option, a wrong channel
+    or connection, or no count it can be given.
     """
     connections = connections_by_option.get((process.id, option.id), [])
     _validate_fanout_option(process, option, process_modes, connections)
     base_label = _fanout_base_label(option.label)
 
     if option.countSourceOptionId:
+        # The count is the value of another command line option of the
+        # same process
         count_source = _fanout_count_source_option(process, option)
         count_var = _fanout_count_var(count_source.label)
         lines = [
             f'{indent}local {count_var}=$(debasher::read_opt_value_from_line "${{cmdline}}" "{count_source.label}")',
         ]
     else:
+        # Without a count source, the count is the number of tasks of the
+        # process at the other end of its connections. It is assigned
+        # apart from the "local" that declares it, so that a failure to
+        # know it stops the function
         readers = readers_by_option.get((process.id, option.id), [])
         count_process = _fanout_count_process(process, option, process_modes, connections, readers)
         count_var = _fanout_tasks_count_var(option.label)
@@ -695,15 +694,21 @@ def _fanout_definition_lines(
             f'{indent}local {count_var}',
             f'{indent}{count_var}=$(debasher::get_process_num_tasks "{count_process}") || return 1',
         ]
+    # One member per value of i from 0 to count-1, as the hand-written
+    # dispatch_define_opts/aggregate_define_opts of
+    # data/programs/debasher_dynamic_fanout.sh do
     lines.append(f'{indent}for ((i=0; i<{count_var}; i++)); do')
 
     if option.direction == "output":
+        # Scatter: an output whose literal value refers to "$i"
         func = "define_fifo_opt" if option.channel == "fifo" else "define_opt"
         tag_flag = _fifo_tag_flag(option) if option.channel == "fifo" else ""
         lines.append(
             f'{indent}{INDENT}debasher::{func} "{base_label}${{i}}" "{option.value}" optlist{tag_flag} || return 1'
         )
     else:
+        # Gather: an input that reads the output of each task of the
+        # "array" or "generator" process it is connected to
         conn_proc, conn_opt, _ = connections[0]
         lines.append(
             f'{indent}{INDENT}debasher::define_opt_from_proc_task_out "{base_label}${{i}}" "{conn_proc}" "${{i}}" "{conn_opt}" optlist || return 1'
@@ -1323,11 +1328,10 @@ def _check_module_method_names(program: Program) -> None:
 
 
 def _defines_bash_function(code: str, name: str) -> bool:
-    """
-    Whether Bash `code` defines a function named `name`, in either form
-    that Bash accepts ("name()" or "function name"). Mirrors
-    definesBashFunction in frontend/src/models/seqProcess.ts.
-    """
+    """Takes Bash code and a function name; returns whether the code defines
+    a function of that name, in either form that Bash accepts ("name()" or
+    "function name")."""
+    # Mirrors definesBashFunction in frontend/src/models/seqProcess.ts
     escaped = re.escape(name)
     pattern = rf"^\s*(function\s+{escaped}(\s*\(\s*\)|\s|$)|{escaped}\s*\(\s*\))"
     return re.search(pattern, code, re.MULTILINE) is not None
@@ -1335,30 +1339,30 @@ def _defines_bash_function(code: str, name: str) -> bool:
 
 def _alias_target_codes(program: Program) -> dict[str, str]:
     """
-    The code of each alias target that nothing else in the program
-    writes, keyed by target name: the engine builds the function of an
-    alias from its target, so script generation writes no code for the
-    alias itself, but import keeps, as the code of an alias, that of its
-    target (see "What the engine reports" in doc/design_doc_webui.md).
-    When the target is a plain function of the imported module, which is
-    neither a process nor a sequential process, that code is the only
-    copy of it, and leaving it out would leave the alias with nothing to
-    run. It is written when the target is not a process or a sequential
-    process of the program and the code is Bash that defines a function
-    of the target's name: the code of an alias created in the web UI is
-    whatever the user left there, which normally does not, and is then
-    not written. One copy per target.
-    Whether a module of the preamble already provides the target is
-    checked apart (see _find_module_provided_alias_targets).
+    Takes a program; returns, keyed by target name, the code to write for
+    each alias target that is not a process or a sequential process of the
+    program: the Bash code of an alias of it that defines a function of
+    the target's name, one copy per target.
     """
+    # The engine builds the function of an alias from its target, so no
+    # code is written for the alias itself; but import keeps, as the code
+    # of an alias, that of its target (see "What the engine reports" in
+    # doc/design_doc_webui.md). When the target is a plain function of the
+    # imported module, that code is its only copy, and leaving it out
+    # would leave the alias with nothing to run
     own_names = {member.name for member in [*program.processes, *program.seqProcesses]}
     codes: dict[str, str] = {}
     for member in [*program.processes, *program.seqProcesses]:
         target = member.additionalSpecs.alias
         if not target or member.additionalSpecs.externalAlias:
             continue
+        # A target that the program writes itself needs no copy, and the
+        # first copy of a target is the one kept
         if target in own_names or target in codes:
             continue
+        # The code of an alias created in the web UI is whatever the user
+        # left there, which normally defines no function of the target's
+        # name, and is then not written
         if member.language == "bash" and _defines_bash_function(member.code, target):
             codes[target] = member.code
     return codes
@@ -1466,11 +1470,15 @@ def _proc_info_code(script_path: Path, process_name: str, debasher_mod_dir: str)
 
 def _module_provided_code(process_name: str, preamble: str, debasher_mod_dir: str) -> str:
     """
-    What debasher_get_proc_info reports for `process_name` when only
-    `preamble` (and whatever it load_debasher_module's in) is sourced, i.e. the implementation this process would get "for free" without
-    embedding process.code in the generated script at all. Empty if
-    nothing sourced from the preamble defines it.
+    Takes a process name, a preamble and the DEBASHER_MOD_DIR to load
+    modules from; returns the code that debasher_get_proc_info reports for
+    that name when only the preamble, with the modules it loads, is
+    sourced, or an empty string when nothing there defines it. Raises
+    RuntimeError when debasher_get_proc_info is missing, fails or times
+    out.
     """
+    # The code the process would get from the preamble alone, without
+    # embedding its own code in the generated script
     with tempfile.TemporaryDirectory() as tmp_dir:
         preamble_path = Path(tmp_dir) / "preamble.sh"
         preamble_path.write_text(preamble)
@@ -1479,16 +1487,18 @@ def _module_provided_code(process_name: str, preamble: str, debasher_mod_dir: st
 
 def _own_code_canonicalized(process_name: str, language: str, code: str, debasher_mod_dir: str) -> str:
     """
-    debasher_get_proc_info's own `declare -f` canonicalization of `code`
-    alone (a standalone file containing just this one process's own
-    implementation, nothing else), so it's directly comparable to
-    _module_provided_code's output despite process.code being free-typed
-    rather than already in debasher_doc_mod/debasher_get_proc_info's own
-    printed format. Wrapped the same way _add_exec_func embeds it (a
-    heredoc function for a non-bash language), so
-    debasher_get_proc_info recognizes it the same way it would in the
-    generated script.
+    Takes a process name, the language and code of the process and the
+    DEBASHER_MOD_DIR to load modules from; returns the code that
+    debasher_get_proc_info reports for that name from a file holding only
+    that code, in the same printed form as _module_provided_code returns.
+    Raises RuntimeError when debasher_get_proc_info is missing, fails or
+    times out.
     """
+    # The code of a process is typed freely, so it is compared only once
+    # debasher_get_proc_info has printed it in its own `declare -f` form.
+    # It is wrapped as _add_exec_func embeds it (a heredoc function for a
+    # language other than Bash), so that debasher_get_proc_info recognizes
+    # it as it would in the generated script
     with tempfile.TemporaryDirectory() as tmp_dir:
         code_path = Path(tmp_dir) / "code.sh"
         code_path.write_text("\n".join(_code_definition_lines(process_name, language, code)) + "\n")
@@ -1534,51 +1544,10 @@ def _stub_processes_missing_code(program: Program) -> Program:
 
 def get_all_envvars(program: Program) -> dict[str, str]:
     """
-    Every variable newly bound while sourcing the program's own
-    generated script (see generate_script), the module-defined/
-    inherited variables the Env vars editor's read-only section shows,
-    always recomputed against the program's current preamble/processes
-    rather than a stale snapshot from whenever it might have been
-    imported.
-
-    Runs debasher_doc_mod --show-all-envvars against the FULL generated
-    script (not just the preamble) so a variable bound by something
-    other than the preamble is seen too. debasher_doc_mod requires the
-    file to define a "_program" function and calls add_debasher_process
-    for every process in it (see _add_program_function), which
-    hard-fails the *whole* run if any one process has no exec function
-    (debasher::_add_debasher_regular_process fails, and
-    add_debasher_process exits, in engine/debasher_lib_programs.sh,
-    not a per-process skip). Since this
-    runs live while the program is still being edited, where an
-    in-progress process routinely has no code yet, every such process
-    gets a trivial stub for this check only (_stub_processes_missing_code),
-    never for the program's real saved/generated script.
-
-    Calls generate_script(..., skip_redundant_check=True), skipping
-    _find_redundant_exec_funcs: that check exists to avoid embedding a
-    process's code when a loaded module already provides it (so the
-    real generated script doesn't duplicate it), which costs one or two
-    debasher_get_proc_info subprocess calls per process, real money
-    for a script that's regenerated on every keystroke, but pointless
-    here, where the script is thrown away right after this one
-    debasher_doc_mod call and nothing depends on which copy of a
-    same-named function bash ends up keeping.
-
-    Copies any relative AdditionalSpecs.externalAlias files into the
-    same throwaway directory (see persistence.copy_ext_alias_files), and
-    writes there the process files that the script refers to (see
-    with_code_files_referenced): the engine resolves a relative ext_alias
-    against the directory of the .sh being loaded, which here is
-    `tmp_dir`, not the home directory. Without this, any program with a
-    relative ext_alias process makes debasher_doc_mod abort with "file
-    not found", which is caught below and swallowed into {}, silently
-    hiding every inherited variable in the program, not just that one
-    process's.
-
-    A failure (tool missing, generation error, timeout) is a
-    convenience miss, not a hard error, mirrors how
-    _find_redundant_exec_funcs treats _module_provided_code failing, so this returns {} rather than raising.
+    Takes a program; returns, by name, every variable newly bound while
+    its generated script is sourced, or an empty dict for a program with
+    no name or when debasher_doc_mod is missing, fails or times out.
+    Raises ValueError for a program that generate_script refuses.
     """
     if not program.name:
         return {}
@@ -1588,9 +1557,21 @@ def get_all_envvars(program: Program) -> dict[str, str]:
     from .persistence import copy_ext_alias_files
 
     debasher_mod_dir = program.envVars.get("DEBASHER_MOD_DIR", "")
+    # debasher_doc_mod calls add_debasher_process for every process of
+    # the script (see _add_program_function), and that fails the whole run
+    # for any process with no exec function (debasher::
+    # _add_debasher_regular_process in engine/debasher_lib_programs.sh),
+    # not just that process. A program being edited often has a process
+    # with no code yet, so each one gets a trivial stub, for this check
+    # only and never in the saved script
     stubbed_program = _stub_processes_missing_code(program)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
+        # The engine resolves a relative ext_alias against the directory
+        # of the .sh being loaded, here `tmp_dir`, not the home directory:
+        # without its file, debasher_doc_mod would abort with "file not
+        # found", and the failure, swallowed below, would hide every
+        # variable of the program, not only those of that process
         copy_ext_alias_files(stubbed_program, tmp_dir)
         # The process files that the script refers to, for the same reason
         write_code_files(stubbed_program, tmp_dir)
@@ -1599,33 +1580,31 @@ def get_all_envvars(program: Program) -> dict[str, str]:
         # in engine/debasher_lib_modules.sh), which must match what
         # _add_program_function actually emitted.
         script_path = Path(tmp_dir) / f"{program.name}.sh"
+        # The whole generated script, not just the preamble, so that a
+        # variable bound by something else is seen too. The check of
+        # redundant exec functions is skipped: it costs one or two
+        # debasher_get_proc_info runs per process, on every keystroke, and
+        # only keeps a duplicate out of a script that here is thrown away
+        # after one debasher_doc_mod run, where it does not matter which
+        # copy of a function Bash keeps
         script_path.write_text(generate_script(stubbed_program, skip_redundant_check=True))
         try:
             markdown = run_doc_mod(script_path, debasher_mod_dir, flags=("--show-all-envvars",))
         except RuntimeError:
+            # A failure of the tool is a convenience miss, not an error, as
+            # _find_redundant_exec_funcs treats a failing
+            # _module_provided_code
             return {}
     return parse_all_envvars_markdown(markdown)
 
 
 def _find_redundant_exec_funcs(program: Program) -> frozenset[str]:
     """
-    Returns the names of processes whose exec function shouldn't be
-    embedded in the generated script because it's already provided,
-    identically, by a module the preamble loads (via
-    load_debasher_module), so embedding process.code again would just
-    be a duplicate definition of the exact same bash function.
-
-    Checked per process via debasher_get_proc_info, which, unlike
-    debasher_doc_mod, never runs the script's "_program" function or
-    registers anything through add_debasher_process, so it can't fail
-    just because some unrelated process has no implementation of its
-    own; it only ever looks at the one process name it's asked about
-    (see run_get_proc_info). A process is redundant when
-    debasher_get_proc_info reports the exact same non-empty
-    implementation both for the bare preamble and for process.code in
-    isolation. Each check is independent, and one failing (tool missing,
-    timeout, code that doesn't source cleanly) just leaves that process
-    embedded as it always was rather than affecting any other process.
+    Takes a program; returns the names of its processes and sequential
+    processes whose code a module that the preamble loads already
+    defines, identically, so that writing it again would only duplicate
+    the same Bash function. A process whose check fails is not in the
+    result.
     """
     debasher_mod_dir = program.envVars.get("DEBASHER_MOD_DIR", "")
     redundant: set[str] = set()
@@ -1639,6 +1618,13 @@ def _find_redundant_exec_funcs(program: Program) -> frozenset[str]:
             continue
         if not process.code:
             continue
+        # debasher_get_proc_info, unlike debasher_doc_mod, never runs the
+        # "_program" function of the script nor registers anything through
+        # add_debasher_process, so it cannot fail because another process
+        # has no code of its own: it looks only at the name it is asked
+        # about (see run_get_proc_info). Each check is independent, and one
+        # that fails (tool missing, timeout, code that does not source
+        # cleanly) leaves only that process embedded
         try:
             module_code = _module_provided_code(process.name, program.preamble, debasher_mod_dir)
             if not module_code:
@@ -1646,6 +1632,8 @@ def _find_redundant_exec_funcs(program: Program) -> frozenset[str]:
             own_code = _own_code_canonicalized(process.name, process.language, process.code, debasher_mod_dir)
         except RuntimeError:
             continue
+        # Redundant when the same non-empty code is reported for the bare
+        # preamble and for the code of the process alone
         if module_code == own_code:
             redundant.add(process.name)
 
@@ -1695,18 +1683,17 @@ def _refers_to_code_file(process) -> bool:
 
 def with_code_files_referenced(program: Program) -> Program:
     """
-    A copy of `program` in which every process, and every sequential
-    process, of a language other than Bash that has code of its own and no
-    alias is written as an external alias of its process file (see "The
-    process files" in doc/design_doc_webui.md): the module refers to the
-    file, which the artifact holds beside it, and runs it as it is, instead
-    of embedding the code in a heredoc function, which at run time is the
-    same thing. A Bash function stays embedded, since it relies on the
-    library of the engine. A node of a resident program keeps its heredoc,
-    since the launch record compares the generated script, which has to
-    hold its code. Returns `program` itself when there is nothing to
-    change.
+    Takes a program; returns a copy in which every process and sequential
+    process that _refers_to_code_file selects is an external alias of its
+    process file, or the program itself when there is none.
     """
+    # The module refers to the process file, which the artifact holds
+    # beside it, and runs it as it is, instead of embedding the code in a
+    # heredoc function, which at run time is the same thing (see "The
+    # process files" in doc/design_doc_webui.md). A Bash function stays
+    # embedded, since it relies on the library of the engine. A node of a
+    # resident program keeps its heredoc, since the launch record compares
+    # the generated script, which has to hold its code
     if not any(_refers_to_code_file(process) for process in [*program.processes, *program.seqProcesses]):
         return program
 
@@ -1726,20 +1713,12 @@ def with_code_files_referenced(program: Program) -> Program:
 
 def generate_script(program: Program, skip_redundant_check: bool = False) -> str:
     """
-    Generate the contents of the <program.name>.sh file for `program`.
-
-    Implement the actual translation from the Program model
-    (program.preamble, program.envVars, program.processes, program.edges,
-    program.executionOptions, program.programOptions, ...) into a debasher
-    pipeline script.
-
-    A process's exec function is left out when it's redundant with one
-    already provided by a module the preamble loads, see
-    _find_redundant_exec_funcs, unless `skip_redundant_check` is set,
-    which skips that check (and its debasher_get_proc_info subprocess
-    calls) entirely: get_all_envvars sets it, since it throws the script
-    away right after one debasher_doc_mod call, where the duplicate-code
-    concern _find_redundant_exec_funcs exists for doesn't apply.
+    Takes a program and whether to skip the check of code that a module of
+    the preamble already provides; returns the contents of its
+    <program.name>.sh module. The code of a process, or of an alias
+    target, that a module of the preamble defines identically is left out,
+    unless `skip_redundant_check` is set. Raises ValueError for a program
+    that the module could not express or that the engine would refuse.
     """
     _check_seq_processes(program)
     _check_module_method_names(program)
@@ -1752,6 +1731,8 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
     program = with_code_files_referenced(program)
     skip_exec_for = frozenset() if skip_redundant_check else _find_redundant_exec_funcs(program)
     alias_target_codes = _alias_target_codes(program)
+    # Whether a module of the preamble already provides an alias target is
+    # checked apart from the codes found, like the code of a process
     if not skip_redundant_check:
         provided = _find_module_provided_alias_targets(program, alias_target_codes)
         alias_target_codes = {
