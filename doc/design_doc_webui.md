@@ -1063,25 +1063,23 @@ The generated module holds, in this order:
 
 1. The header line, then the preamble, as it is, and one
    `load_debasher_module` for the module of each group that is still whole.
-2. `<name>_document`, with the program's description, and
-   `<name>_shared_dirs`, with one `define_shared_dir` per shared directory.
-3. For each process, in the order of the model: `_document`, `_explain_opts`
-   (one `explain_opt` per option that is not a task shaping option, or
-   `explain_flag` for a flag), `_explain_task_shaping_opts` (one
-   `explain_task_shaping_opt` per task shaping option, only for a process that
-   has one), `_identify_cmdline_opts` (one `opt_is_cmdline` or
-   `opt_is_non_mandatory_cmdline` per other command line option), the option
-   definition functions of its options handler mode (see "Option definitions"),
-   its code, and one function for each additional method that has a body or, for
-   the Conda environments and the Docker images, data. A tasks file or a skip
-   file in Python is not embedded: the function calls it, so the module needs it
-   beside it at run time, as it needs the process files of other languages. Code
-   in Bash is written as it is; code in another language becomes a heredoc
-   function `<process>_heredoc_<suffix>` (`py`, `r`, `perl`, `groovy`) that
-   prints it, which the engine wraps in the function of the process. The engine
-   also accepts the older form, a variable `<process>_<suffix>`, which import
-   reads, but a Bash variable name cannot contain the dot of a namespaced
-   process, so script generation never writes it.
+2. `<name>_document`, with the program's description, `<name>_shared_dirs`,
+   with one `define_shared_dir` per shared directory, and, for a resident
+   program, `<name>_program_type` (see "The program model of a resident
+   program").
+3. For each process, in the order of the model:
+   - `_document`;
+   - `_explain_opts`, with one `explain_opt` per option that is not a task
+     shaping option, or `explain_flag` for a flag;
+   - `_explain_task_shaping_opts`, with one `explain_task_shaping_opt` per
+     task shaping option, only for a process that has one;
+   - `_identify_cmdline_opts`, with one `opt_is_cmdline` or
+     `opt_is_non_mandatory_cmdline` per other command line option;
+   - the option definition functions of its options handler mode (see
+     "Option definitions");
+   - its code;
+   - one function for each additional method that has a body or, for the
+     Conda environments and the Docker images, data.
 4. For each sequential process, its `_document` function and its code (see
    "Generating and importing a sequential process").
 5. The code of each function that an alias runs and that nothing else in the
@@ -1095,10 +1093,29 @@ The generated module holds, in this order:
    either kind, give way to one `add_debasher_program` for the group.
 
 A function with nothing to say gets the body `:`, since the engine expects it
-to exist. What the model holds about runs or about the canvas stays out of the
-module: `envVars`, `executionOptions` and `programOptions` go to the engine's
-tools when they run (see "Execution and observation"), and positions, ids and
-the two directories only matter to the web UI.
+to exist.
+
+The code of a process and of its methods is written by its language:
+
+- Code in Bash is written as it is.
+- Code in another language, in a general program, is not embedded: the
+  process, or the sequential process, is written as an external alias of its
+  process file (`ext_alias=` among its additional specifications), which the
+  module runs as it is (see "The process files").
+- A node of a resident program keeps its code in the module, as a heredoc
+  function `<process>_heredoc_<suffix>` (`py`, `r`, `perl`, `groovy`) that
+  prints it, which the engine wraps in the function of the process. The engine
+  also accepts the older form, a variable `<process>_<suffix>`, which import
+  reads, but a Bash variable name cannot contain the dot of a namespaced
+  process, so script generation never writes it.
+- A tasks file or a skip file in Python is not embedded: the function calls
+  it, so the module needs it beside it at run time, as it needs the process
+  files of other languages.
+
+What the model holds about runs or about the canvas stays out of the module:
+`envVars`, `executionOptions` and `programOptions` go to the engine's tools
+when they run (see "Execution and observation"), and positions, ids and the
+two directories only matter to the web UI.
 
 ## Option definitions
 
@@ -1119,35 +1136,42 @@ first rule that applies:
 6. A command line option: `define_cmdline_opt`, `define_cmdline_infile_opt`
    for a file, or `define_cmdline_indir_opt` for a directory, with the suffix
    `_if_given` when it is not mandatory.
-7. A connected option: `define_opt_from_proc_out` for its connection, or
+7. A connected option: `define_opt_from_proc_out` for its connection,
    `define_opt_from_proc_task_out` with the task index when both ends run in
-   `array` or `generator` mode.
+   `array` or `generator` mode, or `define_opt_from_proc_out` on the member
+   `<base>${task_idx}` when it reads a fanout family of a process in
+   `standard` mode.
 8. An input file or directory: `define_infile_opt` or `define_indir_opt`, which
    resolve a relative path against the module's own directory, so that a file
    or a directory shipped with the program can be named portably.
 9. Anything else: `define_opt` with the literal value.
 
-A connected input is first given the channel that its connection gives it (see
-"Data type and option channel"), so it gets its definition from rule 4, on
-`shared_dir` with the directory of the output it reads, or from rule 7: the
-channel field that a program holds for it is never written. A command line
-option always gets its definition from rule 6, or from rule 1 for a flag, since
-one with an option channel other than `none` is refused (see "What script
-generation refuses"). A fanout family becomes a loop instead of one line: it
-reads its count and defines one option per index, `define_opt` or
-`define_fifo_opt` on the writing side, `define_opt_from_proc_task_out` on the
-reading side.
+Two kinds of option always get their definition from one or two fixed rules:
 
-The count is that of the count source of the family. A count source option is
-read from the command line. Without one, the loop asks the engine, with
-`get_process_num_tasks`, for the number of tasks of the process at the other end
-of the connections of the family: the process that an input family reads, or the
-one process that reads an output family, in `array` or `generator` mode, the
-modes whose tasks a family connects to one by one. The engine answers about
-either, but counting an `array` process that is not defined yet runs its whole
-option definition function again, so a `generator` is the cheaper process to
-count (see "Arrays and option generators" in `doc/design_doc_engine.md`). A
-number that the engine cannot give has to stop the function, so the count is
+- A connected input takes the channel that its connection gives it (see "Data
+  type and option channel"), so it gets its definition from rule 4, on
+  `shared_dir` with the directory of the output it reads, or from rule 7: the
+  channel field that a program holds for it is never written.
+- A command line option gets its definition from rule 6, or from rule 1 for a
+  flag, since one with an option channel other than `none` is refused (see
+  "What script generation refuses").
+
+**A fanout family.** It becomes a loop instead of one line: the loop reads the
+count of the family and defines one option per index, `define_opt` or
+`define_fifo_opt` on the writing side, `define_opt_from_proc_task_out` on the
+reading side. The count is that of the count source of the family:
+
+- A count source option is read from the command line.
+- Without one, the loop asks the engine, with `get_process_num_tasks`, for the
+  number of tasks of the process at the other end of the connections of the
+  family: the process that an input family reads, or the one process that
+  reads an output family, in `array` or `generator` mode, the modes whose tasks
+  a family connects to one by one. The engine answers about either, but
+  counting an `array` process that is not defined yet runs its whole option
+  definition function again, so a `generator` is the cheaper process to count
+  (see "Arrays and option generators" in `doc/design_doc_engine.md`).
+
+A number that the engine cannot give has to stop the function, so the count is
 assigned apart from the `local` that declares it, with `|| return 1`:
 
 ```bash
@@ -1164,24 +1188,27 @@ process gives the same number of tasks every time, which depends on the files
 and directories that its options handler reads, is left to whoever runs the
 program, as the design of the engine says.
 
-A task shaping option gets no definition, since no task receives it: the
-options handler reads it from the command line, in the code that builds
+**A task shaping option.** It gets no definition, since no task receives it:
+the options handler reads it from the command line, in the code that builds
 `array`, in the code that counts the tasks of a generator, or in the user's own
 function in `manual` mode. It cannot count a fanout family, although the engine
 would accept one: the task of the family needs the count to read the options of
 the family, and the template of the code reads it for that.
 
-In `standard` and `generator` mode each definition is written once, in
-`_define_opts` or in `_generate_opts`. In `array` mode the generated
-`_define_opts` runs the user's code that builds `array`, then defines every
-option inside `for task_idx in "${!array[@]}"`, one task per iteration, even an
-option whose value does not depend on `task_idx`. The loop variable is declared
-`local` right before the loop, so that the loop never changes a variable of the
-same name in a function of the engine that calls `_define_opts`. Import
-recognizes this shape, with or without that declaration, and takes everything
-before the declaration, or before the loop when there is none, as `arrayCode`.
-In `manual` mode the user's function is written as it is, and the rules above
-do not apply.
+**Where the definitions go, by mode.**
+
+| Mode | Functions written | Definitions |
+|---|---|---|
+| `standard` | `_define_opts` | each written once |
+| `generator` | `_generate_opts_size`, `_generate_opts` | each written once, in `_generate_opts` |
+| `array` | `_define_opts` | the user's code that builds `array`, then every option inside `for task_idx in "${!array[@]}"`, one task per iteration, even an option whose value does not depend on `task_idx` |
+| `manual` | the user's function, as it is | the rules above do not apply |
+
+In `array` mode the loop variable is declared `local` right before the loop,
+so that the loop never changes a variable of the same name in a function of
+the engine that calls `_define_opts`. Import recognizes this shape, with or
+without that declaration, and takes everything before the declaration, or
+before the loop when there is none, as `arrayCode`.
 
 ## Values are Bash words, descriptions are text
 
@@ -1202,14 +1229,15 @@ written, and a backquote in it is never run as a command.
 ## Code that a loaded module already provides
 
 A process imported from a module can carry code that one of the modules its
-preamble loads already defines. Before writing the code of each process, script
-generation asks `debasher_get_proc_info` for the canonical form of the process's
-code as the preamble alone defines it, and for the canonical form of the
-process's own code. If both exist and are equal, the generated module leaves the
-code out and relies on the loaded module. If either query fails, it writes the
-code: the check can only save a duplicate, never lose code. A process with an
-`alias` or an `ext_alias` gets no code of its own, since the engine builds its
-function from the aliased one.
+preamble loads already defines. Before writing the Bash code of each process or
+sequential process of a general program, script generation asks
+`debasher_get_proc_info` for the canonical form of the process's code as the
+preamble alone defines it, and for the canonical form of the process's own code.
+If both exist and are equal, the generated module leaves the code out and relies
+on the loaded module. If either query fails, it writes the code: the check can
+only save a duplicate, never lose code. A process with an `alias` or an
+`ext_alias` gets no code of its own, since the engine builds its function from
+the aliased one.
 
 Import keeps, as the code of an `alias` (not an `ext_alias`), the code of the
 function it runs, since that is the implementation that the engine reports for
@@ -1226,54 +1254,76 @@ normally does not define the function it runs, and so is not written.
 ## What script generation refuses
 
 Script generation raises an error, and writes no module, for a program that
-would produce a wrong one: an option whose label the engine refuses (see
-"Processes and options"); an option both `fromProcessSpec` and a command line
-option; an output taken from the process specifications; a command line option
-with an option channel other than `none`; an input with option channel
-`process_outdir`; a subpath on an option whose option channel is neither
-`shared_dir` nor `process_outdir`, a fanout family included; an input of a
-process not in `manual` mode with more than one connection, unless every one
-comes from an output that names the same shared directory, since the engine
-could not tell which value the input takes; a task shaping option that is not a
-mandatory command line input with a value, or that is a fanout family; a fanout
-family that is a flag, a command line option or taken from the process
-specifications, whose `countSourceOptionId` names no option of the process, or
-one that is not a command line option or is a task shaping option, that has no
-count source option and is not connected to exactly one process, in `array` or
-`generator` mode, at the other end of its connections, whose output is the
-target of a connection, mirrored or uses an option channel other than `none` or
-`fifo`, or whose input is not connected to a process in `array` or `generator`
-mode; a connection to a fanout family from a process in another mode; a process
-or a sequential process named as its program, whose `_document` method would be
-that of the module, or as its program followed by the suffix of a module method
-(`_document`, `_program`, `_shared_dirs`, `_program_type`), whose function would
-be that module method (the rule of a process name does not see it, since it
-depends on the name of the module); a sequential process in a resident program,
-or with the name of a process or of another sequential process (see "Generating
-and importing a sequential process"); an options handler in `manual` mode whose
-language is Python; Conda environments or Docker images given both as data and
-as the body of their method; and a path of a Python tasks file or skip file, the
-name or the YAML file of a Conda environment, or a Docker image that is empty or
-holds a double quote, `$`, a backquote, a backslash or a newline, which the
-module could not write as a word. The save generates the script before it writes
-anything, so a program that script generation refuses leaves the home directory
-as it was. The save answers with the reason of the refusal, which the frontend
-shows.
+would produce a wrong one. The save generates the script before it writes
+anything, so a program that script generation refuses leaves the home
+directory as it was; the save answers with the reason of the refusal, which
+the frontend shows. A connected input is judged on the channel that its
+connection gives it (see "Data type and option channel"), so the rules below
+judge the channel and the subpath of an input only when it is not connected.
+Script generation refuses:
 
-A connected input is first given the channel that its connection gives it (see
-"Data type and option channel"), so these rules judge the channel and the
-subpath of an input only when it is not connected.
+- **An option**, in a process of any mode, whose label the engine refuses
+  (see "Processes and options").
+- **An option of a process not in `manual` mode**, since a `manual` function
+  is written as it is:
+  - that is both `fromProcessSpec` and a command line option;
+  - that is an output taken from the process specifications;
+  - that is a command line option with an option channel other than `none`;
+  - that is an input with option channel `process_outdir`;
+  - that uses the option channel `value_desc` and is not an output (labeled
+    `-out*` or `--out*`);
+  - that has a subpath, a fanout family included, and an option channel
+    other than `shared_dir` or `process_outdir`.
+- **Several connections into one input** of a process not in `manual` mode,
+  unless every one comes from an output that names the same shared
+  directory, since the engine could not tell which value the input takes.
+- **A connection from a fanout family** into a process that is not in
+  `array` or `generator` mode.
+- **A task shaping option**, in a process of any mode, that is not a
+  mandatory command line input with a value taken from the command line alone
+  (no option channel, not from the process specifications), or that is a
+  fanout family.
+- **A fanout family**:
+  - that is a flag, a command line option or taken from the process
+    specifications;
+  - whose `countSourceOptionId` names no option of the process, or one that
+    is not a command line option or is a task shaping option;
+  - that has no count source option and is not connected to exactly one
+    process, in `array` or `generator` mode, at the other end of its
+    connections;
+  - whose output is the target of a connection, mirrored, or uses an option
+    channel other than `none` or `fifo`;
+  - whose input is not connected to a process in `array` or `generator`
+    mode.
+- **A process or a sequential process named as its program**, whose
+  `_document` method would be that of the module, or as its program followed
+  by the suffix of a module method (`_document`, `_program`, `_shared_dirs`,
+  `_program_type`), whose function would be that module method (the rule of a
+  process name does not see it, since it depends on the name of the module).
+- **A sequential process** in a resident program, or with the name of a
+  process or of another sequential process (see "Generating and importing a
+  sequential process").
+- **An options handler** in `manual` mode whose language is Python.
+- **Conda environments or Docker images** given both as data and as the body
+  of their method.
+- **A word the module could not write**: a path of a Python tasks file or
+  skip file, the name or the YAML file of a Conda environment, or a Docker
+  image that is empty or holds a double quote, `$`, a backquote, a backslash
+  or a newline.
 
 ## Environment variables of a program
 
 The environment variables editor shows, besides the program's own `envVars`,
 every variable that the module and the modules it loads define. Script
 generation serves this too: the backend generates the module into a temporary
-directory, gives each process that has no code yet a function that does
-nothing (the engine refuses to load a module with a process without code), runs
+directory, gives each process and sequential process that has no code and no
+alias a function that does nothing (the engine refuses to load a module with a
+process without code), writes beside it the files that the module refers to
+(the process files and the files of relative external aliases), runs
 `debasher_doc_mod --show-all-envvars` on it and discards it. That module never
 reaches the home directory, and it skips the check of "Code that a loaded
-module already provides", which would be wasted on it.
+module already provides", which would be wasted on it. A failure of the
+generation or of the tool leaves the list of inherited variables empty.
 
 # From a module to the model: import
 
@@ -1326,12 +1376,16 @@ The option definition functions are the one part of a module that import parses
 calls that define an option (`define_opt`, `define_fifo_opt`,
 `define_opt_from_proc_out`, `define_cmdline_opt`, `define_opt_from_shared_dir`
 and `define_opt_from_process_outdir` with their optional `--subdir`, and the
-rest of that family) with literal arguments, between the fixed lines that open
-and close the function. From the shape of the functions it decides the mode:
+rest of that family) with literal arguments, or with values given through a
+`local` assigned earlier in the function (in `array` mode, also in `arrayCode`),
+between the fixed lines that open and close the function. From the shape of the
+functions it decides the mode:
 
-- `_generate_opts_size` exists: `generator` mode. Its body, without its fixed
-  opening lines, becomes `generatorSizeCode` as it is, and `_generate_opts` is
-  parsed with the grammar.
+- `_generate_opts_size` exists, starts with its fixed opening lines, and
+  `_generate_opts` is missing or fits the grammar: `generator` mode. The body
+  of `_generate_opts_size`, without those lines, becomes `generatorSizeCode` as
+  it is, and the options come from `_generate_opts`, none when it is missing.
+  Otherwise the pair is kept in `manual` mode.
 - `_define_opts` is a flat sequence of those calls, with fanout family loops
   allowed among them, whose count is read from a command line option or asked
   for with `get_process_num_tasks`, with or without the namespace `debasher::`:
@@ -1339,6 +1393,7 @@ and close the function. From the shape of the functions it decides the mode:
 - `_define_opts` has exactly the shape that script generation writes for
   `array` mode: `array` mode, with the code that builds the array as
   `arrayCode`.
+- Neither `_define_opts` nor `_generate_opts_size`: `standard` mode.
 - Anything else: `manual` mode, with the functions kept as their verbatim
   source.
 
@@ -1355,10 +1410,11 @@ that cannot be read is still a Bash body that makes it
 
 What the grammar recognizes gives the values, the subpaths, the option channels,
 the flags `mirror` and `fromProcessSpec`, and the connections. A function kept
-in `manual` mode is still scanned for connections anywhere in its text, so that
-the canvas can draw them; script generation writes that function as it is, so a
-connection that the scan misses or invents costs a wrong line on the canvas,
-never a wrong module.
+in `manual` mode is still scanned anywhere in its text for the calls that make
+connections and option channels (with their subpaths, FIFOs and mirrors, and
+`fromProcessSpec`), so that the canvas can draw them; script generation writes
+that function as it is, so a connection that the scan misses or invents costs a
+wrong line on the canvas, never a wrong module.
 
 ## Building the program
 
@@ -1385,7 +1441,8 @@ With the processes read, import assembles the program:
   `shared_dir` option when that directory is one the program can reach, and
   import adds an edge from each writer of a directory to each of its readers in
   another process, whatever their subpaths. `availableSharedDirs` is filled
-  with every reachable shared directory.
+  with every reachable shared directory when an option names one, and left
+  empty otherwise.
 - **Preamble.** The module documentation has no notion of a preamble, so
   import takes the text of the module before its first function definition,
   leaving out the header line of a generated script.
@@ -1410,41 +1467,63 @@ writes.
 **From the model to a module and back.** Import recognizes the shapes that
 script generation writes: the flat definitions of `standard` mode, the fixed
 loop of `array` mode, the pair of functions of `generator` mode, and the
-functions of `manual` mode, which come back as they went. The processes, their
-options with their values, subpaths, option channels and flags, the connections,
-the modes, the code, the additional methods, the languages of the tasks and of
-the skip method, the Conda environments and Docker images given as data, the
-specifications, the descriptions and the sequential processes survive. The order
-of the processes, and of the options of a process, follows the module
-documentation and may differ from the original. What lives only in the program
-metadata does not survive: the ids, which are new; the positions, which are laid
-out again; which edges are label edges, since import draws every edge as a line;
-the groups, which come back flattened; the connection sentinels, derived again
-from the connections when the program is loaded; the environment variables,
-except the `DEBASHER_MOD_DIR` given to import; the execution options and program
-options; and the home and output directories. A `manual` function that happens
-to fit the grammar of `standard` mode comes back in `standard` mode, which
-defines the same options.
+functions of `manual` mode, which come back as they went. A `manual` function
+that happens to fit the grammar of `standard` mode comes back in `standard`
+mode, which defines the same options.
+
+- **What survives**, in an order of the processes, and of the options of a
+  process, that follows the module documentation and may differ from the
+  original:
+  - the processes, and their options with their values, subpaths, option
+    channels and flags;
+  - the connections;
+  - the modes;
+  - the code in Bash, and code in another language as an external alias of
+    its process file, which runs the same;
+  - the additional methods, and the languages of the tasks and of the skip
+    method;
+  - the Conda environments and Docker images given as data;
+  - the specifications and the descriptions;
+  - the sequential processes.
+- **What does not survive**, since it lives only in the program metadata:
+  - the ids, which are new;
+  - the positions, which are laid out again;
+  - which edges are label edges, since import draws every edge as a line;
+  - the groups, which come back flattened;
+  - the connection sentinels, derived again from the connections when the
+    program is loaded;
+  - the environment variables, except the `DEBASHER_MOD_DIR` given to
+    import;
+  - the execution options and program options;
+  - the home and output directories.
 
 **From a module to the model and back.** A module that import recognizes comes
 back with the same behavior, but written the way script generation writes it:
-the option definition functions of a recognized mode lose their comments and
-their layout, while the functions kept in `manual` mode, the code and the
-methods keep their verbatim source, but for the methods that import turns into
-data (a `_conda_envs` or `_docker_imgs` body made only of `define_conda_env`
-or `pull_docker_img` calls, which comes back as script generation writes those
-calls) and for a call of a Python tasks file or skip file, which comes back as
-that file. Code in another language that the module
-held in a heredoc comes back as a process file that the module runs as it is
-(see "The process files"), and import gives it back as a script file, an
-external alias of that file, which the round trip takes for the same process.
-Some things a module can say have no place in the model and are lost: the
-dependency types of `_define_opt_deps` and the termination handler
-`_slurm_sigterm_handler`, which the module documentation shows and import does
-not keep; the program type of `_program_type`; any code of the module after
-its first function that belongs to no process or sequential process, unless it
-is a Bash function that an alias runs (see "Code that a loaded module already
-provides"); and the specifications the model does not hold.
+
+- The option definition calls of a recognized mode lose their comments and
+  their layout; `arrayCode` and `generatorSizeCode` keep their verbatim
+  source.
+- The functions kept in `manual` mode, the code and the methods keep their
+  verbatim source, but for two cases:
+  - a `_conda_envs` or `_docker_imgs` body made only of `define_conda_env` or
+    `pull_docker_img` calls, which import turns into data, comes back as script
+    generation writes those calls;
+  - a call of a Python tasks file or skip file comes back as that file.
+- Code in another language that the module held in a heredoc comes back as a
+  process file that the module runs as it is (see "The process files"), and
+  import gives it back as a script file, an external alias of that file, which
+  the round trip takes for the same process.
+
+Some things a module can say have no place in the model and are lost:
+
+- the dependency types of `_define_opt_deps` and the termination handler
+  `_slurm_sigterm_handler`, which the module documentation shows and import
+  does not keep;
+- the program type of `_program_type`;
+- any code of the module after its first function that belongs to no process
+  or sequential process, unless it is a Bash function that an alias runs (see
+  "Code that a loaded module already provides");
+- the specifications the model does not hold.
 
 `test/api/test_round_trip.py` checks both directions. From the model to a module
 and back, it builds programs that cover every options handler mode, option
