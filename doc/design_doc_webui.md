@@ -1267,56 +1267,34 @@ directory as it was; the save answers with the reason of the refusal, which
 the frontend shows. A connected input is judged on the channel that its
 connection gives it (see "Data type and option channel"), so the rules below
 judge the channel and the subpath of an input only when it is not connected.
-Script generation refuses:
+Script generation refuses what this table lists, by subject:
 
-- **An option**, in a process of any mode, whose label the engine refuses
-  (see "Processes and options").
-- **An option of a process not in `manual` mode**, since a `manual` function
-  is written as it is:
-  - that is both `fromProcessSpec` and a command line option;
-  - that is an output taken from the process specifications;
-  - that is a command line option with an option channel other than `none`;
-  - that is an input with option channel `process_outdir`;
-  - that uses the option channel `value_desc` and is not an output (labeled
-    `-out*` or `--out*`);
-  - that has a subpath, a fanout family included, and an option channel
-    other than `shared_dir` or `process_outdir`.
-- **Several connections into one input** of a process not in `manual` mode,
-  unless every one comes from an output that names the same shared
-  directory, since the engine could not tell which value the input takes.
-- **A connection from a fanout family** into a process that is not in
-  `array` or `generator` mode.
-- **A task shaping option**, in a process of any mode, that is not a
-  mandatory command line input with a value taken from the command line alone
-  (no option channel, not from the process specifications), or that is a
-  fanout family.
-- **A fanout family**:
-  - that is a flag, a command line option or taken from the process
-    specifications;
-  - whose `countSourceOptionId` names no option of the process, or one that
-    is not a command line option or is a task shaping option;
-  - that has no count source option and is not connected to exactly one
-    process, in `array` or `generator` mode, at the other end of its
-    connections;
-  - whose output is the target of a connection, mirrored, or uses an option
-    channel other than `none` or `fifo`;
-  - whose input is not connected to a process in `array` or `generator`
-    mode.
-- **A process or a sequential process named as its program**, whose
-  `_document` method would be that of the module, or as its program followed
-  by the suffix of a module method (`_document`, `_program`, `_shared_dirs`,
-  `_program_type`), whose function would be that module method (the rule of a
-  process name does not see it, since it depends on the name of the module).
-- **A sequential process** in a resident program, or with the name of a
-  process or of another sequential process (see "Generating and importing a
-  sequential process").
-- **An options handler** in `manual` mode whose language is Python.
-- **Conda environments or Docker images** given both as data and as the body
-  of their method.
-- **A word the module could not write**: a path of a Python tasks file or
-  skip file, the name or the YAML file of a Conda environment, or a Docker
-  image that is empty or holds a double quote, `$`, a backquote, a backslash
-  or a newline.
+| Subject | Refused |
+|------|----------------|
+| The label of an option (any mode) | a label that the engine refuses (see "Processes and options") |
+| The source of a value (a process not in `manual` mode) | an option both `fromProcessSpec` and a command line option; an output taken from the process specifications; a command line option with an option channel other than `none` |
+| The option channel and the subpath (a process not in `manual` mode) | an input on `process_outdir`; an option on `value_desc` whose label does not start with `-out` or `--out`, the label by which the engine tells an output; a subpath on an option channel other than `shared_dir` and `process_outdir`, a fanout family included |
+| Connections | more than one into an input of a process not in `manual` mode, unless every one comes from an output that names the same shared directory; one from a fanout family into an input of a process in `standard` mode (a process in `manual` mode is written as it is) |
+| A task shaping option (any mode) | one that is not a mandatory command line input with a value taken from the command line alone (no option channel, not from the process specifications); one that is a fanout family |
+| The kind of a fanout family | a flag, a command line option or one taken from the process specifications; an output that is the target of a connection, mirrored, or on an option channel other than `none` or `fifo`; an input on an option channel other than `none`, or not connected to a process in `array` or `generator` mode |
+| The count of a fanout family | a `countSourceOptionId` that names no option of the process, or one that is not a command line option or is a task shaping option; without a count source option, a family not connected to exactly one process, in `array` or `generator` mode, at the other end of its connections |
+| Names | a process or a sequential process named as its program, or as its program followed by the suffix of a module method (`_document`, `_program`, `_shared_dirs`, `_program_type`); a sequential process with the name of a process or of another sequential process |
+| A sequential process | one in a resident program (see "Generating and importing a sequential process") |
+| The options handler and the methods | an options handler in `manual` mode whose language is Python; Conda environments or Docker images given both as data and as the body of their method |
+| The words written into the module | a path of a Python tasks file or skip file, the name or the YAML file of a Conda environment, or a Docker image that is empty or holds a double quote, `$`, a backquote, a backslash or a newline |
+
+Three of the rules need a reason:
+
+- A process in `manual` mode is left out of the checks of the source of a
+  value, of the option channel and the subpath, and of several connections
+  into one input, since its function is written as it is.
+- Several connections into one input are refused because the engine could not
+  tell which value the input takes.
+- A process named as its program would have, as its `_document` method,
+  that of the module, and one named as the program followed by the suffix of
+  a module method would have that module method as its function. The rule
+  that checks a process name catches neither, since both depend on the name
+  of the module.
 
 ## Environment variables of a program
 
