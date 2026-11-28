@@ -1095,22 +1095,29 @@ The generated module holds, in this order:
 A function with nothing to say gets the body `:`, since the engine expects it
 to exist.
 
-The code of a process and of its methods is written by its language:
+The code of a node of a resident program is the one that script generation
+assembles for it, embedded as a Python heredoc function `<process>_heredoc_py`,
+whatever the model holds (see "The program model of a resident program"). The
+code of a process or a sequential process of a general program is written by
+the first row of this table that applies to it:
 
-- Code in Bash is written as it is.
-- Code in another language, in a general program, is not embedded: the
-  process, or the sequential process, is written as an external alias of its
-  process file (`ext_alias=` among its additional specifications), which the
-  module runs as it is (see "The process files").
-- A node of a resident program keeps its code in the module, as a heredoc
-  function `<process>_heredoc_<suffix>` (`py`, `r`, `perl`, `groovy`) that
-  prints it, which the engine wraps in the function of the process. The engine
-  also accepts the older form, a variable `<process>_<suffix>`, which import
-  reads, but a Bash variable name cannot contain the dot of a namespaced
-  process, so script generation never writes it.
-- A tasks file or a skip file in Python is not embedded: the function calls
-  it, so the module needs it beside it at run time, as it needs the process
-  files of other languages.
+| The process | What the module holds |
+|---|---|
+| an `alias`, or an `ext_alias` to an external file of any language, Bash included | no function of its code: the engine builds it from the function that `alias=` names, or runs the file that `ext_alias=` names with the interpreter of its extension, from the additional specifications of `add_debasher_process` or `add_debasher_seq_process` |
+| code in Bash | the function as it is, embedded, unless a module that the preamble loads defines it identically (see "Code that a loaded module already provides") |
+| code in another language | no function: `ext_alias=` with the path of its process file, which the engine runs with the interpreter of its language |
+| no code | nothing, and the engine refuses to load the module unless a module of the preamble defines the function |
+
+The table is a choice of script generation, not a limit of the engine: the
+engine runs a heredoc function in a general program too, and import reads one
+as the code of the process, in its language, which script generation then
+writes as an external alias of the process file (see "The process files" for
+why). The engine also accepts the older form of a heredoc, a variable
+`<process>_<suffix>`, which import reads, but a Bash variable name cannot
+contain the dot of a namespaced process, so script generation never writes it.
+A tasks file or a skip file in Python is not embedded either: the function
+calls it, so the module needs it beside it at run time, as it needs the process
+files of other languages.
 
 What the model holds about runs or about the canvas stays out of the module:
 `envVars`, `executionOptions` and `programOptions` go to the engine's tools
@@ -1992,20 +1999,33 @@ and never writes it, as it does for an imported external alias, and the
 file may be a Bash script, which a process file in Bash, a function, cannot
 be; its path follows the rule of a process file. How the
 module gets the code is not the artifact's to say: script generation decides
-by the language. A Bash function is embedded in the module, since it relies on
-the library of the engine (`read_opt_value_from_func_args` and the rest),
-which a script run on its own would not have. A process file of another
-language is referred to as an external alias and run as it is
-(`refer_to_code_files` in `script_generation.py`), which at run
-time is what a heredoc function does (the interpreter given the code and
-`"$@"`, against the interpreter given the file and `"$@"`), and lets the
-file import a module beside it; for such a file, `code` and `script` differ
-only in who writes it. The module therefore embeds no code in another
-language but that of a node of a resident program, which keeps its heredoc:
-the launch record compares the generated script, which has to hold the code
-of the node (see "The directories of a resident program"). Running a Bash
-process as a script too, for uniformity, is a matter
-of the process contract (see "Future work").
+by the language, as the table of "Layout of the generated module" says, and
+for these reasons. A Bash function is embedded, since it relies on the library
+of the engine (`read_opt_value_from_func_args` and the rest), which a script
+run on its own would not have. A process file of another language is run as an
+external alias (`refer_to_code_files` in `script_generation.py`) and not as a
+heredoc: at run time both give the interpreter the code and `"$@"`, but a
+heredoc gives it as text (`python3 -c`) and an external alias as a file
+(`python3 <file>`), and only the file knows where it is:
+
+- Python puts the directory of a file first in its module search path, and
+  the current directory, where `debasher_exec` runs, for code given with `-c`:
+  only the file can import a user file beside it in the home directory.
+- Only the file has a path of its own (`__file__` in Python, `$0` in Perl),
+  with which it finds the data beside it, and its errors name the file and the
+  line, not `<string>`.
+- Only the file can be run by hand, as any script, without the module.
+
+A Python heredoc, on the other hand, gets ahead of its code a line that adds
+the Python directory of the engine to the module search path, which an external
+alias does not get: only a heredoc can import `debasher_runtime_lib`.
+
+For such a file, `code` and `script` differ only in who writes it. A node of a
+resident program keeps its heredoc, for two reasons: its code imports
+`debasher_runtime_lib`, and the launch record compares the generated script,
+which has to hold the code of the node (see "The directories of a resident
+program"). Running a Bash process as a script too, for uniformity, is a
+matter of the process contract (see "Future work").
 
 The generated script, `<name>.sh`, is still written into the home directory
 under that name, which the engine derives the name of the program from, and

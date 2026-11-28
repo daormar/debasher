@@ -351,6 +351,19 @@ the module runs as it is, through the ``ext_alias`` additional
 specification (see :doc:`hello_world_ext_alias`), which is the form the
 web interface and ``debasher_build`` write.
 
+The variable and the function give the interpreter the code as text
+(``-c`` of the Python interpreter, ``-e`` of those of R, Perl and
+Groovy), not as a file, and code given that way does not know where it
+is: it has no path of its own (``__file__`` in Python, ``$0`` in Perl)
+to find the files and the data beside it, its errors name no file
+(``<string>`` in Python, ``-e`` in Perl), and it cannot be run by hand
+without the module. In Python it cannot import a file beside the module
+either, since Python then looks first in the directory where
+``debasher_exec`` runs, not in that of the module; and the line that a
+Python error gives counts the two lines that DeBasher puts before the
+code. A file of its own, run through ``ext_alias``, knows its path, so
+that a Python file imports the files beside it, and its errors name it.
+
 Each of these languages runs with the interpreter that ``configure``
 found (``RSCRIPT``, ``PERL`` and ``GROOVY``; Python is required). A
 module with a process whose interpreter is not there, because

@@ -1689,8 +1689,9 @@ def refer_to_code_files(program: Program) -> Program:
     """
     # The module refers to the process file, which the artifact holds
     # beside it, and runs it as it is, instead of embedding the code in a
-    # heredoc function, which at run time is the same thing (see "The
-    # process files" in doc/design_doc_webui.md). A Bash function stays
+    # heredoc function: only a file knows where it is, so that it imports
+    # the files beside it, finds its data and names itself in its errors
+    # (see "The process files" in doc/design_doc_webui.md). A Bash function stays
     # embedded, since it relies on the library of the engine. A node of a
     # resident program keeps its heredoc, since the launch record compares
     # the generated script, which has to hold its code
