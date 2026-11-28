@@ -1363,35 +1363,22 @@ calls that define an option (`define_opt`, `define_fifo_opt`,
 and `define_opt_from_process_outdir` with their optional `--subdir`, and the
 rest of that family) with literal arguments, or with values given through a
 `local` assigned earlier in the function (in `array` mode, also in `arrayCode`),
-between the fixed lines that open and close the function. From the shape of the
-functions it decides the mode:
+between the fixed lines that open and close the function. The functions decide
+the mode as this table says, row by row; once `_generate_opts_size` exists, only
+its row applies:
 
-- `_generate_opts_size` exists, starts with its fixed opening lines, and
-  `_generate_opts` is missing or fits the grammar: `generator` mode. The body
-  of `_generate_opts_size`, without those lines, becomes `generatorSizeCode` as
-  it is, and the options come from `_generate_opts`, none when it is missing.
-  Otherwise the pair is kept in `manual` mode.
-- `_define_opts` is a flat sequence of those calls, with fanout family loops
-  allowed among them, whose count is read from a command line option or asked
-  for with `get_process_num_tasks`, with or without the namespace `debasher::`:
-  `standard` mode.
-- `_define_opts` has exactly the shape that script generation writes for
-  `array` mode: `array` mode, with the code that builds the array as
-  `arrayCode`.
-- Neither `_define_opts` nor `_generate_opts_size`: `standard` mode.
-- Anything else: `manual` mode, with the functions kept as their verbatim
-  source.
+| The option definition functions | Mode | What goes into the model |
+|------------|------|----------------|
+| `_generate_opts_size`, starting with its fixed opening lines, and `_generate_opts` missing or fitting the grammar | `generator` | the body of `_generate_opts_size` without those lines, verbatim, as `generatorSizeCode`; the options of `_generate_opts`, none when it is missing; otherwise `manual`, with both functions verbatim |
+| `_define_opts` made only of calls of the grammar, with loops of fanout families among them, whose count is read from a command line option or asked for with `get_process_num_tasks` | `standard` | the options |
+| `_define_opts` made of the fixed opening lines without `local optlist=""`, any code, an optional `local task_idx`, and a loop `for task_idx in "${!array[@]}"` that ends the function and whose body fits the grammar (the `local optlist=""` and `save_opt_list optlist` that script generation writes in it may be left out) | `array` | the code before the loop, verbatim, as `arrayCode`; the options of the body of the loop, whose values may use the locals of `arrayCode` |
+| neither `_define_opts` nor `_generate_opts_size` | `standard` | none (a `_generate_opts` alone is ignored) |
+| anything else | `manual` | the functions, verbatim |
 
-In `array` and `generator` mode, code that is exactly the call of the engine
-that script generation writes for a tasks file in Python, naming a `.py` file
-that exists, relative to the directory of the module, comes back in Python: the
-text of that file is the code, and its path the path of the tasks file. The same
-holds for a skip method that is exactly the call of `skip_from_file` for the
-process. A body of `_conda_envs` or `_docker_imgs` made only of
-`define_conda_env` or `pull_docker_img` calls with literal arguments comes back
-as data. Any other body stays Bash, which runs the same: a call of a Python file
-that cannot be read is still a Bash body that makes it
-(`function_files_import.py`).
+The calls that define an option, `get_process_num_tasks` and the calls of the
+second table below are taken with or without the namespace `debasher::`; the
+count read from a command line option only as
+`debasher::read_opt_value_from_line`, and `save_opt_list` only without it.
 
 What the grammar recognizes gives the values, the subpaths, the option channels,
 the flags `mirror` and `fromProcessSpec`, and the connections. A function kept
@@ -1400,6 +1387,27 @@ connections and option channels (with their subpaths, FIFOs and mirrors, and
 `fromProcessSpec`), so that the canvas can draw them; script generation writes
 that function as it is, so a connection that the scan misses or invents costs a
 wrong line on the canvas, never a wrong module.
+
+The tasks of an `array` or `generator` process may come from a Python function
+file, and the skip method of any process too; the Conda environments and the
+Docker images may come as data. Import recognizes the bodies that script
+generation writes for them (see "Options handler modes" and "Processes and
+options"), with the fixed arguments that it gives each call, compared once
+their indentation, blank lines and comment lines are left out
+(`function_files_import.py`):
+
+| The body | What goes into the model |
+|------------|----------------|
+| `arrayCode` that is `local array` and the call of `tasks_from_file` on a path | `arrayCode` in Python, the text of the file, with its path as that of the tasks file |
+| `generatorSizeCode` that is the call of `num_tasks_from_file` on a path | `generatorSizeCode` in Python, the text of the file, with its path as that of the tasks file |
+| the skip method that is the call of `skip_from_file` for the process itself, on a path | the skip method in Python, the text of the file, with its path as that of the skip file |
+| `_conda_envs` or `_docker_imgs` made only of `define_conda_env` or `pull_docker_img` calls with literal arguments | the environments or the images, as data |
+
+The path in the first three rows, a literal word, has to name a `.py` file that
+can be read, taken relative to the directory of the module when it is not
+absolute. Any other body stays Bash, which
+runs the same: a call of a Python file that cannot be read is still a Bash body
+that makes it.
 
 ## Building the program
 
