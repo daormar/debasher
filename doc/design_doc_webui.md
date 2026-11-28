@@ -1465,63 +1465,42 @@ writes.
 **From the model to a module and back.** Import recognizes the shapes that
 script generation writes: the flat definitions of `standard` mode, the fixed
 loop of `array` mode, the pair of functions of `generator` mode, and the
-functions of `manual` mode, which come back as they went. A `manual` function
-that happens to fit the grammar of `standard` mode comes back in `standard`
-mode, which defines the same options.
+functions of `manual` mode. What the program holds comes back as this table
+says:
 
-- **What survives**, in an order of the processes, and of the options of a
-  process, that follows the module documentation and may differ from the
-  original:
-  - the processes, and their options with their values, subpaths, option
-    channels and flags;
-  - the connections;
-  - the modes;
-  - the code in Bash, and code in another language as an external alias of
-    its process file, which runs the same;
-  - the additional methods, and the languages of the tasks and of the skip
-    method;
-  - the Conda environments and Docker images given as data;
-  - the specifications and the descriptions;
-  - the sequential processes.
-- **What does not survive**, since it lives only in the program metadata:
-  - the ids, which are new;
-  - the positions, which are laid out again;
-  - which edges are label edges, since import draws every edge as a line;
-  - the groups, which come back flattened;
-  - the connection sentinels, derived again from the connections when the
-    program is loaded;
-  - the environment variables, except the `DEBASHER_MOD_DIR` given to
-    import;
-  - the execution options and program options;
-  - the home and output directories.
+| What the program holds | After the round trip |
+|------------|----------------|
+| the name, the description, the preamble, the shared directories, the program type and the durability mode | the same |
+| the processes, their options with their values, subpaths, option channels and flags, the connections and the modes | the same, in an order of the processes and of their options that follows the module documentation |
+| a function in `manual` mode | the same, or `standard` mode when it fits its grammar, which defines the same options |
+| the code in Bash | the same |
+| the code in another language | an external alias of its process file, which runs the same, unless the process has an alias of its own or is a node of a resident program, which keeps its code |
+| the additional methods, the languages of the tasks and of the skip method, the Conda environments and Docker images given as data, the specifications, the descriptions and the sequential processes | the same |
+| the ids | given anew |
+| the positions | laid out again |
+| the label edges | drawn as lines |
+| the groups | flattened |
+| the connection sentinels | derived again from the connections when the program is loaded |
+| the environment variables | lost, but for the `DEBASHER_MOD_DIR` given to import |
+| the execution options and program options, the home and output directories | lost |
+
+What does not come back the same, from the ids on, lives only in the program
+metadata.
 
 **From a module to the model and back.** A module that import recognizes comes
-back with the same behavior, but written the way script generation writes it:
+back with the same behavior, written the way script generation writes it:
 
-- The option definition calls of a recognized mode lose their comments and
-  their layout; `arrayCode` and `generatorSizeCode` keep their verbatim
-  source.
-- The functions kept in `manual` mode, the code and the methods keep their
-  verbatim source, but for two cases:
-  - a `_conda_envs` or `_docker_imgs` body made only of `define_conda_env` or
-    `pull_docker_img` calls, which import turns into data, comes back as script
-    generation writes those calls;
-  - a call of a Python tasks file or skip file comes back as that file.
-- Code in another language that the module held in a heredoc comes back as a
-  process file that the module runs as it is (see "The process files"), and
-  import gives it back as a script file, an external alias of that file, which
-  the round trip takes for the same process.
-
-Some things a module can say have no place in the model and are lost:
-
-- the dependency types of `_define_opt_deps` and the termination handler
-  `_slurm_sigterm_handler`, which the module documentation shows and import
-  does not keep;
-- the program type of `_program_type`;
-- any code of the module after its first function that belongs to no process
-  or sequential process, unless it is a Bash function that an alias runs (see
-  "Code that a loaded module already provides");
-- the specifications the model does not hold.
+| What the module holds | How it comes back |
+|------------|----------------|
+| the option definition functions of a recognized mode | the same definitions, written by script generation, without their comments and layout; `arrayCode` and `generatorSizeCode` keep their verbatim source |
+| the functions kept in `manual` mode, the code and the methods | their verbatim source, but for the two cases below |
+| a `_conda_envs` or `_docker_imgs` body made only of `define_conda_env` or `pull_docker_img` calls | those calls, as script generation writes them |
+| a call of a Python tasks file or skip file | that file |
+| the `_program_type` function | the same type and durability mode, written by script generation (see "Script generation and import of a resident program") |
+| code in another language held in a heredoc | the code of the process in its language, which script generation writes as an external alias of its process file (see "The process files"), and import gives back as a script file; the round trip takes it for the same process |
+| the dependency types of `_define_opt_deps` and the termination handler `_slurm_sigterm_handler`, which the module documentation shows | lost |
+| code after the first function of the module that belongs to no process or sequential process, but for a Bash function that an alias runs (see "Code that a loaded module already provides") | lost |
+| the specifications that the model does not hold | lost |
 
 `test/api/test_round_trip.py` checks both directions. From the model to a module
 and back, it builds programs that cover every options handler mode, option
@@ -1532,7 +1511,9 @@ the groups and the execution options. From a module to the model and back, it
 imports every module of `data/programs/`, generates it and imports it again, and
 requires the same model both times, a process of another language taken as the
 module writes it: import is a fixed point of the round trip, so nothing is lost,
-added or changed by going through it once more.
+added or changed by going through it once more. The type and the durability mode
+of a resident program are checked apart, on the resident reference modules of
+`test/engine`.
 
 # Persistence and the program's directories
 
@@ -5902,11 +5883,8 @@ programs too.
   numbers of a channel label other messages (see the obligation "`process_data`
   is deterministic" in "Obligations of module authors" in
   `doc/design_doc_resident.md`).
-- **What import loses.** Giving the dependency types of `_define_opt_deps`,
-  the termination handler `_slurm_sigterm_handler` and the program type of
-  `_program_type` a place in the model. The last is needed by resident
-  programs, and "Script generation and import of a resident program" designs
-  it.
+- **What import loses.** Giving the dependency types of `_define_opt_deps` and
+  the termination handler `_slurm_sigterm_handler` a place in the model.
 - **Refusing at edit time what the engine refuses at run time.** Three mistakes
   reach the engine and stop the preparation of the run, with an error that names
   them, when `validateEdits` and script generation could refuse them as soon as
