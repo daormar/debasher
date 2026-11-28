@@ -1448,9 +1448,14 @@ With the processes read, import assembles the program:
 - **Sequential processes.** Each section of a sequential process in the module
   documentation becomes one (see "Generating and importing a sequential
   process").
-- **The rest.** `sourceDir` is the module's directory, the home and output
-  directories are left empty, the scheduler is `BUILTIN` and there are no
-  program options.
+- **What the module does not say.** `sourceDir` records the directory of the
+  module, so that a save copies the files of the module's relative external
+  aliases into the home directory (`copy_ext_alias_files`). The home and output
+  directories are left empty, for the user to choose when saving and running.
+  The scheduler is `BUILTIN`, the default of a new program, so that a run gets
+  a `--sched` without the execution options being opened. There are no program
+  options, since a module declares its command line options but holds no values
+  for a run.
 
 ## What the round trip preserves
 
