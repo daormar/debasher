@@ -25,7 +25,7 @@ export function getChannelDataType(channel: OptionChannel): OptionDataType | nul
 // the channel of the output says how the data travels. The input of a
 // fanout family is on "none" whatever its output, since it reads each
 // task of the process at the other end. Script generation keeps the same
-// rule (_normalize_connected_inputs).
+// rule (normalize_connected_inputs).
 export function getConnectedInputChannel(
   process: ProgramProcess,
   option: ProgramOption,

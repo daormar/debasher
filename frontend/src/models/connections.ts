@@ -17,7 +17,7 @@ export type EdgeEndpoints = Omit<ProgramEdge, "id">;
 // `process`: the one that an input family reads, the ones that read an
 // output family. A family without a count source option counts the tasks
 // of that process, which has to be the only one and in "array" or
-// "generator" mode (see _find_fanout_count_process in api/script_generation.py).
+// "generator" mode (see _find_fanout_count_process in api/option_handler_generation.py).
 export function findFanoutCountProcesses(
   program: Program,
   process: ProgramProcess,
@@ -65,7 +65,7 @@ export function isFanoutEndpoint(
 }
 
 // The non-"-ith" side of a fanout/fanin pairing, as in
-// script_generation.py's _FANOUT_PARTNER_MODES.
+// option_handler_generation.py's _FANOUT_PARTNER_MODES.
 export function isFanoutPartnerMode(process: ProgramProcess | undefined): boolean {
   return (
     process?.optionsHandler.mode === "array" ||
@@ -156,7 +156,7 @@ function breaksResidentPairing(program: Program, source: ConnectionEnd, target: 
 
 // Takes the two ends of a connection; returns whether it breaks the
 // pairing of a fanout family (see isFanoutOption): a family pairs only with
-// a process in "array" or "generator" mode (script_generation.py's
+// a process in "array" or "generator" mode (option_handler_generation.py's
 // _FANOUT_PARTNER_MODES), and never with another family.
 function breaksFanoutPairing(source: ConnectionEnd, target: ConnectionEnd): boolean {
   const sourceIsFanout = isFanoutEndpoint(source.process, source.option);

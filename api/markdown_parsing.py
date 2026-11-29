@@ -341,7 +341,7 @@ def get_verbatim_function_body_lines(source: str) -> list[str] | None:
     # doc comment may come before it (see
     # debasher::_get_verbatim_func_source), and is dropped, since it
     # describes the original function and means nothing once the body is
-    # spliced into a newly written one (script_generation.py's
+    # spliced into a newly written one (option_handler_generation.py's
     # _add_method_body_func, _add_array_opts_func and
     # _add_generate_opts_size_func, which use the body, not the whole
     # source)

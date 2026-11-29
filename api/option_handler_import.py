@@ -145,7 +145,7 @@ class _OptionFacts:
     procspec_labels: set[str] = field(default_factory=set)
     # Fanout family option label (e.g. "-outf-ith") -> the label of the
     # command-line option on the SAME process that supplies its runtime
-    # count (e.g. "-w"): see script_generation.py's
+    # count (e.g. "-w"): see option_handler_generation.py's
     # _write_fanout_definition_lines/_FANOUT_SUFFIX. Only ever populated for
     # "standard" mode (see _parse_primitive_calls's allow_fanout_blocks);
     # program_import.py resolves the label into an actual
@@ -182,7 +182,7 @@ class OptionHandlerResult:
     facts: _OptionFacts = field(default_factory=_OptionFacts)
     # The fifo tag of each fifo whose define_fifo_opt[_generator] call
     # carried one as its last token ("external" or "control", see
-    # script_generation.py's _get_fifo_tag_flag), by option label: that of a
+    # option_handler_generation.py's _get_fifo_tag_flag), by option label: that of a
     # fanout family for a call in one of its blocks. Scanned from the source
     # in every mode (see scan_fifo_tags), since a tag says nothing about the
     # shape of the function.
@@ -335,7 +335,7 @@ _VALUE_DESC_SCAN_RE = re.compile(r'(?:debasher::)?define_value_desc_opt\s+"(?P<l
 _FIFO_SCAN_RE = re.compile(r'(?:debasher::)?define_fifo_opt(?:_generator)?\s+"(?P<label>[^"]*)"')
 # Best-effort companion to _FIFO_SCAN_RE: same call, but only when its
 # line also carries a trailing "--mirror" token (see
-# script_generation.py's _write_option_definition_lines).
+# option_handler_generation.py's _write_option_definition_lines).
 _MIRRORED_FIFO_SCAN_RE = re.compile(
     r'(?:debasher::)?define_fifo_opt(?:_generator)?\s+"(?P<label>[^"]*)"[^\n]*--mirror\b'
 )
@@ -391,7 +391,7 @@ def _tokenize(args: str) -> list[tuple[str, bool]]:
     return tokens
 
 
-# Fanout block (see script_generation.py's _write_fanout_definition_lines).
+# Fanout block (see option_handler_generation.py's _write_fanout_definition_lines).
 # Written by script_generation.py as:
 #     local <var>=$(debasher::read_opt_value_from_line "${cmdline}" "<count_label>")
 #     for ((i=0; i<<var>; i++)); do
@@ -467,7 +467,7 @@ def _build_fanout_for_re(var: str) -> re.Pattern:
     return re.compile(rf'^for\s+\(\(i=0;\s*i<{re.escape(var)};\s*i\+\+\)\)$')
 
 
-# The consumer side of a scatter connection (see script_generation.py's
+# The consumer side of a scatter connection (see option_handler_generation.py's
 # "Case B" branch in _write_option_definition_lines): an array- or
 # generator-mode process's own option, connected to a "standard"
 # process's fanout family, referencing the member picked by the index of
@@ -653,7 +653,7 @@ def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, _TrailingFlags
             return tokens[:-2], _TrailingFlags(subpath=tokens[-1][0])
         return tokens, _TrailingFlags()
     # A define_fifo_opt[_generator] call may end with "--mirror" (see
-    # script_generation.py's _write_option_definition_lines), or with a fifo tag
+    # option_handler_generation.py's _write_option_definition_lines), or with a fifo tag
     # in the same place (see scan_fifo_tags, which recovers it)
     tokens, mirrored = _strip_trailing_fifo_flags(func, tokens)
     return tokens, _TrailingFlags(mirror=mirrored)
@@ -978,7 +978,7 @@ def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
     """
     Takes the `declare -f` source of a _define_opts; returns (arrayCode,
     what the loop body says of the options) when it has the array-mode
-    shape that script_generation.py's _add_array_opts_func writes, or None
+    shape that option_handler_generation.py's _add_array_opts_func writes, or None
     for any other shape (another loop, statements after the loop, a call
     outside the grammar in the loop body), for the caller to fall back to
     "manual".
@@ -1107,7 +1107,7 @@ def scan_procspec_labels(source: str) -> set[str]:
 def _extract_generator_size_code(source: str) -> str | None:
     """
     Takes the `declare -f` source of a _generate_opts_size; returns its
-    body without the fixed header that script_generation.py's
+    body without the fixed header that option_handler_generation.py's
     _add_generate_opts_size_func writes, normalized as get_function_body_lines
     does (relative indentation flattened, as in the arrayCode of
     _parse_array_define_opts). None when the source is not a well formed
@@ -1210,7 +1210,7 @@ def _get_verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str
     but additionally cuts off at the "for task_idx in ..." loop marker
     (see _ARRAY_FOR_RE), and at the "local task_idx" right before it
     when there is one: arrayCode is only ever the code *before* that loop;
-    script_generation.py's _add_array_opts_func re-emits the loop itself
+    option_handler_generation.py's _add_array_opts_func re-emits the loop itself
     fresh from the process's parsed options, never from stored text.
     """
     body = get_verbatim_body_lines(code, get_module_source_getter(script_path, debasher_mod_dir))

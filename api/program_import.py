@@ -209,7 +209,7 @@ def _extract_preamble(script_path: Path) -> str:
 
 
 # Modes whose resolved OptionsHandler guarantees a task N to actually
-# pull from: mirrors script_generation.py's own _TASK_INDEXED_MODES.
+# pull from: mirrors option_handler_generation.py's own _TASK_INDEXED_MODES.
 _TASK_INDEXED_MODES = {"generator", "array"}
 
 
@@ -269,7 +269,7 @@ def _downgrade_unverifiable_task_indexed_connections(
         # Task N pairs with task N of the source only when the source is
         # sure to have a task N, and script generation writes such a
         # connection only for a pair of _TASK_INDEXED_MODES (see
-        # _write_option_definition_lines in script_generation.py): any other
+        # _write_option_definition_lines in option_handler_generation.py): any other
         # source (or one of another module) could not be written back
         source = processes_by_name.get(connection.source_process)
         if source is not None and source.optionsHandler.mode in _TASK_INDEXED_MODES:
@@ -329,7 +329,7 @@ def _downgrade_unverifiable_fanout_counts(
             continue
         # The count is written back only when it asks the one process at
         # the other end, in "array" or "generator" mode (see
-        # _find_fanout_count_process in script_generation.py)
+        # _find_fanout_count_process in option_handler_generation.py)
         asked = processes_by_name.get(count_process)
         ends = _find_family_ends(process_name, option, pending_connections)
         if ends == {count_process} and asked is not None and asked.optionsHandler.mode in ("array", "generator"):

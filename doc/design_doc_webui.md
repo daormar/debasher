@@ -274,7 +274,8 @@ refer to it.
 ## Translation
 
 - **script generation**: turning the program model into a runnable module
-  (`script_generation.py`).
+  (`script_generation.py` and the Python modules it relies on, such as
+  `option_handler_generation.py`).
 - **import**: rebuilding the program model from a module that has no program
   metadata, such as one written by hand (`program_import.py` and the modules it
   relies on).
@@ -790,7 +791,7 @@ connection:
 | The canvas and `connect` | accept a connection into an input on a channel of its own, which the connection replaces: `connect` gives the input the channel and the value that the connection gives it. A resident program is the exception: only an input on `none` takes a connection, which makes it a business input (see "The program model of a resident program") |
 | The checks of the edits that an agent makes | refuse an `updateOption` that gives a connected input another channel, or another directory, than its connection gives it: the refusal says which, so that the agent learns it rather than seeing its edit undone |
 | `normalizeProgram` | puts every connected input on the channel that its connection gives it, without the fifo tag, the mirror and the subpath that only the channel it leaves takes, when a program is loaded and after every edit: it keeps the directory of an input in step with its output, makes an input follow its output when the output leaves `shared_dir`, and repairs a program saved against the rule |
-| Script generation | applies the same rule to the program it receives (`_normalize_connected_inputs`), so that it never writes the channel field of a connected input, even in a program edited by hand; in a resident program, after the refusals of "What script generation refuses of a resident program" (in "Script generation and import of a resident program"), which see the fields as the program holds them |
+| Script generation | applies the same rule to the program it receives (`normalize_connected_inputs` in `option_handler_generation.py`), so that it never writes the channel field of a connected input, even in a program edited by hand; in a resident program, after the refusals of "What script generation refuses of a resident program" (in "Script generation and import of a resident program"), which see the fields as the program holds them |
 
 ## Connections
 
@@ -1153,9 +1154,12 @@ two directories only matter to the web UI.
 
 ## Option definitions
 
-In `standard`, `array` and `generator` mode, script generation writes one
-definition for each option that is not a task shaping option, taken from the
-first rule that applies:
+Script generation writes the option definition functions of a process with the
+functions of `option_handler_generation.py`, which also maps the connections
+and the readers of each option, and normalizes and refuses connected inputs. In
+`standard`, `array` and `generator` mode, it writes one definition for each
+option that is not a task shaping option, taken from the first rule that
+applies:
 
 1. A flag: `define_flag`, or `define_cmdline_flag_if_given` if it is a
    command line option.

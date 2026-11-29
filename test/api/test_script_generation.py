@@ -12,7 +12,7 @@ from api.models import (
     ProgramOption,
     ProgramProcess,
 )
-from api.script_generation import _write_option_definition_lines
+from api.option_handler_generation import _write_option_definition_lines
 
 
 def _make_process(options):
@@ -281,7 +281,7 @@ def test_a_task_shaping_option_that_the_engine_would_not_take_is_refused(fields,
 
 
 def test_a_task_shaping_option_cannot_count_a_fanout_family():
-    from api.script_generation import _find_fanout_count_source_option
+    from api.option_handler_generation import _find_fanout_count_source_option
 
     count = _shaping_option()
     family = ProgramOption(
