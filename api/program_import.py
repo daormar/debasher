@@ -416,9 +416,9 @@ def _resolve_shared_dir_refs(
     option_handler_import.py), the script and the DEBASHER_MOD_DIR to run
     with; returns every shared directory reachable from the program
     (--show-all-shdirs), or [] without references. Sets channel
-    "shared_dir" and the directory name on each option whose reference
-    resolves to one of them; any other option keeps its literal value.
-    Raises RuntimeError as run_doc_mod does.
+    "shared_dir" on each option with a reference: the directory name when
+    the reference resolves to one of them, else the reference as the
+    module writes it. Raises RuntimeError as run_doc_mod does.
     """
     # Without references the reachable set is not asked for at all
     if not pending_shared_dir_refs:
@@ -438,12 +438,13 @@ def _resolve_shared_dir_refs(
     processes_by_name = {process.name: process for process in processes}
     for process_name, option_label, ref in pending_shared_dir_refs:
         name = ref.literal_name if ref.literal_name is not None else resolved_vars.get(ref.var_name, "")
-        # A variable may resolve to something that is not a shared
-        # directory: such a reference (or an unresolved one) is left as if
-        # never recognized, with the literal value that
-        # resolve_options_handler gave the option
+        # A reference that the engine does not confirm (a directory that no
+        # module declares, a variable that holds something else) is kept as
+        # the module writes it, so that script generation writes the same
+        # define_opt_from_shared_dir again, and the engine checks it and
+        # creates its subdirectory as it did
         if not name or name not in all_shared_dirs_set:
-            continue
+            name = ref.literal_name if ref.literal_name is not None else f"${{{ref.var_name}}}"
         process = processes_by_name.get(process_name)
         if process is None:
             continue
@@ -590,9 +591,8 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
             if option.direction == "output" and option.label in result.process_outdir_labels:
                 option.channel = "process_outdir"
                 option.value = ""
-            # The subpath of a shared or task subdirectory; one of a shared
-            # directory that _resolve_shared_dir_refs cannot confirm is
-            # dropped below, the plain value already holding it
+            # The subpath of a shared or task subdirectory, which stays on
+            # the two channels of a directory (see below)
             option.subpath = result.subpaths.get(option.label, "")
 
         # Resolve each recovered fanout family's count-source label (see

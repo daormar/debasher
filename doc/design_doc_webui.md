@@ -687,7 +687,7 @@ write, not what the process will receive at run time:
 | a connected input, but one on `shared_dir` | a connection sentinel, which script generation does not read (see "Connections") |
 | on option channel `fifo` | the FIFO's name |
 | on option channel `value_desc` | nothing: the engine gives the path of the value descriptor |
-| on option channel `shared_dir` | the shared directory's name, never a path; its subpath, if any, is in `subpath` |
+| on option channel `shared_dir` | the shared directory's name, never a path, or, in an imported option that the engine did not confirm, the reference as the module writes it (a name or a variable such as `${DATA_NAME}`, see "Building the program"); its subpath, if any, is in `subpath` |
 | on option channel `process_outdir` | nothing; its subpath, if any, is in `subpath` |
 | with `fromProcessSpec` set | the attribute's name, such as `cpus` |
 | a command line option | nothing that script generation uses: its value comes from the program options at run time |
@@ -864,7 +864,7 @@ Two option channels give an option a directory that the engine manages:
 
 | Option channel | The directory | Direction |
 |---|---|---|
-| `shared_dir` | a shared directory of the program, named in `value` | input or output |
+| `shared_dir` | a shared directory of the program, named in `value` (or an imported reference that the engine did not confirm, see "Building the program") | input or output |
 | `process_outdir` | the process output directory of the option's own process | output only |
 
 **The subpath.** Either channel may name, in `subpath`, a directory below that
@@ -885,7 +885,9 @@ nodes keep their state from one run to the next.
 - The editor of an option offers the subpath next to the directory name of a
   `shared_dir` option, and next to the channel of a `process_outdir` one, in
   `standard`, `array` and `generator` mode, with the variables that the mode
-  provides as a hint.
+  provides as a hint. Its selector of the directory offers the declared
+  directories only, so an imported reference that the engine did not confirm
+  is kept but not shown there; choosing a directory replaces it.
 
 A subpath serves the principle of the design of the engine that the code of a
 process does not depend on its number of tasks. A process in `array` or
@@ -1107,8 +1109,17 @@ The generated module holds, in this order:
    per sequential process. The members of a group that is still whole, of
    either kind, give way to one `add_debasher_program` for the group.
 
-A function with nothing to say gets the body `:`, since the engine expects it
-to exist.
+The documentation functions of the module and of each process, the
+`_shared_dirs` function, `_explain_opts`, which the engine requires, and
+`_identify_cmdline_opts` get the body `:` when they have nothing to say; the
+option definition function of `standard`, `array` and `generator` mode always
+holds at least its header and its `save_opt_list`. Three functions are left out
+instead: the code of a process that has no code (see the table below), the
+option definition function of a `manual` process whose code is empty, and an
+additional method without a body, which the engine does not require. The first
+two are saved as they are, so that a program still being written can be saved,
+and the engine refuses them when it loads the module or validates the run,
+unless a module that the preamble loads defines the code of the process.
 
 The code of a node of a resident program is the one that script generation
 assembles for it, embedded as a Python heredoc function `<process>_heredoc_py`,
@@ -1381,12 +1392,14 @@ option definition functions, its code and its language, its additional
 methods and its specifications.
 
 `debasher_doc_mod` learns the processes by loading the module and running its
-`_program` function, which has two consequences. The module has to load: the
-`DEBASHER_MOD_DIR` given in the import dialog is passed to the engine, and kept
-in the program's `envVars` so that it goes on working. And a module that
-composes others with `add_debasher_program` comes back flattened: the
-processes of the modules it composes become ordinary processes of the imported
-program, and are not a group.
+`_program` function, which has two consequences. The module has to load, and the
+engine finds the modules that it loads through `DEBASHER_MOD_DIR`. Import passes
+to the engine the `DEBASHER_MOD_DIR` given in the import dialog, and keeps it in
+the program's `envVars`, since the engine loads the module again whenever the
+program runs, is saved or shows its environment variables. And a module that
+composes others with `add_debasher_program` comes back flattened: the processes
+of the modules it composes become ordinary processes of the imported program,
+and are not a group.
 
 The functions in the module documentation are in canonical form, without
 comments. Import replaces each one by its verbatim source, read from the module
@@ -1471,9 +1484,10 @@ With the processes read, import assembles the program:
   that no `explain_opt` declares, common in `array` mode, gets a minimal
   option of type `string` so that the edge has somewhere to attach.
 - **Connections.** Each recovered connection becomes an edge, and a connection
-  to a process outside the program is dropped. A connection by task index
-  whose source is outside the program, or does not run in `array` or
-  `generator` mode, cannot be written again as it was, so its target falls
+  to a process outside the program is dropped, since the engine refuses such a
+  module anyway: the value of the input cannot be determined. A connection by
+  task index whose source is outside the program, or does not run in `array`
+  or `generator` mode, cannot be written again as it was, so its target falls
   back to `manual` mode, with its functions verbatim. Neither can a fanout
   family whose loop asks for the number of tasks of a process that is not the
   one at the other end of its connections, or that is not in `array` or
@@ -1484,11 +1498,17 @@ With the processes read, import assembles the program:
   generation refuses").
 - **Shared directories.** An option whose value names a shared directory,
   literally or through a variable that the engine resolves, becomes a
-  `shared_dir` option when that directory is one the program can reach, and
-  import adds an edge from each writer of a directory to each of its readers in
-  another process, whatever their subpaths. `availableSharedDirs` is filled
-  with every reachable shared directory when an option names one, and left
-  empty otherwise.
+  `shared_dir` option with that directory, and import adds an edge from each
+  writer of a directory to each of its readers in another process, whatever
+  their subpaths. A reference that the engine does not confirm (a name that no
+  `define_shared_dir` declares, or a variable that holds something else) becomes
+  a `shared_dir` option too, with the reference as the module writes it and its
+  subpath, so that script generation writes the same
+  `define_opt_from_shared_dir` again (options with the same reference are
+  connected as writers and readers of one directory): the engine then checks the
+  directory and creates its subdirectory as it did for the module.
+  `availableSharedDirs` is filled with every reachable shared directory when an
+  option names one, and left empty otherwise.
 - **Preamble.** The module documentation has no notion of a preamble, so
   import takes the text of the module before its first function definition,
   leaving out the header line of a generated script.
@@ -1557,6 +1577,7 @@ back with the same behavior, written the way script generation writes it:
 | the dependency types of `_define_opt_deps` and the termination handler `_slurm_sigterm_handler`, which the module documentation shows | lost |
 | code after the first function of the module that belongs to no process or sequential process, but for a Bash function that an alias runs (see "Code that a loaded module already provides") | lost |
 | an option explained with a type for which the model has no data type, such as `<fifo>` | an option with a value, of data type `string`; an option explained with `explain_flag`, or with a type that is not one word in angle brackets, comes back as a flag |
+| a shared directory named through a variable that the engine resolves to a declared directory | the name of that directory |
 | the specifications that the model does not hold | lost |
 
 `test/api/test_round_trip.py` checks both directions. From the model to a module

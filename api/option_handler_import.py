@@ -167,12 +167,10 @@ class OptionHandlerResult:
     # script_generation.py).
     fanout_count_processes: dict[str, str] = field(default_factory=dict)
     # Option label -> SharedDirRef, for every define_opt_from_shared_dir
-    # call (see the dispatch in _parse_primitive_calls). Additive: a
-    # matched label also keeps its ordinary option_values[label] entry
-    # (a synthesized "$(debasher::get_absolute_shdirname ...)"
-    # expression, see _parse_primitive_calls), so an option
-    # program_import.py can't confirm against a real shared directory
-    # still round-trips as a plain value rather than vanishing.
+    # call (see the dispatch in _parse_primitive_calls). A matched label
+    # also keeps an ordinary option_values[label] entry, which
+    # program_import.py replaces with the directory, or with the reference
+    # as written when the engine does not confirm it.
     shared_dir_refs: dict[str, SharedDirRef] = field(default_factory=dict)
     # Labels defined via define_opt_from_process_outdir, whose option gets
     # channel "process_outdir" (see program_import.py).
@@ -739,9 +737,8 @@ def _record_shared_dir(state: _ParseState, func: str, tokens: list, mirrored: bo
         return False
     state.facts.shared_dir_refs[label[0]] = _parse_shared_dir_ref(shdirname[0])
     # Kept as the option's ordinary value too (see
-    # OptionHandlerResult.shared_dir_refs): a synthesized, behavior-
-    # preserving expression, used only if program_import.py can't confirm
-    # shared_dir_refs[label] against a real shared directory.
+    # OptionHandlerResult.shared_dir_refs), until program_import.py puts
+    # the option on "shared_dir"
     value = f'$(debasher::get_absolute_shdirname "{shdirname[0]}")'
     if state.subpath:
         state.facts.subpaths[label[0]] = state.subpath

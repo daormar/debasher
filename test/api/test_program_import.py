@@ -658,3 +658,22 @@ def test_the_specifications_that_the_model_does_not_hold_are_dropped(tmp_path):
 
     assert (work.computationalSpecs.cpus, work.computationalSpecs.time) == (1, "00:01:00")
     assert "throttle" not in work.computationalSpecs.model_dump()
+
+
+@pytest.mark.parametrize("reference, value", [
+    # A directory that no module declares, which the engine refuses
+    ('"nodecl"', "nodecl"),
+    # A variable that holds no shared directory when the module is imported
+    ('"${NO_SUCH_NAME}"', "${NO_SUCH_NAME}"),
+])
+def test_a_shared_directory_that_the_engine_does_not_confirm_is_kept_as_written(tmp_path, reference, value):
+    # So that script generation writes the same define_opt_from_shared_dir
+    # again, which the engine checks and whose subdirectory it creates
+    from api.script_generation import generate_script
+
+    program = import_program_from_script(_shared_dir_module(tmp_path, ["w1"], [], reference=reference), "")
+
+    [option] = program.processes[0].options
+    assert (option.channel, option.value) == ("shared_dir", value)
+    script = generate_script(program, skip_redundant_check=True)
+    assert f'debasher::define_opt_from_shared_dir "-out-d" "{value}" optlist' in script

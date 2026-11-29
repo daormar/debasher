@@ -180,8 +180,9 @@ relative to the output directory of the run.
   given in a `_heredoc_py`, `_heredoc_r`, `_heredoc_perl` or `_heredoc_groovy`
   method and run by the interpreter of that language.
 - **alias**: a process that runs, under its own name and options, the code of
-  another process (the `alias` additional specification) or of an external
-  script (`ext_alias`).
+  another function, named in the `alias` additional specification (a process,
+  a sequential process or a plain Bash function of a loaded module), or of an
+  external script (`ext_alias`).
 - **Python function file**: a Python file of a process, given relative to
   its module, that defines one function which a method of the process calls
   through `tasks_from_file`, `num_tasks_from_file` or `skip_from_file`: a
