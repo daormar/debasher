@@ -1407,10 +1407,8 @@ its row applies:
 | neither `_define_opts` nor `_generate_opts_size` | `standard` | none (a `_generate_opts` alone is ignored) |
 | anything else | `manual` | the functions, verbatim |
 
-The calls that define an option, `get_process_num_tasks` and the calls of the
-second table below are taken with or without the namespace `debasher::`; the
-count read from a command line option only as
-`debasher::read_opt_value_from_line`, and `save_opt_list` only without it.
+Every call of the grammar, and of the second table below, is taken with or
+without the namespace `debasher::`.
 
 What the grammar recognizes gives the values, the subpaths, the option channels,
 the flags `mirror` and `fromProcessSpec`, and the connections. A function kept

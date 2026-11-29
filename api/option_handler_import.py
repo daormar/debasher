@@ -192,7 +192,7 @@ _HEADER_BOILERPLATE_RES = [
     re.compile(r'^local\s+optlist=("")?$'),
 ]
 _FOOTER_BOILERPLATE_RES = [
-    re.compile(r"^save_opt_list\s+optlist$"),
+    re.compile(r"^(?:debasher::)?save_opt_list\s+optlist$"),
     re.compile(r"^return(\s+0)?$"),
 ]
 _COMMENT_RE = re.compile(r"^#")
@@ -396,7 +396,7 @@ def _tokenize(args: str) -> list[tuple[str, bool]]:
 #     local <var>
 #     <var>=$(debasher::get_process_num_tasks "<process>") || return 1
 # (the declaration may also name the loop variable, "local <var> i", and
-# the call may omit "debasher::", as a hand-written module does). But
+# either call may omit "debasher::", as a hand-written module does). But
 # `declare -f` always reprints a for loop's "do" on its own line
 # (verified against real bash, same as _ARRAY_FOR_RE/_ARRAY_DO_LINE's
 # "for task_idx in ...; do" below), so the shape actually recovered here is
@@ -406,7 +406,7 @@ def _tokenize(args: str) -> list[tuple[str, bool]]:
 # only inside a "standard"-mode _define_opts body, never inside
 # array/generator ones, which have no notion of a fanout family option.
 _FANOUT_COUNT_RE = re.compile(
-    r'^local\s+(?P<var>[A-Za-z_][A-Za-z0-9_]*)=\$\(debasher::read_opt_value_from_line'
+    r'^local\s+(?P<var>[A-Za-z_][A-Za-z0-9_]*)=\$\((?:debasher::)?read_opt_value_from_line'
     r'\s+"\$\{cmdline\}"\s+"(?P<count_label>[^"]*)"\)$'
 )
 _FANOUT_TASKS_DECL_RE = re.compile(r"^local\s+(?P<names>[A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)*)$")

@@ -270,6 +270,50 @@ def test_a_family_counted_by_another_process_keeps_the_function_verbatim(tmp_pat
     assert "# A comment of the author" in agg_process.optionsHandler.manualCode
 
 
+def test_import_takes_save_opt_list_with_the_namespace_of_the_engine(tmp_path):
+    defs = "\n".join([
+        "work_explain_opts() { debasher::explain_opt \"-x\" \"<int>\" \"x\"; }",
+        "work_define_opts() { local optlist=\"\"; debasher::define_opt \"-x\" \"3\" optlist || return 1; debasher::save_opt_list optlist; }",
+        "work() { :; }",
+    ])
+    script = _write_script(tmp_path, "sample_prefix", defs, ["work"])
+
+    [work] = import_program_from_script(script, "").processes
+
+    assert work.optionsHandler.mode == "standard"
+    assert [(o.label, o.value) for o in work.options] == [("-x", "3")]
+
+
+def test_import_takes_the_count_of_a_family_read_without_the_namespace_of_the_engine(tmp_path):
+    defs = "\n".join([
+        "gen_explain_opts()",
+        "{",
+        "    debasher::explain_opt \"-w\" \"<int>\" \"workers\"",
+        "    debasher::explain_opt \"-outf-ith\" \"<file>\" \"out\"",
+        "}",
+        "gen_identify_cmdline_opts() { debasher::opt_is_cmdline \"-w\"; }",
+        "gen_define_opts()",
+        "{",
+        "    local cmdline=$1",
+        "    local optlist=\"\"",
+        "    debasher::define_cmdline_opt \"${cmdline}\" \"-w\" optlist || return 1",
+        "    local count_w=$(read_opt_value_from_line \"${cmdline}\" \"-w\")",
+        "    for ((i=0; i<count_w; i++)); do",
+        "        debasher::define_opt \"-outf${i}\" \"${process_outdir}/f_${i}\" optlist || return 1",
+        "    done",
+        "    save_opt_list optlist",
+        "}",
+        "gen() { :; }",
+    ])
+    script = _write_script(tmp_path, "sample_count_prefix", defs, ["gen"])
+
+    [gen] = import_program_from_script(script, "").processes
+
+    assert gen.optionsHandler.mode == "standard"
+    options = {o.label: o for o in gen.options}
+    assert options["-outf-ith"].countSourceOptionId == options["-w"].id
+
+
 def test_import_does_not_pull_in_a_sibling_process_via_a_shadowing_local_variable(tmp_path):
     sibling = _process_boilerplate("count", ["    :"])
     fragment = _process_boilerplate(
