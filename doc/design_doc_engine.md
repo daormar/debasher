@@ -116,6 +116,9 @@ relative to the output directory of the run.
   it resolved, the one name that the file has however it is reached.
 - **module method**: a function `<module>_<suffix>` that the engine calls on a
   module: `_document`, `_shared_dirs`, `_program` and `_program_type`.
+- **public function**: a function of the engine that a module calls, named with
+  the prefix `debasher::` (`debasher::define_opt`); most also answer to their
+  name without the prefix.
 - **program file**: the module given to `debasher_exec` with `--pfile`, whose
   `_program` method defines the program.
 - **program**: the set of processes that the `_program` method of the program
@@ -751,6 +754,18 @@ Markdown, a section for each process with its description, options,
 specifications and methods (`debasher_lib_proc_doc.sh`); the import of the web
 UI parses that Markdown (`api/doc_mod.py`), so its headings are a format that
 the engine and the API share.
+
+**The functions a module calls.** The public functions of the engine are named
+with the prefix `debasher::` (`debasher::define_opt`,
+`debasher::save_opt_list`), which keeps them apart from the functions of the
+modules, and a module is written with that form. Every public function also
+answers to its name without the prefix (`define_opt`), a function of one line
+that passes its arguments to the prefixed one and returns its exit status, so
+that a module written with those names runs unchanged. The exceptions are
+`debasher::debasher_version`, `debasher::list_public_functions` and the four
+`debasher::extract_*` functions that read a process specification, which have
+only the prefixed name. The import of the web UI takes both forms (see
+"Recovering the options handler" in `doc/design_doc_webui.md`).
 
 ## Processes and their methods
 
@@ -3794,6 +3809,9 @@ leaves, by design, to the program or to whoever runs it.
 24. A failed run of a batch does not keep `debasher_exec_batch` from launching
     the other lines, and a run of the batch still in progress from an earlier
     launch is waited for, never launched a second time (see "Batches of runs").
+25. A module that calls a public function of the engine by its name without the
+    prefix `debasher::`, where it has one, gets the same function, with the same
+    arguments and exit status (see "Modules and how they load").
 
 **Limits and non-goals.**
 

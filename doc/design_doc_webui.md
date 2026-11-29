@@ -1456,7 +1456,8 @@ its row applies:
 | anything else | `manual` | the functions, verbatim |
 
 Every call of the grammar, and of the second table below, is taken with or
-without the namespace `debasher::`.
+without the prefix `debasher::` (see "Modules and how they load" in
+`doc/design_doc_engine.md`).
 
 What the grammar recognizes gives the values, the subpaths, the option channels,
 the flags `mirror` and `fromProcessSpec`, and the connections. A function kept
