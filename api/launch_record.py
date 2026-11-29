@@ -64,7 +64,7 @@ _PROGRAM_TYPE_RE = re.compile(r'^\s*debasher::program_type "resident"(?: "(?P<mo
 def durability_of_script(script: str) -> str:
     """The durability mode that a generated script declares (see "The
     non-durable mode" in doc/design_doc_resident.md): the second argument
-    of program_type, or "durable" without one."""
+    of debasher::program_type, or "durable" without one."""
     match = _PROGRAM_TYPE_RE.search(script)
     if match is None or match.group("mode") is None:
         return "durable"

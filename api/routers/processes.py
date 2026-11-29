@@ -62,7 +62,7 @@ def _run_preamble_tool(
     and return its stdout, or None if the tool couldn't be found or run.
 
     These tools source the preamble in a DeBasher-aware Bash process, so
-    DEBASHER_MOD_DIR (used to resolve any `load_debasher_module` calls
+    DEBASHER_MOD_DIR (used to resolve any `debasher::load_debasher_module` calls
     the preamble makes) must be forwarded to them: taken from the
     program's own envVars (what the program will actually run with),
     not the webui server's environment.

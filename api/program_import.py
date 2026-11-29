@@ -75,8 +75,8 @@ def _build_program_option(info: ProcessInfoOption) -> ProgramOption:
 
 def _synthesize_option(label: str) -> ProgramOption:
     """Takes the label of an option that a connection names and no
-    explain_opt declares; returns a new option of type string with that
-    label, its direction taken from the label."""
+    debasher::explain_opt declares; returns a new option of type string with
+    that label, its direction taken from the label."""
     return ProgramOption(
         id=str(uuid.uuid4()),
         label=label,
@@ -181,10 +181,10 @@ def _extract_preamble(script_path: Path) -> str:
     without the SCRIPT_HEADER line of a generated script and the blank
     lines after it. Returns "" for a script that cannot be read.
     """
-    # debasher_doc_mod's Markdown has no preamble (it only runs the
-    # _program function, skipping a shebang, comments, `source` or
-    # load_debasher_module calls and constants before the first function),
-    # so the preamble is read from the script itself
+    # debasher_doc_mod's Markdown has no preamble (it only runs the _program
+    # function, skipping a shebang, comments, `source` or
+    # debasher::load_debasher_module calls and constants before the first
+    # function), so the preamble is read from the script itself
     try:
         lines = script_path.read_text().splitlines()
     except OSError:
@@ -252,9 +252,9 @@ def _downgrade_unverifiable_task_indexed_connections(
     options handler methods of each process, the module path and the
     DEBASHER_MOD_DIR; returns nothing. Sets to "manual", with the verbatim
     source of its handler functions, each "generator" or "array"
-    process with a task-indexed connection (define_opt_from_proc_task_out
-    "${task_idx}") from a source outside _TASK_INDEXED_MODES or outside
-    the program.
+    process with a task-indexed connection
+    (debasher::define_opt_from_proc_task_out "${task_idx}") from a source
+    outside _TASK_INDEXED_MODES or outside the program.
     """
     processes_by_name = {process.name: process for process in processes}
 
@@ -343,8 +343,8 @@ def _downgrade_unverifiable_fanout_counts(
 def _find_or_add_option(process: ProgramProcess, label: str) -> ProgramOption:
     """Takes a process and a label that a connection names; returns its
     option of that label, added to it when the process declares none."""
-    # An option without explain_opt is not listed by debasher_doc_mod (an
-    # array process defines per-task options such as -id or a connected -in
+    # An option without debasher::explain_opt is not listed by debasher_doc_mod
+    # (an array process defines per-task options such as -id or a connected -in
     # in generate_opts alone): a minimal option gives the edge somewhere to
     # attach in the canvas
     option = _find_option_by_label(process.options, label)
@@ -390,7 +390,7 @@ def _get_shared_dir_name(ref: SharedDirRef, resolved_vars: dict[str, str], reach
     # A reference that the engine does not confirm (a directory that no
     # module declares, a variable that holds something else) is kept as
     # the module writes it, so that script generation writes the same
-    # define_opt_from_shared_dir again, and the engine checks it and
+    # debasher::define_opt_from_shared_dir again, and the engine checks it and
     # creates its subdirectory as it did
     if not name or name not in reachable:
         name = ref.literal_name if ref.literal_name is not None else f"${{{ref.var_name}}}"
@@ -432,9 +432,9 @@ def _confirm_shared_dir_options(
     # The reachable set is needed to confirm the references, and returned
     # for Program.availableSharedDirs from the same call
     all_shared_dirs = run_doc_mod_all_shared_dirs(script_path, debasher_mod_dir)
-    # A bare variable given to get_absolute_shdirname (`get_absolute_shdirname
-    # ${SOME_BASENAME}`) is resolved to the name it holds without running
-    # the process function that contains it
+    # A bare variable given to debasher::get_absolute_shdirname
+    # (`debasher::get_absolute_shdirname ${SOME_BASENAME}`) is resolved to the
+    # name it holds without running the process function that contains it
     var_names = sorted({ref.var_name for _, _, ref in pending_shared_dir_refs if ref.var_name})
     resolved_vars = run_doc_mod_resolve_vars(script_path, var_names, debasher_mod_dir) if var_names else {}
     _mark_shared_dir_options(processes, pending_shared_dir_refs, set(all_shared_dirs), resolved_vars)
@@ -676,12 +676,12 @@ def read_preamble_processes(
     if not process_names:
         return [], []
     name = _PREAMBLE_MODULE_NAME
-    added = "\n".join(f'    add_debasher_process "{process}" ""' for process in process_names)
+    added = "\n".join(f'    debasher::add_debasher_process "{process}" ""' for process in process_names)
     module = (
         f"{preamble}\n\n"
         f"{name}_document()\n{{\n    :\n}}\n\n"
         f"{name}_shared_dirs()\n{{\n    :\n}}\n\n"
-        f'{name}_program_type()\n{{\n    program_type "resident"\n}}\n\n'
+        f'{name}_program_type()\n{{\n    debasher::program_type "resident"\n}}\n\n'
         f"{name}_program()\n{{\n{added}\n}}\n"
     )
     with tempfile.TemporaryDirectory() as tmp_dir:

@@ -119,10 +119,10 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   a program loads have names (file names without `.sh`) different from each
   other and from the name of the program, since the generated script
   `<name>.sh` is loaded as a module too. The preamble also holds a
-  `load_debasher_module "<program>"` line for each program added with "Add
-  program" (its processes are shown as `added with program "<program>"`):
-  the `add_debasher_program` of that group needs the module loaded, so keep
-  the line while the group is intact.
+  `debasher::load_debasher_module "<program>"` line for each program added
+  with "Add program" (its processes are shown as `added with program
+  "<program>"`): the `debasher::add_debasher_program` of that group needs the
+  module loaded, so keep the line while the group is intact.
 - **Program fields** (`set_program_settings`, or the `setProgramFields` edit):
   `name`, `description`, `preamble`, `sharedDirs`, `outputDir`,
   `executionOptions` and `programOptions`; the environment variables, such

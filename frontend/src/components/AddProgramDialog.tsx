@@ -79,7 +79,7 @@ export default function AddProgramDialog({ onAdd, onClose }: Props) {
 
         <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
           Adds every process from a previously-saved program into this one,
-          as a group generated via add_debasher_program.
+          as a group generated via debasher::add_debasher_program.
         </p>
 
         <DirectoryBrowser initialPath="" onPathChange={setCurrentDir} />

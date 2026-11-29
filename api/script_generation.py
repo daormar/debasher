@@ -121,7 +121,7 @@ def _format_additional_specs(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str
     if specs.alias:
         parts.append(f"alias={specs.alias}")
         # The engine's own attribute key is "alias_opt_map" (see
-        # debasher::_add_debasher_alias_process / add_debasher_process
+        # debasher::_add_debasher_alias_process / debasher::add_debasher_process
         # in engine/debasher_lib_programs.sh), only valid alongside
         # "alias" or "ext_alias". "alias" wins when both are somehow
         # set (see debasher::add_debasher_process's own precedence), so
@@ -132,7 +132,7 @@ def _format_additional_specs(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str
     if specs.externalAlias:
         # The engine's own attribute key is "ext_alias" (see
         # debasher::_extract_ext_alias_from_process_spec /
-        # add_debasher_process in engine/debasher_lib_programs.sh);
+        # debasher::add_debasher_process in engine/debasher_lib_programs.sh);
         # "externalAlias" is only this app's field name for it.
         parts.append(f"ext_alias={specs.externalAlias}")
         if not specs.alias:
@@ -442,23 +442,23 @@ def _add_program_function(program):
     """
     Takes a program; returns the lines of the _program method of its
     module, which adds each process and sequential process, or a whole
-    intact group with one add_debasher_program.
+    intact group with one debasher::add_debasher_program.
     """
     lines = [f"{program.name}{MODULE_PROGRAM_SUFFIX}()", "{"]
     intact_group_ids = _get_intact_group_ids(program)
     emitted_group_ids = set()
-    # The processes, then the sequential processes: a member of an intact
-    # group, of either kind, is added by its group's add_debasher_program,
+    # The processes, then the sequential processes: a member of an intact group,
+    # of either kind, is added by its group's debasher::add_debasher_program,
     # written once, where its first member comes
-    members = [(process, "add_debasher_process") for process in program.processes]
-    members += [(seq_process, "add_debasher_seq_process") for seq_process in program.seqProcesses]
+    members = [(process, "debasher::add_debasher_process") for process in program.processes]
+    members += [(seq_process, "debasher::add_debasher_seq_process") for seq_process in program.seqProcesses]
     for member, add_function in members:
         group = member.groupSource
         if group is not None and group.groupId in intact_group_ids:
             if group.groupId in emitted_group_ids:
                 continue
             emitted_group_ids.add(group.groupId)
-            lines.append(f'{INDENT}add_debasher_program "{group.programName}"')
+            lines.append(f'{INDENT}debasher::add_debasher_program "{group.programName}"')
             continue
         # The line of a member that no intact group adds carries its
         # computational and its additional specifications. Only a process
@@ -466,7 +466,7 @@ def _add_program_function(program):
         # time of a process; a sequential process keeps its own, all
         # optional
         specs = member.computationalSpecs
-        if add_function == "add_debasher_process":
+        if add_function == "debasher::add_debasher_process":
             specs = _fill_default_specs(specs)
         comp_specs = _format_computational_specs(specs)
         add_specs = _format_additional_specs(member.additionalSpecs)
@@ -707,7 +707,7 @@ def get_all_envvars(program: Program) -> dict[str, str]:
     from .persistence import copy_ext_alias_files
 
     debasher_mod_dir = program.envVars.get("DEBASHER_MOD_DIR", "")
-    # debasher_doc_mod calls add_debasher_process for every process of
+    # debasher_doc_mod calls debasher::add_debasher_process for every process of
     # the script (see _add_program_function), and that fails the whole run
     # for any process with no exec function (debasher::
     # _add_debasher_regular_process in engine/debasher_lib_programs.sh),
@@ -757,10 +757,10 @@ def is_provided_by_preamble(name: str, language: str, code: str, preamble: str, 
     identically. A check that fails counts as not provided, so that the
     caller keeps the code: it can only keep a duplicate, never lose code.
     """
-    # debasher_get_proc_info, unlike debasher_doc_mod, never runs the
-    # "_program" function of the script nor registers anything through
-    # add_debasher_process, so it cannot fail because another process has
-    # no code of its own: it looks only at the name it is asked about (see
+    # debasher_get_proc_info, unlike debasher_doc_mod, never runs the "_program"
+    # function of the script nor registers anything through
+    # debasher::add_debasher_process, so it cannot fail because another process
+    # has no code of its own: it looks only at the name it is asked about (see
     # run_get_proc_info)
     try:
         provided = _get_module_provided_code(name, preamble, debasher_mod_dir)

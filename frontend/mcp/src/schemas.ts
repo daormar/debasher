@@ -166,7 +166,7 @@ export const programFields = z.object({
     "The name of the program, which names its generated script <name>.sh. It cannot be the name of one of its processes or sequential processes, nor that name without a final _document, _program, _shared_dirs or _program_type.",
   ),
   description: z.string().optional(),
-  preamble: z.string().optional().describe("Bash code run before the program, which loads the modules it uses, among them the module of each program added with \"Add program\" (load_debasher_module \"<program>\"): keep that line while the group is intact."),
+  preamble: z.string().optional().describe("Bash code run before the program, which loads the modules it uses, among them the module of each program added with \"Add program\" (debasher::load_debasher_module \"<program>\"): keep that line while the group is intact."),
   sharedDirs: z.array(z.string()).optional()
     .describe("The shared directories that the program declares, by name; an option with channel \"shared_dir\" names one of them or one that a module of the preamble declares."),
   outputDir: z.string().optional().describe("The directory where a run writes its results."),
@@ -215,5 +215,5 @@ export const editFlags = {
   dry_run: z.boolean().optional()
     .describe("Answer with a proposal of what the edits would change, and save nothing."),
   detach_groups: z.boolean().optional()
-    .describe('Dissolve the groups of processes added with "Add program" that the edits change, rather than refuse them. The load_debasher_module line of a dissolved group stays in the preamble, harmless; remove it with set_program_settings if no other group of that program remains.'),
+    .describe('Dissolve the groups of processes added with "Add program" that the edits change, rather than refuse them. The debasher::load_debasher_module line of a dissolved group stays in the preamble, harmless; remove it with set_program_settings if no other group of that program remains.'),
 };

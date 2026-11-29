@@ -44,7 +44,7 @@ numbers_define_opts()
     debasher::define_cmdline_opt "${cmdline}" "-n" optlist || return 1
     debasher::define_fifo_opt "-outnums" "numbers" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -88,7 +88,7 @@ sum_define_opts()
     debasher::define_opt_from_proc_out "-nums" "numbers" "-outnums" optlist || return 1
     debasher::define_opt "-outf" "${process_outdir}/sum.txt" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -103,6 +103,6 @@ sum()
 
 webui_fifo_sum_program()
 {
-    add_debasher_process "numbers" "cpus=1 mem=256 time=01:00:00" ""
-    add_debasher_process "sum" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "numbers" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "sum" "cpus=1 mem=256 time=01:00:00" ""
 }

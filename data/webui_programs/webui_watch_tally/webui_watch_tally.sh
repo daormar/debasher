@@ -54,7 +54,7 @@ Watch_define_opts()
     debasher::define_fifo_opt "-outhb" "Watch_hb" optlist || return 1
     debasher::define_opt_from_proc_out "-control" "Sup" "-outWatch_initiator" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -107,7 +107,7 @@ Tally_define_opts()
     debasher::define_fifo_opt "-outtally" "tally" optlist || return 1
     debasher::define_fifo_opt "-outhb" "Tally_hb" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -179,7 +179,7 @@ Sup_define_opts()
     debasher::define_fifo_opt "-manual" "Sup_manual" optlist --control || return 1
     debasher::define_cmdline_flag_if_given "${cmdline}" "-no-hold-fifos" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -200,7 +200,7 @@ EOF
 
 webui_watch_tally_program()
 {
-    add_debasher_process "Watch" "cpus=1 mem=256 time=01:00:00" ""
-    add_debasher_process "Tally" "cpus=1 mem=256 time=01:00:00" ""
-    add_debasher_process "Sup" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "Watch" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "Tally" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "Sup" "cpus=1 mem=256 time=01:00:00" ""
 }

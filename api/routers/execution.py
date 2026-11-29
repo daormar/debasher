@@ -780,7 +780,7 @@ def get_process_sched_out(request: ProcessOutputRequest) -> ProcessOutputRespons
 class FifoMirrorRequest(BaseModel):
     program: Program
     processName: str
-    # The fifo's name as given to define_fifo_opt (a mirrored option's
+    # The fifo's name as given to debasher::define_fifo_opt (a mirrored option's
     # own `value`, per ProgramOption.mirror), not the option's label.
     fifoName: str
     taskIndex: int | None = None
@@ -825,7 +825,8 @@ def _resolve_fifo_path(program: Program, process_name: str, fifo_name: str) -> P
 class FifoIORequest(BaseModel):
     program: Program
     processName: str
-    # The fifo's name as given to define_fifo_opt, not the option's label.
+    # The fifo's name as given to debasher::define_fifo_opt, not the option's
+    # label.
     fifoName: str
 
 

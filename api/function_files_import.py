@@ -10,12 +10,12 @@ imports back into the same program:
   text of that file, in Python, with the path kept as the path of the file
   in the artifact;
 - the Conda environments and the Docker images given as data: a
-  conda_envs or docker_imgs body made only of define_conda_env or
-  pull_docker_img calls with literal arguments becomes the list.
+  conda_envs or docker_imgs body made only of debasher::define_conda_env or
+  debasher::pull_docker_img calls with literal arguments becomes the list.
 
 Anything else is left as the Bash it is, which runs the same: a body that
-calls tasks_from_file with a file that is not there is still a Bash body
-that calls it.
+calls debasher::tasks_from_file with a file that is not there is still a
+Bash body that calls it.
 """
 
 import re

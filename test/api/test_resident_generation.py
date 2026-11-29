@@ -405,8 +405,8 @@ def test_the_module_declares_a_resident_program_and_the_specifications_of_its_no
 
     assert 'debasher::program_type "resident"' in _function(script, "relay_program_type")
     program = _function(script, "relay_program")
-    assert 'add_debasher_process "counter" "cpus=1 mem=32 time=00:10:00 input_log_max_mb=50 startup_timeout_s=30" ""' in program
-    assert 'add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00 heartbeat_timeout_s=20" ""' in program
+    assert 'debasher::add_debasher_process "counter" "cpus=1 mem=32 time=00:10:00 input_log_max_mb=50 startup_timeout_s=30" ""' in program
+    assert 'debasher::add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00 heartbeat_timeout_s=20" ""' in program
 
 
 def test_a_general_program_has_no_program_type_function():

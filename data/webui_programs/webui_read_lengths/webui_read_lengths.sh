@@ -50,7 +50,7 @@ read_lengths_define_opts()
     debasher::define_cmdline_opt_if_given "${cmdline}" "-short-bases" optlist || return 1
     debasher::define_opt "-outsummary" "${process_outdir}/summary.json" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -88,5 +88,5 @@ read_lengths_conda_envs()
 
 webui_read_lengths_program()
 {
-    add_debasher_process "read_lengths" "cpus=1 mem=512 time=01:00:00" ""
+    debasher::add_debasher_process "read_lengths" "cpus=1 mem=512 time=01:00:00" ""
 }

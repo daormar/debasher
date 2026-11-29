@@ -170,7 +170,7 @@ export async function editProgram(
   if (groups.size > 0 && !detachGroups) {
     throw new Refusal(
       `Nothing was changed. The edits change processes added with program ${groupList(groups)} ` +
-      `("Add program"), which is generated as one add_debasher_program call. Changing them dissolves ` +
+      `("Add program"), which is generated as one debasher::add_debasher_program call. Changing them dissolves ` +
       "the whole group: each of its processes is then generated on its own. Call again with " +
       "detach_groups to do so."
     );

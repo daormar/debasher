@@ -192,8 +192,9 @@ refer to it.
   program (see "Sequential processes in the web UI").
 - **group**: the processes, and the sequential processes, that "Add program"
   brings in, in one operation, from another program saved with the web UI,
-  which the generated module declares with a single `add_debasher_program`
-  while none of them has been edited or removed (see "Groups").
+  which the generated module declares with a single
+  `debasher::add_debasher_program` while none of them has been edited or
+  removed (see "Groups").
 
 ## Files and directories
 
@@ -1008,11 +1009,11 @@ tasks at the other end one by one (see "Option definitions").
 
 ## Groups
 
-"Add program" brings the processes, the sequential processes and the
-connections of another program saved with the web UI into the current one, in
-one operation. It refuses a program of another type, and one that brings a
-process or a sequential process with a name that the current program already
-has, since `add_debasher_program` declares each one under its own name. In a
+"Add program" brings the processes, the sequential processes and the connections
+of another program saved with the web UI into the current one, in one operation.
+It refuses a program of another type, and one that brings a process or a
+sequential process with a name that the current program already has, since
+`debasher::add_debasher_program` declares each one under its own name. In a
 general program it makes what it brings a group:
 
 - It loads the other program from its home directory, as loading does, not from
@@ -1022,11 +1023,12 @@ general program it makes what it brings a group:
   the `groupSize`, and the other program's home directory.
 - It adds that home directory to `DEBASHER_MOD_DIR`, so that the engine finds
   the other program's generated script.
-- It adds `load_debasher_module "<other program>"` to the preamble, unless a
-  line of the preamble is already that load, since `add_debasher_program`
-  adds only the program of a module already loaded. The preamble is the one
-  place where a module loads other modules, as in a module written by hand,
-  and import reads the loads there.
+- It adds `debasher::load_debasher_module "<other program>"` to the preamble,
+  unless a line of the preamble is already that load, with or without the
+  prefix `debasher::`, since `debasher::add_debasher_program` adds only the
+  program of a module already loaded. The preamble is the one place where a
+  module loads other modules, as in a module written by hand, and import reads
+  the loads there.
 
 A resident program takes the processes one by one, never as a group, and adds
 nothing to `DEBASHER_MOD_DIR` or to the preamble (see "The program model of a
@@ -1037,11 +1039,11 @@ sequential process".
 **One declaration while the group is intact.** While every member of a group
 still carries its `groupSource`, which an edit that touches the group clears
 first (see below), script generation declares them with a single
-`add_debasher_program` of the other program's module, which the preamble
-loads. That module stays the one place where the members of the group are
-defined. A preamble from which the user removed the load gives a module that
-the engine refuses whenever it runs the program function (a run, a
-validation, the import), with a message that names the missing load.
+`debasher::add_debasher_program` of the other program's module, which the
+preamble loads. That module stays the one place where the members of the group
+are defined. A preamble from which the user removed the load gives a module that
+the engine refuses whenever it runs the program function (a run, a validation,
+the import), with a message that names the missing load.
 
 **Dissolving a group.** The engine cannot express a module minus one process, or
 with one process changed. So each of these edits first asks the user, and then
@@ -1103,21 +1105,22 @@ The generated module holds, in this order:
      Conda environments and the Docker images, data.
 4. For each sequential process, its `_document` function and its code (see
    "Generating and importing a sequential process").
-5. `<name>_program`, with one `add_debasher_process` per process, carrying its
-   computational specifications (`cpus=... mem=... time=...`, with the default
-   specifications for those of the three that the process does not give, since
-   the engine requires them) and its additional specifications
-   (`force=yes;processdeps=...;alias=...`), then one `add_debasher_seq_process`
-   per sequential process. The members of a group that is still whole, of
-   either kind, give way to one `add_debasher_program` for the group.
+5. `<name>_program`, with one `debasher::add_debasher_process` per process,
+   carrying its computational specifications (`cpus=... mem=... time=...`,
+   with the default specifications for those of the three that the process
+   does not give, since the engine requires them) and its additional
+   specifications (`force=yes;processdeps=...;alias=...`), then one
+   `debasher::add_debasher_seq_process` per sequential process. The members of
+   a group that is still whole, of either kind, give way to one
+   `debasher::add_debasher_program` for the group.
 
 The documentation functions of the module and of each process, the
 `_shared_dirs` function, `_explain_opts`, which the engine requires, and
 `_identify_cmdline_opts` get the body `:` when they have nothing to say; the
 option definition function of `standard`, `array` and `generator` mode always
-holds at least its header and its `save_opt_list`. Three functions are left out
-instead: the code of a process that has no code (see the table below), the
-option definition function of a `manual` process whose code is empty, and an
+holds at least its header and its `debasher::save_opt_list`. Three functions are
+left out instead: the code of a process that has no code (see the table below),
+the option definition function of a `manual` process whose code is empty, and an
 additional method without a body, which the engine does not require. The first
 two are saved as they are, so that a program still being written can be saved,
 and the engine refuses them when it loads the module or validates the run,
@@ -1131,7 +1134,7 @@ the first row of this table that applies to it:
 
 | The process | What the module holds |
 |---|---|
-| an `alias`, or an `ext_alias` to an external file of any language, Bash included | no function of its code: the engine builds it from the function that `alias=` names, or runs the file that `ext_alias=` names with the interpreter of its extension, from the additional specifications of `add_debasher_process` or `add_debasher_seq_process` |
+| an `alias`, or an `ext_alias` to an external file of any language, Bash included | no function of its code: the engine builds it from the function that `alias=` names, or runs the file that `ext_alias=` names with the interpreter of its extension, from the additional specifications of `debasher::add_debasher_process` or `debasher::add_debasher_seq_process` |
 | code in Bash | the function as it is, embedded, unless a module that the preamble loads defines it identically (see "Code that a loaded module already provides") |
 | code in another language | no function: `ext_alias=` with the path of its process file, which the engine runs with the interpreter of its language |
 | no code | nothing, and the engine refuses to load the module unless a module of the preamble defines the function |
@@ -1451,7 +1454,7 @@ its row applies:
 |------------|------|----------------|
 | `_generate_opts_size`, starting with its fixed opening lines, and `_generate_opts` missing or fitting the grammar | `generator` | the body of `_generate_opts_size` without those lines, verbatim, as `generatorSizeCode`; the options of `_generate_opts`, none when it is missing; otherwise `manual`, with both functions verbatim |
 | `_define_opts` made only of calls of the grammar, with loops of fanout families among them, whose count is read from a command line option or asked for with `get_process_num_tasks` | `standard` | the options |
-| `_define_opts` made of the fixed opening lines without `local optlist=""`, any code, an optional `local task_idx`, and a loop `for task_idx in "${!array[@]}"` that ends the function and whose body fits the grammar (the `local optlist=""` and `save_opt_list optlist` that script generation writes in it may be left out) | `array` | the code before the loop, verbatim, as `arrayCode`; the options of the body of the loop, whose values may use the locals of `arrayCode` |
+| `_define_opts` made of the fixed opening lines without `local optlist=""`, any code, an optional `local task_idx`, and a loop `for task_idx in "${!array[@]}"` that ends the function and whose body fits the grammar (the `local optlist=""` and `debasher::save_opt_list optlist` that script generation writes in it may be left out) | `array` | the code before the loop, verbatim, as `arrayCode`; the options of the body of the loop, whose values may use the locals of `arrayCode` |
 | neither `_define_opts` nor `_generate_opts_size` | `standard` | none (a `_generate_opts` alone is ignored) |
 | anything else | `manual` | the functions, verbatim |
 
@@ -2695,9 +2698,9 @@ function as it is, and code in another language as a heredoc function
 `<name>_heredoc_<suffix>`. A sequential process with an alias gets no code of
 its own, the code of the function it runs is written as for a process, and the
 check of "Code that a loaded module already provides" applies to it as to a
-process. `<name>_program` then has one `add_debasher_seq_process` for each
-sequential process, after the `add_debasher_process` lines, with its
-specifications. Script generation refuses a program in which a sequential
+process. `<name>_program` then has one `debasher::add_debasher_seq_process` for
+each sequential process, after the `debasher::add_debasher_process` lines, with
+its specifications. Script generation refuses a program in which a sequential
 process and a process, or two sequential processes, share a name. When the
 module is generated to read its environment variables (see "Environment
 variables of a program"), a sequential process without code gets a function that
@@ -2737,12 +2740,12 @@ every import.
 **Groups.** "Add program" brings the sequential processes of the other program
 with its processes, marked with the same `groupSource`, and `groupSize` counts
 both. While the group is whole, with every process and sequential process still
-present and none edited, its `add_debasher_program` adds them too, and changing
-or removing a sequential process of the group dissolves it, as changing a
-process of the group does (see "Groups"). "Add program" refuses a program that
+present and none edited, its `debasher::add_debasher_program` adds them too, and
+changing or removing a sequential process of the group dissolves it, as changing
+a process of the group does (see "Groups"). "Add program" refuses a program that
 brings a process or a sequential process with a name that the current program
-already has, whatever its kind, as `add_debasher_program` declares each one
-under its own name.
+already has, whatever its kind, as `debasher::add_debasher_program` declares
+each one under its own name.
 
 ## Sequential processes in the editor
 

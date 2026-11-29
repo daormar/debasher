@@ -587,7 +587,7 @@ export function addGroup(program: Program, group: MergedGroup): Program {
   // a module, as in a module written by hand
   const preamble = group.moduleName === null || loadsModule(program.preamble, group.moduleName)
     ? program.preamble
-    : [program.preamble.trimEnd(), `load_debasher_module "${group.moduleName}"`].filter(Boolean).join("\n");
+    : [program.preamble.trimEnd(), `debasher::load_debasher_module "${group.moduleName}"`].filter(Boolean).join("\n");
 
   return {
     ...program,

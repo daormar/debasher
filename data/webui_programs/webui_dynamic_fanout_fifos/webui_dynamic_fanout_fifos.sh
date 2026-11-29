@@ -44,7 +44,7 @@ count_define_opts()
     debasher::define_opt_from_proc_out "-inf" "generate" "-outf" optlist || return 1
     debasher::define_opt "-outf" "${process_outdir}/counts.txt" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -112,7 +112,7 @@ generate_define_opts()
     debasher::define_cmdline_opt "${cmdline}" "-l" optlist || return 1
     debasher::define_cmdline_opt "${cmdline}" "-c" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -169,7 +169,7 @@ fragment_define_opts()
     debasher::define_opt_from_proc_out "-inf" "generate" "-outf" optlist || return 1
     debasher::define_cmdline_opt "${cmdline}" "-b" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -251,7 +251,7 @@ aggregate_define_opts()
         debasher::define_opt_from_proc_task_out "-ind${i}" "worker" "${i}" "-outd" optlist || return 1
     done
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -343,7 +343,7 @@ dispatch_define_opts()
     debasher::define_opt_from_proc_out "-inf" "fragment" "-outf" optlist || return 1
     debasher::define_cmdline_opt_if_given "${cmdline}" "--log-level" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -388,7 +388,7 @@ worker_define_opts()
         local optlist=""
         debasher::define_opt_from_process_outdir "-outd" optlist --subdir "${task_idx}" || return 1
         debasher::define_opt_from_proc_out "-inf" "dispatch" "-outf${task_idx}" optlist || return 1
-        save_opt_list optlist
+        debasher::save_opt_list optlist
     done
 }
 
@@ -443,10 +443,10 @@ worker()
 
 webui_dynamic_fanout_fifos_program()
 {
-    add_debasher_process "count" "cpus=1 mem=32 time=00:01:00" ""
-    add_debasher_process "generate" "cpus=1 mem=32 time=00:01:00" ""
-    add_debasher_process "fragment" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:count"
-    add_debasher_process "aggregate" "cpus=1 mem=32 time=00:01:00" ""
-    add_debasher_process "dispatch" "cpus=1 mem=32 time=00:01:00" "ext_alias=./dynamic_fanout_dispatcher.py"
-    add_debasher_process "worker" "cpus=1 mem=32 time=00:01:00" ""
+    debasher::add_debasher_process "count" "cpus=1 mem=32 time=00:01:00" ""
+    debasher::add_debasher_process "generate" "cpus=1 mem=32 time=00:01:00" ""
+    debasher::add_debasher_process "fragment" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:count"
+    debasher::add_debasher_process "aggregate" "cpus=1 mem=32 time=00:01:00" ""
+    debasher::add_debasher_process "dispatch" "cpus=1 mem=32 time=00:01:00" "ext_alias=./dynamic_fanout_dispatcher.py"
+    debasher::add_debasher_process "worker" "cpus=1 mem=32 time=00:01:00" ""
 }

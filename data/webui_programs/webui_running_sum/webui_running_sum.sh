@@ -54,7 +54,7 @@ Accumulate_define_opts()
     debasher::define_fifo_opt "-outhb" "Accumulate_hb" optlist || return 1
     debasher::define_opt_from_proc_out "-control" "Sup" "-outAccumulate_initiator" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -124,7 +124,7 @@ Sup_define_opts()
     debasher::define_fifo_opt "-manual" "Sup_manual" optlist --control || return 1
     debasher::define_cmdline_flag_if_given "${cmdline}" "-no-hold-fifos" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -145,6 +145,6 @@ EOF
 
 webui_running_sum_program()
 {
-    add_debasher_process "Accumulate" "cpus=1 mem=256 time=01:00:00" ""
-    add_debasher_process "Sup" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "Accumulate" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "Sup" "cpus=1 mem=256 time=01:00:00" ""
 }

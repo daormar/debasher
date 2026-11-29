@@ -193,9 +193,9 @@ edits the selected process, and a toolbar above:
   order, and saved as a colon-separated list, the form in which the
   engine reads the variable.
 * **Preamble**: Bash code written at the top of the generated script,
-  typically ``load_debasher_module`` lines for the modules whose
-  processes the program uses. "Add program" writes here the load of the
-  program it brings in (see `Groups`_).
+  typically ``debasher::load_debasher_module`` lines for the modules
+  whose processes the program uses. "Add program" writes here the
+  load of the program it brings in (see `Groups`_).
 * **Description**: the description of the program.
 * **Shared dirs**: the shared directories that the program declares.
 * **Sequential processes**: the code that the processes run as steps
@@ -392,25 +392,24 @@ of the canvas explains every mark, color and kind of edge.
 Groups
 ^^^^^^
 
-"Add program" brings in every process of another program saved with
-the web interface. In a general program they form a *group*, drawn
-with a border of its own color and a badge, which the generated script
-declares with a single ``add_debasher_program`` of the other program's
+"Add program" brings in every process of another program saved with the
+web interface. In a general program they form a *group*, drawn with a
+border of its own color and a badge, which the generated script declares
+with a single ``debasher::add_debasher_program`` of the other program's
 module, so that the other program stays the one place where they are
 defined. "Add program" also adds the directory of the other program to
-``DEBASHER_MOD_DIR`` and the line
-``load_debasher_module "<other program>"`` to the preamble, unless a
-line of the preamble loads that module already:
-``add_debasher_program`` adds only the program of a module that is
-loaded. While the group is intact the line has to stay; without it, a
-run stops at preparation with a message that names the missing load. A
-resident program takes the processes one by one, and adds nothing to
-the preamble. Changing a process of the group, removing one, or
-connecting one of its inputs to something new asks first, and then
-dissolves the group: its processes are then written into the generated
-script one by one, and the load of its module stays in the preamble,
-where it does no harm, and can be removed. The same holds for a
-sequential process that the group brought in.
+``DEBASHER_MOD_DIR`` and the line ``debasher::load_debasher_module
+"<other program>"`` to the preamble, unless a line of the preamble loads
+that module already: ``debasher::add_debasher_program`` adds only the
+program of a module that is loaded. While the group is intact the line
+has to stay; without it, a run stops at preparation with a message that
+names the missing load. A resident program takes the processes one by
+one, and adds nothing to the preamble. Changing a process of the group,
+removing one, or connecting one of its inputs to something new asks
+first, and then dissolves the group: its processes are then written into
+the generated script one by one, and the load of its module stays in the
+preamble, where it does no harm, and can be removed. The same holds for
+a sequential process that the group brought in.
 
 Sequential Processes
 ^^^^^^^^^^^^^^^^^^^^

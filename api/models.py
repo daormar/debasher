@@ -14,25 +14,24 @@ class ProgramOption(BaseModel):
     direction: Literal["input", "output"]
     dataType: Literal["int", "float", "string", "file", "dir", "None"]
     # How the value is delivered, independent of its type: "none" is a
-    # literal/computed value (or a connection, via the value's own
-    # "[proc;opt]" sentinel), "value_desc" is an engine-synthesized
-    # descriptor for this process's own output (always output-direction,
-    # the consuming side never marks itself, it just connects normally),
-    # "fifo" is a named pipe, which (unlike value_desc) isn't
-    # direction-restricted: a process can legitimately open an input via
-    # a fifo it rendezvous on rather than a plain connection. "shared_dir"
-    # isn't direction-restricted either: its value always comes from
-    # get_absolute_shdirname(value) regardless of any connection: value
-    # holds the shared directory's name (one of Program.sharedDirs), not
-    # a path. Connections between two shared_dir options (see
-    # frontend's isValidEdge) are purely documentary/DAG-
-    # visualization aids: the engine already derives the real dependency
-    # from every writer resolving to the identical absolute path
-    # (DEBASHER_OUT_VALUE_TO_PROCESSES in engine/debasher_lib_opts.sh),
-    # independent of whether such a connection is drawn at all.
-    # "process_outdir" is the process output directory of the option's own
-    # process (define_opt_from_process_outdir), output only, with nothing
-    # in `value`: another process reads it through an ordinary connection.
+    # literal/computed value (or a connection, via the value's own "[proc;opt]"
+    # sentinel), "value_desc" is an engine-synthesized descriptor for this
+    # process's own output (always output-direction, the consuming side never
+    # marks itself, it just connects normally), "fifo" is a named pipe, which
+    # (unlike value_desc) isn't direction-restricted: a process can legitimately
+    # open an input via a fifo it rendezvous on rather than a plain connection.
+    # "shared_dir" isn't direction-restricted either: its value always comes
+    # from debasher::get_absolute_shdirname(value) regardless of any connection:
+    # value holds the shared directory's name (one of Program.sharedDirs), not a
+    # path. Connections between two shared_dir options (see frontend's
+    # isValidEdge) are purely documentary/DAG- visualization aids: the engine
+    # already derives the real dependency from every writer resolving to the
+    # identical absolute path (DEBASHER_OUT_VALUE_TO_PROCESSES in
+    # engine/debasher_lib_opts.sh), independent of whether such a connection is
+    # drawn at all. "process_outdir" is the process output directory of the
+    # option's own process (debasher::define_opt_from_process_outdir), output
+    # only, with nothing in `value`: another process reads it through an
+    # ordinary connection.
     channel: Literal["none", "value_desc", "fifo", "shared_dir", "process_outdir"] = "none"
     # Only for channel "shared_dir" or "process_outdir": the subpath of the
     # shared subdirectory or task subdirectory that the option names
@@ -42,17 +41,16 @@ class ProgramOption(BaseModel):
     # Only meaningful when channel == "fifo" and direction == "output"
     # (i.e. this process writes to the fifo): duplicates every line this
     # process writes into a separate, non-destructively readable mirror
-    # log file (engine's define_fifo_opt --mirror), so the canvas's
+    # log file (engine's debasher::define_fifo_opt --mirror), so the canvas's
     # right-click "Watch FIFO" action can show it without stealing data
     # from the fifo's real downstream reader.
     mirror: bool = False
-    # Only in a resident program, on an input with channel "fifo": the fifo
-    # tag "external" marks an external input, written by a source outside
-    # the program, which takes no connection (the engine's define_fifo_opt
-    # --external). The other fifo tag, "control", belongs only to the
-    # Supervisor wiring, which script generation derives (see
-    # resident_generation.py) on a copy of the program: the program model
-    # of the user never holds it.
+    # Only in a resident program, on an input with channel "fifo": the fifo tag
+    # "external" marks an external input, written by a source outside the
+    # program, which takes no connection (the engine's debasher::define_fifo_opt
+    # --external). The other fifo tag, "control", belongs only to the Supervisor
+    # wiring, which script generation derives (see resident_generation.py) on a
+    # copy of the program: the program model of the user never holds it.
     fifoTag: Optional[Literal["external", "control"]] = None
     description: str
     value: str
@@ -82,13 +80,14 @@ class ProgramOption(BaseModel):
     # connections; see option_handler_generation.py's is_fanout_label/
     # _write_fanout_definition_lines/_find_fanout_count_process.
     countSourceOptionId: Optional[str] = None
-    # A task shaping option: a command line option that only the options
-    # handler of the process reads (arrayCode, generatorSizeCode or the
-    # manual code), to decide its tasks, and that no task receives. It
-    # cannot count a fanout family, whose task needs the count to read it. Script generation declares it with the
-    # engine's explain_task_shaping_opt and never defines it. It is always
-    # a mandatory command line option, so it requires commandLine and
-    # mandatory (see script_generation.py's _refuse_bad_task_shaping_option).
+    # A task shaping option: a command line option that only the options handler
+    # of the process reads (arrayCode, generatorSizeCode or the manual code), to
+    # decide its tasks, and that no task receives. It cannot count a fanout
+    # family, whose task needs the count to read it. Script generation declares
+    # it with the engine's debasher::explain_task_shaping_opt and never defines
+    # it. It is always a mandatory command line option, so it requires
+    # commandLine and mandatory (see script_generation.py's
+    # _refuse_bad_task_shaping_option).
     taskShaping: bool = False
 
 
@@ -139,10 +138,11 @@ class AdditionalSpecs(BaseModel):
     externalAlias: Optional[str] = None
 
 
-# The language of the code that shapes the tasks of a process, and of its
-# skip method: Bash, a body that the module embeds, or Python, the text of
-# a Python function file that the module calls through the engine
-# (tasks_from_file, num_tasks_from_file, skip_from_file).
+# The language of the code that shapes the tasks of a process, and of its skip
+# method: Bash, a body that the module embeds, or Python, the text of a Python
+# function file that the module calls through the engine
+# (debasher::tasks_from_file, debasher::num_tasks_from_file,
+# debasher::skip_from_file).
 FuncLanguage = Literal["bash", "python"]
 
 
@@ -157,7 +157,7 @@ class OptionsHandler(BaseModel):
 
 class CondaEnv(BaseModel):
     # A Conda environment that a process needs: its name, and the YAML file
-    # it is created from, looked for as define_conda_env looks for it.
+    # it is created from, looked for as debasher::define_conda_env looks for it.
     name: str
     file: str
 
@@ -187,7 +187,7 @@ class GroupSource(BaseModel):
     # See the matching TS type in frontend/src/models/process.ts for the
     # full rationale: marks a process as part of an intact "Add
     # program" batch that script_generation.py can still emit as a
-    # single add_debasher_program call.
+    # single debasher::add_debasher_program call.
     programName: str
     groupId: str
     groupSize: int
@@ -275,13 +275,12 @@ class SeqAdditionalSpecs(BaseModel):
 
 
 class SeqProcess(BaseModel):
-    # A sequential process of the program (add_debasher_seq_process): code
-    # that a process runs as a step with seq_execute, kept beside the
-    # processes since any of them may run it. It has no options, options
-    # handler, additional methods or position, since the engine calls
-    # nothing of it but its process function and it is not part of the
-    # dependency graph (see "Sequential processes in the web UI" in
-    # doc/design_doc_webui.md).
+    # A sequential process of the program (debasher::add_debasher_seq_process):
+    # code that a process runs as a step with debasher::seq_execute, kept beside
+    # the processes since any of them may run it. It has no options, options
+    # handler, additional methods or position, since the engine calls nothing of
+    # it but its process function and it is not part of the dependency graph
+    # (see "Sequential processes in the web UI" in doc/design_doc_webui.md).
     id: str
     name: str
     description: str = ""
@@ -335,8 +334,8 @@ class Program(BaseModel):
     programType: Literal["general", "resident"] = "general"
     # Only for a resident program: its durability mode (see "The non-durable
     # mode" in doc/design_doc_resident.md), which script generation writes as
-    # the second argument of program_type. Durable unless the topology file
-    # says non-durable (or for program metadata saved without it), and
+    # the second argument of debasher::program_type. Durable unless the topology
+    # file says non-durable (or for program metadata saved without it), and
     # ignored for a general program.
     durability: Literal["durable", "non-durable"] = "durable"
     description: str = ""

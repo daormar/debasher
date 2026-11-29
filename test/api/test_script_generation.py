@@ -346,8 +346,8 @@ def test_a_sequential_process_is_written_after_the_processes_and_added_with_its_
     # A sequential process in Python is run from its process file, as a
     # process is (see with_process_files_as_aliases)
     assert "step_heredoc_py()" not in script
-    assert script.index('add_debasher_process "count"') < script.index(
-        'add_debasher_seq_process "step" "cpus=1 mem=32 time=00:01:00" "ext_alias=step.py"'
+    assert script.index('debasher::add_debasher_process "count"') < script.index(
+        'debasher::add_debasher_seq_process "step" "cpus=1 mem=32 time=00:01:00" "ext_alias=step.py"'
     )
 
 
@@ -357,7 +357,7 @@ def test_a_process_without_computational_specifications_gets_the_defaults():
     # may, gets those that the editor gives a new process.
     script = generate_script(_seq_program([], [_make_process([])]), skip_redundant_check=True)
 
-    assert 'add_debasher_process "count" "cpus=1 mem=256 time=01:00:00" ""' in script
+    assert 'debasher::add_debasher_process "count" "cpus=1 mem=256 time=01:00:00" ""' in script
 
 
 def test_a_process_keeps_the_computational_specifications_it_gives():
@@ -365,7 +365,7 @@ def test_a_process_keeps_the_computational_specifications_it_gives():
     process.computationalSpecs = ComputationalSpecs(cpus=4, time="02:00:00")
     script = generate_script(_seq_program([], [process]), skip_redundant_check=True)
 
-    assert 'add_debasher_process "count" "cpus=4 mem=256 time=02:00:00" ""' in script
+    assert 'debasher::add_debasher_process "count" "cpus=4 mem=256 time=02:00:00" ""' in script
 
 
 def test_a_sequential_process_with_an_alias_gets_no_code():
@@ -378,7 +378,7 @@ def test_a_sequential_process_with_an_alias_gets_no_code():
     script = generate_script(_seq_program([alias]), skip_redundant_check=True)
 
     assert "aliased()" not in script
-    assert 'add_debasher_seq_process "aliased" "" "alias=target"' in script
+    assert 'debasher::add_debasher_seq_process "aliased" "" "alias=target"' in script
 
 
 def test_the_scheduler_of_the_steps_of_a_sequential_process_is_written_in_sched():
@@ -391,7 +391,7 @@ def test_the_scheduler_of_the_steps_of_a_sequential_process_is_written_in_sched(
     )
     script = generate_script(_seq_program([step]), skip_redundant_check=True)
 
-    assert 'add_debasher_seq_process "heavy" "cpus=4" "sched=SLURM"' in script
+    assert 'debasher::add_debasher_seq_process "heavy" "cpus=4" "sched=SLURM"' in script
 
 
 def test_a_name_shared_by_a_process_and_a_sequential_process_is_refused():
@@ -426,7 +426,7 @@ def test_a_sequential_process_named_as_a_method_of_the_module_is_refused():
 
 def test_a_process_whose_name_only_starts_with_the_program_name_is_written():
     process = _make_process([]).model_copy(update={"name": "prog_step"})
-    assert 'add_debasher_process "prog_step"' in generate_script(_seq_program([], [process]), skip_redundant_check=True)
+    assert 'debasher::add_debasher_process "prog_step"' in generate_script(_seq_program([], [process]), skip_redundant_check=True)
 
 
 def test_a_resident_program_with_a_sequential_process_is_refused():
@@ -441,7 +441,7 @@ def test_an_intact_group_adds_its_sequential_processes_with_its_add_debasher_pro
     step = SeqProcess(id="s", name="step", code="step()\n{\n    :\n}", groupSource=group)
     script = generate_script(_seq_program([step], [process]), skip_redundant_check=True)
 
-    assert script.count('add_debasher_program "other"') == 1
+    assert script.count('debasher::add_debasher_program "other"') == 1
     assert "add_debasher_seq_process" not in script
     assert 'add_debasher_process "count"' not in script
 
@@ -454,7 +454,7 @@ def test_an_intact_group_loads_no_module_of_its_own():
     step = SeqProcess(id="s", name="step", code="step()\n{\n    :\n}", groupSource=group)
     script = generate_script(_seq_program([step], [process]), skip_redundant_check=True)
 
-    assert 'add_debasher_program "other"' in script
+    assert 'debasher::add_debasher_program "other"' in script
     assert "load_debasher_module" not in script
 
 
@@ -496,7 +496,7 @@ def test_a_group_missing_its_sequential_process_is_generated_member_by_member():
     script = generate_script(_seq_program([], [process]), skip_redundant_check=True)
 
     assert "add_debasher_program" not in script
-    assert 'add_debasher_process "count"' in script
+    assert 'debasher::add_debasher_process "count"' in script
 
 
 def test_a_sequential_process_without_code_gets_a_stub_for_reading_environment_variables():
@@ -1237,7 +1237,7 @@ def test_the_code_that_a_loaded_module_defines_identically_is_left_out(tmp_path)
     script = generate_script(_library_program(tmp_path, [shout]))
 
     assert "\nshout()" not in script
-    assert 'add_debasher_process "shout"' in script
+    assert 'debasher::add_debasher_process "shout"' in script
 
 
 @pytest.mark.skipif(_GET_PROC_INFO is None, reason="debasher_get_proc_info not built: run make")

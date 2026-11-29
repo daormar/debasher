@@ -41,27 +41,25 @@ from .debasher_constants import (
 # title).
 
 _OPTION_LINE_RE = re.compile(r"^-\s*`(?P<label>[^`]+)`\s*(?P<rest>.*)$")
-# debasher::_show_proc_opts (engine/debasher_lib_proc_doc) prints the
-# option's type right after the label, verbatim from whatever was passed
-# as debasher::explain_opt's own $2: angle-bracket-wrapped by
-# convention throughout every script in data/programs ("<int>",
-# "<string>", ...): and only present at all when the option was
-# declared with debasher::explain_opt (typed) rather than
-# debasher::explain_flag. This is purely the value's type: how it's
+# debasher::_show_proc_opts (engine/debasher_lib_proc_doc) prints the option's
+# type right after the label, verbatim from whatever was passed as
+# debasher::explain_opt's own $2: angle-bracket-wrapped by convention throughout
+# every script in data/programs ("<int>", "<string>", ...): and only present at
+# all when the option was declared with debasher::explain_opt (typed) rather
+# than debasher::explain_flag. This is purely the value's type: how it's
 # *delivered* (a plain value, a value descriptor, a fifo, see
-# ProgramOption.channel in models.py) is a separate, independent axis,
-# recovered instead from _define_opts/_generate_opts source by
-# option_handler_import.py: an option's declared type and its actual
-# channel can legitimately diverge (e.g. a mandatory cmdline int that's
-# actually sourced from a fifo internally), so this section shouldn't
-# try to encode both into one type keyword. "file" and "dir" are
-# included here (unlike value_desc/fifo) because there's no dedicated
-# primitive call to recover them from _define_opts: a path option may
-# be defined with the exact same debasher::define_opt as any other
-# string, so a declaration is the only place it can come from at all.
-# Any type in angle brackets marks an option with a value, explained with
-# explain_opt (an explain_flag prints none); one that the model has no data
-# type for ("<fifo>", "<value>") is taken as a string
+# ProgramOption.channel in models.py) is a separate, independent axis, recovered
+# instead from _define_opts/_generate_opts source by option_handler_import.py:
+# an option's declared type and its actual channel can legitimately diverge
+# (e.g. a mandatory cmdline int that's actually sourced from a fifo internally),
+# so this section shouldn't try to encode both into one type keyword. "file" and
+# "dir" are included here (unlike value_desc/fifo) because there's no dedicated
+# primitive call to recover them from _define_opts: a path option may be defined
+# with the exact same debasher::define_opt as any other string, so a declaration
+# is the only place it can come from at all. Any type in angle brackets marks an
+# option with a value, explained with debasher::explain_opt (a
+# debasher::explain_flag prints none); one that the model has no data type for
+# ("<fifo>", "<value>") is taken as a string
 _OPTION_TYPE_RE = re.compile(r"^<(?P<type>[^<>\s]+)>\s+(?P<rest>.*)$")
 _MODEL_DATA_TYPES = {"int", "float", "string", "file", "dir"}
 _OPTION_FLAGS_RE = re.compile(r"^(?P<desc>.*?)\s*\((?P<flags>[^)]*)\)\s*$")
@@ -92,7 +90,7 @@ _DUMP_BOUNDARY_RE = re.compile(r"(?<=\n\})\n\n(?=\S+ \(\) ?\n\{ ?\n)")
 
 # debasher::_show_proc_specs (engine/debasher_lib_proc_doc) prints one
 # "- `<attr>`: <value>" bullet per attribute actually set on the
-# process's add_debasher_process call, under "### Computational
+# process's debasher::add_debasher_process call, under "### Computational
 # Specifications"/"### Additional Specifications": only present when
 # the Markdown was produced with --show-specs.
 _SPEC_LINE_RE = re.compile(r"^-\s*`(?P<key>[^`]+)`:\s*(?P<value>.*)$")

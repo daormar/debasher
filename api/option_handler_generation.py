@@ -21,7 +21,7 @@ from .topology import tasks_file_path
 
 def _get_fifo_tag_flag(option) -> str:
     """The fifo tag of a resident program, written as the last argument of
-    define_fifo_opt, where a general program writes --mirror."""
+    debasher::define_fifo_opt, where a general program writes --mirror."""
     return f" --{option.fifoTag}" if option.fifoTag else ""
 
 
@@ -52,7 +52,7 @@ def _write_define_opts_func_foot():
     """Returns the fixed line that ends an option definition function, which
     saves the list as the options of its task."""
     lines = []
-    lines.append(INDENT + "save_opt_list optlist")
+    lines.append(INDENT + "debasher::save_opt_list optlist")
     return lines
 
 
@@ -67,7 +67,7 @@ def _get_connected_input_channel(process, option, source_option) -> str:
     when the output names a shared directory, "none" otherwise. The frontend
     keeps the same rule (getConnectedInputChannel)."""
     # The input of a fanout family reads each task of the process at the
-    # other end (define_opt_from_proc_task_out), whatever that writes
+    # other end (debasher::define_opt_from_proc_task_out), whatever that writes
     is_fanout = process.optionsHandler.mode == "standard" and is_fanout_label(option.label)
     return "shared_dir" if source_option.channel == "shared_dir" and not is_fanout else "none"
 
@@ -258,20 +258,20 @@ def map_readers_by_option(program: Program) -> dict[tuple[str, str], Readers]:
 
 
 # Modes whose _define_opts/_generate_opts is guaranteed to produce one
-# save_opt_list call per task, numbered 0..N-1, generator via the
-# engine calling _generate_opts once per task_idx, array via a loop that
-# calls save_opt_list once per task_idx (see debasher_array_example.sh). Only
-# a source in one of these modes can be trusted to actually have a task
-# N to connect to; a standard source has only task 0, and a manual
-# source's task shape is unknown, so both default to task 0 instead (see
+# debasher::save_opt_list call per task, numbered 0..N-1, generator via the
+# engine calling _generate_opts once per task_idx, array via a loop that calls
+# debasher::save_opt_list once per task_idx (see debasher_array_example.sh).
+# Only a source in one of these modes can be trusted to actually have a task N
+# to connect to; a standard source has only task 0, and a manual source's task
+# shape is unknown, so both default to task 0 instead (see
 # _write_connection_lines below).
 _TASK_INDEXED_MODES = {"generator", "array"}
 
-# The non-"-ith" side of a fanout/fanin pairing: whatever "array"-mode
-# offered originally (task-numbered members 0..N-1 to read one-by-one via
-# define_opt_from_proc_task_out/define_opt_from_proc_out), a "generator"
-# process also provides, its own tasks are numbered the same way (see
-# _TASK_INDEXED_MODES above). The "-ith" side itself stays "standard"-only.
+# The non-"-ith" side of a fanout/fanin pairing: whatever "array"-mode offered
+# originally (task-numbered members 0..N-1 to read one-by-one via
+# debasher::define_opt_from_proc_task_out/define_opt_from_proc_out), a
+# "generator" process also provides, its own tasks are numbered the same way
+# (see _TASK_INDEXED_MODES above). The "-ith" side itself stays "standard"-only.
 _FANOUT_PARTNER_MODES = {"array", "generator"}
 
 
@@ -421,7 +421,7 @@ def _refuse_bad_fanout_input(process, option, process_modes, connections: Connec
     ValueError for a family on a channel other than "none", or not
     connected to one output of a process in "array" or "generator" mode."""
     # A gather input reads the output of each task of the process it is
-    # connected to (define_opt_from_proc_task_out)
+    # connected to (debasher::define_opt_from_proc_task_out)
     if option.channel != "none":
         raise ValueError(f'Fanout input "{option.label}" on "{process.name}" must use channel "none".')
     if not connections:
@@ -602,12 +602,12 @@ def _write_channel_lines(option) -> list[str]:
             f'debasher::define_fifo_opt "{option.label}" "{option.value}" optlist'
             f"{mirror_flag}{_get_fifo_tag_flag(option)} || return 1"
         ]
-    # "shared_dir": always define_opt_from_shared_dir, regardless of any
-    # edges into/out of this option, those exist purely to document how
-    # the processes share the directory in the canvas (see the frontend's
-    # isValidEdge); the engine derives the dependencies on its own, from
-    # an output and an input holding the same path. A subpath is a Bash
-    # word, written as it is, like a literal value.
+    # "shared_dir": always debasher::define_opt_from_shared_dir, regardless of
+    # any edges into/out of this option, those exist purely to document how the
+    # processes share the directory in the canvas (see the frontend's
+    # isValidEdge); the engine derives the dependencies on its own, from an
+    # output and an input holding the same path. A subpath is a Bash word,
+    # written as it is, like a literal value.
     if option.channel == "shared_dir":
         return [f'debasher::define_opt_from_shared_dir "{option.label}" "{option.value}" optlist{_get_subdir_flag(option)} || return 1']
     # "process_outdir": the process output directory of the option's own
@@ -649,8 +649,8 @@ def _write_connection_lines(process, option, process_modes, connections: Connect
     """
     Takes a process, one of its options, the modes of the processes and the
     connection of the option; returns the line that defines the option from
-    the output it reads: a define_opt_from_proc_out[_task_out], or the read
-    of a member of a fanout family in a scatter.
+    the output it reads: a debasher::define_opt_from_proc_out[_task_out], or
+    the read of a member of a fanout family in a scatter.
     Raises ValueError for a scatter into a process of another mode.
     """
     # One connection: an input with several reads a shared directory, and
@@ -658,8 +658,8 @@ def _write_connection_lines(process, option, process_modes, connections: Connect
     conn_proc, conn_opt, conn_mode = connections[0]
     if is_fanout_label(conn_opt) and conn_mode == "standard":
         # A scatter: each task reads the member of the fanout family of a
-        # "standard" process that its index names. The source saves the
-        # whole family in one option list, so define_opt_from_proc_out, not
+        # "standard" process that its index names. The source saves the whole
+        # family in one option list, so debasher::define_opt_from_proc_out, not
         # _task_out
         if process.optionsHandler.mode not in _FANOUT_PARTNER_MODES:
             raise ValueError(
@@ -748,7 +748,7 @@ def _add_opts_definition_func(process, suffix, header_lines, process_modes, conn
                 INDENT + line
                 for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
             )
-    # save_opt_list makes the list the options of the one task
+    # debasher::save_opt_list makes the list the options of the one task
     lines.append("")
     lines.extend(_write_define_opts_func_foot())
     lines.append("}")
@@ -781,10 +781,10 @@ def _add_array_opts_func(process, process_modes, connections_by_option):
         # The user's code builds the array under the fixed name "array"
         lines.append(indent_block(process.optionsHandler.arrayCode, INDENT))
         lines.append("")
-    # The engine takes each save_opt_list of one _define_opts for a task
-    # (debasher::_save_opt_list_loop), so no _generate_opts_size is needed.
-    # task_idx, the name that generator mode gives its index too, is local,
-    # so that the loop never writes a variable of a function of the engine
+    # The engine takes each debasher::save_opt_list of one _define_opts for a
+    # task (debasher::_save_opt_list_loop), so no _generate_opts_size is needed.
+    # task_idx, the name that generator mode gives its index too, is local, so
+    # that the loop never writes a variable of a function of the engine
     lines.append(f"{INDENT}local {TASK_IDX_VAR}")
     lines.append(f'{INDENT}for {TASK_IDX_VAR} in "${{!array[@]}}"; do')
     lines.append(f'{INDENT * 2}local optlist=""')
@@ -793,7 +793,7 @@ def _add_array_opts_func(process, process_modes, connections_by_option):
             INDENT * 2 + line
             for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
         )
-    lines.append(f'{INDENT * 2}save_opt_list optlist')
+    lines.append(f'{INDENT * 2}debasher::save_opt_list optlist')
     lines.append(f'{INDENT}done')
     lines.append("}")
     return lines

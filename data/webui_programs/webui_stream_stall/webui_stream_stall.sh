@@ -62,7 +62,7 @@ Acquire_define_opts()
     debasher::define_fifo_opt "-outhb" "Acquire_hb" optlist || return 1
     debasher::define_opt_from_proc_out "-control" "Sup" "-outAcquire_initiator" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -228,7 +228,7 @@ Tally_define_opts()
     debasher::define_fifo_opt "-outdecisions" "decisions" optlist || return 1
     debasher::define_fifo_opt "-outhb" "Tally_hb" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -327,7 +327,7 @@ Sup_define_opts()
     debasher::define_fifo_opt "-manual" "Sup_manual" optlist --control || return 1
     debasher::define_cmdline_flag_if_given "${cmdline}" "-no-hold-fifos" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -348,7 +348,7 @@ EOF
 
 webui_stream_stall_program()
 {
-    add_debasher_process "Acquire" "cpus=1 mem=256 time=01:00:00 out_backlog_max_mb=0.5 out_backlog_fail_mb=1" ""
-    add_debasher_process "Tally" "cpus=1 mem=256 time=01:00:00 input_log_max_mb=4" ""
-    add_debasher_process "Sup" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "Acquire" "cpus=1 mem=256 time=01:00:00 out_backlog_max_mb=0.5 out_backlog_fail_mb=1" ""
+    debasher::add_debasher_process "Tally" "cpus=1 mem=256 time=01:00:00 input_log_max_mb=4" ""
+    debasher::add_debasher_process "Sup" "cpus=1 mem=256 time=01:00:00" ""
 }

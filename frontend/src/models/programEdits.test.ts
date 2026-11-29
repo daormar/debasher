@@ -224,12 +224,15 @@ describe("Add program", () => {
     const group = prepareMerge(program(), other(), "/src/other", counter());
 
     const once = addGroup({ ...program(), preamble: "MY_VAR=1" }, group);
-    expect(once.preamble).toBe('MY_VAR=1\nload_debasher_module "other"');
+    expect(once.preamble).toBe('MY_VAR=1\ndebasher::load_debasher_module "other"');
     expect(addGroup(once, group).preamble).toBe(once.preamble);
 
     const loaded = { ...program(), preamble: "debasher::load_debasher_module other.sh" };
     expect(addGroup(loaded, group).preamble).toBe(loaded.preamble);
-    expect(addGroup(program(), group).preamble).toBe('load_debasher_module "other"');
+    // A load written by hand with the plain form of the function counts too
+    const plain = { ...program(), preamble: 'load_debasher_module "other"' };
+    expect(addGroup(plain, group).preamble).toBe(plain.preamble);
+    expect(addGroup(program(), group).preamble).toBe('debasher::load_debasher_module "other"');
   });
 
   it("writes no load for the nodes that a resident program takes", () => {

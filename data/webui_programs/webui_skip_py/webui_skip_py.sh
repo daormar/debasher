@@ -47,7 +47,7 @@ value_writer_define_opts()
     debasher::define_cmdline_opt "${cmdline}" "-num-b" optlist || return 1
     debasher::define_value_desc_opt "-outv" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -92,7 +92,7 @@ value_reader_define_opts()
     debasher::define_opt_from_proc_out "-val-desc" "value_writer" "-outv" optlist || return 1
     debasher::define_opt "-outf" "${process_outdir}/value_reader.out" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -113,6 +113,6 @@ value_reader_skip()
 
 webui_skip_py_program()
 {
-    add_debasher_process "value_writer" "cpus=1 mem=32 time=00:01:00" ""
-    add_debasher_process "value_reader" "cpus=1 mem=32 time=00:01:00" ""
+    debasher::add_debasher_process "value_writer" "cpus=1 mem=32 time=00:01:00" ""
+    debasher::add_debasher_process "value_reader" "cpus=1 mem=32 time=00:01:00" ""
 }

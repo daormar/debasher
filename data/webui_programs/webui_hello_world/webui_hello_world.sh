@@ -42,7 +42,7 @@ hello_world_define_opts()
 
     debasher::define_cmdline_opt_if_given "${cmdline}" "-s" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -59,5 +59,5 @@ hello_world()
 
 webui_hello_world_program()
 {
-    add_debasher_process "hello_world" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "hello_world" "cpus=1 mem=256 time=01:00:00" ""
 }

@@ -68,8 +68,8 @@ def run_doc_mod(
     if tool is None:
         raise RuntimeError(f"{_DOC_MOD_TOOL_NAME} tool not found")
 
-    # For the load_debasher_module calls of the script (modules outside its
-    # own directory), as routers/execution.py's _debasher_env and
+    # For the debasher::load_debasher_module calls of the script (modules
+    # outside its own directory), as routers/execution.py's _debasher_env and
     # routers/processes.py's _run_preamble_tool forward it
     env = os.environ.copy()
     env["DEBASHER_MOD_DIR"] = debasher_mod_dir
@@ -111,9 +111,9 @@ def run_get_proc_info(script_path: Path, process_name: str, debasher_mod_dir: st
     env["DEBASHER_MOD_DIR"] = debasher_mod_dir
 
     # debasher_get_proc_info calls debasher::_show_process_documentation for
-    # this one process, without running _program: the check that every
-    # process has an implementation (debasher::_add_debasher_regular_process
-    # in engine/debasher_lib_programs.sh) belongs to add_debasher_process
+    # this one process, without running _program: the check that every process
+    # has an implementation (debasher::_add_debasher_regular_process in
+    # engine/debasher_lib_programs.sh) belongs to debasher::add_debasher_process
     try:
         result = subprocess.run(
             [str(tool), str(script_path), process_name],

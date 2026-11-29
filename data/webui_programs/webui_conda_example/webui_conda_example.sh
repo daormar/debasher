@@ -42,7 +42,7 @@ python_version_define_opts()
 
     debasher::define_opt "-outf" "${process_outdir}/python_version.txt" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -66,5 +66,5 @@ python_version_conda_envs()
 
 webui_conda_example_program()
 {
-    add_debasher_process "python_version" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "python_version" "cpus=1 mem=256 time=01:00:00" ""
 }

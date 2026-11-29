@@ -47,7 +47,7 @@ greet_define_opts()
     debasher::define_cmdline_opt "${cmdline}" "-secs" optlist || return 1
     debasher::define_opt "-outf" "${process_outdir}/greeting.txt" optlist || return 1
 
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 
@@ -71,5 +71,5 @@ greet()
 
 webui_batch_greet_program()
 {
-    add_debasher_process "greet" "cpus=1 mem=256 time=01:00:00" ""
+    debasher::add_debasher_process "greet" "cpus=1 mem=256 time=01:00:00" ""
 }

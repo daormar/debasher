@@ -1,7 +1,8 @@
 """
 A program as the SDK describes it: the processes it adds, each with the
 specifications of its use there, as the `_program` method of a module
-adds them with `add_debasher_process`, and what the program is run with.
+adds them with `debasher::add_debasher_process`, and what the program is run
+with.
 `to_model()` writes the topology file that the editor would save for the
 program, with the texts of the files it names, and loads it as the web UI
 loads an artifact (`api.topology.join`); `write()` saves the program model
@@ -54,19 +55,20 @@ class Program:
     text, the options of its command line that a run is given
     (`program_options`, label to value, what "Set program options" of the
     editor holds), and what a module holds beside its processes: the
-    `preamble` (Bash before the functions, such as `load_debasher_module`
-    lines), the environment that the backend gives the tools of the engine
-    (`env_vars`, of which only `DEBASHER_MOD_DIR` is read) and the shared
-    directories. The execution options of the editor are given by name:
-    scheduler, builtin_sched_cpus, builtin_sched_mem, dflt_nodes,
-    dflt_throttle, rerun_outdated_procs, conda_support, docker_support. A
-    resident program (`resident=True`) adds nodes and a Supervisor instead
-    of processes, and may ask for periodic snapshots of its runs
-    (`snapshot_every_secs`). Its durability mode (`durability`, "durable" by
-    default or "non-durable", see "The non-durable mode" in
-    doc/design_doc_resident.md) says whether its nodes keep an input log and
-    checkpoints, and come back from a crash or a stop with their state, or
-    keep neither and start again; a non-durable program takes no snapshots.
+    `preamble` (Bash before the functions, such as
+    `debasher::load_debasher_module` lines), the environment that the backend
+    gives the tools of the engine (`env_vars`, of which only
+    `DEBASHER_MOD_DIR` is read) and the shared directories. The execution
+    options of the editor are given by name: scheduler, builtin_sched_cpus,
+    builtin_sched_mem, dflt_nodes, dflt_throttle, rerun_outdated_procs,
+    conda_support, docker_support. A resident program (`resident=True`) adds
+    nodes and a Supervisor instead of processes, and may ask for periodic
+    snapshots of its runs (`snapshot_every_secs`). Its durability mode
+    (`durability`, "durable" by default or "non-durable", see "The
+    non-durable mode" in doc/design_doc_resident.md) says whether its nodes
+    keep an input log and checkpoints, and come back from a crash or a stop
+    with their state, or keep neither and start again; a non-durable program
+    takes no snapshots.
     """
 
     def __init__(
