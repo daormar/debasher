@@ -1263,16 +1263,34 @@ def _get_verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str
     return join_verbatim_body_lines(rest[:_find_array_code_end(rest, for_index, str.strip)])
 
 
-def resolve_options_handler(
+def recover_options_handler(
     option_handler_code: dict[str, str], script_path: Path, debasher_mod_dir: str = ""
 ) -> OptionHandlerResult:
-    result = _resolve_options_handler_mode(option_handler_code, script_path, debasher_mod_dir)
+    """
+    Takes the option definition functions of a process by the suffix of
+    their method, the path of the module and the DEBASHER_MOD_DIR; returns
+    the mode of its options handler with what the functions say of its
+    options, the fifo tags included.
+    """
+    # The shape of the functions chooses the mode: a generator, then a
+    # standard or array _define_opts, else standard with no options
+    generate_opts_size = option_handler_code.get(PROCESS_METHOD_GENERATE_OPTS_SIZE_SUFFIX)
+    define_opts = option_handler_code.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX)
+    if generate_opts_size:
+        generate_opts = option_handler_code.get(PROCESS_METHOD_GENERATE_OPTS_SUFFIX)
+        result = _recover_generator_handler(generate_opts_size, generate_opts, script_path, debasher_mod_dir)
+    elif define_opts:
+        result = _recover_define_opts_handler(define_opts, script_path, debasher_mod_dir)
+    else:
+        result = _make_handler_result(OptionsHandler(mode="standard"))
+    # A fifo tag says the same in any mode, manual included, so it is read
+    # from the whole text of the functions
     result.fifo_tags = scan_fifo_tags("\n".join(option_handler_code.values()))
     return result
 
 
 def _make_handler_result(handler: OptionsHandler, facts: _OptionFacts | None = None) -> OptionHandlerResult:
-    """The result of resolving an options handler, with the facts learned
+    """The result of recovering an options handler, with the facts learned
     of its options, none for a handler whose options are unknown."""
     facts = facts or _OptionFacts()
     return OptionHandlerResult(
@@ -1316,7 +1334,7 @@ def _scan_facts(source: str) -> _OptionFacts:
     )
 
 
-def _resolve_generator(
+def _recover_generator_handler(
     generate_opts_size: str, generate_opts: str | None, script_path: Path, debasher_mod_dir: str
 ) -> OptionHandlerResult:
     generator_size_code = _extract_generator_size_code(generate_opts_size)
@@ -1347,7 +1365,7 @@ def _resolve_generator(
     return _make_handler_result(OptionsHandler(mode="manual", manualCode=manual_code), _scan_facts(combined))
 
 
-def _resolve_define_opts(define_opts: str, script_path: Path, debasher_mod_dir: str) -> OptionHandlerResult:
+def _recover_define_opts_handler(define_opts: str, script_path: Path, debasher_mod_dir: str) -> OptionHandlerResult:
     # allow_fanout_blocks: a "standard" body may contain one or more
     # fanout-family blocks (see _try_parse_fanout_block) interleaved among
     # the flat primitive calls.
@@ -1374,19 +1392,3 @@ def _resolve_define_opts(define_opts: str, script_path: Path, debasher_mod_dir: 
     # kept verbatim
     manual_code = _get_verbatim_whole_function(script_path, define_opts, debasher_mod_dir)
     return _make_handler_result(OptionsHandler(mode="manual", manualCode=manual_code), _scan_facts(define_opts))
-
-
-def _resolve_options_handler_mode(
-    option_handler_code: dict[str, str], script_path: Path, debasher_mod_dir: str = ""
-) -> OptionHandlerResult:
-    """The mode of the options handler of a process, from the shape of its
-    option definition functions, with what they say of its options: a
-    generator, then a standard or array _define_opts, else manual."""
-    generate_opts_size = option_handler_code.get(PROCESS_METHOD_GENERATE_OPTS_SIZE_SUFFIX)
-    if generate_opts_size:
-        generate_opts = option_handler_code.get(PROCESS_METHOD_GENERATE_OPTS_SUFFIX)
-        return _resolve_generator(generate_opts_size, generate_opts, script_path, debasher_mod_dir)
-    define_opts = option_handler_code.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX)
-    if define_opts:
-        return _resolve_define_opts(define_opts, script_path, debasher_mod_dir)
-    return _make_handler_result(OptionsHandler(mode="standard"))

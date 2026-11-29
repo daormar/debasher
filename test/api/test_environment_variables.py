@@ -95,7 +95,7 @@ def test_a_process_without_code_gets_a_stub_and_one_with_an_alias_none():
     bare = _process("bare", code="")
     aliased = _process("aliased", code="", additionalSpecs=AdditionalSpecs(force=False, alias="bare"))
 
-    stubbed = script_generation._stub_processes_missing_code(_program(processes=[bare, aliased]))
+    stubbed = script_generation._add_stubs_to_processes_without_code(_program(processes=[bare, aliased]))
 
     assert [p.code for p in stubbed.processes] == ["bare()\n{\n    :\n}", ""]
 

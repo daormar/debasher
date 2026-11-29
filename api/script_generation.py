@@ -247,7 +247,7 @@ def _add_explain_opts_func(process):
     return lines
 
 
-def _check_task_shaping(process, option) -> None:
+def _refuse_bad_task_shaping_option(process, option) -> None:
     """
     Refuses a task shaping option that the engine would not take as one:
     it is a mandatory command line option with a value, which no
@@ -280,7 +280,7 @@ def _add_explain_task_shaping_opts_func(process):
         return []
     lines = [f"{process.name}{PROCESS_METHOD_EXPLAIN_TASK_SHAPING_OPTS_SUFFIX}()", "{"]
     for option in shaping_options:
-        _check_task_shaping(process, option)
+        _refuse_bad_task_shaping_option(process, option)
         lines.append(f'{INDENT}debasher::explain_task_shaping_opt "{option.label}" "<{option.dataType}>" "{_quote_text(option.description)}"')
     lines.append("}")
     return lines
@@ -349,7 +349,7 @@ def _get_connected_input_channel(process, option, source_option) -> str:
     return "shared_dir" if source_option.channel == "shared_dir" and not is_fanout else "none"
 
 
-def _check_inputs_with_several_connections(program: Program) -> None:
+def _refuse_inputs_with_several_connections(program: Program) -> None:
     """
     Takes a program; returns nothing. Raises ValueError for an input with
     more than one connection whose sources are not all outputs that name
@@ -636,7 +636,7 @@ def _find_fanout_count_process(process, option, process_modes, connections: Conn
     return end
 
 
-def _validate_fanout_option(process, option, process_modes, connections: Connections) -> None:
+def _refuse_unwritable_fanout_option(process, option, process_modes, connections: Connections) -> None:
     if option.dataType == "None":
         raise ValueError(f'Fanout option "{option.label}" on "{process.name}" can\'t be a flag.')
     if option.commandLine:
@@ -644,7 +644,7 @@ def _validate_fanout_option(process, option, process_modes, connections: Connect
     if option.fromProcessSpec:
         raise ValueError(f'Fanout option "{option.label}" on "{process.name}" can\'t be sourced from process spec.')
     # A family is on "none" or "fifo", which take no subpath; a family does
-    # not go through _check_option_sources, which refuses it elsewhere
+    # not go through _refuse_conflicting_option_sources, which refuses it elsewhere
     if option.subpath:
         raise ValueError(
             f'Fanout option "{option.label}" on "{process.name}" has a subpath, which only '
@@ -714,7 +714,7 @@ def _write_fanout_definition_lines(
     or connection, or no count it can be given.
     """
     connections = connections_by_option.get((process.id, option.id), [])
-    _validate_fanout_option(process, option, process_modes, connections)
+    _refuse_unwritable_fanout_option(process, option, process_modes, connections)
     base_label = _get_fanout_base_label(option.label)
 
     if option.countSourceOptionId:
@@ -761,7 +761,7 @@ def _write_fanout_definition_lines(
     return lines
 
 
-def _check_option_sources(process, option) -> None:
+def _refuse_conflicting_option_sources(process, option) -> None:
     """
     Refuses an option whose value would come from two places at once. A
     command line option takes its value from the command line and nowhere
@@ -894,7 +894,7 @@ def _write_connection_lines(process, option, process_modes, connections: Connect
         return [f'debasher::define_opt_from_proc_out "{option.label}" "{conn_proc}" "{base_conn_opt}${{{TASK_IDX_VAR}}}" optlist || return 1']
 
     # One connection: an input with several reads a shared directory, and
-    # never comes here (see _check_inputs_with_several_connections)
+    # never comes here (see _refuse_inputs_with_several_connections)
     _, _, conn_mode = connections[0]
     # Two processes of several tasks each are read task by task
     if process.optionsHandler.mode in _TASK_INDEXED_MODES and conn_mode in _TASK_INDEXED_MODES:
@@ -932,7 +932,7 @@ def _write_option_definition_lines(process, option, process_modes, connections_b
     value; a connected input already holds the channel of its connection
     (see _normalize_connected_inputs).
     """
-    _check_option_sources(process, option)
+    _refuse_conflicting_option_sources(process, option)
     # Only the options handler reads a task shaping option: no task
     # receives it
     if option.taskShaping:
@@ -1285,7 +1285,7 @@ def _add_program_function(program):
     return lines
 
 
-def _check_option_labels(program: Program) -> None:
+def _refuse_bad_option_labels(program: Program) -> None:
     """Takes a program; returns nothing. Raises ValueError for an option
     whose label the engine refuses, which would fail the run when the
     engine defines the options of the process."""
@@ -1296,7 +1296,7 @@ def _check_option_labels(program: Program) -> None:
                 raise ValueError(f'Option "{option.label}" on "{process.name}": {problem}')
 
 
-def _check_seq_processes(program: Program) -> None:
+def _refuse_bad_seq_processes(program: Program) -> None:
     """
     Refuses a program whose sequential processes the engine would refuse:
     any in a resident program, and a name that a process and a sequential
@@ -1317,7 +1317,7 @@ def _check_seq_processes(program: Program) -> None:
         seen.add(seq_process.name)
 
 
-def _check_module_method_names(program: Program) -> None:
+def _refuse_module_method_names(program: Program) -> None:
     """
     Refuses a process or a sequential process whose function would be a
     method of the module of the program: one named as the program, whose
@@ -1385,18 +1385,18 @@ def _collect_alias_target_codes(program: Program) -> dict[str, str]:
 
 def _build_script(
     program: Program,
-    skip_exec_for: frozenset[str] = frozenset(),
+    provided_processes: frozenset[str] = frozenset(),
     alias_target_codes: dict[str, str] | None = None,
 ) -> str:
     """
     Build the <program.name>.sh contents, omitting the exec function
-    (_add_exec_func) for any process whose name is in `skip_exec_for`, used by generate_script to leave out processes _find_redundant_exec_funcs
+    (_add_exec_func) for any process whose name is in `provided_processes`, used by generate_script to leave out processes _find_processes_provided_by_preamble
     determined are already provided by a loaded module.
     """
     lines = [SCRIPT_HEADER, "", ""]
 
     process_modes = {p.name: p.optionsHandler.mode for p in program.processes}
-    _check_inputs_with_several_connections(program)
+    _refuse_inputs_with_several_connections(program)
     _refuse_connected_inputs_with_value_elsewhere(program)
     program = _normalize_connected_inputs(program)
     connections_by_option = _map_connections_by_option(program)
@@ -1440,7 +1440,7 @@ def _build_script(
         lines.extend(_add_opts_handler(process, process_modes, connections_by_option, readers_by_option))
         lines.extend(["", ""])
 
-        if process.name not in skip_exec_for:
+        if process.name not in provided_processes:
             exec_func_lines = _add_exec_func(process)
             if exec_func_lines:
                 lines.extend(exec_func_lines)
@@ -1454,7 +1454,7 @@ def _build_script(
         lines.extend(_add_document_proc_func(seq_process))
         lines.extend(["", ""])
 
-        if seq_process.name not in skip_exec_for:
+        if seq_process.name not in provided_processes:
             exec_func_lines = _add_exec_func(seq_process)
             if exec_func_lines:
                 lines.extend(exec_func_lines)
@@ -1514,41 +1514,26 @@ def _canonicalize_own_code(process_name: str, language: str, code: str, debasher
         return _get_proc_info_code(code_path, process_name, debasher_mod_dir)
 
 
-def _stub_processes_missing_code(program: Program) -> Program:
+def _add_stub_if_without_code(member):
+    """Takes a process or a sequential process; returns it with a Bash
+    function that does nothing as its code when it has neither code nor
+    an alias, or the member itself otherwise."""
+    # An alias takes its code from what it names, so it needs none
+    if member.additionalSpecs.alias or member.additionalSpecs.externalAlias or member.code:
+        return member
+    return member.model_copy(update={"language": "bash", "code": f"{member.name}()\n{{\n    :\n}}"})
+
+
+def _add_stubs_to_processes_without_code(program: Program) -> Program:
     """
-    Returns a copy of `program` where every non-alias process, or
-    sequential process, with no code yet gets a trivial bash stub ("<name>() { :; }"), just enough
-    to satisfy add_debasher_process's exec-function check (see
-    get_all_envvars), leaving every other process, and the real
-    `program` passed in, untouched. An alias/external-alias process
-    needs no stub: it supplies no exec function of its own even when
-    finished (see _add_exec_func), so an empty one isn't "missing"
-    anything add_debasher_process would reject.
+    Takes a program; returns a copy in which every process and sequential
+    process with neither code nor an alias has a Bash function that does
+    nothing as its code, the program itself left untouched.
     """
-    stubbed_processes = []
-    changed = False
-    for process in program.processes:
-        has_alias = process.additionalSpecs.alias or process.additionalSpecs.externalAlias
-        if has_alias or process.code:
-            stubbed_processes.append(process)
-            continue
-        changed = True
-        stubbed_processes.append(
-            process.copy(update={"language": "bash", "code": f"{process.name}()\n{{\n    :\n}}"})
-        )
-    stubbed_seq_processes = []
-    for seq_process in program.seqProcesses:
-        has_alias = seq_process.additionalSpecs.alias or seq_process.additionalSpecs.externalAlias
-        if has_alias or seq_process.code:
-            stubbed_seq_processes.append(seq_process)
-            continue
-        changed = True
-        stubbed_seq_processes.append(
-            seq_process.copy(update={"language": "bash", "code": f"{seq_process.name}()\n{{\n    :\n}}"})
-        )
-    if not changed:
-        return program
-    return program.copy(update={"processes": stubbed_processes, "seqProcesses": stubbed_seq_processes})
+    return program.model_copy(update={
+        "processes": [_add_stub_if_without_code(process) for process in program.processes],
+        "seqProcesses": [_add_stub_if_without_code(seq_process) for seq_process in program.seqProcesses],
+    })
 
 
 def get_all_envvars(program: Program) -> dict[str, str]:
@@ -1574,7 +1559,7 @@ def get_all_envvars(program: Program) -> dict[str, str]:
     # not just that process. A program being edited often has a process
     # with no code yet, so each one gets a trivial stub, for this check
     # only and never in the saved script
-    stubbed_program = _stub_processes_missing_code(program)
+    stubbed_program = _add_stubs_to_processes_without_code(program)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         # The engine resolves a relative ext_alias against the directory
@@ -1593,8 +1578,9 @@ def get_all_envvars(program: Program) -> dict[str, str]:
         # The whole generated script, not just the preamble, so that a
         # variable bound by something else is seen too. The check of
         # redundant exec functions is skipped: it costs one or two
-        # debasher_get_proc_info runs per process, on every keystroke, and
-        # only keeps a duplicate out of a script that here is thrown away
+        # debasher_get_proc_info runs per process, each time the editor of
+        # the variables opens, and only keeps a duplicate out of a script
+        # that here is thrown away
         # after one debasher_doc_mod run, where it does not matter which
         # copy of a function Bash keeps
         script_path.write_text(generate_script(stubbed_program, skip_redundant_check=True))
@@ -1602,13 +1588,13 @@ def get_all_envvars(program: Program) -> dict[str, str]:
             markdown = run_doc_mod(script_path, debasher_mod_dir, flags=("--show-all-envvars",))
         except RuntimeError:
             # A failure of the tool is a convenience miss, not an error, as
-            # _find_redundant_exec_funcs treats a failing
+            # _find_processes_provided_by_preamble treats a failing
             # _get_module_provided_code
             return {}
     return parse_all_envvars_markdown(markdown)
 
 
-def _find_redundant_exec_funcs(program: Program) -> frozenset[str]:
+def _find_processes_provided_by_preamble(program: Program) -> frozenset[str]:
     """
     Takes a program; returns the names of its processes and sequential
     processes whose code a module that the preamble loads already
@@ -1655,7 +1641,7 @@ def _find_module_provided_alias_targets(program: Program, alias_target_codes: di
     The alias targets of `alias_target_codes` that a module the preamble
     loads already defines, identically, whose code script generation
     leaves out as it leaves out that of a process (see
-    _find_redundant_exec_funcs). A target that the preamble defines
+    _find_processes_provided_by_preamble). A target that the preamble defines
     differently is written, since in the imported module its own
     definition, loaded later, was the one that ran. A check that fails
     counts as not provided, so that the code is written: it can only save
@@ -1691,7 +1677,7 @@ def _refers_to_code_file(process) -> bool:
     )
 
 
-def refer_to_code_files(program: Program) -> Program:
+def with_process_files_as_aliases(program: Program) -> Program:
     """
     Takes a program; returns a copy in which every process and sequential
     process that _refers_to_code_file selects is an external alias of its
@@ -1731,19 +1717,23 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
     unless `skip_redundant_check` is set. Raises ValueError for a program
     that the module could not express or that the engine would refuse.
     """
-    _check_seq_processes(program)
-    _check_module_method_names(program)
-    _check_option_labels(program)
+    # Refuse what the engine would not take; each option is checked later,
+    # as it is written, since its checks need the modes and the connections
+    _refuse_bad_seq_processes(program)
+    _refuse_module_method_names(program)
+    _refuse_bad_option_labels(program)
     if program.programType == "resident":
         # The code of every node is assembled from its parts, never taken
         # from a module that the preamble loads, so there is nothing
         # redundant to leave out.
         return _build_script(resident_program_for_generation(program))
-    program = refer_to_code_files(program)
-    # An empty preamble loads no module and defines nothing, so it provides
-    # no code, and the engine is not asked about each process
+    # Code in another language runs from its process file
+    program = with_process_files_as_aliases(program)
+    # Leave out the code that the preamble already provides. An empty
+    # preamble loads no module and defines nothing, so it provides no code,
+    # and the engine is not asked about each process
     check_provided = not skip_redundant_check and bool(program.preamble.strip())
-    skip_exec_for = _find_redundant_exec_funcs(program) if check_provided else frozenset()
+    provided_processes = _find_processes_provided_by_preamble(program) if check_provided else frozenset()
     alias_target_codes = _collect_alias_target_codes(program)
     # Whether a module of the preamble already provides an alias target is
     # checked apart from the codes found, like the code of a process
@@ -1752,4 +1742,4 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
         alias_target_codes = {
             target: code for target, code in alias_target_codes.items() if target not in provided
         }
-    return _build_script(program, skip_exec_for=skip_exec_for, alias_target_codes=alias_target_codes)
+    return _build_script(program, provided_processes=provided_processes, alias_target_codes=alias_target_codes)

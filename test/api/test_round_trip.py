@@ -17,7 +17,7 @@ Two properties are checked:
   the shapes script generation writes (every options handler mode,
   option channel and kind of connection), comes back from generation
   and import as it was, apart from what lives only in the program
-  metadata (see _canonical_program).
+  metadata (see _canonicalize_program).
 """
 
 import subprocess
@@ -66,9 +66,9 @@ _PROGRAMS_DIR = _REPO_ROOT / "data" / "programs"
 _EXAMPLE_MODULES = sorted(_PROGRAMS_DIR.glob("*.sh"))
 
 
-def _option_exclusions(process, option, connected) -> set[str]:
+def _list_option_exclusions(process, option, connected) -> set[str]:
     """The fields of an option left out of the comparison (see
-    _canonical_program): a shared_dir option keeps its directory as its
+    _canonicalize_program): a shared_dir option keeps its directory as its
     value, connected or not."""
     excluded = {"id", "countSourceOptionId"}
     if (process.id, option.id) in connected and option.channel != "shared_dir":
@@ -76,7 +76,7 @@ def _option_exclusions(process, option, connected) -> set[str]:
     return excluded
 
 
-def _canonical_program(program: Program) -> dict:
+def _canonicalize_program(program: Program) -> dict:
     """
     The part of `program` that a module can carry, in a form that two
     programs can be compared by: processes keyed by name and options by
@@ -91,7 +91,7 @@ def _canonical_program(program: Program) -> dict:
     code of its own is taken as the module writes it, an external alias
     of its process file, which is how import gives it back.
     """
-    program = script_generation.refer_to_code_files(program)
+    program = script_generation.with_process_files_as_aliases(program)
     processes_by_id = {process.id: process for process in program.processes}
     connected = {
         (edge.targetProcessId, edge.targetOptionId)
@@ -106,7 +106,7 @@ def _canonical_program(program: Program) -> dict:
     for process in program.processes:
         labels_by_id = {option.id: option.label for option in process.options}
         options = {
-            option.label: option.model_dump(exclude=_option_exclusions(process, option, connected))
+            option.label: option.model_dump(exclude=_list_option_exclusions(process, option, connected))
             | {"countSource": labels_by_id.get(option.countSourceOptionId)}
             for option in process.options
         }
@@ -160,7 +160,7 @@ def test_import_is_a_fixed_point_of_the_round_trip(module):
     imported = import_program_from_script(module, debasher_mod_dir)
     reimported = _generate_and_import(imported, debasher_mod_dir)
 
-    assert _canonical_program(reimported) == _canonical_program(imported)
+    assert _canonicalize_program(reimported) == _canonicalize_program(imported)
 
 
 # The specifications that the model does not hold, lost by the round trip
@@ -314,7 +314,7 @@ def _program(name: str, processes: list[ProgramProcess], edges: list[ProgramEdge
 
 def _assert_model_round_trip(program: Program, tmp_path: Path) -> None:
     reimported = _generate_and_import(program, str(tmp_path))
-    assert _canonical_program(reimported) == _canonical_program(program)
+    assert _canonicalize_program(reimported) == _canonicalize_program(program)
 
 
 def test_standard_mode_options_survive_the_round_trip(tmp_path):
@@ -691,8 +691,8 @@ def test_shared_directories_survive_the_round_trip(tmp_path):
     )
 
     reimported = _generate_and_import(program, str(tmp_path))
-    canonical = _canonical_program(reimported)
-    assert canonical == _canonical_program(program)
+    canonical = _canonicalize_program(reimported)
+    assert canonical == _canonicalize_program(program)
     assert reimported.availableSharedDirs == ["shared"]
 
 
@@ -887,7 +887,7 @@ def test_a_plain_function_that_an_alias_runs_survives_the_round_trip_and_runs(tm
     assert script.count("increment()") == 1
 
     reimported = import_program_from_script(saved_dir / "rt_alias_target.sh", "")
-    assert _canonical_program(reimported) == _canonical_program(imported)
+    assert _canonicalize_program(reimported) == _canonicalize_program(imported)
 
     debasher_exec = paths.find_bin_tool("debasher_exec")
     assert debasher_exec is not None
@@ -921,7 +921,7 @@ def test_a_resident_module_that_the_web_ui_can_hold_is_a_fixed_point_of_the_roun
     reimported = _generate_and_import(imported, debasher_mod_dir)
 
     assert imported.programType == "resident"
-    assert _canonical_program(reimported) == _canonical_program(imported)
+    assert _canonicalize_program(reimported) == _canonicalize_program(imported)
 
 
 def _node(name: str, kind: str, options: list[ProgramOption], **fields) -> ProgramProcess:

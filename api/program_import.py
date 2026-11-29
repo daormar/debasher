@@ -43,7 +43,7 @@ from .models import (
     SeqComputationalSpecs,
     SeqProcess,
 )
-from .option_handler_import import ConnectionRef, SharedDirRef, get_verbatim_manual_code, resolve_options_handler
+from .option_handler_import import ConnectionRef, SharedDirRef, get_verbatim_manual_code, recover_options_handler
 from .resident_import import import_resident_processes
 from .script_generation import SCRIPT_HEADER
 
@@ -404,7 +404,7 @@ def _build_edges(
     return edges
 
 
-def _resolve_shared_dir_refs(
+def _confirm_shared_dir_options(
     processes: list[ProgramProcess],
     pending_shared_dir_refs: list[tuple[str, str, SharedDirRef]],
     script_path: Path,
@@ -521,7 +521,7 @@ def _build_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_di
 
 
 @dataclass
-class _ReadModule:
+class _ModuleDescription:
     """What import reads of a module before it lays out its processes: its
     header, its processes and their connections, as for a general program."""
 
@@ -536,10 +536,15 @@ class _ReadModule:
     seq_processes: list[SeqProcess]
 
 
-def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
-    """Reads the processes of a module and their connections (see
-    import_program_from_script), with no step of its own for a resident
-    program."""
+def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescription:
+    """
+    Takes the path of a module and the DEBASHER_MOD_DIR; returns what the
+    engine describes of it, in the pieces of the model: its name,
+    description, type, durability and shared directories, its processes and
+    their edges, the shared directories it reaches and its sequential
+    processes, the processes of a resident program still as those of a
+    general one. Raises RuntimeError as run_doc_mod does.
+    """
     markdown = run_doc_mod(script_path, debasher_mod_dir)
     name, description, shared_dirs, chunks = parse_module_markdown(markdown)
     process_chunks, seq_process_chunks = split_seq_process_chunks(chunks)
@@ -557,7 +562,7 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
         options = [_build_program_option(option) for option in info.options]
         option_handler_code_by_process[process_name] = info.optionHandler
 
-        result = resolve_options_handler(info.optionHandler, script_path, debasher_mod_dir)
+        result = recover_options_handler(info.optionHandler, script_path, debasher_mod_dir)
         for option in options:
             value = result.option_values.get(option.label)
             if value is not None:
@@ -646,7 +651,7 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
         debasher_mod_dir,
     )
 
-    available_shared_dirs = _resolve_shared_dir_refs(
+    available_shared_dirs = _confirm_shared_dir_options(
         processes, pending_shared_dir_refs, script_path, debasher_mod_dir
     )
 
@@ -657,7 +662,7 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
                 option.subpath = ""
 
     edges = _build_edges(processes, pending_connections) + _build_shared_dir_edges(processes)
-    return _ReadModule(
+    return _ModuleDescription(
         name=name,
         description=description,
         shared_dirs=shared_dirs,
@@ -702,7 +707,9 @@ def read_preamble_processes(
     with tempfile.TemporaryDirectory() as tmp_dir:
         script_path = Path(tmp_dir) / f"{name}.sh"
         script_path.write_text(module)
-        read = _read_module(script_path, debasher_mod_dir)
+        # The processes as a general program has them: the caller reads a
+        # node together with its Supervisor itself
+        read = _describe_module(script_path, debasher_mod_dir)
     return read.processes, read.edges
 
 
@@ -722,7 +729,7 @@ def import_program_from_script(script_path: Path, debasher_mod_dir: str = "") ->
     Raises RuntimeError as run_doc_mod does, and ResidentImportRefused for
     a resident program that cannot be imported (see resident_import.py).
     """
-    read = _read_module(script_path, debasher_mod_dir)
+    read = _describe_module(script_path, debasher_mod_dir)
     processes, edges = read.processes, read.edges
     if read.program_type == "resident":
         # Turns the processes into nodes and removes the Supervisor wiring,

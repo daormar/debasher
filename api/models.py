@@ -88,7 +88,7 @@ class ProgramOption(BaseModel):
     # cannot count a fanout family, whose task needs the count to read it. Script generation declares it with the
     # engine's explain_task_shaping_opt and never defines it. It is always
     # a mandatory command line option, so it requires commandLine and
-    # mandatory (see script_generation.py's _check_task_shaping).
+    # mandatory (see script_generation.py's _refuse_bad_task_shaping_option).
     taskShaping: bool = False
 
 

@@ -2053,7 +2053,7 @@ by the language, as the table of "Layout of the generated module" says, and
 for these reasons. A Bash function is embedded, since it relies on the library
 of the engine (`read_opt_value_from_func_args` and the rest), which a script
 run on its own would not have. A process file of another language is run as an
-external alias (`refer_to_code_files` in `script_generation.py`) and not as a
+external alias (`with_process_files_as_aliases` in `script_generation.py`) and not as a
 heredoc: at run time both give the interpreter the code and `"$@"`, but a
 heredoc gives it as text (`python3 -c`) and an external alias as a file
 (`python3 <file>`), and only the file knows where it is:

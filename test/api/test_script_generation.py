@@ -310,7 +310,7 @@ from api.models import (  # noqa: E402
     SeqComputationalSpecs,
     SeqProcess,
 )
-from api.script_generation import _stub_processes_missing_code, generate_script  # noqa: E402
+from api.script_generation import _add_stubs_to_processes_without_code, generate_script  # noqa: E402
 from api import paths, script_generation  # noqa: E402
 
 
@@ -344,7 +344,7 @@ def test_a_sequential_process_is_written_after_the_processes_and_added_with_its_
     assert script.index("count_document()") < script.index("step_document()")
     assert 'debasher::document_process "Adds two."' in script
     # A sequential process in Python is run from its process file, as a
-    # process is (see refer_to_code_files)
+    # process is (see with_process_files_as_aliases)
     assert "step_heredoc_py()" not in script
     assert script.index('add_debasher_process "count"') < script.index(
         'add_debasher_seq_process "step" "cpus=1 mem=32 time=00:01:00" "ext_alias=step.py"'
@@ -501,7 +501,7 @@ def test_a_group_missing_its_sequential_process_is_generated_member_by_member():
 
 def test_a_sequential_process_without_code_gets_a_stub_for_reading_environment_variables():
     step = SeqProcess(id="s", name="step")
-    stubbed = _stub_processes_missing_code(_seq_program([step]))
+    stubbed = _add_stubs_to_processes_without_code(_seq_program([step]))
 
     assert stubbed.seqProcesses[0].code == "step()\n{\n    :\n}"
 
