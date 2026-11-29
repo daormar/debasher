@@ -18,8 +18,8 @@
 # FIFO MIRROR-RELATED FUNCTIONS #
 ############################
 #
-# A fifo declared with --mirror (see define_fifo_opt and
-# define_fifo_opt_generator) is observed without taking data from its
+# A fifo declared with --mirror (see debasher::define_fifo_opt and
+# debasher::define_fifo_opt_generator) is observed without taking data from its
 # reader. The task that owns it writes into a shim fifo instead, and a mirror
 # tap, a background job of that task, copies each line from the shim into the
 # real fifo, which its reader opens as usual, and into the mirror log of the
@@ -198,10 +198,10 @@ debasher::_start_fifo_mirror_tap()
 # writes into the shim. The .opts file of the task, written before, keeps
 # the real path, and so do the options of the reader.
 #
-# Only the value of an output option (-out* or --out*) is replaced: the
-# owner gets a mirrored fifo through one, which define_fifo_opt checks, and
-# the reader gets the same path through an input option of its own, which
-# has to stay the real fifo.
+# Only the value of an output option (-out* or --out*) is replaced: the owner
+# gets a mirrored fifo through one, which debasher::define_fifo_opt checks, and
+# the reader gets the same path through an input option of its own, which has to
+# stay the real fifo.
 #
 # Once every tap has started, the task opens a write end of each shim, kept
 # in DEBASHER_FIFO_MIRROR_TAP_FDS until debasher::_stop_fifo_mirror_taps

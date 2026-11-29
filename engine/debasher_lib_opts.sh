@@ -338,9 +338,9 @@ debasher::_print_program_opts()
             processname="${key%%"${DEBASHER_ASSOC_ARRAY_ELEM_SEP}"*}"
             opt="${key#*"${DEBASHER_ASSOC_ARRAY_ELEM_SEP}"}"
             # An option is a command-line option only when the process's
-            # identify_cmdline_opts (or the legacy explain_cmdline_opt)
-            # marked it so: explaining it leaves the mark unset. A task
-            # shaping option is always one
+            # identify_cmdline_opts (or the legacy
+            # debasher::explain_cmdline_opt) marked it so: explaining it leaves
+            # the mark unset. A task shaping option is always one
             local is_task_shaping=0
             if [ "${DEBASHER_PROGRAM_OPT_IS_TASK_SHAPING[${key}]}" = 1 ]; then
                 is_task_shaping=1
@@ -467,12 +467,13 @@ debasher::_call_generate_opts()
 }
 
 ########
-# Reads the optional flags of define_fifo_opt and define_fifo_opt_generator:
-# --mirror, and at most one of --control and --external (the fifo's tag, see
-# DEBASHER_FIFO_KINDS). Whether a flag is allowed in the program is checked
-# once the program is loaded (see debasher::_validate_program_fifo_flags),
-# not here: an option generator also runs again inside the script of each of
-# its tasks, where the program type is not known.
+# Reads the optional flags of debasher::define_fifo_opt and
+# debasher::define_fifo_opt_generator: --mirror, and at most one of --control
+# and --external (the fifo's tag, see DEBASHER_FIFO_KINDS). Whether a flag is
+# allowed in the program is checked once the program is loaded (see
+# debasher::_validate_program_fifo_flags), not here: an option generator also
+# runs again inside the script of each of its tasks, where the program type is
+# not known.
 #
 # $1 - Name of the public function, for the error messages.
 # $2 - Name of the variable that receives 1 if --mirror was given, 0 if not.
@@ -547,7 +548,7 @@ debasher::define_fifo_opt()
     local fifoname=$2
     local varname=$3
     local mirrored kind
-    debasher::_read_fifo_opt_flags "define_fifo_opt" mirrored kind "${@:4}" || exit 1
+    debasher::_read_fifo_opt_flags "debasher::define_fifo_opt" mirrored kind "${@:4}" || exit 1
 
     # Get the process and the task whose options are being defined, by
     # _define_opts or by an option generator
@@ -635,10 +636,10 @@ define_fifo_opt_generator() { debasher::define_fifo_opt_generator "$@"; }
 #
 # $1 - Name of the shared directory.
 #
-# This function should only be called from a module's shared_dirs
-# function (see load_debasher_module). The directory is created once,
-# before any process in the program is executed, and its absolute path
-# can be retrieved from any process by means of get_absolute_shdirname.
+# This function should only be called from a module's shared_dirs function (see
+# debasher::load_debasher_module). The directory is created once, before any
+# process in the program is executed, and its absolute path can be retrieved
+# from any process by means of debasher::get_absolute_shdirname.
 #
 # Examples
 #
@@ -657,7 +658,7 @@ debasher::define_shared_dir()
         processname=$(debasher::_get_processname_from_caller "${DEBASHER_PROCESS_METHOD_NAME_GENERATE_OPTS}")
     fi
     if [ -n "${processname}" ]; then
-        echo "define_shared_dir: Error, this function should only be called from a module's shared_dirs function" >&2
+        echo "debasher::define_shared_dir: Error, this function should only be called from a module's shared_dirs function" >&2
         exit 1
     fi
 
@@ -1181,11 +1182,11 @@ debasher::define_opt_from_proc_task_out()
 
     # Check parameters
     if [[ "${opt}" == "-out"* || "${opt}" == "--out"* ]]; then
-        debasher::errmsg "define_opt_from_proc_task_out: wrong input parameters, process option cannot start with ${opt} (it should not be an output option)"
+        debasher::errmsg "debasher::define_opt_from_proc_task_out: wrong input parameters, process option cannot start with ${opt} (it should not be an output option)"
         return 1
     else
         if [[ "${out_opt}" != "-out"* && "${out_opt}" != "--out"* ]]; then
-            debasher::errmsg "define_opt_from_proc_task_out: wrong input parameters, connected process option should start with -out or --out"
+            debasher::errmsg "debasher::define_opt_from_proc_task_out: wrong input parameters, connected process option should start with -out or --out"
             return 1
         fi
     fi
@@ -1251,7 +1252,7 @@ debasher::get_process_num_tasks()
     local processname=$1
 
     if [[ ! -v DEBASHER_PROGRAM_PROCESSES["${processname}"] ]]; then
-        echo "Error: get_process_num_tasks: ${processname} is not a process of the program" >&2
+        echo "Error: debasher::get_process_num_tasks: ${processname} is not a process of the program" >&2
         return 1
     fi
 
@@ -1272,7 +1273,7 @@ debasher::get_process_num_tasks()
     # every process has its number of tasks, so this is a call from
     # outside a run
     if [ -z "${DEBASHER_DEFINING_OPTS_CMDLINE+x}" ]; then
-        echo "Error: get_process_num_tasks: the number of tasks of process ${processname} is not known yet" >&2
+        echo "Error: debasher::get_process_num_tasks: the number of tasks of process ${processname} is not known yet" >&2
         return 1
     fi
     debasher::_compute_num_tasks "${DEBASHER_DEFINING_OPTS_CMDLINE}" "${processname}"
@@ -1338,7 +1339,7 @@ debasher::_resolve_py_func_file()
 # Python file, which defines a function tasks(run) that returns the
 # elements of the array. The function receives the command line of the
 # run (run.value(label), run.given(label) and run.args, read as
-# read_opt_value_from_line reads them), the name of the process
+# debasher::read_opt_value_from_line reads them), the name of the process
 # (run.process) and its process output directory (run.outdir), and
 # returns a list, or any other iterable, of strings, numbers or paths,
 # each of which becomes an element. It replaces, in Python, the Bash
@@ -1421,7 +1422,7 @@ tasks_from_file() { debasher::tasks_from_file "$@"; }
 # Public: Prints the number of tasks of an option generator from a
 # Python file, which defines a function tasks(run) that returns it. The
 # function receives what it receives for an array process (see
-# tasks_from_file) and returns an integer, 0 or more. It replaces, in
+# debasher::tasks_from_file) and returns an integer, 0 or more. It replaces, in
 # Python, the body of the _generate_opts_size method of the process.
 #
 # $1 - Path of the Python file, relative to the module that adds the
@@ -1477,14 +1478,13 @@ debasher::num_tasks_from_file()
 num_tasks_from_file() { debasher::num_tasks_from_file "$@"; }
 
 ########
-# Public: Decides whether a task is skipped from a Python file, which
-# defines a function skip(task) that returns True to skip the task and
-# False to run it. The function receives the options of the task
-# (task.value(label), task.given(label) and task.args, read as
-# read_opt_value_from_func_args reads them) and the name of the process
-# (task.process). It is the skip method of a process in Python, called
-# by the task with its options, before its process output directory is
-# reset.
+# Public: Decides whether a task is skipped from a Python file, which defines a
+# function skip(task) that returns True to skip the task and False to run it.
+# The function receives the options of the task (task.value(label),
+# task.given(label) and task.args, read as
+# debasher::read_opt_value_from_func_args reads them) and the name of the
+# process (task.process). It is the skip method of a process in Python, called
+# by the task with its options, before its process output directory is reset.
 #
 # $1 - Process name.
 # $2 - Path of the Python file, relative to the module that adds the
@@ -1699,7 +1699,7 @@ define_opt() { debasher::define_opt "$@"; }
 # Looks up DEBASHER_PROCESS_PFILE_DIR[process_name] rather than
 # DEBASHER_PROGRAM_FUNC_FOR_MODULE_PFILE_STACK directly: unlike
 # ext_alias resolution (which runs synchronously inside
-# add_debasher_process, while that stack still holds the right entry),
+# debasher::add_debasher_process, while that stack still holds the right entry),
 # a process's _define_opts function (where this is called from)
 # runs later, once the program/module function that registered the
 # process has already returned and popped its stack entry. See
@@ -1826,10 +1826,11 @@ debasher::_get_value_descriptor_name()
 # $1 - Option name.
 # $2 - Name of variable that will store the information about the option to be added.
 #
-# The process writes its value with write_value_to_desc. A process that
-# reads it, through an option defined with define_opt_from_proc_out,
-# gets the value itself from read_opt_value_from_func_args, which reads
-# the descriptor on its own.
+# The process writes its value with debasher::write_value_to_desc. A process
+# that reads it, through an option defined with
+# debasher::define_opt_from_proc_out, gets the value itself from
+# debasher::read_opt_value_from_func_args, which reads the descriptor on its
+# own.
 #
 # Examples
 #
@@ -2011,7 +2012,7 @@ debasher::_check_connection_resolved()
 # Records the output options of a task whose value is an absolute path in
 # DEBASHER_OUT_VALUE_TO_PROCESSES, each path with the tasks that produce
 # it, from which the dependencies of the tasks that read it are inferred.
-# save_opt_list calls it for a process with option lists, and
+# debasher::save_opt_list calls it for a process with option lists, and
 # debasher::_define_opts_for_process for each task of an option generator.
 #
 # $1 - Process name.

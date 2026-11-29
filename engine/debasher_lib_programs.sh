@@ -380,8 +380,8 @@ debasher::_exec_program_func_for_module()
 #
 # Examples
 #
-#    program_type "resident"
-#    program_type "resident" "non-durable"
+#    debasher::program_type "resident"
+#    debasher::program_type "resident" "non-durable"
 debasher::program_type()
 {
     local type=$1
@@ -985,7 +985,7 @@ debasher::_add_debasher_ext_alias_process()
 
     # Resolve alias to an external file, relative to the .sh that
     # declares it. DEBASHER_PROCESS_PFILE_DIR[processname] is already
-    # populated at this point: add_debasher_process (which dispatches
+    # populated at this point: debasher::add_debasher_process (which dispatches
     # here) sets it before doing so, from the same
     # DEBASHER_PROGRAM_FUNC_FOR_MODULE_PFILE_STACK entry this would
     # otherwise recompute. So this reads that one recorded value
@@ -1278,7 +1278,7 @@ debasher::_check_seq_process_specs()
 ########
 # Public: Adds a sequential process to a DeBasher program: a function
 # that the engine never schedules, and that a task runs as a step with
-# seq_execute or seq_execute_slurm.
+# debasher::seq_execute or debasher::seq_execute_slurm.
 #
 # Its name and its process function are checked and built as those of
 # a process are, so it can be a heredoc process or an alias, and its
@@ -1321,8 +1321,8 @@ debasher::add_debasher_seq_process()
     debasher::_resolve_process "${processname}" "${process_additional_specs}" || exit 1
     DEBASHER_SEQ_PROCESSES["${processname}"]="${DEBASHER_RESOLVED_PROCESS_TYPE}"
 
-    # Store its specification, which seq_execute and seq_execute_slurm
-    # read from the execution context
+    # Store its specification, which debasher::seq_execute and
+    # debasher::seq_execute_slurm read from the execution context
     DEBASHER_SEQ_PROCESS_SPEC["${processname}"]=$(debasher::_print_process_entry "${processname}" "${process_computational_specs}" "${process_additional_specs}")
 }
 
@@ -1367,13 +1367,13 @@ debasher::add_debasher_program()
     # different file
     local pfile
     if ! pfile=$(debasher::_get_loaded_module_fname "${modname}"); then
-        echo "Error: add_debasher_program was given module ${modname}, which is not loaded; load it first with load_debasher_module. Aborting execution..." >&2
+        echo "Error: debasher::add_debasher_program was given module ${modname}, which is not loaded; load it first with debasher::load_debasher_module. Aborting execution..." >&2
         exit 1
     fi
 
     # Execute the program function of the module in this shell, so that
     # the processes it adds are registered in the same program; a failure
-    # stops the preparation, as one of add_debasher_process does
+    # stops the preparation, as one of debasher::add_debasher_process does
     debasher::_exec_program_func_for_module "${pfile}" || exit 1
 }
 

@@ -503,9 +503,9 @@ debasher::_define_opts_for_process()
         DEBASHER_PROCESS_OPT_LIST_LEN[$processname]=${array_size}
 
         # Iterate over array tasks. This is done even when all process
-        # dependencies were given, as save_opt_list does for a process
+        # dependencies were given, as debasher::save_opt_list does for a process
         # without a generator: a fifo the generator defines with
-        # define_fifo_opt_generator is registered as a side effect of
+        # debasher::define_fifo_opt_generator is registered as a side effect of
         # calling it in this shell, and the readers of that fifo are then
         # found through the output options information of its owner task
         local task_idx
@@ -536,8 +536,8 @@ debasher::_define_opts_for_process()
 }
 
 ########
-# Defines the options of the given processes, in the given order. Keeps
-# the command line while it runs, for get_process_num_tasks, which needs
+# Defines the options of the given processes, in the given order. Keeps the
+# command line while it runs, for debasher::get_process_num_tasks, which needs
 # it to compute the number of tasks of a process not defined yet.
 #
 # $1 - Command line.
@@ -592,7 +592,7 @@ debasher::_define_opts_for_program_processes()
 # whose _define_opts or _generate_opts_size method is running, each added
 # while its method runs. Asking for one of them again would recurse for
 # ever, or, for a process whose method has registered some task already,
-# give the number of tasks registered so far, so get_process_num_tasks
+# give the number of tasks registered so far, so debasher::get_process_num_tasks
 # checks it before anything else and stops the preparation instead.
 #
 # $1 - Process name.
@@ -639,7 +639,7 @@ debasher::_compute_num_tasks()
             debasher::_define_opts_for_process "${cmdline}" "${process_spec}" || exit 1
             echo "${DEBASHER_PROCESS_OPT_LIST_LEN["${processname}"]}"
         ) || {
-            echo "Error: get_process_num_tasks: the options of process ${processname} could not be defined" >&2
+            echo "Error: debasher::get_process_num_tasks: the options of process ${processname} could not be defined" >&2
             return 1
         }
     fi
@@ -788,11 +788,11 @@ debasher::_check_task_shaping_opts_given()
 #
 # For a process without an option generator, this reads the
 # DEBASHER_OPT_LIST_<proc>_0 array that debasher::_define_opts_for_process
-# already populated for real (save_opt_list only fills that array when
+# already populated for real (debasher::save_opt_list only fills that array when
 # it detects it is being called, transitively, from a *_define_opts
 # function).
 #
-# For a process with an option generator, save_opt_list instead just
+# For a process with an option generator, debasher::save_opt_list instead just
 # leaves the raw, still-serialized option tokens in
 # DEBASHER_DESERIALIZED_ARGS (it never populates DEBASHER_OPT_LIST_*
 # for a *_generate_opts caller), so its generate_opts method is
@@ -979,7 +979,7 @@ debasher::_check_defined_opts_declared()
         fi
         if debasher::_opt_is_cmdline_for_process "${processname}" "${opt}" \
                 && ! debasher::_cmdline_opt_value_is_from_cmdline "${cmdline}" "${opt}" "${dod_actual[${opt}]}"; then
-            echo "Error: process ${processname} defines command-line option ${opt} with a value that does not come from the command line; a command-line option can only be defined from it (define_cmdline_opt and similar)" >&2
+            echo "Error: process ${processname} defines command-line option ${opt} with a value that does not come from the command line; a command-line option can only be defined from it (debasher::define_cmdline_opt and similar)" >&2
             status=1
         fi
     done
@@ -1107,8 +1107,8 @@ debasher::_opt_is_mandatory_valued_for_process()
 ########
 # True if a command-line option defined for a task holds the value that
 # the define_cmdline_* functions give it: the value given on the command
-# line, or its absolute path (define_cmdline_infile_opt[_if_given] and
-# define_cmdline_indir_opt[_if_given]), or no value at all for a flag
+# line, or its absolute path (debasher::define_cmdline_infile_opt[_if_given] and
+# debasher::define_cmdline_indir_opt[_if_given]), or no value at all for a flag
 # given on the command line. False when the option was not given on the
 # command line (so its value must have come from somewhere else) or
 # holds a different value.

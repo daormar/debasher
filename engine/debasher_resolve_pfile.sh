@@ -20,10 +20,10 @@
 . "${debasher_pkglibdir}"/debasher_lib || exit 1
 
 # Prints the absolute path of a program file, resolved as
-# load_debasher_module resolves a module: a relative path is looked for
-# in the current directory and then in the directories of
-# DEBASHER_MOD_DIR. Used by the ProgramLauncher of the runtime library,
-# which runs it from the directory of the module that declares the node.
+# debasher::load_debasher_module resolves a module: a relative path is looked
+# for in the current directory and then in the directories of DEBASHER_MOD_DIR.
+# Used by the ProgramLauncher of the runtime library, which runs it from the
+# directory of the module that declares the node.
 
 if [ "$#" -ne 1 ]; then
     echo "Usage: debasher_resolve_pfile <pfile>" >&2

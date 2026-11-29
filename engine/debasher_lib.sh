@@ -53,10 +53,10 @@ DEBASHER_BEGIN_OF_ADDITIONAL_PROCSPECS_SEP="|||"
 DEBASHER_LEGACY_PROCSPECS_SEP=" "
 DEBASHER_PROCSPECS_SEP=";"
 # Computational specifications that only a resident program reads (see
-# _PortWorker._apply_comp_specs): limits of a node, the heartbeat timeout of
-# a Supervisor, the startup deadline of a node, or of every node for a
-# Supervisor, and the batch runs a launcher node runs at a time, given per
-# process with add_debasher_process. Each, when given, is a positive number.
+# _PortWorker._apply_comp_specs): limits of a node, the heartbeat timeout of a
+# Supervisor, the startup deadline of a node, or of every node for a Supervisor,
+# and the batch runs a launcher node runs at a time, given per process with
+# debasher::add_debasher_process. Each, when given, is a positive number.
 DEBASHER_RESIDENT_COMP_SPEC_NAMES="input_log_max_mb out_backlog_max_mb out_backlog_fail_mb gil_switch_interval_ms inbound_queue_max_mb heartbeat_timeout_s startup_timeout_s max_concurrent_runs"
 # The scheduler with which a launcher node runs its batch runs, one of those
 # debasher_exec takes in --sched; the built-in one when not given
@@ -265,7 +265,7 @@ DEBASHER_PROGRAM_TYPE_RESIDENT="resident"
 # that a node comes back from a crash or a stop with the state it had;
 # "non-durable" keeps neither, and a node comes back with its initial state
 # (see "The non-durable mode" in doc/design_doc_resident.md). Declared by
-# the module as the second argument of program_type.
+# the module as the second argument of debasher::program_type.
 DEBASHER_DURABILITY_DURABLE="durable"
 DEBASHER_DURABILITY_NON_DURABLE="non-durable"
 
@@ -562,7 +562,7 @@ declare -A DEBASHER_PROCESS_MISSING_INTERPRETER
 # Declare associative array recording, for every process, the directory
 # of the .sh that added it (dirname of
 # DEBASHER_PROGRAM_FUNC_FOR_MODULE_PFILE_STACK's top at the time
-# add_debasher_process ran), populated in
+# debasher::add_debasher_process ran), populated in
 # debasher::add_debasher_process (engine/debasher_lib_programs.sh),
 # since that stack only holds this while the program/module function
 # adding the process is still running, but a process's own
@@ -609,16 +609,16 @@ declare -A DEBASHER_PROGRAM_FIFOS
 declare -A DEBASHER_FIFO_READERS
 
 # Declare associative array flagging which fifos (by augmented name,
-# "<processname>/<fifoname>") were declared with define_fifo_opt's
+# "<processname>/<fifoname>") were declared with debasher::define_fifo_opt's
 # --mirror flag (see debasher::_start_fifo_mirror_taps_for_process)
 declare -A DEBASHER_FIFO_MIRRORED
 
 # Declare associative array with the tag of each tagged fifo (by augmented
-# name), "control" or "external", given to define_fifo_opt or
-# define_fifo_opt_generator as --control or --external: the reader's end of
-# the fifo is a control port or an external port of a resident program's
-# node, and a fifo fed from outside is owned by its reader (see the design
-# doc's "Channel kinds declared with the fifo")
+# name), "control" or "external", given to debasher::define_fifo_opt or
+# debasher::define_fifo_opt_generator as --control or --external: the reader's
+# end of the fifo is a control port or an external port of a resident program's
+# node, and a fifo fed from outside is owned by its reader (see the design doc's
+# "Channel kinds declared with the fifo")
 declare -A DEBASHER_FIFO_KINDS
 DEBASHER_FIFO_KIND_CONTROL="control"
 DEBASHER_FIFO_KIND_EXTERNAL="external"

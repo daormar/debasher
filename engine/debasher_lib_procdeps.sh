@@ -581,11 +581,11 @@ debasher::_describe_task_range()
 
 ########
 # Checks that the fifos that the tasks of a process define through the same
-# option are read inside the program for every task or for none. When only
-# some of them are, the others are almost always a mistake (a reader with
-# fewer tasks than the process, or a connection made with
-# define_opt_from_proc_out, which takes only the first task), and their
-# owners would block for ever waiting for a reader. A fifo with a tag is
+# option are read inside the program for every task or for none. When only some
+# of them are, the others are almost always a mistake (a reader with fewer tasks
+# than the process, or a connection made with
+# debasher::define_opt_from_proc_out, which takes only the first task), and
+# their owners would block for ever waiting for a reader. A fifo with a tag is
 # left out, since its owner reads it. Prints an error and returns 1 for the
 # first option found whose fifos are read for some tasks only.
 debasher::_check_fifos_read_alike()
@@ -620,7 +620,7 @@ debasher::_check_fifos_read_alike()
         local owners="whose owner"
         [ "${#unread[@]}" -eq 1 ] || owners="whose owners"
         # The first such group stops the check
-        echo "Error: the fifos that process ${processname} defines through ${opt} are read inside the program for $(debasher::_describe_task_indices ${read_tasks[${group}]}) but not for $(debasher::_describe_task_indices "${unread[@]}"), ${owners} would block waiting for a reader: a reader with fewer tasks than ${processname}, or a connection to ${processname} made with define_opt_from_proc_out, which takes only its first task" >&2
+        echo "Error: the fifos that process ${processname} defines through ${opt} are read inside the program for $(debasher::_describe_task_indices ${read_tasks[${group}]}) but not for $(debasher::_describe_task_indices "${unread[@]}"), ${owners} would block waiting for a reader: a reader with fewer tasks than ${processname}, or a connection to ${processname} made with debasher::define_opt_from_proc_out, which takes only its first task" >&2
         return 1
     done
 }

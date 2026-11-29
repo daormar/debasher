@@ -19,9 +19,9 @@
 ###########################################
 
 ########
-# Public: Generates the description of a process. A process calls it in
-# its _document method, before it describes its options with explain_opt,
-# explain_cmdline_opt and the like.
+# Public: Generates the description of a process. A process calls it in its
+# _document method, before it describes its options with debasher::explain_opt,
+# debasher::explain_cmdline_opt and the like.
 #
 # $1 - Text describing the process.
 #
@@ -394,11 +394,11 @@ debasher::_collect_func_deps()
 # creates for it (see engine/debasher_lib_programs.sh), recursing into
 # the alias target's own implementation (chaining through further
 # aliases, if any), or reading the ext_alias's external file directly.
-# Only known once add_debasher_process has actually run for this
+# Only known once debasher::add_debasher_process has actually run for this
 # process (i.e. only from debasher_doc_mod, not debasher_get_proc_info,
 # which never runs the program's "_program" function). Returns 1 for
 # anything else (regular/heredoc process, or a process
-# add_debasher_process hasn't registered at all), leaving
+# debasher::add_debasher_process hasn't registered at all), leaving
 # debasher::_show_proc_implem to try its other sources.
 debasher::_show_proc_implem_delegate()
 {

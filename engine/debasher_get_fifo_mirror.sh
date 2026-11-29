@@ -34,7 +34,7 @@ usage()
     echo ""
     echo "-d <string>               Output directory for program processes"
     echo "-p <string>               Process name owning the mirrored fifo"
-    echo "-f <string>               Name of fifo (as given to define_fifo_opt)"
+    echo "-f <string>               Name of fifo (as given to debasher::define_fifo_opt)"
     echo "-t <int>                  Accepted for uniformity with debasher_get_stdout,"
     echo "                          and ignored: the name of a fifo already tells"
     echo "                          apart the fifos of the tasks of an array"

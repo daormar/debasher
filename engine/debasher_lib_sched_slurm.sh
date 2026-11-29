@@ -963,15 +963,15 @@ debasher::_get_srun_opts_for_seq_process()
 # Public: Executes a function or command as a job step of Slurm, with
 # srun, and waits for it to end.
 #
-# Unlike seq_execute, which runs a step in the shell of the task unless
-# its sequential process has "sched=SLURM", it always goes to Slurm,
-# whatever the scheduler of the run. The step runs with the context of
-# the process scripts of the program, so it can call the functions of
-# its modules. When the function is a sequential process (see
-# add_debasher_seq_process), its computational specifications become
-# options of srun; any other function or command runs with no resources
-# asked for. A sequential process with "sched=BUILTIN" is refused, since
-# its declaration says that its steps do not go to Slurm.
+# Unlike debasher::seq_execute, which runs a step in the shell of the task
+# unless its sequential process has "sched=SLURM", it always goes to Slurm,
+# whatever the scheduler of the run. The step runs with the context of the
+# process scripts of the program, so it can call the functions of its modules.
+# When the function is a sequential process (see
+# debasher::add_debasher_seq_process), its computational specifications become
+# options of srun; any other function or command runs with no resources asked
+# for. A sequential process with "sched=BUILTIN" is refused, since its
+# declaration says that its steps do not go to Slurm.
 #
 # $1 - Function or command to execute.
 # $2.. - Its arguments.
@@ -1009,7 +1009,7 @@ debasher::seq_execute_slurm()
     # is refused, so that the two places that name the scheduler of a
     # step never disagree without notice
     if [ "$(debasher::_get_seq_process_sched "${process_to_launch}")" = "${DEBASHER_BUILTIN_SCHEDULER}" ]; then
-        echo "Error: sequential process ${process_to_launch} has sched=${DEBASHER_BUILTIN_SCHEDULER}, and cannot be run with seq_execute_slurm; use seq_execute instead" >&2
+        echo "Error: sequential process ${process_to_launch} has sched=${DEBASHER_BUILTIN_SCHEDULER}, and cannot be run with debasher::seq_execute_slurm; use debasher::seq_execute instead" >&2
         return 1
     fi
 

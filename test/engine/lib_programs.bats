@@ -615,7 +615,7 @@ PYEOF
 
     run add_debasher_program "debasher_nosuch"
     [ "${status}" -eq 1 ]
-    [[ "${output}" == *"module debasher_nosuch, which is not loaded; load it first with load_debasher_module"* ]]
+    [[ "${output}" == *"module debasher_nosuch, which is not loaded; load it first with debasher::load_debasher_module"* ]]
 }
 
 @test "add_debasher_program refuses a loaded module without a program method" {

@@ -45,11 +45,11 @@ debasher::_register_module_program_shdirs()
 ########
 debasher::_show_all_program_shared_dirs()
 {
-    # Unlike debasher::_show_module_shared_dirs (scoped to the single
-    # module named after -m), this reports every shared directory
-    # reachable from the whole program: the named module plus every
-    # module it load_debasher_module's, transitively (DEBASHER_PROGRAM_MODULES
-    # holds all of them by the time this runs, see
+    # Unlike debasher::_show_module_shared_dirs (scoped to the single module
+    # named after -m), this reports every shared directory reachable from the
+    # whole program: the named module plus every module that it loads,
+    # transitively, with debasher::load_debasher_module
+    # (DEBASHER_PROGRAM_MODULES holds all of them by the time this runs, see
     # debasher::load_debasher_module).
     DEBASHER_PROGRAM_SHDIRS=()
     debasher::_register_module_program_shdirs
@@ -158,7 +158,7 @@ debasher::_prepare_fifos_owned_by_process()
 ########
 # Public: Obtains the absolute path of a shared directory.
 #
-# $1 - Name of the shared directory (as given to define_shared_dir).
+# $1 - Name of the shared directory (as given to debasher::define_shared_dir).
 #
 # Examples
 #
@@ -222,9 +222,9 @@ debasher::_check_subpath()
 }
 
 ########
-# Reads the flags of define_opt_from_shared_dir and
-# define_opt_from_process_outdir (named $1, for the messages), from the
-# arguments after $2, into the variable named $2: the subpath given with
+# Reads the flags of debasher::define_opt_from_shared_dir and
+# debasher::define_opt_from_process_outdir (named $1, for the messages), from
+# the arguments after $2, into the variable named $2: the subpath given with
 # --subdir, or nothing.
 debasher::_read_subdir_opt_flags()
 {
@@ -257,7 +257,7 @@ debasher::_read_subdir_opt_flags()
 # shared directory, or of a shared subdirectory of it.
 #
 # $1 - Option name.
-# $2 - Name of the shared directory (as given to define_shared_dir).
+# $2 - Name of the shared directory (as given to debasher::define_shared_dir).
 # $3 - Name of variable that will store the information about the option to be added.
 # $4... - (optional) "--subdir <subpath>": the option gets the absolute
 #      path of the shared subdirectory <subpath> instead, a directory
@@ -283,7 +283,7 @@ debasher::define_opt_from_shared_dir()
     local shdirname=$2
     local varname=$3
     local subpath
-    debasher::_read_subdir_opt_flags "define_opt_from_shared_dir" subpath "${@:4}" || exit 1
+    debasher::_read_subdir_opt_flags "debasher::define_opt_from_shared_dir" subpath "${@:4}" || exit 1
 
     local abs_shdirname=$(debasher::get_absolute_shdirname "${shdirname}")
     if [ -z "${subpath}" ]; then
@@ -321,10 +321,10 @@ debasher::define_opt_from_shared_dir()
 define_opt_from_shared_dir() { debasher::define_opt_from_shared_dir "$@"; }
 
 ########
-# Fails when an option names, with define_opt_from_shared_dir and without
-# a shared subdirectory, a shared directory that no module declares,
-# whose path would never be created. A shared subdirectory is checked
-# alike by debasher::_prepare_shared_subdirs.
+# Fails when an option names, with debasher::define_opt_from_shared_dir and
+# without a shared subdirectory, a shared directory that no module declares,
+# whose path would never be created. A shared subdirectory is checked alike by
+# debasher::_prepare_shared_subdirs.
 #
 # Must be called once the shared directories of the modules are
 # registered.
@@ -358,7 +358,7 @@ debasher::_check_no_output_opt_holds_subdivided_shdir()
                 local processes=${DEBASHER_OUT_VALUE_TO_PROCESSES["${value}"]}
                 processes=${processes//${DEBASHER_ASSOC_ARRAY_PROC_SEP}/ }
                 processes=${processes//${DEBASHER_ASSOC_ARRAY_ELEM_SEP}/:}
-                echo "Error: an output option of ${processes} holds the shared directory ${shdirname}, which has shared subdirectories; a task writes only into its own shared subdirectory (define_opt_from_shared_dir --subdir)" >&2
+                echo "Error: an output option of ${processes} holds the shared directory ${shdirname}, which has shared subdirectories; a task writes only into its own shared subdirectory (debasher::define_opt_from_shared_dir --subdir)" >&2
                 return 1
             fi
         done
@@ -656,7 +656,7 @@ debasher::define_opt_from_process_outdir()
     local opt=$1
     local varname=$2
     local subpath
-    debasher::_read_subdir_opt_flags "define_opt_from_process_outdir" subpath "${@:3}" || exit 1
+    debasher::_read_subdir_opt_flags "debasher::define_opt_from_process_outdir" subpath "${@:3}" || exit 1
 
     local processname task_idx
     debasher::_get_defining_task processname task_idx
@@ -783,7 +783,7 @@ debasher::_check_no_output_opt_holds_process_outdir()
     local value
     for value in "${outd}" "${outd}/"; do
         if [[ -v DEBASHER_OUT_VALUE_TO_PROCESSES["${value}"] ]]; then
-            echo "Error: an output option holds the output directory of process ${processname}, which has task subdirectories; a task writes only into its own task subdirectories (define_opt_from_process_outdir --subdir)" >&2
+            echo "Error: an output option holds the output directory of process ${processname}, which has task subdirectories; a task writes only into its own task subdirectories (debasher::define_opt_from_process_outdir --subdir)" >&2
             return 1
         fi
     done

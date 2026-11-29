@@ -869,7 +869,7 @@ debasher::_search_process_func_nameref()
 # of just its name. This is also what correctly finds funcname's real
 # defining file even when it lives in a different file than the one the
 # caller sourced directly (e.g. a process function pulled in via
-# load_debasher_module).
+# debasher::load_debasher_module).
 #
 # bash never reports where a function definition *ends*, so this finds
 # it by growing a candidate slice of the defining file, one line at a

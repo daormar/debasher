@@ -184,7 +184,7 @@ debasher::_load_conda_functions()
 #
 # Examples
 #
-#   conda_activate py27 || return 1
+#   debasher::conda_activate py27 || return 1
 #
 # Returns 0 if the environment was activated, 1 otherwise.
 debasher::conda_activate()

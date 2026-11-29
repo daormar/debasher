@@ -475,7 +475,7 @@ enforce_resident_program_durability()
     fi
 
     if [ "${durability_opt}" != "${DEBASHER_PROGRAM_DURABILITY}" ]; then
-        echo "Error! --durability ${durability_opt} does not agree with the program, whose module declares the '${DEBASHER_PROGRAM_DURABILITY}' mode (program_type \"${DEBASHER_PROGRAM_TYPE_RESIDENT}\" \"${DEBASHER_PROGRAM_DURABILITY}\"); the mode is declared in the module, not chosen at the launch" >&2
+        echo "Error! --durability ${durability_opt} does not agree with the program, whose module declares the '${DEBASHER_PROGRAM_DURABILITY}' mode (debasher::program_type \"${DEBASHER_PROGRAM_TYPE_RESIDENT}\" \"${DEBASHER_PROGRAM_DURABILITY}\"); the mode is declared in the module, not chosen at the launch" >&2
         return 1
     fi
 }

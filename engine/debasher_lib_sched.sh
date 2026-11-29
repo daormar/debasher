@@ -608,8 +608,8 @@ debasher::_get_seq_process_sched()
 #
 # The step runs in the shell of the task, whatever the scheduler of the
 # run, unless the function is a sequential process with "sched=SLURM"
-# (see add_debasher_seq_process): such a step runs through srun (see
-# seq_execute_slurm), with the computational specifications of the
+# (see debasher::add_debasher_seq_process): such a step runs through srun (see
+# debasher::seq_execute_slurm), with the computational specifications of the
 # sequential process. The step reads the standard input of the call, so
 # a step inside a loop that reads its standard input takes its own from
 # /dev/null.
@@ -619,7 +619,7 @@ debasher::_get_seq_process_sched()
 #
 # Examples
 #
-#   seq_execute transform "${value}" "${outd}/result.txt" < /dev/null
+#   debasher::seq_execute transform "${value}" "${outd}/result.txt" < /dev/null
 #
 # Returns 1 if the step failed or could not be launched.
 debasher::seq_execute()
@@ -662,7 +662,7 @@ seq_execute() { debasher::seq_execute "$@"; }
 #
 # The engine never reads a step marker: a process that wants to skip
 # the steps that an earlier run finished checks them itself with
-# is_step_done. The marker is created atomically, so that of two
+# debasher::is_step_done. The marker is created atomically, so that of two
 # callers that mark the same step only one succeeds.
 #
 # $1 - Directory of the step marker.
@@ -703,7 +703,7 @@ mark_step_done() { debasher::mark_step_done "$@"; }
 
 ########
 # Public: Tells whether a step has been marked as done with
-# mark_step_done.
+# debasher::mark_step_done.
 #
 # $1 - Directory of the step marker.
 # $2 - Id of the step.
@@ -749,7 +749,7 @@ debasher::unmark_steps()
     local id_prefix="$2"
 
     if [ -z "${dir}" ] || [ -z "${id_prefix}" ]; then
-        echo "Error: unmark_steps needs a directory and a prefix of step ids" >&2
+        echo "Error: debasher::unmark_steps needs a directory and a prefix of step ids" >&2
         return 1
     fi
     "${RM}" -f "${dir}/${DEBASHER_STEP_MARKER_PREFIX}${id_prefix}"*

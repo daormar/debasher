@@ -313,7 +313,7 @@ debasher::_report_module_not_found()
 
 ########
 # Resolves the program file given to a tool (debasher_exec --pfile,
-# debasher_exec_process, ...) as load_debasher_module resolves a
+# debasher_exec_process, ...) as debasher::load_debasher_module resolves a
 # module: an absolute path is taken as is, and a relative one is looked
 # for in the current directory and then in the directories of
 # DEBASHER_MOD_DIR. Echoes the absolute path of the file, or reports it
@@ -352,7 +352,7 @@ debasher::_module_is_loaded()
 
 ########
 # Echoes the file a loaded module was loaded from, given its name as
-# load_debasher_module was given it (with or without the ".sh"
+# debasher::load_debasher_module was given it (with or without the ".sh"
 # extension, or as a path), or returns 1 if no loaded module has that
 # name.
 debasher::_get_loaded_module_fname()
@@ -497,7 +497,7 @@ load_debasher_module() { debasher::load_debasher_module "$@"; }
 debasher::_show_all_program_envvars()
 {
     # $1 - newline-separated variable names (as produced by "compgen
-    #      -v") captured right before load_debasher_module ran.
+    #      -v") captured right before debasher::load_debasher_module ran.
     # $2 - the same, captured right after loading the module (plus
     #      everything it loads, transitively). Both snapshots are taken
     #      by the caller, in its own stack frame, rather than here: a
