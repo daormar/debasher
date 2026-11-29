@@ -1349,10 +1349,18 @@ comments. Import replaces each one by its verbatim source, read from the module
 with `debasher_get_verbatim_func_source`, and keeps the canonical form of a
 function whose verbatim source it cannot find. The code of a process may bundle
 several functions (the engine includes the helpers of the same file that the
-process calls), and each is replaced on its own. A body that the model keeps
-apart from its function (`arrayCode`, `generatorSizeCode` and the additional
-methods) loses the indentation that all its lines share, since script
-generation indents it again when it writes the function back.
+process calls), and each is replaced on its own. Import tells one function from
+the next by the blank line between a line `}` and the header that the engine
+writes for the next one (`name () `, then `{ `), not by any blank line, since a
+Bash here-document or a quoted string of several lines keeps its blank lines,
+and the engine adds one after the terminator of a here-document. A
+here-document whose text holds that very sequence (Bash functions written in
+the canonical form, one after another) is cut there, and its code comes back
+broken (the part after the cut follows the whole function once more), a limit
+of import. A body that the model keeps apart from its function (`arrayCode`,
+`generatorSizeCode` and the additional methods) loses the indentation that all
+its lines share, since script generation indents it again when it writes the
+function back.
 
 ## Recovering the options handler
 

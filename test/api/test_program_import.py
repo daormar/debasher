@@ -20,6 +20,7 @@ data/programs/debasher_dynamic_fanout*.sh:
 """
 
 import re
+import subprocess
 import textwrap
 from pathlib import Path
 
@@ -120,6 +121,25 @@ def test_import_keeps_every_function_a_process_depends_on(tmp_path):
     # (see debasher::_show_proc_implem_bash_func), not overwritten by
     # or confused with the helper's.
     assert _code_function_headers(process.code) == ["helper", "main_proc"]
+
+
+def test_import_keeps_a_bash_process_with_a_here_document_whole(tmp_path):
+    # declare -f keeps the blank line inside a here-document and adds one
+    # after its terminator, neither of which separates two functions
+    helper = "\n".join(["helper()", "{", "    echo helper", "}"])
+    work = _process_boilerplate(
+        "work",
+        ["    helper", "    cat <<'TXT'", "first", "", "third", "TXT", "    echo done"],
+    )
+
+    script = _write_script(tmp_path, "sample_heredoc", helper + "\n" + work, ["work"])
+
+    program = import_program_from_script(script, "")
+
+    [process] = program.processes
+    assert _code_function_headers(process.code) == ["helper", "work"]
+    assert "first\n\nthird\nTXT\n    echo done\n}" in process.code
+    subprocess.run(["bash", "-n"], input=process.code, text=True, check=True)
 
 
 def test_import_does_not_pull_in_a_sibling_process_via_a_shadowing_local_variable(tmp_path):

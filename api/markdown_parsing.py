@@ -79,6 +79,12 @@ _OPT_HANDLER_FUNC_SUFFIXES = [
     PROCESS_METHOD_GENERATE_OPTS_SUFFIX,
 ]
 _FUNC_HEADER_RE = re.compile(r"^(?P<name>\S+)\s*\(\)")
+# The blank line between two `declare -f` dumps: the first ends with a line
+# "}" of its own and the next starts with the header that declare -f writes
+# ("name () " and "{ "). A blank line alone separates nothing, since
+# declare -f keeps those of a here-document or of a quoted string of several
+# lines, and adds one after the terminator of every here-document
+_DUMP_BOUNDARY_RE = re.compile(r"(?<=\n\})\n\n(?=\S+ \(\) ?\n\{ ?\n)")
 
 # debasher::_show_proc_specs (engine/debasher_lib_proc_doc) prints one
 # "- `<attr>`: <value>" bullet per attribute actually set on the
@@ -263,12 +269,10 @@ def split_function_blocks(code: str) -> list[str]:
     """
     # debasher::_show_proc_implem_bash_func (engine/debasher_lib_proc_doc.sh)
     # writes each helper of the same script that the exec function calls,
-    # then the exec function, one blank line apart. declare -f writes no
-    # blank line between the statements of a body, so a blank line
-    # separates two dumps
+    # then the exec function, one blank line apart
     if not code:
         return []
-    return [block for block in code.split("\n\n") if block.strip()]
+    return [block for block in _DUMP_BOUNDARY_RE.split(code) if block.strip()]
 
 
 def join_verbatim_body_lines(lines: list[str]) -> str:

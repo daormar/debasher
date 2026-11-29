@@ -22,6 +22,30 @@ def test_split_function_blocks_returns_no_blocks_for_empty_code():
     assert split_function_blocks("") == []
 
 
+# The dumps below are as declare -f writes them: "name () " and "{ " with a
+# trailing blank, a here-document and a quoted string of several lines kept
+# as written, and a blank line added after the terminator of a here-document
+_HELPER_DUMP = "helper () \n{ \n    echo h\n}"
+
+
+def test_split_function_blocks_keeps_a_here_document_with_a_blank_line_inside_whole():
+    work = "work () \n{ \n    helper;\n    cat <<'TXT'\nfirst\n\nthird\nTXT\n\n    echo done\n}"
+
+    assert split_function_blocks(f"{_HELPER_DUMP}\n\n{work}") == [_HELPER_DUMP, work]
+
+
+def test_split_function_blocks_keeps_a_function_whole_across_the_blank_line_after_a_here_document():
+    work = "work () \n{ \n    helper;\n    cat <<EOT\na\nEOT\n\n    echo done\n}"
+
+    assert split_function_blocks(f"{_HELPER_DUMP}\n\n{work}") == [_HELPER_DUMP, work]
+
+
+def test_split_function_blocks_keeps_a_quoted_string_with_a_blank_line_whole():
+    work = 'work () \n{ \n    helper;\n    local s="x\n\ny";\n    echo "$s"\n}'
+
+    assert split_function_blocks(f"{_HELPER_DUMP}\n\n{work}") == [_HELPER_DUMP, work]
+
+
 def test_function_header_name_reads_the_first_lines_function_name():
     assert get_function_header_name("count_chars ()\n{\n    :\n}") == "count_chars"
 
