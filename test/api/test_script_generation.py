@@ -43,23 +43,91 @@ def _make_file_option(direction, label="-outf", value="${process_outdir}/counts.
 
 
 def test_output_file_option_uses_plain_define_opt():
-    # An output-direction "file" option (e.g. "-outf" for a process's
-    # own not-yet-created result file) must not go through
-    # define_infile_opt: that validates the value against an existing
-    # file on disk, which a file the process itself will create at run
-    # time never is (see debasher::define_infile_opt in
-    # engine/debasher_lib_opts.sh) -- this is the bug
-    # debasher::_check_opt_names_vs_explain's sweep surfaced (via
-    # data/programs/debasher_dynamic_fanout_fifos.sh's "count" process
-    # aborting with "file ... does not exist").
+    # An output file is one that the process creates, so it does not go
+    # through define_infile_opt, which checks that the file exists
     option = _make_file_option("output")
     process = _make_process([option])
 
     lines = _write_option_definition_lines(process, option, {}, {})
 
-    assert len(lines) == 1
-    assert "debasher::define_opt " in lines[0]
-    assert "define_infile_opt" not in lines[0]
+    assert lines == ['debasher::define_opt "-outf" "${process_outdir}/counts.txt" optlist || return 1']
+
+
+def _input_option(**fields):
+    return ProgramOption(**(dict(id="o1", label="-x", direction="input", dataType="string", description="",
+                                 value="v", commandLine=False) | fields))
+
+
+@pytest.mark.parametrize("fields, line", [
+    # Rule 1: a flag
+    (dict(dataType="None", value=""), 'debasher::define_flag "-x" optlist || return 1'),
+    (dict(dataType="None", value="", commandLine=True),
+     'debasher::define_cmdline_flag_if_given "${cmdline}" "-x" optlist || return 1'),
+    # Rule 2: a value descriptor
+    (dict(label="-outv", direction="output", channel="value_desc"),
+     'debasher::define_value_desc_opt "-outv" optlist || return 1'),
+    # Rule 3: a FIFO, mirrored or not
+    (dict(channel="fifo", value="f"), 'debasher::define_fifo_opt "-x" "f" optlist || return 1'),
+    (dict(label="-outf", direction="output", channel="fifo", value="f", mirror=True),
+     'debasher::define_fifo_opt "-outf" "f" optlist --mirror || return 1'),
+    # Rule 5: the process specifications
+    (dict(fromProcessSpec=True, value="cpus"),
+     'debasher::define_procspec_opt "${process_spec}" "-x" "cpus" optlist || return 1'),
+    # Rule 6: a command line option, mandatory or not, of a file or not
+    (dict(commandLine=True, mandatory=True, value=""),
+     'debasher::define_cmdline_opt "${cmdline}" "-x" optlist || return 1'),
+    (dict(commandLine=True, value=""),
+     'debasher::define_cmdline_opt_if_given "${cmdline}" "-x" optlist || return 1'),
+    (dict(dataType="file", commandLine=True, mandatory=True, value=""),
+     'debasher::define_cmdline_infile_opt "${cmdline}" "-x" optlist || return 1'),
+    (dict(dataType="file", commandLine=True, value=""),
+     'debasher::define_cmdline_infile_opt_if_given "${cmdline}" "-x" optlist || return 1'),
+])
+def test_each_rule_of_the_option_definitions_writes_its_call(fields, line):
+    option = _input_option(**fields)
+    process = _make_process([option])
+
+    assert _write_option_definition_lines(process, option, {}, {}) == [line]
+
+
+@pytest.mark.parametrize("fields, call", [
+    # A flag before an option channel, an option channel before the process
+    # specifications
+    (dict(dataType="None", value="", channel="fifo"), "define_flag"),
+    (dict(channel="fifo", fromProcessSpec=True, value="cpus"), "define_fifo_opt"),
+])
+def test_the_first_rule_that_applies_writes_the_option(fields, call):
+    option = _input_option(**fields)
+    process = _make_process([option])
+
+    [line] = _write_option_definition_lines(process, option, {}, {})
+
+    assert line.startswith(f"debasher::{call} ")
+
+
+def test_a_value_is_written_as_the_bash_word_it_is():
+    # A value is evaluated when the options are defined, so its "$", its
+    # command substitutions and its backquotes are kept
+    option = _input_option(value="${process_outdir}/x_$(date)`id`")
+    process = _make_process([option])
+
+    assert _write_option_definition_lines(process, option, {}, {}) == [
+        'debasher::define_opt "-x" "${process_outdir}/x_$(date)`id`" optlist || return 1'
+    ]
+
+
+def test_a_description_is_written_as_text():
+    # The characters that keep a meaning between double quotes are escaped,
+    # so that the description is never expanded nor run
+    from api.script_generation import _add_document_proc_func
+
+    text = 'a "quoted" $HOME `id` and \\'
+    escaped = 'a \\"quoted\\" \\$HOME \\`id\\` and \\\\'
+    option = _input_option(description=text)
+    process = _make_process([option]).model_copy(update={"description": text})
+
+    assert f'    debasher::explain_opt "-x" "<string>" "{escaped}"' in _add_explain_opts_func(process)
+    assert f'    debasher::document_process "{escaped}"' in _add_document_proc_func(process)
 
 
 def test_input_file_option_still_uses_define_infile_opt():
@@ -728,6 +796,23 @@ def test_a_family_without_count_source_connected_to_a_manual_process_is_refused(
         generate_script(_family_program(family_direction, ["manual"]), skip_redundant_check=True)
 
 
+def test_a_reader_of_a_family_not_in_array_or_generator_mode_is_refused():
+    # A family is read one member per task, which only a process of several
+    # tasks has
+    with pytest.raises(ValueError, match=r'"-inf" on "partner0" is connected to fanout family "-outf-ith" on "fam"'):
+        generate_script(_family_program("output", ["standard"], count_source=True), skip_redundant_check=True)
+
+
+def test_a_count_source_option_that_is_not_a_command_line_option_is_refused():
+    # The count is read from the command line
+    program = _family_program("output", ["generator"], count_source=True)
+    count_source = program.processes[0].options[1]
+    count_source.commandLine, count_source.mandatory = False, False
+
+    with pytest.raises(ValueError, match=r'"-outf-ith" on process "fam" has countSourceOptionId set to "-w"'):
+        generate_script(program, skip_redundant_check=True)
+
+
 @pytest.mark.parametrize("family_direction", ["input", "output"])
 def test_a_family_with_a_count_source_option_keeps_reading_it(family_direction):
     script = generate_script(
@@ -1059,3 +1144,118 @@ def test_an_empty_preamble_asks_the_engine_about_no_process(monkeypatch):
     program = _seq_program([], [_bash_process()]).model_copy(update={"preamble": "  \n"})
 
     generate_script(program)
+
+
+def test_the_module_holds_its_parts_in_the_order_of_its_layout():
+    # The header, the preamble, the methods of the module, those of each
+    # process, those of each sequential process, the alias targets and the
+    # program function, in this order
+    worker = _bash_process("worker", description="Works")
+    alias = _bash_process("again", code="helper()\n{\n    :\n}",
+                          additionalSpecs=AdditionalSpecs(force=False, alias="helper"))
+    step = SeqProcess(id="s", name="step", code="step()\n{\n    :\n}")
+    program = _seq_program([step], [worker, alias], preamble="MY_PREAMBLE=1", sharedDirs=["shd"],
+                           description="Prog")
+
+    script = generate_script(program, skip_redundant_check=True)
+
+    marks = ["MY_PREAMBLE=1", "prog_document()", "prog_shared_dirs()", "worker_document()",
+             "worker_explain_opts()", "worker_define_opts()", "worker()", "step()", "helper()",
+             "prog_program()"]
+    positions = [script.index(f"\n{mark}") for mark in marks]
+    assert positions == sorted(positions)
+    assert script.splitlines()[0] == script_generation.SCRIPT_HEADER
+
+
+def test_the_module_holds_nothing_of_what_only_the_program_keeps():
+    # The environment variables, the execution options, the values of the
+    # program options and the positions are the program's, not the module's
+    worker = _bash_process("worker").model_copy(update={"position": Position(x=12345, y=67890)})
+    program = _seq_program(
+        [], [worker],
+        envVars={"SENTINEL_VAR": "sentinel_value"},
+        executionOptions=ExecutionOptions(scheduler="BUILTIN", dfltThrottle="98765"),
+        programOptions={"-w": "sentinel_option_value"},
+    )
+
+    script = generate_script(program, skip_redundant_check=True)
+
+    for sentinel in ("SENTINEL_VAR", "sentinel_value", "98765", "sentinel_option_value", "12345", "67890"):
+        assert sentinel not in script
+
+
+
+# --- Code that a loaded module already provides --------------------------
+
+_GET_PROC_INFO = paths.find_libexec_tool("debasher_get_proc_info")
+
+_LIBRARY = """\
+libmod_document()
+{
+    debasher::document_module "library"
+}
+
+shout()
+{
+    # A comment of the library
+    echo HI
+}
+
+helper()
+{
+    echo helping
+}
+"""
+
+
+def _library_program(tmp_path, processes, mod_dir=None):
+    """A program whose preamble loads libmod, a module written in
+    tmp_path that defines shout and helper."""
+    (tmp_path / "libmod.sh").write_text(_LIBRARY)
+    return _seq_program([], processes, preamble='load_debasher_module "libmod"',
+                        envVars={"DEBASHER_MOD_DIR": mod_dir if mod_dir is not None else str(tmp_path)})
+
+
+@pytest.mark.skipif(_GET_PROC_INFO is None, reason="debasher_get_proc_info not built: run make")
+def test_the_code_that_a_loaded_module_defines_identically_is_left_out(tmp_path):
+    # Compared in its canonical form, so its own comments and layout do not
+    # count
+    shout = _bash_process("shout", code="shout() {\n  echo HI\n}")
+
+    script = generate_script(_library_program(tmp_path, [shout]))
+
+    assert "\nshout()" not in script
+    assert 'add_debasher_process "shout"' in script
+
+
+@pytest.mark.skipif(_GET_PROC_INFO is None, reason="debasher_get_proc_info not built: run make")
+def test_the_code_that_a_loaded_module_defines_otherwise_is_written(tmp_path):
+    # In the module, the code of the process, loaded after the preamble, is
+    # the one that runs
+    shout = _bash_process("shout", code="shout()\n{\n    echo LOUDER\n}")
+
+    script = generate_script(_library_program(tmp_path, [shout]))
+
+    assert "echo LOUDER" in script
+
+
+@pytest.mark.skipif(_GET_PROC_INFO is None, reason="debasher_get_proc_info not built: run make")
+def test_the_code_is_written_when_the_query_fails(tmp_path):
+    # The check can only save a duplicate, never lose code: a preamble that
+    # does not load leaves every process its code
+    shout = _bash_process("shout", code="shout() {\n  echo HI\n}")
+
+    script = generate_script(_library_program(tmp_path, [shout], mod_dir=str(tmp_path / "nowhere")))
+
+    assert "\nshout()" in script
+
+
+@pytest.mark.skipif(_GET_PROC_INFO is None, reason="debasher_get_proc_info not built: run make")
+def test_an_alias_target_that_a_loaded_module_provides_is_left_out(tmp_path):
+    again = _bash_process("again", code="helper()\n{\n    echo helping\n}",
+                          additionalSpecs=AdditionalSpecs(force=False, alias="helper"))
+
+    script = generate_script(_library_program(tmp_path, [again]))
+
+    assert "\nhelper()" not in script
+    assert "alias=helper" in script
