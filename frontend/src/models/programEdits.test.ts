@@ -220,7 +220,8 @@ describe("Add program", () => {
   });
 
   it("writes the load of the module of the group into the preamble once", () => {
-    // The add_debasher_program of the group runs a module already loaded
+    // The debasher::add_debasher_program of the group runs a module already
+    // loaded
     const group = prepareMerge(program(), other(), "/src/other", counter());
 
     const once = addGroup({ ...program(), preamble: "MY_VAR=1" }, group);

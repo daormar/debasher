@@ -4196,21 +4196,24 @@ under a heading of its own:
 1. **The language rules.** How the engine runs the code of a process of the
    language of the process. A Bash process is a function named after the
    process, which the engine calls with the option list as its arguments, and
-   which reads an option with `read_opt_value_from_func_args` and a flag with
-   `read_flag_from_func_args`. The code of any other language is a whole
+   which reads an option with `debasher::read_opt_value_from_func_args` and a
+   flag with `debasher::read_flag_from_func_args`; it calls the functions of the
+   engine by their `debasher::` names, and leaves existing code that uses the
+   names without the prefix as it is, since every function that a process calls
+   answers to those too (see "Modules and how they load" in
+   `doc/design_doc_engine.md`). The code of any other language is a whole
    program, which the interpreter of the language (`python3 -c`, `perl -e`,
    `Rscript -e`, `groovy -e`) runs with the option list as its command line
-   arguments; script generation writes it inside a Bash here-document, so it
-   may hold no line that is `EOF` alone. In the option list, each option is
-   its label followed by its value, and a flag its label alone. Then what
-   holds for every language: the value of an output option names where the
-   process writes what it produces (a file, a directory or a FIFO), and what
-   it prints to its standard output goes to a file of the task that no other
-   process reads; a FIFO is read until its end, and an output FIFO is closed
-   once everything is written, since only then does its reader see the end;
-   the processes at the two ends of a FIFO run at the same time; and the
-   process ends with status 0 when it succeeds, and with another status when
-   it fails.
+   arguments; script generation writes it inside a Bash here-document, so it may
+   hold no line that is `EOF` alone. In the option list, each option is its
+   label followed by its value, and a flag its label alone. Then what holds for
+   every language: the value of an output option names where the process writes
+   what it produces (a file, a directory or a FIFO), and what it prints to its
+   standard output goes to a file of the task that no other process reads; a
+   FIFO is read until its end, and an output FIFO is closed once everything is
+   written, since only then does its reader see the end; the processes at the
+   two ends of a FIFO run at the same time; and the process ends with status 0
+   when it succeeds, and with another status when it fails.
 2. **The program.** Its name and its description.
 3. **The process.** Its name, its description and its language, and, in any
    options handler mode but `standard`, that the code runs once for each task,

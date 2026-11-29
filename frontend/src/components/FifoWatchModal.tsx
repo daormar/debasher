@@ -15,8 +15,8 @@ interface Props {
   title: string;
   program: Program;
   processName: string;
-  // The fifo's name as given to define_fifo_opt (the mirrored option's
-  // own `value`), not the option's label.
+  // The fifo's name as given to debasher::define_fifo_opt (the mirrored
+  // option's own `value`), not the option's label.
   fifoName: string;
   taskIndex?: number;
   onClose: () => void;

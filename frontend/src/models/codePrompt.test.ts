@@ -84,14 +84,14 @@ describe("buildCodePrompt", () => {
     const prompt = buildCodePrompt(withSeq, count, "", "");
     const headings = [...prompt.matchAll(/^## (.*)$/gm)].map(m => m[1]);
     expect(headings.indexOf("The sequential processes")).toBe(headings.indexOf("The options") + 1);
-    expect(prompt).toContain("`seq_execute <name> <args>`");
+    expect(prompt).toContain("`debasher::seq_execute <name> <args>`");
     expect(prompt).toContain("- `double` (Python, steps on Slurm): Doubles $1 into the file $2.");
     expect(prompt).toContain("- `add_one` (alias of `increment`, `-n` passed on as `-value`): Adds one to -n.");
     expect(prompt).toContain("- `tidy` (external alias `tidy.sh`, arguments not described)\n");
     expect(prompt).toContain("- `plain` (Bash): Prints $1.");
-    expect(prompt).toContain("not `seq_execute_slurm`");
+    expect(prompt).toContain("not `debasher::seq_execute_slurm`");
     expect(prompt).toContain("`< /dev/null`");
-    expect(prompt).toContain("`unmark_steps <dir> <id prefix>`");
+    expect(prompt).toContain("`debasher::unmark_steps <dir> <id prefix>`");
     expect(prompt).toContain("never a FIFO");
   });
 
@@ -130,14 +130,14 @@ describe("buildCodePrompt", () => {
     expect(prompt).toContain("That output is a FIFO: both processes run at the same time");
     expect(prompt).toContain("- `-sep` (input, string)\n  Its value: `tab`.");
     expect(prompt).toContain("- `-v` (flag)\n  say more");
-    expect(prompt).toContain("- `-outv` (output, the path of a value descriptor that holds a string)\n  the count\n  A value descriptor: write the value with `write_value_to_desc <value> <path>`");
+    expect(prompt).toContain("- `-outv` (output, the path of a value descriptor that holds a string)\n  the count\n  A value descriptor: write the value with `debasher::write_value_to_desc <value> <path>`");
     expect(prompt).toContain("Read by the option `-total` of the process `report`: lines counted");
   });
 
   it("says how a value descriptor is written and read in each language", () => {
     const python = buildCodePrompt(program, withLanguage(count, "python"), "", "");
     expect(python).toContain("A value descriptor: write the value, alone, into the file that the option names.");
-    expect(buildCodePrompt(program, report, "", "")).toContain("`read_opt_value_from_func_args` gives the value, not the path.");
+    expect(buildCodePrompt(program, report, "", "")).toContain("`debasher::read_opt_value_from_func_args` gives the value, not the path.");
     expect(buildCodePrompt(program, withLanguage(report, "perl"), "", "")).toContain("the option gives the path of a file that holds the value.");
   });
 
@@ -269,7 +269,8 @@ describe("buildCodePrompt", () => {
   it("gives the language rules of the language of the process", () => {
     const bash = buildCodePrompt(program, count, "", "");
     expect(bash).toContain("- The process is a Bash function named `count`");
-    expect(bash).toContain("`read_flag_from_func_args \"<label>\" \"$@\"`");
+    expect(bash).toContain("`debasher::read_flag_from_func_args \"<label>\" \"$@\"`");
+    expect(bash).toContain("Call the functions of the engine by their `debasher::` names. They also answer to their names without the prefix");
     expect(bash).not.toContain("here-document");
     for (const [language, command] of [["python", "python3 count.py"], ["perl", "perl count.pl"], ["r", "Rscript count.R"], ["groovy", "groovy count.groovy"]] as const) {
       const prompt = buildCodePrompt(program, withLanguage(count, language), "", "");

@@ -35,12 +35,12 @@ export interface SeqAdditionalSpecs {
 }
 
 /**
- * A sequential process of the program (add_debasher_seq_process): code that
- * a process runs as a step with seq_execute, kept beside the processes since
- * any of them may run it. It has no options, options handler, additional
- * methods or position, and it is not drawn on the canvas (see "Sequential
- * processes in the web UI" in doc/design_doc_webui.md). A resident program
- * has none.
+ * A sequential process of the program (debasher::add_debasher_seq_process):
+ * code that a process runs as a step with debasher::seq_execute, kept beside
+ * the processes since any of them may run it. It has no options, options
+ * handler, additional methods or position, and it is not drawn on the canvas
+ * (see "Sequential processes in the web UI" in doc/design_doc_webui.md). A
+ * resident program has none.
  */
 export interface SeqProcess {
 

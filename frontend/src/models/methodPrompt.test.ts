@@ -12,7 +12,7 @@ const align = {
   name: "align",
   description: "Aligns the reads.",
   language: "bash",
-  code: "align()\n{\n    conda_activate bwa\n    local outf=$(read_opt_value_from_func_args \"-outf\" \"$@\")\n    bwa mem ref.fa reads.fq > \"${outf}\"\n}",
+  code: "align()\n{\n    debasher::conda_activate bwa\n    local outf=$(debasher::read_opt_value_from_func_args \"-outf\" \"$@\")\n    bwa mem ref.fa reads.fq > \"${outf}\"\n}",
   options: [
     createOption("outf", "-outf", { direction: "output", dataType: "file", value: "${process_outdir}/aln.sam", description: "the alignments" }),
   ],
@@ -90,7 +90,7 @@ describe("buildMethodPrompt", () => {
   });
 
   it("carries the code of the process, which shows what the method acts on", () => {
-    expect(buildMethodPrompt(program, align, "condaEnvsCode", "", "")).toContain("    conda_activate bwa");
+    expect(buildMethodPrompt(program, align, "condaEnvsCode", "", "")).toContain("    debasher::conda_activate bwa");
   });
 
   it("carries the code to complete, and the code request", () => {

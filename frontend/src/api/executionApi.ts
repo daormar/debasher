@@ -341,7 +341,7 @@ export async function getProcessOpts(
 
 // A mirrored output fifo's captured content (the canvas's right-click
 // "Watch FIFO" action): see api/routers/execution.py's /fifo-mirror.
-// `fifoName` is the fifo's name as given to define_fifo_opt (the
+// `fifoName` is the fifo's name as given to debasher::define_fifo_opt (the
 // mirrored option's own `value`, per ProgramOption.mirror). See
 // getProcessStdout for `taskIndex`.
 export async function getFifoMirror(
@@ -360,12 +360,12 @@ export async function getFifoMirror(
   );
 }
 
-// Writes one line to an unconnected input fifo (the "Talk to FIFOs"
-// action): see api/routers/execution.py's /fifo-write. `fifoName` is
-// the fifo's name as given to define_fifo_opt, not the option's label.
-// Never throws for an ordinary failure (no reader connected, fifo not
-// ready yet): that comes back as `{ ok: false, error }` so the caller
-// can show it inline instead of via a thrown Error.
+// Writes one line to an unconnected input fifo (the "Talk to FIFOs" action):
+// see api/routers/execution.py's /fifo-write. `fifoName` is the fifo's name as
+// given to debasher::define_fifo_opt, not the option's label. Never throws for
+// an ordinary failure (no reader connected, fifo not ready yet): that comes
+// back as `{ ok: false, error }` so the caller can show it inline instead of
+// via a thrown Error.
 export async function writeFifo(
   program: Program,
   processName: string,

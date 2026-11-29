@@ -14,7 +14,7 @@ const count = {
   name: "count",
   description: "Counts the lines of each file.",
   language: "bash",
-  code: "count()\n{\n    local inf=$(read_opt_value_from_func_args \"-inf\" \"$@\")\n    wc -l < \"${inf}\"\n}",
+  code: "count()\n{\n    local inf=$(debasher::read_opt_value_from_func_args \"-inf\" \"$@\")\n    wc -l < \"${inf}\"\n}",
   options: [
     createOption("dir", "-dir", { commandLine: true, description: "directory with the files" }),
     createOption("inf", "-inf", { value: "${array[$task_idx]}", description: "the file of the task" }),
@@ -55,7 +55,7 @@ describe("buildOptionsHandlerPrompt", () => {
     expect(prompt).toContain("It has to build a Bash array named `array`, with one element for each task.");
     expect(prompt).toContain("whose values can use `${array[$task_idx]}`, the element of the task, `${task_idx}`, its index, and any variable that the code sets.");
     expect(prompt).toContain("  ```bash\n  local cmdline=$1\n  local process_spec=$2\n  local process_name=$3\n  local process_outdir=$4\n  ```");
-    expect(prompt).toContain("`get_cmdline_opt \"$cmdline\" \"<label>\"`");
+    expect(prompt).toContain("`debasher::get_cmdline_opt \"$cmdline\" \"<label>\"`");
     expect(prompt).toContain("cannot start with `-` or `--` followed by an ASCII letter or `_` (a negative number can), nor hold a newline");
     expect(prompt).toContain("It must never open a FIFO: nothing writes it yet, so the read would block `debasher_exec`, and what it read would be taken from the reader of the FIFO.");
     expect(prompt).toContain("It cannot read what a process of the program produces either: a file left by an earlier run would hold old data.");
@@ -75,15 +75,15 @@ describe("buildOptionsHandlerPrompt", () => {
   it("asks an option generator to take its number of tasks from another process instead of computing it again", () => {
     const generator = { ...count, optionsHandler: { mode: "generator" } } as ProgramProcess;
     const prompt = buildOptionsHandlerPrompt(program, generator, "generator", "", "");
-    expect(prompt).toContain("print that number with `get_process_num_tasks \"<process>\"` instead of computing it again");
+    expect(prompt).toContain("print that number with `debasher::get_process_num_tasks \"<process>\"` instead of computing it again");
     expect(prompt).toContain("Any process of the program can be asked, but ask once, keeping the number in a variable");
-    expect(prompt).toContain("`n=$(get_process_num_tasks \"<process>\") || return 1`, so that a failure stops the preparation of the run.");
+    expect(prompt).toContain("`n=$(debasher::get_process_num_tasks \"<process>\") || return 1`, so that a failure stops the preparation of the run.");
     expect(prompt).not.toContain("reads, task by task");
   });
 
   it("lets an array take its number of elements from any process, and says what asking costs", () => {
     const prompt = buildOptionsHandlerPrompt(program, count, "array", "", "");
-    expect(prompt).toContain("read that number with `n=$(get_process_num_tasks \"<process>\") || return 1` instead of computing it again");
+    expect(prompt).toContain("read that number with `n=$(debasher::get_process_num_tasks \"<process>\") || return 1` instead of computing it again");
     expect(prompt).toContain("Any process of the program can be asked, but ask once, keeping the number in a variable");
     expect(prompt).toContain("so prefer asking a process in `generator` mode.");
     expect(prompt).not.toContain("Only a process in `generator` mode can be asked");
@@ -91,7 +91,7 @@ describe("buildOptionsHandlerPrompt", () => {
 
   it("tells the code of an array that the engine may run it again when another process asks for its number of tasks", () => {
     const prompt = buildOptionsHandlerPrompt(program, count, "array", "", "");
-    expect(prompt).toContain("Within a run it may run it more than once: when another process asks for the number of tasks of this one with `get_process_num_tasks` before this code has run in its turn");
+    expect(prompt).toContain("Within a run it may run it more than once: when another process asks for the number of tasks of this one with `debasher::get_process_num_tasks` before this code has run in its turn");
     expect(prompt).toContain("The code has to build an array of the same size every time");
   });
 
@@ -210,7 +210,7 @@ describe("buildOptionsHandlerPrompt", () => {
     expect(array).toContain("`${array[$task_idx]}`, the text of the element of the task");
     expect(array).toContain("`run.value(\"<label>\")`");
     expect(array).toContain("not in the Conda environment or the Docker image of the process");
-    expect(array).toContain("`get_process_num_tasks` is a Bash function of the engine");
+    expect(array).toContain("`debasher::get_process_num_tasks` is a Bash function of the engine");
     expect(array).toContain("A docstring for `tasks`");
     expect(array).toContain("tagged `python`, with nothing else inside the block: the function `tasks(run)`");
     expect(array).not.toContain("local cmdline=$1");

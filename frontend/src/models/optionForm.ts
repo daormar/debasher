@@ -71,7 +71,7 @@ export function correctOptionDraft(draft: OptionDraft, isConnected: boolean): Op
     corrected.fromProcessSpec = false;
   }
   // A value taken from the specifications comes from one
-  // define_procspec_opt, and from no channel
+  // debasher::define_procspec_opt, and from no channel
   if (corrected.fromProcessSpec) {
     corrected.channel = "none";
   }
@@ -90,8 +90,9 @@ export interface ConnectedSource {
   sentinel: string;
 }
 
-// Modes whose _define_opts/_generate_opts produces one save_opt_list call
-// per task, numbered 0..N-1 (option_handler_generation.py's _TASK_INDEXED_MODES).
+// Modes whose _define_opts/_generate_opts produces one debasher::save_opt_list
+// call per task, numbered 0..N-1 (option_handler_generation.py's
+// _TASK_INDEXED_MODES).
 const TASK_INDEXED_MODES = new Set(["generator", "array"]);
 
 // Takes the process of an option, the option and the first output that it

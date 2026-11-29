@@ -245,7 +245,7 @@ export default function MethodBodyEditor({
 // What the editor says of the environments given as data, and of a skip
 // file in Python, in place of the summary of the method.
 const ENV_DATA_SUMMARIES = {
-  conda: "The Conda environments of the process: the name of each and its YAML file, which a run with `--conda-support` creates when no environment of that name exists. The file is looked for in the directories of `DEBASHER_YML_DIR`, then among those that DeBasher installs; the process activates an environment with `conda_activate <name>`.",
+  conda: "The Conda environments of the process: the name of each and its YAML file, which a run with `--conda-support` creates when no environment of that name exists. The file is looked for in the directories of `DEBASHER_YML_DIR`, then among those that DeBasher installs; the process activates an environment with `debasher::conda_activate <name>`.",
   docker: "The Docker images of the process, which a run with `--docker-support` pulls when they are not present; the process runs a container with `\"${DOCKER}\"`.",
 };
 

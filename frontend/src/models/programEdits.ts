@@ -439,7 +439,7 @@ export function findMergeRefusal(program: Program, loaded: Program): string | nu
 
   // A process and a sequential process share one set of names, in the
   // engine as here; a clash cannot be solved by renaming, since
-  // add_debasher_program knows only the names of the source module
+  // debasher::add_debasher_program knows only the names of the source module
   const existingNames = new Set(
     [...program.processes, ...program.seqProcesses].map(member => member.name.toLowerCase())
   );
@@ -472,8 +472,9 @@ export interface MergedGroup {
   // module of the group, or null when nothing is loaded from it.
   modDir: string | null;
 
-  // The module that the preamble has to load for the add_debasher_program
-  // of the group, or null when nothing is loaded from it.
+  // The module that the preamble has to load for the
+  // debasher::add_debasher_program of the group, or null when nothing is loaded
+  // from it.
   moduleName: string | null;
 
 }
@@ -497,11 +498,11 @@ export function prepareMerge(
   const isResident = program.programType === "resident";
   const loadedSeqProcesses = loaded.seqProcesses ?? [];
 
-  // A group shares one GroupSource, so that script generation writes a
-  // single add_debasher_program for it while it stays intact. A resident
-  // program takes no group: a module added with add_debasher_program would
-  // carry its own Supervisor wiring, while the wiring of the whole program
-  // has to be derived again with the new nodes
+  // A group shares one GroupSource, so that script generation writes a single
+  // debasher::add_debasher_program for it while it stays intact. A resident
+  // program takes no group: a module added with debasher::add_debasher_program
+  // would carry its own Supervisor wiring, while the wiring of the whole
+  // program has to be derived again with the new nodes
   const groupSource: GroupSource | undefined = isResident
     ? undefined
     : {
@@ -561,7 +562,7 @@ export function prepareMerge(
 }
 
 // Takes a preamble and the name of a module; returns whether a line of the
-// preamble loads that module with load_debasher_module.
+// preamble loads that module with debasher::load_debasher_module.
 function loadsModule(preamble: string, moduleName: string): boolean {
   const name = moduleName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const load = new RegExp(`^\\s*(debasher::)?load_debasher_module\\s+"?${name}(\\.sh)?"?\\s*$`, "m");
@@ -582,9 +583,9 @@ export function addGroup(program: Program, group: MergedGroup): Program {
         DEBASHER_MOD_DIR: [...modDirEntries, group.modDir].join(MOD_DIR_SEP),
       };
 
-  // The add_debasher_program of an intact group runs the _program method of
-  // a module already loaded; the preamble is the one place of the loads of
-  // a module, as in a module written by hand
+  // The debasher::add_debasher_program of an intact group runs the _program
+  // method of a module already loaded; the preamble is the one place of the
+  // loads of a module, as in a module written by hand
   const preamble = group.moduleName === null || loadsModule(program.preamble, group.moduleName)
     ? program.preamble
     : [program.preamble.trimEnd(), `debasher::load_debasher_module "${group.moduleName}"`].filter(Boolean).join("\n");

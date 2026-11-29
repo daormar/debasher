@@ -106,7 +106,7 @@ export function getDeliveryChannel(program: Program, processId: string, option: 
 // Whether the process receives a path rather than the data itself: through
 // a FIFO, a value descriptor or a directory channel. A Bash process is the
 // exception for a value descriptor that it reads, whose value
-// read_opt_value_from_func_args gives instead of the path.
+// debasher::read_opt_value_from_func_args gives instead of the path.
 export function receivesPath(program: Program, process: ProgramProcess, option: ProgramOption): boolean {
   const channel = getDeliveryChannel(program, process.id, option);
   if (channel === "none") {

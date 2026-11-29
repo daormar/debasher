@@ -162,7 +162,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
         </h3>
 
         <p style={{ margin: 0, color: "#555" }}>
-          Code that a process runs as a step with <code>seq_execute</code>.
+          Code that a process runs as a step with <code>debasher::seq_execute</code>.
           Renaming or removing one does not change the calls that name it.
         </p>
 
@@ -227,7 +227,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                   Scheduler of its steps
                   <select
                     value={selected.additionalSpecs.sched ?? ""}
-                    title="Where seq_execute runs its steps: in the shell of the task, or on Slurm through srun"
+                    title="Where debasher::seq_execute runs its steps: in the shell of the task, or on Slurm through srun"
                     onChange={event =>
                       update({
                         additionalSpecs: {

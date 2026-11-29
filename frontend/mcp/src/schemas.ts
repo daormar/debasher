@@ -92,7 +92,7 @@ export const processChanges = z.object({
     generatorSizeCode: z.string().optional(),
     arrayCode: z.string().optional(),
     manualCode: z.string().optional()
-      .describe("The whole Bash functions that define the options of every task: <process>_define_opts, or the option generator pair <process>_generate_opts_size and <process>_generate_opts; without one of them the preparation of the run stops. Define each commandLine option with define_cmdline_opt (define_cmdline_infile_opt or define_cmdline_indir_opt for a file or a directory, the _if_given variant when not mandatory), never with a value of its own, or the preparation of the run stops; a value derived from it goes into another option."),
+      .describe("The whole Bash functions that define the options of every task: <process>_define_opts, or the option generator pair <process>_generate_opts_size and <process>_generate_opts; without one of them the preparation of the run stops. Define each commandLine option with debasher::define_cmdline_opt (debasher::define_cmdline_infile_opt or debasher::define_cmdline_indir_opt for a file or a directory, the _if_given variant when not mandatory), never with a value of its own, or the preparation of the run stops; a value derived from it goes into another option."),
     language: funcLanguage.optional().describe("The language of arrayCode and generatorSizeCode: python makes them a tasks file that defines tasks(run). A manual handler is bash. Give the code in the new language (the whole Python file, or a Bash body) in the same change."),
   }).strict().optional(),
   computationalSpecs: computationalSpecs.optional().describe("cpus, mem in MB and time (HH:MM:SS); each one a process leaves unset is 1, 256 and 01:00:00 respectively. The other fields are limits of a node; unset, a limit keeps the default of the class. Each numeric limit, when given, is a positive number; max_concurrent_runs (a ProgramLauncher only), the batch runs at a time, a positive whole number; batch_sched (a ProgramLauncher only) BUILTIN or SLURM; batch_conda_support and batch_docker_support (a ProgramLauncher only) booleans, whether its batch runs are prepared with conda or docker support (debasher_exec --conda-support, --docker-support), false by default. The engine refuses another value when it loads the program."),
@@ -139,13 +139,13 @@ export const seqProcessChanges = z.object({
     mem: z.number().optional(),
     time: z.string().optional(),
   }).strict().optional()
-    .describe('Options of srun for its steps, used only when a step goes to Slurm (sched "SLURM", or a call of seq_execute_slurm); ignored in the shell of the task.'),
+    .describe('Options of srun for its steps, used only when a step goes to Slurm (sched "SLURM", or a call of debasher::seq_execute_slurm); ignored in the shell of the task.'),
   additionalSpecs: z.object({
     alias: z.string().optional().describe("The process whose code this one runs: a Bash process, or one in another language or another alias that comes before this one (every process comes before the sequential processes)."),
     aliasOptMap: aliasOptMap.optional(),
     externalAlias: z.string().optional().describe("The path of a script that the process runs as its code, relative to the home directory or absolute. Its extension (.sh, .py, .pl, .R, .groovy) says its language, which the engine runs it with: a script without one is refused."),
     sched: z.enum(["BUILTIN", "SLURM"]).nullable().optional()
-      .describe('Where seq_execute runs its steps: in the shell of the task when not set, whatever the scheduler of the run; "SLURM" sends them through srun with its computationalSpecs, and the run then needs srun. seq_execute_slurm sends a step to Slurm whatever its sched, and refuses one whose sched is "BUILTIN". Leave it unset unless a step has to go to Slurm or must never go there; null unsets it.'),
+      .describe('Where debasher::seq_execute runs its steps: in the shell of the task when not set, whatever the scheduler of the run; "SLURM" sends them through srun with its computationalSpecs, and the run then needs srun. debasher::seq_execute_slurm sends a step to Slurm whatever its sched, and refuses one whose sched is "BUILTIN". Leave it unset unless a step has to go to Slurm or must never go there; null unsets it.'),
   }).strict().optional(),
 }).strict();
 

@@ -123,7 +123,7 @@ function fanoutReadLines(read: FanoutRead): string[] {
     countId = argsCountId(read);
     lines.push(
       `    local ${countId}=0`,
-      `    while [ "$(read_opt_value_from_func_args "${read.baseLabel}\${${countId}}" "$@")" != "\${DEBASHER_OPT_NOT_FOUND}" ]; do`,
+      `    while [ "$(debasher::read_opt_value_from_func_args "${read.baseLabel}\${${countId}}" "$@")" != "\${DEBASHER_OPT_NOT_FOUND}" ]; do`,
       `        ${countId}=$((${countId} + 1))`,
       `    done`,
     );
@@ -131,7 +131,7 @@ function fanoutReadLines(read: FanoutRead): string[] {
   lines.push(
     `    local ${read.id}=()`,
     `    for ((i=0; i<${countId}; i++)); do`,
-    `        ${read.id}+=($(read_opt_value_from_func_args "${read.baseLabel}\${i}" "$@"))`,
+    `        ${read.id}+=($(debasher::read_opt_value_from_func_args "${read.baseLabel}\${i}" "$@"))`,
     `    done`,
   );
   return lines;
@@ -150,11 +150,11 @@ function generateBashTemplate(process: ProgramProcess): string {
     for (const [option, id] of optionsWithIds) {
       if (option.dataType === "None") {
         lines.push(`    local ${id}=0`);
-        lines.push(`    if read_flag_from_func_args "${option.label}" "$@"; then`);
+        lines.push(`    if debasher::read_flag_from_func_args "${option.label}" "$@"; then`);
         lines.push(`        ${id}=1`);
         lines.push("    fi");
       } else {
-        lines.push(`    local ${id}=$(read_opt_value_from_func_args "${option.label}" "$@")`);
+        lines.push(`    local ${id}=$(debasher::read_opt_value_from_func_args "${option.label}" "$@")`);
         if (!option.mandatory) {
           lines.push(`    if [ "\${${id}}" = "\${DEBASHER_OPT_NOT_FOUND}" ]; then`);
           lines.push(`        ${id}=""`);
@@ -527,8 +527,9 @@ export function languageRules(language: ProcessLanguage, processName: string, co
     language === "bash"
       ? [
           `- The process is a Bash function named \`${processName}\`, which the engine calls with the option list of a task as its arguments: each option as its label followed by its value, and a flag as its label alone.`,
-          '- Read the value of an option with `read_opt_value_from_func_args "<label>" "$@"`, which prints `${DEBASHER_OPT_NOT_FOUND}` when the option is not given, and test a flag with `read_flag_from_func_args "<label>" "$@"`.',
+          '- Read the value of an option with `debasher::read_opt_value_from_func_args "<label>" "$@"`, which prints `${DEBASHER_OPT_NOT_FOUND}` when the option is not given, and test a flag with `debasher::read_flag_from_func_args "<label>" "$@"`.',
           "- Declare the variables of the function with `local`, and end it with `return 0` on success and another status on failure.",
+          "- Call the functions of the engine by their `debasher::` names. They also answer to their names without the prefix, so existing code that uses those works and is left as it is.",
         ]
       : [
           `- The process is a whole ${LANGUAGE_NAMES[language]} program, written in its process file (\`${file}\`, the one program.yaml names), which the engine runs as \`${INTERPRETERS[language]} ${file}\` with the option list of a task as its command line arguments: each option as its label followed by its value, and a flag as its label alone.`,

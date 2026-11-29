@@ -170,10 +170,10 @@ export type MethodCodeKey =
  * present, none detached) from a partial one. Cleared from every
  * process sharing the same groupId the moment any one of them has its
  * own content edited or is deleted (see ProgramContext's
- * confirmDetachIfGrouped): add_debasher_program can't express "this
+ * confirmDetachIfGrouped): debasher::add_debasher_program can't express "this
  * module except one process" or "with this process's code overridden",
  * so once that happens the whole group falls back to being generated
- * as ordinary add_debasher_process calls.
+ * as ordinary debasher::add_debasher_process calls.
  */
 export interface GroupSource {
 

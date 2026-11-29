@@ -111,18 +111,18 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   https://debasher.readthedocs.io/en/latest/implem_python.html; every class and
   function of the SDK: https://debasher.readthedocs.io/en/latest/api_sdk.html.
 - **Preamble.** Bash code at the top of the generated script, mostly
-  `load_debasher_module "<module>"` lines, which bring in the processes that
-  other modules define: the library (`search_library`, `get_library_process`;
-  `add_process` with a library name brings its options and code). Modules are
-  looked for in the directories of the `DEBASHER_MOD_DIR` environment
-  variable, set among the environment variables of the program. The modules
-  a program loads have names (file names without `.sh`) different from each
-  other and from the name of the program, since the generated script
+  `debasher::load_debasher_module "<module>"` lines, which bring in the
+  processes that other modules define: the library (`search_library`,
+  `get_library_process`; `add_process` with a library name brings its options
+  and code). Modules are looked for in the directories of the `DEBASHER_MOD_DIR`
+  environment variable, set among the environment variables of the program. The
+  modules a program loads have names (file names without `.sh`) different from
+  each other and from the name of the program, since the generated script
   `<name>.sh` is loaded as a module too. The preamble also holds a
-  `debasher::load_debasher_module "<program>"` line for each program added
-  with "Add program" (its processes are shown as `added with program
-  "<program>"`): the `debasher::add_debasher_program` of that group needs the
-  module loaded, so keep the line while the group is intact.
+  `debasher::load_debasher_module "<program>"` line for each program added with
+  "Add program" (its processes are shown as `added with program "<program>"`):
+  the `debasher::add_debasher_program` of that group needs the module loaded, so
+  keep the line while the group is intact.
 - **Program fields** (`set_program_settings`, or the `setProgramFields` edit):
   `name`, `description`, `preamble`, `sharedDirs`, `outputDir`,
   `executionOptions` and `programOptions`; the environment variables, such
@@ -150,22 +150,22 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
 - **Shared directories.** Named directories created once before any process
   runs, which processes reach without a connection.
 - **Sequential processes** (general programs only): code that a process runs
-  itself as a step (`seq_execute`), never scheduled on its own. Its steps run
-  in the shell of the task, whatever the scheduler of the run, unless its
-  `sched` is `SLURM`, which sends them through `srun` with its
-  `computationalSpecs` (used only then). Call `seq_execute` from a process,
-  and set `sched` to send its steps to Slurm rather than calling
-  `seq_execute_slurm`, which sends a step to Slurm whatever its `sched` and
-  refuses one whose `sched` is `BUILTIN`. A
-  program with `sched` `SLURM` runs only where `srun` is found, and on the
-  Slurm scheduler the step takes its resources from the job of the task that
-  calls it. Needed only for special cases (non-Bash steps inside a Bash
-  process, aliases, a heavy step sent to Slurm); prefer processes. A task that
-  runs again runs all its steps again; to skip those an earlier run finished,
-  the process marks them itself with `mark_step_done <dir> <id>`, tests them
-  with `is_step_done <dir> <id>`, and removes stale ones with
-  `unmark_steps <dir> <id prefix>`; the markers must survive the reset of the
-  directory that holds them, with a `reset_outfiles` method.
+  itself as a step (`debasher::seq_execute`), never scheduled on its own. Its
+  steps run in the shell of the task, whatever the scheduler of the run, unless
+  its `sched` is `SLURM`, which sends them through `srun` with its
+  `computationalSpecs` (used only then). Call `debasher::seq_execute` from a
+  process, and set `sched` to send its steps to Slurm rather than calling
+  `debasher::seq_execute_slurm`, which sends a step to Slurm whatever its
+  `sched` and refuses one whose `sched` is `BUILTIN`. A program with `sched`
+  `SLURM` runs only where `srun` is found, and on the Slurm scheduler the step
+  takes its resources from the job of the task that calls it. Needed only for
+  special cases (non-Bash steps inside a Bash process, aliases, a heavy step
+  sent to Slurm); prefer processes. A task that runs again runs all its steps
+  again; to skip those an earlier run finished, the process marks them itself
+  with `debasher::mark_step_done <dir> <id>`, tests them with
+  `debasher::is_step_done <dir> <id>`, and removes stale ones with
+  `debasher::unmark_steps <dir> <id prefix>`; the markers must survive the reset
+  of the directory that holds them, with a `reset_outfiles` method.
 
 ## Processes
 
@@ -188,19 +188,21 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   the new extension, `program.yaml` gives `language` only as `bash`, for a
   Bash process file whose extension says no language, and a load refuses a
   `language` that contradicts the extension, or a script without one.
-- **Code.** In Bash, the whole function `name() { ... }`, called with the
-  option list of its task: read a value with
-  `local x=$(read_opt_value_from_func_args "-label" "$@")`, a flag with
-  `read_flag_from_func_args "-label" "$@"`, use `local` variables and
-  `return 0` on success. In another language, a whole program, the process
-  file that `program.yaml` names, which the engine runs with its interpreter
-  (`python3 <file>`) and the options as command-line arguments; it exits 0
-  on success and may import a module beside it in the home directory. Code
-  still holding the marker
+- **Code.** In Bash, the whole function `name() { ... }`, called with the option
+  list of its task: read a value with
+  `local x=$(debasher::read_opt_value_from_func_args "-label" "$@")`, a flag
+  with `debasher::read_flag_from_func_args "-label" "$@"`, use `local` variables
+  and `return 0` on success. The functions of the engine also answer to their
+  names without the prefix (`read_opt_value_from_func_args`): new code uses the
+  `debasher::` form, and existing code that uses the other one is left as it is.
+  In another language, a whole program, the process file that `program.yaml`
+  names, which the engine runs with its interpreter (`python3 <file>`) and the
+  options as command-line arguments; it exits 0 on success and may import a
+  module beside it in the home directory. Code still holding the marker
   `# ADD YOUR CODE HERE` of a template counts as not written. An output option
-  holds the path (file or FIFO) to write to; standard output goes to a task
-  file that no other process reads. `get_code_prompt` gives the exact rules
-  for a given process: follow it.
+  holds the path (file or FIFO) to write to; standard output goes to a task file
+  that no other process reads. `get_code_prompt` gives the exact rules for a
+  given process: follow it.
 - **Options handler mode.** `standard`: one task. `array`: one task per element
   of a Bash array named `array`, which `arrayCode` builds; option values may use
   `${task_idx}`, its index, and `${array[$task_idx]}`, its element. `generator`:
@@ -208,14 +210,14 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   values may use that index, `${task_idx}`. The code of an array or a generator
   may instead be a Python tasks file (`optionsHandler.language` `python`) that
   defines `tasks(run)`, which returns the elements of the array or the number of
-  tasks; the module calls it with `tasks_from_file` or `num_tasks_from_file`,
-  and its code (`arrayCode`, `generatorSizeCode`) is the whole file. `run` holds
-  the command line of the run, read with `run.value(label)` or
-  `run.value(label, default)` (`None` or the default when not given or
-  without a value), `run.given(label)` for a flag and `run.args`, and
-  `run.process` and `run.outdir`; an array returns a list or another iterable of
-  strings, numbers or paths, a generator an integer, 0 or more. The values of
-  the options of each task stay Bash words (`${task_idx}`,
+  tasks; the module calls it with `debasher::tasks_from_file` or
+  `debasher::num_tasks_from_file`, and its code (`arrayCode`,
+  `generatorSizeCode`) is the whole file. `run` holds the command line of the
+  run, read with `run.value(label)` or `run.value(label, default)` (`None` or
+  the default when not given or without a value), `run.given(label)` for a flag
+  and `run.args`, and `run.process` and `run.outdir`; an array returns a list or
+  another iterable of strings, numbers or paths, a generator an integer, 0 or
+  more. The values of the options of each task stay Bash words (`${task_idx}`,
   `${array[$task_idx]}`), and relative paths are taken from the directory where
   `debasher_exec` runs. The rules, for `skip(task)` too:
   https://debasher.readthedocs.io/en/latest/implem_bash.html#the-tasks-in-python;
@@ -225,26 +227,27 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   always Bash. The code defines the function `<process>_define_opts`, or the
   pair `<process>_generate_opts_size` and `<process>_generate_opts` of an option
   generator; a process with neither stops the preparation of the run. Define an
-  option marked `commandLine` with `define_cmdline_opt`
-  (`define_cmdline_infile_opt` for a file, `define_cmdline_indir_opt` for a
-  directory, the `_if_given` variant for one that is not mandatory), never with
-  a value of its own, or the preparation of the run stops; for a value derived
-  from it, read it with `get_cmdline_opt` and define another option that is not
+  option marked `commandLine` with `debasher::define_cmdline_opt`
+  (`debasher::define_cmdline_infile_opt` for a file,
+  `debasher::define_cmdline_indir_opt` for a directory, the `_if_given` variant
+  for one that is not mandatory), never with a value of its own, or the
+  preparation of the run stops; for a value derived from it, read it with
+  `debasher::get_cmdline_opt` and define another option that is not
   `commandLine`. When both ends of a connection have several tasks, task i reads
   task i.
 - **Number of tasks taken from another process.** When a process has as many
   tasks as another one (each task reads the task with the same index), its
-  options handler asks for that number with `get_process_num_tasks
-  "<process>"` instead of computing it again with the rule of the other
-  process, which two copies could apply differently. Any process may ask any
-  other, once per handler, keeping the number in a variable. Asking a
-  `generator` is cheap (its size code runs); asking an `array` or a `manual`
-  process that is not defined yet runs its whole option definition again, in a
-  subshell, so when other processes need the number of tasks of a process,
-  make that process a `generator` if it can be one. A chain of such questions
-  that comes back to the asking process stops the preparation of the run. A
-  Python tasks file cannot ask (`get_process_num_tasks` is Bash): such a
-  handler is written in Bash.
+  options handler asks for that number with
+  `debasher::get_process_num_tasks "<process>"` instead of computing it again
+  with the rule of the other process, which two copies could apply differently.
+  Any process may ask any other, once per handler, keeping the number in a
+  variable. Asking a `generator` is cheap (its size code runs); asking an
+  `array` or a `manual` process that is not defined yet runs its whole option
+  definition again, in a subshell, so when other processes need the number of
+  tasks of a process, make that process a `generator` if it can be one. A chain
+  of such questions that comes back to the asking process stops the preparation
+  of the run. A Python tasks file cannot ask (`debasher::get_process_num_tasks`
+  is Bash): such a handler is written in Bash.
 - **The options handler runs more than once.** The size code of a generator (or
   its `tasks(run)`) and the code of an array run while the run is prepared,
   again, in a subshell whose result is thrown away, when another process asks
@@ -286,17 +289,17 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   (`skipLanguage` `python`) that defines `skip(task)`, which returns `True` to
   skip the task and `False` to run it, its code (`skipCode`) the whole file;
   `task.value(label)` reads an option of the task as
-  `read_opt_value_from_func_args` does (the value that a value descriptor
-  holds), and anything but `True` or `False`, or an exception, fails the task. A
-  Python tasks file or skip file runs with the Python of DeBasher, not in the
-  Conda environment or Docker image of the process. The Conda environments and
-  Docker images may be data instead of bodies: `condaEnvs` (a name, or the
-  absolute path of the environment, and a YAML file each) and `dockerImgs`,
-  `conda_envs:` (name: file) and `docker_imgs:` (a list) in `program.yaml`, or
-  `conda_envs=` and `docker_imgs=` in a Python description, from which script
-  generation writes the `define_conda_env` and `pull_docker_img` calls; a
-  process gives either the data or the body, never both, and import turns a body
-  made only of those calls into data.
+  `debasher::read_opt_value_from_func_args` does (the value that a value
+  descriptor holds), and anything but `True` or `False`, or an exception, fails
+  the task. A Python tasks file or skip file runs with the Python of DeBasher,
+  not in the Conda environment or Docker image of the process. The Conda
+  environments and Docker images may be data instead of bodies: `condaEnvs` (a
+  name, or the absolute path of the environment, and a YAML file each) and
+  `dockerImgs`, `conda_envs:` (name: file) and `docker_imgs:` (a list) in
+  `program.yaml`, or `conda_envs=` and `docker_imgs=` in a Python description,
+  from which script generation writes the `debasher::define_conda_env` and
+  `debasher::pull_docker_img` calls; a process gives either the data or the
+  body, never both, and import turns a body made only of those calls into data.
 
 ## Options
 
@@ -319,8 +322,9 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   `<outputDir>/<process name>`, always named after the process, `value` empty).
   Through a FIFO or a value descriptor the process receives a path, and the data
   type is that of each line of the FIFO, or of the value held (a FIFO of `int`
-  carries an integer per line); in Bash, `read_opt_value_from_func_args` on an
-  input that reads a value descriptor gives the value, not the path.
+  carries an integer per line); in Bash,
+  `debasher::read_opt_value_from_func_args` on an input that reads a value
+  descriptor gives the value, not the path.
 - **Fixed data types.** A directory channel (`shared_dir`,
   `process_outdir`) has data type `dir`, and a connected input has the data
   type of the output it reads, and follows it. An edit that names another
@@ -395,15 +399,15 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   all, or the preparation of the run stops: a process never reads a file of a
   process linked to it by FIFOs (that file gives `afterok`), so stream it
   through a FIFO too, or let another process read the file.
-- **FIFOs between processes of several tasks.** The FIFOs that the tasks of
-  a process declare through one option are read inside the program for every
-  task or for none: a reader with fewer tasks than the writer would leave the
-  extra writers blocked, so the preparation of the run stops instead. Give
-  the reader the number of tasks of the writer with `get_process_num_tasks`.
-  A FIFO between two tasks of the same process (only a `manual` handler makes
-  one; a task that reads its own FIFO excepted) needs all its tasks running at
-  once: under the built-in scheduler, a `dfltThrottle` smaller than its number
-  of tasks stops the preparation of the run. Between two processes nothing is
+- **FIFOs between processes of several tasks.** The FIFOs that the tasks of a
+  process declare through one option are read inside the program for every task
+  or for none: a reader with fewer tasks than the writer would leave the extra
+  writers blocked, so the preparation of the run stops instead. Give the reader
+  the number of tasks of the writer with `debasher::get_process_num_tasks`. A
+  FIFO between two tasks of the same process (only a `manual` handler makes one;
+  a task that reads its own FIFO excepted) needs all its tasks running at once:
+  under the built-in scheduler, a `dfltThrottle` smaller than its number of
+  tasks stops the preparation of the run. Between two processes nothing is
   checked, and a throttle can hang a run whose tasks wait on each other in a
   circle.
 - **How the canvas draws it** (`display` of `connect`, or
@@ -454,18 +458,18 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   (a round that every node checkpoints, which also prunes the input logs) and
   the rules of the hooks below. Non-durable, no node keeps either, no round is
   taken, nothing is replayed, and a node that crashes or stops starts again with
-  its initial state: for nodes whose state is not worth keeping (live
-  statistics over a stream, a cache) or cannot be captured. `process_data` may
-  then use the clock, random numbers or reads from outside, the hooks
-  `capture_node_state` and `restore_node_state` stay empty, since they are never
-  called, and what has to outlive the node goes into a file of its output
-  directory (`DEBASHER_PROCESS_OUTDIR`), which the engine keeps and
-  `reset_program_state` takes away. A launcher node still launches each request
-  once (its queue is on disk); a watcher relaunched brings in again the files
-  still in its directory, which the launcher drops. The engine refuses to launch
-  a program in one mode over the program state of a run in the other: change the
-  mode only after `reset_program_state`, or on a new output directory. The
-  generated script declares it as `program_type "resident" "non-durable"`.
+  its initial state: for nodes whose state is not worth keeping (live statistics
+  over a stream, a cache) or cannot be captured. `process_data` may then use the
+  clock, random numbers or reads from outside, the hooks `capture_node_state`
+  and `restore_node_state` stay empty, since they are never called, and what has
+  to outlive the node goes into a file of its output directory
+  (`DEBASHER_PROCESS_OUTDIR`), which the engine keeps and `reset_program_state`
+  takes away. A launcher node still launches each request once (its queue is on
+  disk); a watcher relaunched brings in again the files still in its directory,
+  which the launcher drops. The engine refuses to launch a program in one mode
+  over the program state of a run in the other: change the mode only after
+  `reset_program_state`, or on a new output directory. The generated script
+  declares it as `debasher::program_type "resident" "non-durable"`.
 - **Node code** (`nodeCode`, bodies without their `def` line): `preamble`
   (imports, helpers), `classBody` (attributes, `__init__` with the initial
   state, helper methods), `processData` (`process_data(self, port_name,
@@ -629,8 +633,8 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
 - A sequential process is tested as a process is, in a bats file written with
   `write_program_file` (`add_test` writes skeletons for processes only):
   `run debasher_process <name> <args>` runs its function on its own, with the
-  arguments that `seq_execute` would give it. This is how to test the code of
-  a step in another language.
+  arguments that `debasher::seq_execute` would give it. This is how to test the
+  code of a step in another language.
 - When the `_program` method fails, every `debasher_process` fails with "the
   _program method of ... failed": the program does not prepare, which
   `validate_program` explains.

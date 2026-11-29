@@ -53,9 +53,10 @@ export function buildCodePrompt(
 }
 
 // The sequential processes that a Bash process can run as steps with
-// seq_execute, or nothing when the program has none or the process is in
-// another language, which cannot call seq_execute. Their descriptions are
-// all that tells the arguments they take, since they have no options.
+// debasher::seq_execute, or nothing when the program has none or the process is
+// in another language, which cannot call debasher::seq_execute. Their
+// descriptions are all that tells the arguments they take, since they have no
+// options.
 function seqProcessesSection(program: Program, process: ProgramProcess): string[] {
   const seqProcesses = program.seqProcesses ?? [];
   if (process.language !== "bash" || seqProcesses.length === 0) {
@@ -65,13 +66,13 @@ function seqProcessesSection(program: Program, process: ProgramProcess): string[
   return [
     "## The sequential processes",
     "",
-    "The program has sequential processes: code that the process can run as a step with `seq_execute <name> <args>`, which runs it, waits for it to end and returns a status other than 0 when it fails. It receives the arguments exactly as they are given, as positional arguments or as options, which its description lists.",
+    "The program has sequential processes: code that the process can run as a step with `debasher::seq_execute <name> <args>`, which runs it, waits for it to end and returns a status other than 0 when it fails. It receives the arguments exactly as they are given, as positional arguments or as options, which its description lists.",
     "",
     ...seqProcesses.map(seqProcessLine),
     "",
-    "- Call `seq_execute` for these steps, not `seq_execute_slurm`: whether a step runs in the shell of the task or on Slurm is set by its sequential process.",
+    "- Call `debasher::seq_execute` for these steps, not `debasher::seq_execute_slurm`: whether a step runs in the shell of the task or on Slurm is set by its sequential process.",
     "- Inside a loop that reads its standard input, give the step `< /dev/null`, or the step takes the rest of the loop's input.",
-    "- The engine keeps no record of a step: a task that runs again runs all its steps again. To skip the steps that an earlier run finished, mark each one with `mark_step_done <dir> <id>` once it succeeds and test it with `is_step_done <dir> <id>`; put in the id what the step depends on (a checksum of its input), and before running a step remove with `unmark_steps <dir> <id prefix>` the markers that other inputs left for the same output. Keep the markers out of the reset of the directory that holds them with a `reset_outfiles` method.",
+    "- The engine keeps no record of a step: a task that runs again runs all its steps again. To skip the steps that an earlier run finished, mark each one with `debasher::mark_step_done <dir> <id>` once it succeeds and test it with `debasher::is_step_done <dir> <id>`; put in the id what the step depends on (a checksum of its input), and before running a step remove with `debasher::unmark_steps <dir> <id prefix>` the markers that other inputs left for the same output. Keep the markers out of the reset of the directory that holds them with a `reset_outfiles` method.",
     ...(onSlurm
       ? ["- A step on Slurm runs in a new shell, possibly on another machine: give it everything it needs as arguments, and pass it files, never a FIFO."]
       : []),
@@ -205,7 +206,7 @@ function channelNotes(process: ProgramProcess, option: ProgramOption, fanoutFami
         : "A FIFO that this process reads until its end."];
     case "value_desc":
       return [bash
-        ? "A value descriptor: write the value with `write_value_to_desc <value> <path>`, not into a file of your own."
+        ? "A value descriptor: write the value with `debasher::write_value_to_desc <value> <path>`, not into a file of your own."
         : "A value descriptor: write the value, alone, into the file that the option names."];
     case "shared_dir":
       return option.subpath?.trim()
@@ -273,7 +274,7 @@ function fileWaitNote(process: ProgramProcess, producerProcess: ProgramProcess):
       return `${counterpart}.`;
     }
     if (readerMode === "manual" && producerMode !== "standard") {
-      return `This process runs once \`${producer}\` has finished, unless its options handler connects each task to the task of \`${producer}\` with the same index (\`define_opt_from_proc_task_out\`), in which case each task waits only for that task of \`${producer}\`.`;
+      return `This process runs once \`${producer}\` has finished, unless its options handler connects each task to the task of \`${producer}\` with the same index (\`debasher::define_opt_from_proc_task_out\`), in which case each task waits only for that task of \`${producer}\`.`;
     }
     return `This process runs once \`${producer}\` has finished.`;
   }
@@ -319,7 +320,7 @@ function connectionNotes(program: Program, process: ProgramProcess, option: Prog
       notes.push("That output is a FIFO: both processes run at the same time, so read it as it arrives, until its end.");
     } else if (end.option.channel === "value_desc") {
       notes.push(bash
-        ? "That output is a value descriptor: `read_opt_value_from_func_args` gives the value, not the path."
+        ? "That output is a value descriptor: `debasher::read_opt_value_from_func_args` gives the value, not the path."
         : "That output is a value descriptor: the option gives the path of a file that holds the value.");
     } else if (end.option.channel !== "shared_dir") {
       notes.push(fileWaitNote(process, end.process));

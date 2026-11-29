@@ -19,8 +19,8 @@ export default function ModDirField({ value, onChange, optional = false }: Props
 
       <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
         Directories where the engine looks for the modules that the program
-        loads (with load_debasher_module), one per line, searched in this
-        order. Blank lines are ignored. They are saved as a single
+        loads (with debasher::load_debasher_module), one per line, searched
+        in this order. Blank lines are ignored. They are saved as a single
         colon-separated list, so a directory name cannot contain a colon.
       </p>
 

@@ -164,10 +164,10 @@ describe("reading a program", () => {
     await update({ additionalMethods: { condaEnvs: [{ name: "py27", file: "py27.yml" }] } });
     expect(saved().additionalMethods).toMatchObject({ condaEnvs: [{ name: "py27", file: "py27.yml" }], dockerImgs: ["img"], skipLanguage: "python" });
     await expect(update({ optionsHandler: { mode: "manual" } })).rejects.toThrow("in manual mode, whose code is a Bash function, and in Python");
-    await expect(update({ additionalMethods: { dockerImgsCode: "pull_docker_img x" } })).rejects.toThrow("Docker images both as data (dockerImgs) and as a body (dockerImgsCode)");
+    await expect(update({ additionalMethods: { dockerImgsCode: "debasher::pull_docker_img x" } })).rejects.toThrow("Docker images both as data (dockerImgs) and as a body (dockerImgsCode)");
     // The body replaces the data when the data goes in the same change
-    await update({ additionalMethods: { dockerImgsCode: "pull_docker_img x", dockerImgs: [] } });
-    expect(saved().additionalMethods).toMatchObject({ dockerImgsCode: "pull_docker_img x", dockerImgs: [] });
+    await update({ additionalMethods: { dockerImgsCode: "debasher::pull_docker_img x", dockerImgs: [] } });
+    expect(saved().additionalMethods).toMatchObject({ dockerImgsCode: "debasher::pull_docker_img x", dockerImgs: [] });
     await update({ optionsHandler: { mode: "manual", language: "bash" } });
   });
 

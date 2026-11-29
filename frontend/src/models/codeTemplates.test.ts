@@ -29,7 +29,7 @@ describe("generateCodeTemplate with a fanout family", () => {
     bash: [
       "local outf=()",
       "for ((i=0; i<w; i++)); do",
-      'outf+=($(read_opt_value_from_func_args "-outf${i}" "$@"))',
+      'outf+=($(debasher::read_opt_value_from_func_args "-outf${i}" "$@"))',
     ],
     python: [
       "args, _ = parser.parse_known_args()",
@@ -79,7 +79,7 @@ describe("generateCodeTemplate with a fanout family counted by the tasks of anot
   const reads: Record<ProcessLanguage, string[]> = {
     bash: [
       "local ind_count=0",
-      'while [ "$(read_opt_value_from_func_args "-ind${ind_count}" "$@")" != "${DEBASHER_OPT_NOT_FOUND}" ]; do',
+      'while [ "$(debasher::read_opt_value_from_func_args "-ind${ind_count}" "$@")" != "${DEBASHER_OPT_NOT_FOUND}" ]; do',
       "ind_count=$((ind_count + 1))",
       "for ((i=0; i<ind_count; i++)); do",
     ],

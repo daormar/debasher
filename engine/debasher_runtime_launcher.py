@@ -310,8 +310,8 @@ class ProgramLauncher(FBPProcess):
     launch alone, with debasher_exec_process, instead of the whole program.
     -runsdir, an absolute path, is where the run directories go; without
     it, they go in the output directory of the process. -pfile is a plain
-    option (define_opt, or define_cmdline_opt for a value that the command
-    line gives), never a file option, so that the engine leaves a relative
+    option (debasher::define_opt, or debasher::define_cmdline_opt for a
+    value that the command line gives), never a file option, so that the engine leaves a relative
     name as it is. A module that always launches the same program fixes
     -pfile in the define_opts of its process.
 

@@ -183,8 +183,8 @@ class FBPProcess(_PortWorker):
     restored from its latest checkpoint and process_data() is called again
     for every message received since, in the same order, so that the node
     returns to the state it had. In a non-durable program (declared with
-    program_type "resident" "non-durable") the node keeps no checkpoint and
-    no input log: after a crash it starts again with its initial state, and
+    debasher::program_type "resident" "non-durable") the node keeps no
+    checkpoint and no input log: after a crash it starts again with its initial state, and
     capture_node_state() and restore_node_state() are never called.
     """
 

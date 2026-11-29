@@ -17,7 +17,7 @@ export interface ProcessMethod {
 }
 
 const READ_OPTIONS =
-  "It receives the options of the task as its arguments, as the process function does: read one with `read_opt_value_from_func_args \"<label>\" \"$@\"` and test a flag with `read_flag_from_func_args \"<label>\" \"$@\"`.";
+  "It receives the options of the task as its arguments, as the process function does: read one with `debasher::read_opt_value_from_func_args \"<label>\" \"$@\"` and test a flag with `debasher::read_flag_from_func_args \"<label>\" \"$@\"`.";
 
 // The rules of the skip method that hold whatever its language.
 const SKIP_RULES_OF_ANY_LANGUAGE = [
@@ -31,7 +31,7 @@ export const PROCESS_METHODS: ProcessMethod[] = [
     name: "reset_outfiles",
     receivesOptions: true,
     summary:
-      "Runs instead of the engine's default reset of the output directory of the process, right before the process function, with the options of the task as its arguments, read as in the process function (`read_opt_value_from_func_args \"-opt\" \"$@\"`); a status other than 0 fails the task.",
+      "Runs instead of the engine's default reset of the output directory of the process, right before the process function, with the options of the task as its arguments, read as in the process function (`debasher::read_opt_value_from_func_args \"-opt\" \"$@\"`); a status other than 0 fails the task.",
     rules: [
       "The task runs it right before the process function, to remove what an earlier run left, such as a stale output file.",
       READ_OPTIONS,
@@ -71,11 +71,11 @@ export const PROCESS_METHODS: ProcessMethod[] = [
     name: "conda_envs",
     receivesOptions: false,
     summary:
-      "Declares the conda environments of the process, e.g. `define_conda_env myenv myenv.yml`. Takes no arguments, and runs once per process whatever its number of tasks.",
+      "Declares the conda environments of the process, e.g. `debasher::define_conda_env myenv myenv.yml`. Takes no arguments, and runs once per process whatever its number of tasks.",
     rules: [
-      "It declares each conda environment that the process needs with `define_conda_env <env> <file>.yml`, where `<env>` is the name of the environment or the absolute path of its directory (its prefix); it creates the environment from the file when it does not exist. The file is looked for in the directories of `DEBASHER_YML_DIR` and then among the environment files that DeBasher installs.",
+      "It declares each conda environment that the process needs with `debasher::define_conda_env <env> <file>.yml`, where `<env>` is the name of the environment or the absolute path of its directory (its prefix); it creates the environment from the file when it does not exist. The file is looked for in the directories of `DEBASHER_YML_DIR` and then among the environment files that DeBasher installs.",
       "It takes no arguments. The engine calls it only for a run prepared with `--conda-support`, once for the process whatever its number of tasks, before any process runs.",
-      "It only makes sure that the environments exist: the process function activates one with `conda_activate <env>`, the same name or path.",
+      "It only makes sure that the environments exist: the process function activates one with `debasher::conda_activate <env>`, the same name or path.",
     ],
   },
   {
@@ -83,9 +83,9 @@ export const PROCESS_METHODS: ProcessMethod[] = [
     name: "docker_imgs",
     receivesOptions: false,
     summary:
-      "Declares the Docker images of the process, e.g. `pull_docker_img \"library/hello-world\"`. Takes no arguments, and runs once per process whatever its number of tasks.",
+      "Declares the Docker images of the process, e.g. `debasher::pull_docker_img \"library/hello-world\"`. Takes no arguments, and runs once per process whatever its number of tasks.",
     rules: [
-      "It declares each Docker image that the process needs with `pull_docker_img <image>`, which pulls it when it is not present.",
+      "It declares each Docker image that the process needs with `debasher::pull_docker_img <image>`, which pulls it when it is not present.",
       "It takes no arguments. The engine calls it only for a run prepared with `--docker-support`, once for the process whatever its number of tasks, before any process runs.",
       "It only makes sure that the images exist: the process function runs a container with `\"${DOCKER}\"`.",
     ],
@@ -98,7 +98,7 @@ export const PROCESS_METHODS: ProcessMethod[] = [
 export const PYTHON_SKIP_RULES = [
   "The task calls it once it has its options, before it resets the output directory of the process. It returns `True` to skip the task and `False` to run it; anything else, or an exception, is an error, which fails the task with the traceback.",
   "Return `True` or `False` on every path: `None` (a path without `return`), `0`, `1` or any other value fails the task.",
-  "`task` holds the options of the task: `task.value(\"<label>\")` is the value of an option (`None` when it is not given or has no value; a second argument gives another default), read as `read_opt_value_from_func_args` reads it, so the value of an input that is a value descriptor is the value it holds; `task.given(\"<label>\")` says whether an option or a flag is given, `task.args` is the whole list, and `task.process` is the name of the process.",
+  "`task` holds the options of the task: `task.value(\"<label>\")` is the value of an option (`None` when it is not given or has no value; a second argument gives another default), read as `debasher::read_opt_value_from_func_args` reads it, so the value of an input that is a value descriptor is the value it holds; `task.given(\"<label>\")` says whether an option or a flag is given, `task.args` is the whole list, and `task.process` is the name of the process.",
   "The file runs with the Python that DeBasher was configured with, not in the Conda environment or the Docker image of the process, so it imports only what that Python has, on the nodes of the cluster under Slurm; its own directory is first on `sys.path`, so it can import files beside it. A relative path is taken from the directory where `debasher_exec` runs. What it prints goes to the standard error.",
   ...SKIP_RULES_OF_ANY_LANGUAGE,
 ];

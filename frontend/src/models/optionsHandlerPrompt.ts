@@ -90,11 +90,11 @@ function rulesSection(program: Program, process: ProgramProcess, mode: PromptedH
   const own = mode === "array"
     ? [
         `- The code is Bash, written into the function \`${process.name}_define_opts\`, which defines the options of every task of the process. It has to build a Bash array named \`array\`, with one element for each task. After it, a loop \`for task_idx in "\${!array[@]}"\` defines the options of each task, whose values can use \`\${array[$task_idx]}\`, the element of the task, \`\${task_idx}\`, its index, and any variable that the code sets.`,
-        "- `debasher_exec` runs the code each time it prepares a run, so a later run builds the array again, from what it reads then. Within a run it may run it more than once: when another process asks for the number of tasks of this one with `get_process_num_tasks` before this code has run in its turn, the engine runs it again, in a subshell, and keeps nothing of that run. The code has to build an array of the same size every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.",
+        "- `debasher_exec` runs the code each time it prepares a run, so a later run builds the array again, from what it reads then. Within a run it may run it more than once: when another process asks for the number of tasks of this one with `debasher::get_process_num_tasks` before this code has run in its turn, the engine runs it again, in a subshell, and keeps nothing of that run. The code has to build an array of the same size every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.",
       ]
     : [
         `- The code is Bash, written into the function \`${process.name}_generate_opts_size\`. It has to print the number of tasks of the process, 0 or more, on its standard output, and nothing else; 0 gives a process with no task. Another function defines the options of the task of index \`task_idx\`, from 0, whose values can use \`\${task_idx}\`; it does not see the variables of this code.`,
-        "- `debasher_exec` runs the code each time it prepares a run, in a subshell, so a later run counts the tasks again, from what it reads then; within a run it may run it more than once (when another process asks for the number of tasks with `get_process_num_tasks`), and it calls the function that defines the options of a task again inside that task. The code has to print the same number every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.",
+        "- `debasher_exec` runs the code each time it prepares a run, in a subshell, so a later run counts the tasks again, from what it reads then; within a run it may run it more than once (when another process asks for the number of tasks with `debasher::get_process_num_tasks`), and it calls the function that defines the options of a task again inside that task. The code has to print the same number every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.",
       ];
   return [
     "## How the engine runs the code",
@@ -106,7 +106,7 @@ function rulesSection(program: Program, process: ProgramProcess, mode: PromptedH
     ...HEADER.map(line => `  ${line}`),
     "  ```",
     "",
-    "- Read the value of a command line option of the program with `get_cmdline_opt \"$cmdline\" \"<label>\"`, which prints its value, empty when it is given with an empty value, or `_OPT_NOT_FOUND_` when it is not given. `$process_outdir` is the output directory of the process.",
+    "- Read the value of a command line option of the program with `debasher::get_cmdline_opt \"$cmdline\" \"<label>\"`, which prints its value, empty when it is given with an empty value, or `_OPT_NOT_FOUND_` when it is not given. `$process_outdir` is the output directory of the process.",
     "- A value that goes into an option, such as an element of the array, cannot start with `-` or `--` followed by an ASCII letter or `_` (a negative number can), nor hold a newline: the engine refuses it, naming the option, and the preparation of the run stops.",
     "- The code runs while `debasher_exec` prepares the run, before any process of the program does. It must never open a FIFO: nothing writes it yet, so the read would block `debasher_exec`, and what it read would be taken from the reader of the FIFO. It cannot read what a process of the program produces either: a file left by an earlier run would hold old data. It may read what exists before the run, such as a file or a directory given on the command line; the number of tasks usually comes from a command line option.",
     ...numTasksRules(program, process, mode),
@@ -125,10 +125,10 @@ function pythonRulesSection(program: Program, process: ProgramProcess, mode: Pro
     "",
     own,
     "- `run` holds what the code may read: `run.value(\"<label>\")` is the value of a command line option of the program (`None` when it is not given or has no value; a second argument gives another default), `run.given(\"<label>\")` says whether an option or a flag is given, and `run.args` is the whole command line; `run.process` is the name of the process and `run.outdir` its output directory.",
-    `- \`debasher_exec\` calls the function each time it prepares a run, so a later run ${mode === "array" ? "builds the array" : "counts the tasks"} again, from what it reads then; within a run it may call it more than once, when another process asks for the number of tasks of this one with \`get_process_num_tasks\` before this one is defined. It has to return the same ${mode === "array" ? "elements" : "number"} every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.`,
+    `- \`debasher_exec\` calls the function each time it prepares a run, so a later run ${mode === "array" ? "builds the array" : "counts the tasks"} again, from what it reads then; within a run it may call it more than once, when another process asks for the number of tasks of this one with \`debasher::get_process_num_tasks\` before this one is defined. It has to return the same ${mode === "array" ? "elements" : "number"} every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.`,
     "- The function runs while `debasher_exec` prepares the run, before any process of the program does. It must never open a FIFO: nothing writes it yet, so the read would block `debasher_exec`, and what it read would be taken from the reader of the FIFO. It cannot read what a process of the program produces either: a file left by an earlier run would hold old data. It may read what exists before the run, such as a file or a directory given on the command line; the number of tasks usually comes from a command line option.",
     "- The file runs with the Python that DeBasher was configured with, not in the Conda environment or the Docker image of the process, so it imports only what that Python has; its own directory is first on `sys.path`, so it can import files beside it. A relative path is taken from the directory where `debasher_exec` runs. What it prints goes to the standard error. An exception, or a value of the wrong kind (a string or a dictionary for the elements, a negative number or a boolean for the number of tasks), stops the preparation of the run with the traceback.",
-    "- Python cannot ask another process for its number of tasks (`get_process_num_tasks` is a Bash function of the engine): when the tasks of this process follow those of another one, the code of the options handler is better written in Bash.",
+    "- Python cannot ask another process for its number of tasks (`debasher::get_process_num_tasks` is a Bash function of the engine): when the tasks of this process follow those of another one, the code of the options handler is better written in Bash.",
     ...(mode === "array"
       ? ["- The text of an element that goes into an option cannot start with `-` or `--` followed by an ASCII letter or `_` (a negative number can), nor hold a newline: the engine refuses it, naming the option, and the preparation of the run stops."]
       : []),
@@ -136,20 +136,19 @@ function pythonRulesSection(program: Program, process: ProgramProcess, mode: Pro
   ];
 }
 
-// How the code takes its number of tasks from another process of the
-// program, with get_process_num_tasks, instead of computing it again with
-// the rule of that process, which two copies could apply differently. The
-// processes that this one reads task by task are the usual candidates. Any
-// process can be asked, once per code; a process in generator mode is
-// cheap to ask, and one in array mode costs its whole option definition
-// when it is not defined yet.
+// How the code takes its number of tasks from another process of the program,
+// with debasher::get_process_num_tasks, instead of computing it again with the
+// rule of that process, which two copies could apply differently. The processes
+// that this one reads task by task are the usual candidates. Any process can be
+// asked, once per code; a process in generator mode is cheap to ask, and one in
+// array mode costs its whole option definition when it is not defined yet.
 const COST_OF_ASKING =
   "Any process of the program can be asked, but ask once, keeping the number in a variable: a process in `generator` mode answers at the cost of its size code, while a process in `array` or `manual` mode that is not defined yet answers by running its whole option definition again, which is costly, so prefer asking a process in `generator` mode. A chain of such questions that comes back to this process stops the preparation of the run.";
 
 function numTasksRules(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
   const rule = mode === "array"
-    ? `- If the array has as many elements as another process of the program has tasks, read that number with \`n=$(get_process_num_tasks "<process>") || return 1\` instead of computing it again, which would repeat the rule by which the other process counts its tasks, and could apply it differently. ${COST_OF_ASKING}`
-    : `- If the process has as many tasks as another process of the program, as when each task reads the task with the same index of that process, print that number with \`get_process_num_tasks "<process>"\` instead of computing it again, which would repeat the rule by which the other process counts its tasks, and could apply it differently. ${COST_OF_ASKING} Make it the last command of the code, or read it with \`n=$(get_process_num_tasks "<process>") || return 1\`, so that a failure stops the preparation of the run.`;
+    ? `- If the array has as many elements as another process of the program has tasks, read that number with \`n=$(debasher::get_process_num_tasks "<process>") || return 1\` instead of computing it again, which would repeat the rule by which the other process counts its tasks, and could apply it differently. ${COST_OF_ASKING}`
+    : `- If the process has as many tasks as another process of the program, as when each task reads the task with the same index of that process, print that number with \`debasher::get_process_num_tasks "<process>"\` instead of computing it again, which would repeat the rule by which the other process counts its tasks, and could apply it differently. ${COST_OF_ASKING} Make it the last command of the code, or read it with \`n=$(debasher::get_process_num_tasks "<process>") || return 1\`, so that a failure stops the preparation of the run.`;
   return [rule, ...taskByTaskSourcesLine(program, process)];
 }
 

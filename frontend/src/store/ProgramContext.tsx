@@ -520,8 +520,8 @@ export function ProgramProvider({
   // they were applied.
   function edit(...ops: edits.EditOp[]): boolean {
 
-    // An edit of a group, which add_debasher_program would declare again
-    // from its module, asks the user first, once for all the groups it
+    // An edit of a group, which debasher::add_debasher_program would declare
+    // again from its module, asks the user first, once for all the groups it
     // touches; declined, nothing changes
     const groups = edits.findGroupsTouchedBy(programRef.current, ops);
 
@@ -531,8 +531,8 @@ export function ProgramProvider({
         `This changes what was added from program "${programNames}" via ` +
         `"Add program". Changing it here will disconnect the whole group ` +
         `from that program: it will stop being generated as ` +
-        `add_debasher_program and each of its processes and sequential ` +
-        `processes will be generated on its own instead. Continue?`
+        `debasher::add_debasher_program and each of its processes and ` +
+        `sequential processes will be generated on its own instead. Continue?`
       );
       if (!confirmed) {
         return false;
@@ -647,8 +647,8 @@ export function ProgramProvider({
 
   }
 
-  // The position is not part of what add_debasher_program declares, so
-  // moving a process of a group leaves the group as it is.
+  // The position is not part of what debasher::add_debasher_program declares,
+  // so moving a process of a group leaves the group as it is.
   function moveProcess(processId: string, position: Position) {
     edit({ op: "moveProcess", processId, position });
   }
@@ -733,8 +733,8 @@ export function ProgramProvider({
     edit({ op: "connect", edge });
   }
 
-  // How an edge is drawn is not part of what add_debasher_program declares,
-  // so it leaves the group of the edge's target as it is.
+  // How an edge is drawn is not part of what debasher::add_debasher_program
+  // declares, so it leaves the group of the edge's target as it is.
   function setEdgeDisplay(edgeIds: string[], display: EdgeDisplay) {
     edit({ op: "setEdgeDisplay", edgeIds, display });
   }

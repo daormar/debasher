@@ -59,13 +59,13 @@ describe("MethodBodyEditor", () => {
   });
 
   it("opens a Bash body of the Docker images as a body, and saving it empties the data", () => {
-    const process = work({ additionalMethods: { dockerImgsCode: "pull_docker_img img" } });
+    const process = work({ additionalMethods: { dockerImgsCode: "debasher::pull_docker_img img" } });
     renderEditor(process, <MethodBodyEditor process={process} methodKey="dockerImgsCode" onClose={() => {}} />);
 
     expect(screen.getByLabelText("Given as")).toHaveValue("body");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(saved().additionalMethods.dockerImgsCode).toBe("pull_docker_img img");
+    expect(saved().additionalMethods.dockerImgsCode).toBe("debasher::pull_docker_img img");
     expect(saved().additionalMethods.dockerImgs).toEqual([]);
   });
 

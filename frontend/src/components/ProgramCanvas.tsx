@@ -566,13 +566,13 @@ export default function ProgramCanvas() {
 
   }
 
-  // Excludes only fromProcessSpec options, a resource spec (cpus,
-  // mem, ...), shown instead in the inspector's "Specifications"
-  // section. commandLine is NOT the right filter here: it means
-  // "settable on the overall program's own command line" (opt_is_
-  // cmdline), not "is an input/output", an auto-computed option like
-  // "-outf" (define_opt, not define_cmdline_opt) has commandLine=false
-  // but is still a real output.
+  // Excludes only fromProcessSpec options, a resource spec (cpus, mem, ...),
+  // shown instead in the inspector's "Specifications" section. commandLine is
+  // NOT the right filter here: it means "settable on the overall program's own
+  // command line" (debasher::opt_is_cmdline), not "is an input/output", an
+  // auto-computed option like "-outf" (debasher::define_opt, not
+  // debasher::define_cmdline_opt) has commandLine=false but is still a real
+  // output.
   async function fetchProcessIO(
     process: ProgramProcess,
     taskIndex?: number

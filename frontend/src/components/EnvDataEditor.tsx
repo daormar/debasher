@@ -1,9 +1,9 @@
 import type { CondaEnv } from "../models/process";
 
-// The Conda environments or the Docker images of a process given as data,
-// from which script generation writes one define_conda_env or
-// pull_docker_img per entry: a row per entry, with a name and a YAML file
-// for an environment, an image alone for Docker.
+// The Conda environments or the Docker images of a process given as data, from
+// which script generation writes one debasher::define_conda_env or
+// debasher::pull_docker_img per entry: a row per entry, with a name and a YAML
+// file for an environment, an image alone for Docker.
 export type EnvData =
   | { kind: "conda"; rows: CondaEnv[] }
   | { kind: "docker"; rows: string[] };
