@@ -177,11 +177,11 @@ EOF
 @test "debasher::_show_proc_opts shows the task shaping options apart from the others" {
     showshapeproc_explain_opts()
     {
-        explain_opt "-id" "<int>" "task id"
+        debasher::explain_opt "-id" "<int>" "task id"
     }
     showshapeproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     showshapeproc_explain_opts
     showshapeproc_explain_task_shaping_opts
@@ -244,7 +244,7 @@ seqstep()
 
 main_proc()
 {
-    seq_execute seqstep
+    debasher::seq_execute seqstep
 }
 EOF2
     declare -gA DEBASHER_SEQ_PROCESSES=([seqstep]="${DEBASHER_REGULAR_PROCESS_TYPE}")

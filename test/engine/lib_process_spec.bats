@@ -68,7 +68,7 @@ setup() {
 # --- debasher::_gen_final_procspec ---------------------------------------
 
 # Registers the processes given as "name|computational specs|additional
-# specs", as add_debasher_process does
+# specs", as debasher::add_debasher_process does
 register_processes() {
     declare -gA DEBASHER_PROGRAM_PROCESSES DEBASHER_INITIAL_PROCESS_SPEC \
         DEBASHER_FINAL_PROCESS_SPEC DEBASHER_PROCESS_DEPENDENCIES_SIMPLIFIED

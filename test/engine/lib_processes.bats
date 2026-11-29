@@ -8,7 +8,7 @@
 #
 # The explain_opts-vs-actual-opts helpers further down (see
 # debasher::_check_opt_names_vs_explain's own comments) reach into
-# explain_opt/define_opt/save_opt_list and friends from
+# debasher::explain_opt/define_opt/save_opt_list and friends from
 # debasher_lib_opts.sh, so setup() sources the whole engine/
 # dependency chain (still entirely from ENGINE_BUILDDIR, via
 # debasher_lib.sh's own include section) rather than just
@@ -43,11 +43,11 @@ setup() {
 
 # --- debasher::_get_explained_opt_names --------------------------------
 
-@test "debasher::_get_explained_opt_names collects names declared via explain_opt and explain_flag" {
+@test "debasher::_get_explained_opt_names collects names declared via debasher::explain_opt and debasher::explain_flag" {
     modernproc_explain_opts()
     {
-        explain_opt "-a" "<int>" "desc a"
-        explain_flag "-f" "desc f"
+        debasher::explain_opt "-a" "<int>" "desc a"
+        debasher::explain_flag "-f" "desc f"
     }
 
     local -A explained=()
@@ -60,7 +60,7 @@ setup() {
 @test "debasher::_get_explained_opt_names also collects names declared via the legacy explain_cmdline_opts" {
     legacyproc_explain_cmdline_opts()
     {
-        explain_cmdline_opt "-x" "<string>" "desc x"
+        debasher::explain_cmdline_opt "-x" "<string>" "desc x"
     }
 
     local -A explained=()
@@ -72,13 +72,13 @@ setup() {
 @test "debasher::_get_explained_opt_names keeps the command-line marks that identify_cmdline_opts set" {
     markedproc_explain_opts()
     {
-        explain_opt "-n" "<int>" "desc n"
-        explain_flag "-v" "desc v"
+        debasher::explain_opt "-n" "<int>" "desc n"
+        debasher::explain_flag "-v" "desc v"
     }
     markedproc_identify_cmdline_opts()
     {
-        opt_is_cmdline "-n"
-        opt_is_non_mandatory_cmdline "-v"
+        debasher::opt_is_cmdline "-n"
+        debasher::opt_is_non_mandatory_cmdline "-v"
     }
     markedproc_explain_opts
     markedproc_identify_cmdline_opts
@@ -128,9 +128,9 @@ setup() {
         local task_idx=$5
         local optlist=""
 
-        define_opt "-id" "${task_idx}" optlist
-        define_flag "-verbose" optlist
-        save_opt_list optlist
+        debasher::define_opt "-id" "${task_idx}" optlist
+        debasher::define_flag "-verbose" optlist
+        debasher::save_opt_list optlist
     }
 
     DEBASHER_INITIAL_PROCESS_SPEC["genproc"]="genproc"
@@ -158,10 +158,10 @@ setup() {
         local task_idx=$5
         local optlist=""
 
-        define_opt "-f" "a file with spaces" optlist
-        define_flag "-verbose" optlist
-        define_opt "-id" "${task_idx}" optlist
-        save_opt_list optlist
+        debasher::define_opt "-f" "a file with spaces" optlist
+        debasher::define_flag "-verbose" optlist
+        debasher::define_opt "-id" "${task_idx}" optlist
+        debasher::save_opt_list optlist
     }
 
     DEBASHER_INITIAL_PROCESS_SPEC["genvalproc"]="genvalproc"
@@ -208,10 +208,10 @@ setup() {
         local task_idx=$5
         local optlist=""
 
-        define_opt "-n" "4" optlist
-        define_opt "-e" "x" optlist
-        define_flag "-E" optlist
-        save_opt_list optlist
+        debasher::define_opt "-n" "4" optlist
+        debasher::define_opt "-e" "x" optlist
+        debasher::define_flag "-E" optlist
+        debasher::save_opt_list optlist
     }
 
     DEBASHER_INITIAL_PROCESS_SPEC["genproc3"]="genproc3"
@@ -240,8 +240,8 @@ setup() {
         local task_idx=$5
         local optlist=""
 
-        define_opt "-id" "${task_idx}" optlist
-        save_opt_list optlist
+        debasher::define_opt "-id" "${task_idx}" optlist
+        debasher::save_opt_list optlist
     }
 
     DEBASHER_INITIAL_PROCESS_SPEC["genproc2"]="genproc2"
@@ -258,8 +258,8 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain succeeds silently when defined and declared option names match" {
     cleanproc_explain_opts()
     {
-        explain_opt "-a" "<int>" "desc a"
-        explain_flag "-f" "desc f"
+        debasher::explain_opt "-a" "<int>" "desc a"
+        debasher::explain_flag "-f" "desc f"
     }
     declare -gA DEBASHER_OPT_LIST_cleanproc_0=(["-a"]="1" ["-f"]="")
     DEBASHER_PROGRAM_PROCESSES["cleanproc"]=1
@@ -272,7 +272,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain aborts when a process defines an option its explain_opts never declared" {
     badproc_explain_opts()
     {
-        explain_opt "-a" "<int>" "desc a"
+        debasher::explain_opt "-a" "<int>" "desc a"
     }
     declare -gA DEBASHER_OPT_LIST_badproc_0=(["-a"]="1" ["-x"]="")
     DEBASHER_PROGRAM_PROCESSES["badproc"]=1
@@ -285,8 +285,8 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain only warns, and still succeeds, when a declared option is missing from the first task" {
     warnproc_explain_opts()
     {
-        explain_opt "-a" "<int>" "desc a"
-        explain_opt "-b" "<int>" "desc b, only given via define_cmdline_opt_if_given"
+        debasher::explain_opt "-a" "<int>" "desc a"
+        debasher::explain_opt "-b" "<int>" "desc b, only given via debasher::define_cmdline_opt_if_given"
     }
     declare -gA DEBASHER_OPT_LIST_warnproc_0=(["-a"]="1")
     DEBASHER_PROGRAM_PROCESSES["warnproc"]=1
@@ -300,7 +300,7 @@ setup() {
 #
 # A process whose number of "-foo0", "-foo1", ... "-foo<N-1>" options
 # depends on a run-time value (N, e.g. a worker count) cannot
-# explain_opt each instance by its literal name, so by convention it
+# debasher::explain_opt each instance by its literal name, so by convention it
 # documents the whole family once, as "-foo-ith" (see
 # dispatch_define_opts/aggregate_define_opts in
 # debasher_dynamic_fanout.sh for the real pattern this mirrors).
@@ -308,7 +308,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain does not error on an actual option that is a concrete instance of a declared ith family" {
     ithproc_explain_opts()
     {
-        explain_opt "-outf-ith" "<file>" "desc, one per worker"
+        debasher::explain_opt "-outf-ith" "<file>" "desc, one per worker"
     }
     declare -gA DEBASHER_OPT_LIST_ithproc_0=(["-outf0"]="a" ["-outf1"]="b")
     DEBASHER_PROGRAM_PROCESSES["ithproc"]=1
@@ -321,7 +321,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain does not warn about a declared ith family that has a concrete instance" {
     ithwarnproc_explain_opts()
     {
-        explain_opt "-outf-ith" "<file>" "desc, one per worker"
+        debasher::explain_opt "-outf-ith" "<file>" "desc, one per worker"
     }
     declare -gA DEBASHER_OPT_LIST_ithwarnproc_0=(["-outf0"]="a")
     DEBASHER_PROGRAM_PROCESSES["ithwarnproc"]=1
@@ -334,7 +334,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain takes an option ending in ith without the dash for an ordinary option, not a family" {
     noithproc_explain_opts()
     {
-        explain_opt "-outfith" "<file>" "desc"
+        debasher::explain_opt "-outfith" "<file>" "desc"
     }
     declare -gA DEBASHER_OPT_LIST_noithproc_0=(["-outf0"]="a")
     DEBASHER_PROGRAM_PROCESSES["noithproc"]=1
@@ -347,7 +347,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain takes an option ending in ith that the tasks define for an ordinary one" {
     withproc_explain_opts()
     {
-        explain_opt "-with" "<string>" "desc"
+        debasher::explain_opt "-with" "<string>" "desc"
     }
     declare -gA DEBASHER_OPT_LIST_withproc_0=(["-with"]="x")
     DEBASHER_PROGRAM_PROCESSES["withproc"]=1
@@ -360,7 +360,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain still errors on a numeric-suffixed option with no matching ith family declared" {
     notithproc_explain_opts()
     {
-        explain_opt "-a" "<int>" "desc a"
+        debasher::explain_opt "-a" "<int>" "desc a"
     }
     declare -gA DEBASHER_OPT_LIST_notithproc_0=(["-a"]="1" ["-x1"]="")
     DEBASHER_PROGRAM_PROCESSES["notithproc"]=1
@@ -392,8 +392,8 @@ setup() {
         local task_idx=$5
         local optlist=""
 
-        define_fifo_opt_generator "-outf" "genfifoproc_out_${task_idx}" "${task_idx}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_fifo_opt_generator "-outf" "genfifoproc_out_${task_idx}" "${task_idx}" optlist || return 1
+        debasher::save_opt_list optlist
     }
 
     local spec="genfifoproc cpus=1 mem=32 time=00:01:00 ${DEBASHER_BEGIN_OF_ADDITIONAL_PROCSPECS_SEP} processdeps=none"
@@ -424,7 +424,7 @@ setup() {
 
     shapegenproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
 
     shapegenproc_generate_opts_size()
@@ -438,8 +438,8 @@ setup() {
         local task_idx=$5
         local optlist=""
 
-        define_opt "-id" "${task_idx}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-id" "${task_idx}" optlist || return 1
+        debasher::save_opt_list optlist
     }
 
     local spec="shapegenproc cpus=1 mem=32 time=00:01:00"
@@ -458,15 +458,15 @@ setup() {
 
     shapedefproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
 
     shapedefproc_define_opts()
     {
         touch "${BATS_TEST_TMPDIR}/define_called"
         local optlist=""
-        define_opt "-id" "0" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-id" "0" optlist || return 1
+        debasher::save_opt_list optlist
     }
 
     local spec="shapedefproc cpus=1 mem=32 time=00:01:00"
@@ -509,8 +509,8 @@ setup() {
         local task_idx=$5
         local optlist=""
 
-        define_opt "-id" "${task_idx}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-id" "${task_idx}" optlist || return 1
+        debasher::save_opt_list optlist
     }
 
     local spec="genonlyproc cpus=1 mem=32 time=00:01:00"
@@ -540,7 +540,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain accepts a command-line option defined from the command line" {
     cmdokproc_explain_opts()
     {
-        explain_opt "-n" "<int>" "desc n"
+        debasher::explain_opt "-n" "<int>" "desc n"
     }
     DEBASHER_PROGRAM_OPT_IS_CMDLINE["cmdokproc${DEBASHER_ASSOC_ARRAY_ELEM_SEP}-n"]=1
     declare -gA DEBASHER_OPT_LIST_cmdokproc_0=(["-n"]="3")
@@ -559,7 +559,7 @@ setup() {
 
     cmdfileproc_explain_opts()
     {
-        explain_opt "-f" "<file>" "desc f"
+        debasher::explain_opt "-f" "<file>" "desc f"
     }
     DEBASHER_PROGRAM_OPT_IS_CMDLINE["cmdfileproc${DEBASHER_ASSOC_ARRAY_ELEM_SEP}-f"]=1
     declare -gA DEBASHER_OPT_LIST_cmdfileproc_0=(["-f"]="$(pwd)/input.txt")
@@ -574,7 +574,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain accepts a command-line flag given on the command line" {
     cmdflagproc_explain_opts()
     {
-        explain_flag "-v" "desc v"
+        debasher::explain_flag "-v" "desc v"
     }
     DEBASHER_PROGRAM_OPT_IS_CMDLINE["cmdflagproc${DEBASHER_ASSOC_ARRAY_ELEM_SEP}-v"]=1
     declare -gA DEBASHER_OPT_LIST_cmdflagproc_0=(["-v"]="")
@@ -589,7 +589,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain aborts when a command-line option is defined with a value of its own" {
     cmdownproc_explain_opts()
     {
-        explain_opt "-f" "<string>" "desc f"
+        debasher::explain_opt "-f" "<string>" "desc f"
     }
     DEBASHER_PROGRAM_OPT_IS_CMDLINE["cmdownproc${DEBASHER_ASSOC_ARRAY_ELEM_SEP}-f"]=1
     declare -gA DEBASHER_OPT_LIST_cmdownproc_0=(["-f"]="prefix_part1")
@@ -604,7 +604,7 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain aborts when a command-line option not given on the command line is defined anyway" {
     cmdmissproc_explain_opts()
     {
-        explain_opt "-t" "<int>" "desc t"
+        debasher::explain_opt "-t" "<int>" "desc t"
     }
     DEBASHER_PROGRAM_OPT_IS_CMDLINE["cmdmissproc${DEBASHER_ASSOC_ARRAY_ELEM_SEP}-t"]=1
     declare -gA DEBASHER_OPT_LIST_cmdmissproc_0=(["-t"]="/some/fifo")
@@ -619,12 +619,12 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain aborts when identify_cmdline_opts marks an option that explain_opts does not declare" {
     strayproc_explain_opts()
     {
-        explain_opt "-n" "<int>" "desc n"
+        debasher::explain_opt "-n" "<int>" "desc n"
     }
     strayproc_identify_cmdline_opts()
     {
-        opt_is_cmdline "-n"
-        opt_is_cmdline "-value"
+        debasher::opt_is_cmdline "-n"
+        debasher::opt_is_cmdline "-value"
     }
     declare -gA DEBASHER_OPT_LIST_strayproc_0=(["-n"]="3")
     DEBASHER_PROGRAM_PROCESSES["strayproc"]=1
@@ -639,12 +639,12 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain does not warn about an optional command-line option left out of the tasks" {
     cmdoptproc_explain_opts()
     {
-        explain_opt "-n" "<int>" "defined only if given"
-        explain_opt "-id" "<int>" "task id"
+        debasher::explain_opt "-n" "<int>" "defined only if given"
+        debasher::explain_opt "-id" "<int>" "task id"
     }
     cmdoptproc_identify_cmdline_opts()
     {
-        opt_is_non_mandatory_cmdline "-n"
+        debasher::opt_is_non_mandatory_cmdline "-n"
     }
     declare -gA DEBASHER_OPT_LIST_cmdoptproc_0=(["-id"]="0")
     DEBASHER_PROGRAM_PROCESSES["cmdoptproc"]=1
@@ -658,11 +658,11 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain does not warn about a mandatory command-line flag left out of the tasks" {
     cmdflagoutproc_explain_opts()
     {
-        explain_flag "-v" "defined only if given"
+        debasher::explain_flag "-v" "defined only if given"
     }
     cmdflagoutproc_identify_cmdline_opts()
     {
-        opt_is_cmdline "-v"
+        debasher::opt_is_cmdline "-v"
     }
     declare -gA DEBASHER_OPT_LIST_cmdflagoutproc_0=()
     DEBASHER_PROGRAM_PROCESSES["cmdflagoutproc"]=1
@@ -676,12 +676,12 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain warns about a mandatory command-line option left out of the tasks, and suggests a task shaping option" {
     cmdshapeproc_explain_opts()
     {
-        explain_opt "-n" "<int>" "number of tasks"
-        explain_opt "-id" "<int>" "task id"
+        debasher::explain_opt "-n" "<int>" "number of tasks"
+        debasher::explain_opt "-id" "<int>" "task id"
     }
     cmdshapeproc_identify_cmdline_opts()
     {
-        opt_is_cmdline "-n"
+        debasher::opt_is_cmdline "-n"
     }
     declare -gA DEBASHER_OPT_LIST_cmdshapeproc_0=(["-id"]="0")
     DEBASHER_PROGRAM_PROCESSES["cmdshapeproc"]=1
@@ -703,8 +703,8 @@ setup() {
 @test "debasher::_get_task_shaping_opt_names collects the names that explain_task_shaping_opts declares" {
     shapenamesproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
-        explain_task_shaping_opt "-pref" "<string>" "prefix of the files"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-pref" "<string>" "prefix of the files"
     }
 
     local -A shaping=()
@@ -723,11 +723,11 @@ setup() {
 @test "debasher::_get_explained_opt_names leaves out the task shaping options" {
     mixedproc_explain_opts()
     {
-        explain_opt "-id" "<int>" "task id"
+        debasher::explain_opt "-id" "<int>" "task id"
     }
     mixedproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     mixedproc_explain_task_shaping_opts
 
@@ -740,7 +740,7 @@ setup() {
 @test "debasher::_check_task_shaping_opts_given accepts a task shaping option given on the command line" {
     givenproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     local cmdline=$(debasher::_serialize_args "debasher_exec" "-w" "3")
 
@@ -752,7 +752,7 @@ setup() {
 @test "debasher::_check_task_shaping_opts_given refuses a task shaping option missing from the command line" {
     missingproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     local cmdline=$(debasher::_serialize_args "debasher_exec" "-x" "3")
 
@@ -764,11 +764,11 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain accepts a task shaping option that no task receives" {
     shapeokproc_explain_opts()
     {
-        explain_opt "-id" "<int>" "task id"
+        debasher::explain_opt "-id" "<int>" "task id"
     }
     shapeokproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     declare -gA DEBASHER_OPT_LIST_shapeokproc_0=(["-id"]="0")
     DEBASHER_PROGRAM_PROCESSES["shapeokproc"]=1
@@ -782,11 +782,11 @@ setup() {
 @test "debasher::_check_opt_names_vs_explain aborts when an option is declared both in explain_opts and as a task shaping option" {
     shapebothproc_explain_opts()
     {
-        explain_opt "-w" "<int>" "number of workers"
+        debasher::explain_opt "-w" "<int>" "number of workers"
     }
     shapebothproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     declare -gA DEBASHER_OPT_LIST_shapebothproc_0=()
     DEBASHER_PROGRAM_PROCESSES["shapebothproc"]=1
@@ -804,11 +804,11 @@ setup() {
     }
     shapemarkproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     shapemarkproc_identify_cmdline_opts()
     {
-        opt_is_cmdline "-w"
+        debasher::opt_is_cmdline "-w"
     }
     declare -gA DEBASHER_OPT_LIST_shapemarkproc_0=()
     DEBASHER_PROGRAM_PROCESSES["shapemarkproc"]=1
@@ -827,7 +827,7 @@ setup() {
     }
     shapedefproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "number of workers"
     }
     declare -gA DEBASHER_OPT_LIST_shapedefproc_0=(["-w"]="3")
     DEBASHER_PROGRAM_PROCESSES["shapedefproc"]=1
@@ -861,8 +861,8 @@ record_definition() {
     local optlist=""
 
     echo "${processname}" >> "${BATS_TEST_TMPDIR}/order"
-    define_opt "-id" "${task_idx}" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-id" "${task_idx}" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 @test "debasher::_define_opts_for_program_processes defines every process without an option generator before any with one" {

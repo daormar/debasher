@@ -33,34 +33,34 @@ EOF
     chmod +x "${DOCKER}"
 }
 
-@test "pull_docker_img leaves a present image alone" {
+@test "debasher::pull_docker_img leaves a present image alone" {
     touch "${FAKE_IMGS}/library_hello-world"
 
-    run pull_docker_img library/hello-world
+    run debasher::pull_docker_img library/hello-world
 
     [ "${status}" -eq 0 ]
     ! grep -q "^pull" "${DOCKER_CALLS}" || false
 }
 
-@test "pull_docker_img pulls a missing image" {
-    run pull_docker_img library/hello-world
+@test "debasher::pull_docker_img pulls a missing image" {
+    run debasher::pull_docker_img library/hello-world
 
     [ "${status}" -eq 0 ]
     grep -qx "pull library/hello-world" "${DOCKER_CALLS}"
 }
 
-@test "pull_docker_img fails when the pull fails" {
+@test "debasher::pull_docker_img fails when the pull fails" {
     export FAKE_PULL_STATUS=1
 
-    run pull_docker_img library/hello-world
+    run debasher::pull_docker_img library/hello-world
 
     [ "${status}" -eq 1 ]
 }
 
-@test "pull_docker_img fails with its message when configure found no docker" {
+@test "debasher::pull_docker_img fails with its message when configure found no docker" {
     DOCKER="no"
 
-    run pull_docker_img library/hello-world
+    run debasher::pull_docker_img library/hello-world
 
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"docker was not found"* ]]

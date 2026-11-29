@@ -68,7 +68,7 @@ setup() {
 @test "debasher::_resolve_program_type invokes the module's _program_type method and applies its declared type" {
     residentmod_program_type()
     {
-        program_type "resident"
+        debasher::program_type "resident"
     }
 
     debasher::_resolve_program_type "/tmp/residentmod.sh"
@@ -78,7 +78,7 @@ setup() {
 @test "debasher::_resolve_program_type does not resolve a same-named sibling module's method" {
     othermod_program_type()
     {
-        program_type "resident"
+        debasher::program_type "resident"
     }
 
     debasher::_resolve_program_type "/tmp/notother.sh"
@@ -280,11 +280,11 @@ prepare_add_process() {
     REALPATH="$(command -v realpath)"
 }
 
-@test "add_debasher_seq_process registers a sequential process apart from the processes of the program" {
+@test "debasher::add_debasher_seq_process registers a sequential process apart from the processes of the program" {
     prepare_add_process
     seqstep() { echo "seq step $*"; }
 
-    add_debasher_seq_process seqstep "cpus=2;mem=64"
+    debasher::add_debasher_seq_process seqstep "cpus=2;mem=64"
 
     [ "${DEBASHER_SEQ_PROCESSES[seqstep]}" = "${DEBASHER_REGULAR_PROCESS_TYPE}" ]
     [ -z "${DEBASHER_PROGRAM_PROCESSES[seqstep]+x}" ]
@@ -294,7 +294,7 @@ prepare_add_process() {
     [ "${DEBASHER_PROCESS_PFILE_DIR[seqstep]}" = "${BATS_TEST_TMPDIR}" ]
 }
 
-@test "add_debasher_seq_process turns a heredoc into a function" {
+@test "debasher::add_debasher_seq_process turns a heredoc into a function" {
     prepare_add_process
     seqpy_heredoc_py() {
         cat <<'PYEOF'
@@ -303,68 +303,68 @@ print("python step " + sys.argv[1])
 PYEOF
     }
 
-    add_debasher_seq_process seqpy ""
+    debasher::add_debasher_seq_process seqpy ""
 
     [ "${DEBASHER_SEQ_PROCESSES[seqpy]}" = "${DEBASHER_HEREDOC_PROCESS_TYPE}" ]
     [ "$(seqpy 7)" = "python step 7" ]
 }
 
-@test "add_debasher_seq_process turns an alias, with its option map, into a function" {
+@test "debasher::add_debasher_seq_process turns an alias, with its option map, into a function" {
     prepare_add_process
     target() { echo "target $*"; }
 
-    add_debasher_seq_process seqalias "" "alias=target;alias_opt_map=-a:-b"
+    debasher::add_debasher_seq_process seqalias "" "alias=target;alias_opt_map=-a:-b"
 
     [ "${DEBASHER_SEQ_PROCESSES[seqalias]}" = "${DEBASHER_ALIAS_PROCESS_TYPE}" ]
     [ "$(seqalias -a 1)" = "target -b 1" ]
 }
 
-@test "add_debasher_seq_process resolves an external alias against the directory of the module that adds it" {
+@test "debasher::add_debasher_seq_process resolves an external alias against the directory of the module that adds it" {
     prepare_add_process
     printf 'echo "external $1"\n' > "${BATS_TEST_TMPDIR}/ext.sh"
 
-    add_debasher_seq_process seqext "" "ext_alias=ext.sh"
+    debasher::add_debasher_seq_process seqext "" "ext_alias=ext.sh"
 
     [ "${DEBASHER_SEQ_PROCESSES[seqext]}" = "${DEBASHER_EXT_ALIAS_PROCESS_TYPE}" ]
     [ "$(seqext 3)" = "external 3" ]
 }
 
-@test "add_debasher_seq_process refuses the specifications that only a scheduled process can use" {
+@test "debasher::add_debasher_seq_process refuses the specifications that only a scheduled process can use" {
     prepare_add_process
     seqstep() { :; }
 
-    run add_debasher_seq_process seqstep "" "processdeps=afterok:other"
+    run debasher::add_debasher_seq_process seqstep "" "processdeps=afterok:other"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"cannot have the additional specification processdeps"* ]]
 
-    run add_debasher_seq_process seqstep "" "force=yes"
+    run debasher::add_debasher_seq_process seqstep "" "force=yes"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"cannot have the additional specification force"* ]]
 
-    run add_debasher_seq_process seqstep "throttle=2"
+    run debasher::add_debasher_seq_process seqstep "throttle=2"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"cannot have the computational specification throttle"* ]]
 
-    run add_debasher_seq_process seqstep "cpus=1;mem=32,64"
+    run debasher::add_debasher_seq_process seqstep "cpus=1;mem=32,64"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"list of values for mem"* ]]
 
-    run add_debasher_seq_process seqstep "time=00:01:00,00:02:00"
+    run debasher::add_debasher_seq_process seqstep "time=00:01:00,00:02:00"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"list of values for time"* ]]
 }
 
-@test "add_debasher_seq_process accepts the schedulers BUILTIN and SLURM in sched, and refuses any other" {
+@test "debasher::add_debasher_seq_process accepts the schedulers BUILTIN and SLURM in sched, and refuses any other" {
     prepare_add_process
     builtinstep() { :; }
     slurmstep() { :; }
     badstep() { :; }
 
-    add_debasher_seq_process builtinstep "" "sched=BUILTIN"
-    add_debasher_seq_process slurmstep "" "sched=SLURM"
+    debasher::add_debasher_seq_process builtinstep "" "sched=BUILTIN"
+    debasher::add_debasher_seq_process slurmstep "" "sched=SLURM"
     [ "$(debasher::_extract_sched_from_process_spec "${DEBASHER_SEQ_PROCESS_SPEC[slurmstep]}")" = "SLURM" ]
 
-    run add_debasher_seq_process badstep "" "sched=PBS"
+    run debasher::add_debasher_seq_process badstep "" "sched=PBS"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"gives the scheduler PBS in sched"* ]]
 }
@@ -374,85 +374,85 @@ PYEOF
     plainstep() { :; }
     slurmstep() { :; }
 
-    add_debasher_seq_process plainstep "" "sched=BUILTIN"
+    debasher::add_debasher_seq_process plainstep "" "sched=BUILTIN"
     [ -z "$(debasher::_get_slurm_seq_process)" ]
 
-    add_debasher_seq_process slurmstep "" "sched=SLURM"
+    debasher::add_debasher_seq_process slurmstep "" "sched=SLURM"
     [ "$(debasher::_get_slurm_seq_process)" = "slurmstep" ]
 }
 
-@test "add_debasher_process refuses sched, which only a sequential process has" {
+@test "debasher::add_debasher_process refuses sched, which only a sequential process has" {
     prepare_add_process
     proc() { :; }
     proc_explain_opts() { :; }
 
-    run add_debasher_process proc "cpus=1 mem=32 time=00:01:00" "sched=SLURM"
+    run debasher::add_debasher_process proc "cpus=1 mem=32 time=00:01:00" "sched=SLURM"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"cannot have the additional specification sched"* ]]
 }
 
-@test "add_debasher_seq_process refuses a name that a process or a sequential process already has" {
+@test "debasher::add_debasher_seq_process refuses a name that a process or a sequential process already has" {
     prepare_add_process
     first() { :; }
     first_explain_opts() { :; }
     second() { :; }
     second_explain_opts() { :; }
 
-    add_debasher_process first "cpus=1;mem=32;time=00:01:00"
-    run add_debasher_seq_process first ""
+    debasher::add_debasher_process first "cpus=1;mem=32;time=00:01:00"
+    run debasher::add_debasher_seq_process first ""
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"has already been defined"* ]]
 
-    add_debasher_seq_process second ""
-    run add_debasher_process second "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_seq_process second ""
+    run debasher::add_debasher_process second "cpus=1;mem=32;time=00:01:00"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"has already been defined"* ]]
-    run add_debasher_seq_process second ""
+    run debasher::add_debasher_seq_process second ""
     [ "${status}" -eq 1 ]
 }
 
-@test "add_debasher_seq_process refuses a name with no function, and an invalid name" {
+@test "debasher::add_debasher_seq_process refuses a name with no function, and an invalid name" {
     prepare_add_process
 
-    run add_debasher_seq_process nofunc ""
+    run debasher::add_debasher_seq_process nofunc ""
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"has not a function implementing it"* ]]
 
-    run add_debasher_seq_process "bad-name" ""
+    run debasher::add_debasher_seq_process "bad-name" ""
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"not valid"* ]]
 }
 
-@test "add_debasher_process refuses a process with no method that declares its options" {
+@test "debasher::add_debasher_process refuses a process with no method that declares its options" {
     prepare_add_process
     noexplain() { :; }
 
-    run add_debasher_process noexplain "cpus=1;mem=32;time=00:01:00"
+    run debasher::add_debasher_process noexplain "cpus=1;mem=32;time=00:01:00"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"has no noexplain_explain_opts method"* ]]
 }
 
-@test "add_debasher_process refuses a process that defines _outdir_basename, which the engine no longer takes" {
+@test "debasher::add_debasher_process refuses a process that defines _outdir_basename, which the engine no longer takes" {
     prepare_add_process
     proc() { :; }
     proc_explain_opts() { :; }
     proc_outdir_basename() { echo "proc_out"; }
 
-    run add_debasher_process proc "cpus=1;mem=32;time=00:01:00"
+    run debasher::add_debasher_process proc "cpus=1;mem=32;time=00:01:00"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"process proc defines proc_outdir_basename, which DeBasher does not take: the output directory of a process is always named after the process. Remove the method."* ]]
     [ "$(debasher::_get_num_processes)" -eq 0 ]
 }
 
-@test "add_debasher_process accepts _explain_opts, or the older _explain_cmdline_opts" {
+@test "debasher::add_debasher_process accepts _explain_opts, or the older _explain_cmdline_opts" {
     prepare_add_process
     modern() { :; }
     modern_explain_opts() { :; }
     legacy() { :; }
     legacy_explain_cmdline_opts() { :; }
 
-    add_debasher_process modern "cpus=1;mem=32;time=00:01:00"
-    add_debasher_process legacy "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process modern "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process legacy "cpus=1;mem=32;time=00:01:00"
     [ "$(debasher::_get_num_processes)" -eq 2 ]
 }
 
@@ -467,7 +467,7 @@ PYEOF
     rproc_heredoc_r() { echo 'cat("hi\n")'; }
     rproc_explain_opts() { :; }
 
-    add_debasher_process rproc "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process rproc "cpus=1;mem=32;time=00:01:00"
 
     [ "${DEBASHER_PROGRAM_PROCESSES[rproc]}" = "${DEBASHER_HEREDOC_PROCESS_TYPE}" ]
     run rproc
@@ -480,7 +480,7 @@ PYEOF
     printf 'cat("hi\\n")\n' > "${BATS_TEST_TMPDIR}/hello.R"
     rext_explain_opts() { :; }
 
-    add_debasher_process rext "cpus=1;mem=32;time=00:01:00" "ext_alias=hello.R"
+    debasher::add_debasher_process rext "cpus=1;mem=32;time=00:01:00" "ext_alias=hello.R"
 
     [ "${DEBASHER_PROGRAM_PROCESSES[rext]}" = "${DEBASHER_EXT_ALIAS_PROCESS_TYPE}" ]
     [ "${DEBASHER_PROCESS_EXT_ALIAS_FILES[rext]}" = "$(realpath "${BATS_TEST_TMPDIR}/hello.R")" ]
@@ -494,7 +494,7 @@ PYEOF
     : > "${BATS_TEST_TMPDIR}/tool.xyz"
     xext_explain_opts() { :; }
 
-    run add_debasher_process xext "cpus=1;mem=32;time=00:01:00" "ext_alias=tool.xyz"
+    run debasher::add_debasher_process xext "cpus=1;mem=32;time=00:01:00" "ext_alias=tool.xyz"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"no suitable interpreter was found"* ]]
 }
@@ -508,11 +508,11 @@ PYEOF
     pyproc_heredoc_py() { echo 'print("hi")'; }
     pyproc_explain_opts() { :; }
 
-    add_debasher_process pyproc "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process pyproc "cpus=1;mem=32;time=00:01:00"
     debasher::_check_process_interpreters
 
-    add_debasher_process rproc "cpus=1;mem=32;time=00:01:00"
-    add_debasher_process ralias "cpus=1;mem=32;time=00:01:00" "alias=rproc"
+    debasher::add_debasher_process rproc "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process ralias "cpus=1;mem=32;time=00:01:00" "alias=rproc"
     run debasher::_check_process_interpreters
     [ "${status}" -eq 1 ]
     [ "${#lines[@]}" -eq 2 ]
@@ -521,35 +521,35 @@ PYEOF
     [[ "${lines[1]}" == *"./configure RSCRIPT=<path>"* ]]
 }
 
-@test "add_debasher_seq_process needs no method that declares options" {
+@test "debasher::add_debasher_seq_process needs no method that declares options" {
     prepare_add_process
     seqstep() { :; }
 
-    add_debasher_seq_process seqstep ""
+    debasher::add_debasher_seq_process seqstep ""
     [ -n "${DEBASHER_SEQ_PROCESSES[seqstep]+x}" ]
 }
 
-@test "add_debasher_seq_process refuses a sequential process in a resident program" {
+@test "debasher::add_debasher_seq_process refuses a sequential process in a resident program" {
     prepare_add_process
     seqstep() { :; }
     DEBASHER_PROGRAM_TYPE="${DEBASHER_PROGRAM_TYPE_RESIDENT}"
 
-    run add_debasher_seq_process seqstep ""
+    run debasher::add_debasher_seq_process seqstep ""
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"cannot be added to a 'resident' program"* ]]
 }
 
-@test "add_debasher_process refuses a name that holds the mangled namespace separator" {
+@test "debasher::add_debasher_process refuses a name that holds the mangled namespace separator" {
     prepare_add_process
     a__NSSEP__b() { :; }
     a__NSSEP__b_explain_opts() { :; }
 
-    run add_debasher_process "a__NSSEP__b" "cpus=1;mem=32;time=00:01:00"
+    run debasher::add_debasher_process "a__NSSEP__b" "cpus=1;mem=32;time=00:01:00"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"contains the reserved marker '__NSSEP__'"* ]]
 }
 
-@test "add_debasher_process refuses a process beyond the maximum number of processes" {
+@test "debasher::add_debasher_process refuses a process beyond the maximum number of processes" {
     prepare_add_process
     DEBASHER_MAX_NUM_PROCESSES=2
     local name
@@ -557,39 +557,39 @@ PYEOF
         eval "${name}() { :; }; ${name}_explain_opts() { :; }"
     done
 
-    add_debasher_process p1 "cpus=1;mem=32;time=00:01:00"
-    add_debasher_process p2 "cpus=1;mem=32;time=00:01:00"
-    run add_debasher_process p3 "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process p1 "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process p2 "cpus=1;mem=32;time=00:01:00"
+    run debasher::add_debasher_process p3 "cpus=1;mem=32;time=00:01:00"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"Maximum number of processes (2) exceeded"* ]]
 }
 
-@test "add_debasher_process refuses an option map that is malformed, maps a name twice or has no alias" {
+@test "debasher::add_debasher_process refuses an option map that is malformed, maps a name twice or has no alias" {
     prepare_add_process
     target() { :; }
     myalias_explain_opts() { :; }
     plain() { :; }
     plain_explain_opts() { :; }
 
-    run add_debasher_process myalias "cpus=1;mem=32;time=00:01:00" "alias=target;alias_opt_map=-a"
+    run debasher::add_debasher_process myalias "cpus=1;mem=32;time=00:01:00" "alias=target;alias_opt_map=-a"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"entry '-a' for process myalias is not of the form OLD:NEW"* ]]
 
-    run add_debasher_process myalias "cpus=1;mem=32;time=00:01:00" "alias=target;alias_opt_map=-a:-b,-a:-c"
+    run debasher::add_debasher_process myalias "cpus=1;mem=32;time=00:01:00" "alias=target;alias_opt_map=-a:-b,-a:-c"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"maps '-a' more than once"* ]]
 
-    run add_debasher_process plain "cpus=1;mem=32;time=00:01:00" "alias_opt_map=-a:-b"
+    run debasher::add_debasher_process plain "cpus=1;mem=32;time=00:01:00" "alias_opt_map=-a:-b"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"alias_opt_map given for process plain without an alias or ext_alias attribute"* ]]
 }
 
-@test "add_debasher_process warns of an external alias given by an absolute path" {
+@test "debasher::add_debasher_process warns of an external alias given by an absolute path" {
     prepare_add_process
     printf 'echo "external $1"\n' > "${BATS_TEST_TMPDIR}/ext.sh"
     extabs_explain_opts() { :; }
 
-    run add_debasher_process extabs "cpus=1;mem=32;time=00:01:00" "ext_alias=${BATS_TEST_TMPDIR}/ext.sh"
+    run debasher::add_debasher_process extabs "cpus=1;mem=32;time=00:01:00" "ext_alias=${BATS_TEST_TMPDIR}/ext.sh"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"uses an absolute path (${BATS_TEST_TMPDIR}/ext.sh)"* ]]
 }
@@ -600,29 +600,29 @@ PYEOF
     pytarget_explain_opts() { :; }
     pyalias_explain_opts() { :; }
 
-    run add_debasher_process pyalias "cpus=1;mem=32;time=00:01:00" "alias=pytarget"
+    run debasher::add_debasher_process pyalias "cpus=1;mem=32;time=00:01:00" "alias=pytarget"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"alias pytarget for process pyalias has not a function implementing it"* ]]
 
-    add_debasher_process pytarget "cpus=1;mem=32;time=00:01:00"
-    add_debasher_process pyalias "cpus=1;mem=32;time=00:01:00" "alias=pytarget"
+    debasher::add_debasher_process pytarget "cpus=1;mem=32;time=00:01:00"
+    debasher::add_debasher_process pyalias "cpus=1;mem=32;time=00:01:00" "alias=pytarget"
     [ "${DEBASHER_PROCESS_ALIAS_TARGETS[pyalias]}" = "pytarget" ]
 }
 
-@test "add_debasher_program refuses a module that is not loaded" {
+@test "debasher::add_debasher_program refuses a module that is not loaded" {
     prepare_add_process
     declare -ga DEBASHER_PROGRAM_MODULES=()
 
-    run add_debasher_program "debasher_nosuch"
+    run debasher::add_debasher_program "debasher_nosuch"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"module debasher_nosuch, which is not loaded; load it first with debasher::load_debasher_module"* ]]
 }
 
-@test "add_debasher_program refuses a loaded module without a program method" {
+@test "debasher::add_debasher_program refuses a loaded module without a program method" {
     prepare_add_process
     declare -ga DEBASHER_PROGRAM_MODULES=("${BATS_TEST_TMPDIR}/debasher_noprog.sh")
 
-    run add_debasher_program "debasher_noprog"
+    run debasher::add_debasher_program "debasher_noprog"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"has no debasher_noprog_program method defining its program"* ]]
 }

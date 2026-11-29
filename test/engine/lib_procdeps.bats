@@ -434,7 +434,7 @@ setup() {
     run debasher::_check_fifos_read_alike
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"Error: the fifos that process p defines through -outf are read inside the program for tasks 0-1, 3 but not for task 2, whose owner would block waiting for a reader"* ]]
-    [[ "${output}" == *"define_opt_from_proc_out"* ]]
+    [[ "${output}" == *"debasher::define_opt_from_proc_out"* ]]
 }
 
 @test "debasher::_check_fifos_read_alike tells the fifos of an array apart by the option that defines them" {

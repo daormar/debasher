@@ -45,15 +45,15 @@ init_program() {
 
 # --- The task whose options are being defined ------------------------------
 
-@test "define_value_desc_opt names the value descriptor after the task of an array" {
+@test "debasher::define_value_desc_opt names the value descriptor after the task of an array" {
     init_program
     valproc_define_opts()
     {
         local idx
         for idx in 0 1; do
             local optlist=""
-            define_value_desc_opt "-outv" optlist || return 1
-            save_opt_list optlist
+            debasher::define_value_desc_opt "-outv" optlist || return 1
+            debasher::save_opt_list optlist
         done
     }
     set +e
@@ -74,9 +74,9 @@ init_program() {
     {
         local task_idx=$5
         local optlist=""
-        define_fifo_opt "-outf" "genproc_out_${task_idx}" optlist || return 1
-        define_value_desc_opt "-outv" optlist || return 1
-        define_opt_from_process_outdir "-outd" optlist --subdir "part${task_idx}" || return 1
+        debasher::define_fifo_opt "-outf" "genproc_out_${task_idx}" optlist || return 1
+        debasher::define_value_desc_opt "-outv" optlist || return 1
+        debasher::define_opt_from_process_outdir "-outd" optlist --subdir "part${task_idx}" || return 1
         genproc_optlist=${optlist}
     }
 
@@ -90,14 +90,14 @@ init_program() {
     [ -z "${DEBASHER_GENERATING_TASK_IDX:-}" ]
 }
 
-@test "define_fifo_opt_generator is define_fifo_opt, and ignores the task index it is given" {
+@test "debasher::define_fifo_opt_generator is debasher::define_fifo_opt, and ignores the task index it is given" {
     init_program
     declare -gA DEBASHER_PROGRAM_FIFOS DEBASHER_FIFO_READERS DEBASHER_FIFO_MIRRORED
     declare -gA DEBASHER_FIFO_KINDS DEBASHER_FIFO_OWNER_OPTS
     oldgen_generate_opts()
     {
         local optlist=""
-        define_fifo_opt_generator "-outf" "oldgen_out" 7 optlist || return 1
+        debasher::define_fifo_opt_generator "-outf" "oldgen_out" 7 optlist || return 1
     }
 
     debasher::_call_generate_opts oldgen_generate_opts "" "" "oldgen" "" 2
@@ -123,7 +123,7 @@ init_paths() {
     mkdir ref
 }
 
-@test "define_cmdline_indir_opt takes a directory and makes its path absolute" {
+@test "debasher::define_cmdline_indir_opt takes a directory and makes its path absolute" {
     init_paths
     local optlist=""
 
@@ -132,7 +132,7 @@ init_paths() {
     [[ "${optlist}" == *"${BATS_TEST_TMPDIR}/ref"* ]]
 }
 
-@test "define_cmdline_indir_opt refuses a file, and define_cmdline_infile_opt a directory" {
+@test "debasher::define_cmdline_indir_opt refuses a file, and debasher::define_cmdline_infile_opt a directory" {
     init_paths
     local optlist=""
 
@@ -145,7 +145,7 @@ init_paths() {
     [[ "${output}" == *"file ref does not exist (-inf option)"* ]]
 }
 
-@test "define_cmdline_indir_opt_if_given defines nothing when the option is not given, and checks it when it is" {
+@test "debasher::define_cmdline_indir_opt_if_given defines nothing when the option is not given, and checks it when it is" {
     init_paths
     local optlist=""
 
@@ -165,7 +165,7 @@ init_paths() {
     [ "${status}" -ne 0 ]
 }
 
-@test "define_indir_opt resolves a relative directory against the directory of the module, and refuses a file" {
+@test "debasher::define_indir_opt resolves a relative directory against the directory of the module, and refuses a file" {
     init_paths
     declare -gA DEBASHER_PROCESS_PFILE_DIR
     DEBASHER_PROCESS_PFILE_DIR["proc"]="${BATS_TEST_TMPDIR}"
@@ -191,16 +191,16 @@ init_paths() {
     [ "${status}" -ne 0 ]
 }
 
-@test "save_opt_list keeps a negative value, an empty value, and a flag given last" {
+@test "debasher::save_opt_list keeps a negative value, an empty value, and a flag given last" {
     declare -gA DEBASHER_PROCESS_OPT_LIST_LEN=() DEBASHER_OUT_VALUE_TO_PROCESSES=()
     DEBASHER_PROGRAM_OUTDIR="${BATS_TEST_TMPDIR}"
     valproc_define_opts()
     {
         local optlist=""
-        define_opt "-n" "-5" optlist || return 1
-        define_opt "-e" "" optlist || return 1
-        define_flag "-f" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-n" "-5" optlist || return 1
+        debasher::define_opt "-e" "" optlist || return 1
+        debasher::define_flag "-f" optlist || return 1
+        debasher::save_opt_list optlist
     }
     set +e
     valproc_define_opts "" "" valproc "${BATS_TEST_TMPDIR}"
@@ -257,13 +257,13 @@ init_paths() {
     [ -z "${optlist}" ]
 }
 
-@test "define_value_desc_opt refuses an option that is not an output option" {
+@test "debasher::define_value_desc_opt refuses an option that is not an output option" {
     init_program
     vdin_define_opts()
     {
         local optlist=""
-        define_value_desc_opt "-inv" optlist || return 1
-        save_opt_list optlist
+        debasher::define_value_desc_opt "-inv" optlist || return 1
+        debasher::save_opt_list optlist
     }
     run vdin_define_opts
     [ "${status}" -ne 0 ]
@@ -316,7 +316,7 @@ init_paths() {
     ! debasher::_check_opt_given_memoiz "${second}" -s
 }
 
-@test "define_cmdline_flag_if_given finds a flag next to values with blanks, and prints nothing" {
+@test "debasher::define_cmdline_flag_if_given finds a flag next to values with blanks, and prints nothing" {
     local cmdline
     cmdline=$(debasher::_serialize_args prog -s "a  b" -e "" -f)
     local optlist=""
@@ -350,7 +350,7 @@ init_paths() {
     declare -gA DEBASHER_PROGRAM_CATEG_MAP=() DEBASHER_PROGRAM_OPT_IS_CMDLINE=()
     typedproc_explain_opts()
     {
-        explain_opt "-s" "<string>" "String to show"
+        debasher::explain_opt "-s" "<string>" "String to show"
     }
     typedproc_explain_opts
 
@@ -364,11 +364,11 @@ init_paths() {
     declare -gA DEBASHER_PROGRAM_OPT_IS_TASK_SHAPING=()
     listshapeproc_explain_opts()
     {
-        explain_opt "-id" "<int>" "task id"
+        debasher::explain_opt "-id" "<int>" "task id"
     }
     listshapeproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-w" "<int>" "Number of workers"
+        debasher::explain_task_shaping_opt "-w" "<int>" "Number of workers"
     }
     listshapeproc_explain_opts
     listshapeproc_explain_task_shaping_opts
@@ -378,7 +378,7 @@ init_paths() {
     [[ "${output}" != *"-id"* ]]
 }
 
-# --- define_fifo_opt in an array defined in a loop -----------------------
+# --- debasher::define_fifo_opt in an array defined in a loop ---------------
 
 @test "debasher::define_fifo_opt registers each fifo of an array defined in a loop as owned by its own task" {
     declare -gA DEBASHER_PROGRAM_FIFOS DEBASHER_FIFO_READERS DEBASHER_FIFO_MIRRORED
@@ -391,12 +391,12 @@ init_paths() {
         local idx
         for (( idx = 0; idx < 3; idx++ )); do
             local optlist=""
-            define_fifo_opt "-outf" "loopfifoproc_out_${idx}" optlist || return 1
-            save_opt_list optlist
+            debasher::define_fifo_opt "-outf" "loopfifoproc_out_${idx}" optlist || return 1
+            debasher::save_opt_list optlist
         done
     }
-    # save_opt_list relies on lookups that return 1 in the ordinary case (no
-    # option generator), which bats's errexit would treat as a failure.
+    # debasher::save_opt_list relies on lookups that return 1 in the ordinary
+    # case (no option generator), which bats's errexit would treat as a failure.
     set +e
     loopfifoproc_define_opts "" "" "loopfifoproc" "${BATS_TEST_TMPDIR}"
     local status=$?
@@ -411,7 +411,7 @@ init_paths() {
 
 # --- one owner per fifo --------------------------------------------------
 
-@test "define_fifo_opt refuses two tasks of an array that define fifos with the same name" {
+@test "debasher::define_fifo_opt refuses two tasks of an array that define fifos with the same name" {
     declare -gA DEBASHER_PROGRAM_FIFOS=() DEBASHER_FIFO_READERS=() DEBASHER_FIFO_MIRRORED=()
     declare -gA DEBASHER_FIFO_KINDS=() DEBASHER_FIFO_OWNER_OPTS=()
     declare -gA DEBASHER_PROCESS_OPT_LIST_LEN=() DEBASHER_OUT_VALUE_TO_PROCESSES=()
@@ -421,8 +421,8 @@ init_paths() {
         local idx
         for (( idx = 0; idx < 2; idx++ )); do
             local optlist=""
-            define_fifo_opt "-outf" "samename" optlist || return 1
-            save_opt_list optlist
+            debasher::define_fifo_opt "-outf" "samename" optlist || return 1
+            debasher::save_opt_list optlist
         done
     }
 
@@ -431,14 +431,14 @@ init_paths() {
     [[ "${output}" == *"fifo samename of process samefifo is defined by task 0 and by task 1"* ]]
 }
 
-@test "define_fifo_opt_generator may define the fifo of a task again, as a generator runs several times" {
+@test "debasher::define_fifo_opt_generator may define the fifo of a task again, as a generator runs several times" {
     declare -gA DEBASHER_PROGRAM_FIFOS=() DEBASHER_FIFO_READERS=() DEBASHER_FIFO_MIRRORED=()
     declare -gA DEBASHER_FIFO_KINDS=() DEBASHER_FIFO_OWNER_OPTS=()
     DEBASHER_PROGRAM_OUTDIR="${BATS_TEST_TMPDIR}"
     regen_generate_opts()
     {
         local optlist=""
-        define_fifo_opt_generator "-outf" "regen_$5" "$5" optlist || return 1
+        debasher::define_fifo_opt_generator "-outf" "regen_$5" "$5" optlist || return 1
     }
 
     regen_generate_opts "" "" regen "${BATS_TEST_TMPDIR}" 1
@@ -446,7 +446,7 @@ init_paths() {
     [ "${status}" -eq 0 ]
 }
 
-@test "define_fifo_opt refuses --mirror on an option that is not an output option" {
+@test "debasher::define_fifo_opt refuses --mirror on an option that is not an output option" {
     declare -gA DEBASHER_PROGRAM_FIFOS=() DEBASHER_FIFO_READERS=() DEBASHER_FIFO_MIRRORED=()
     declare -gA DEBASHER_FIFO_KINDS=() DEBASHER_FIFO_OWNER_OPTS=()
     declare -gA DEBASHER_PROCESS_OPT_LIST_LEN=()
@@ -454,7 +454,7 @@ init_paths() {
     mirrin_define_opts()
     {
         local optlist=""
-        define_fifo_opt "-inf" "watched" optlist --mirror || return 1
+        debasher::define_fifo_opt "-inf" "watched" optlist --mirror || return 1
     }
 
     run mirrin_define_opts "" "" mirrin "${BATS_TEST_TMPDIR}"
@@ -485,8 +485,8 @@ record_definition() {
     local optlist=""
 
     echo "${processname}" >> "${BATS_TEST_TMPDIR}/order"
-    define_opt "-id" "${task_idx}" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-id" "${task_idx}" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 @test "debasher::get_process_num_tasks gives an option generator the number of tasks of a process without one" {
@@ -500,7 +500,7 @@ record_definition() {
     }
     askinggenproc_generate_opts_size()
     {
-        get_process_num_tasks "countedarrproc"
+        debasher::get_process_num_tasks "countedarrproc"
     }
     askinggenproc_generate_opts()
     {
@@ -519,11 +519,11 @@ record_definition() {
     init_num_tasks_program "sizedgenproc" "gatherproc"
     sizedgenproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-n" "<int>" "number of tasks"
+        debasher::explain_task_shaping_opt "-n" "<int>" "number of tasks"
     }
     sizedgenproc_generate_opts_size()
     {
-        read_opt_value_from_line "$1" "-n"
+        debasher::read_opt_value_from_line "$1" "-n"
     }
     sizedgenproc_generate_opts()
     {
@@ -532,7 +532,7 @@ record_definition() {
     gatherproc_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "sizedgenproc") || return 1
+        n=$(debasher::get_process_num_tasks "sizedgenproc") || return 1
         echo "${n}" > "${BATS_TEST_TMPDIR}/gathered"
         record_definition "gatherproc" 0
     }
@@ -551,7 +551,7 @@ record_definition() {
     init_num_tasks_program "shapedgenproc" "gatherproc"
     shapedgenproc_explain_task_shaping_opts()
     {
-        explain_task_shaping_opt "-n" "<int>" "number of tasks"
+        debasher::explain_task_shaping_opt "-n" "<int>" "number of tasks"
     }
     shapedgenproc_generate_opts_size()
     {
@@ -565,7 +565,7 @@ record_definition() {
     gatherproc_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "shapedgenproc") || return 1
+        n=$(debasher::get_process_num_tasks "shapedgenproc") || return 1
         record_definition "gatherproc" 0
     }
 
@@ -590,7 +590,7 @@ define_asking_array_program() {
     askingarrproc_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "askedarrproc") || return 1
+        n=$(debasher::get_process_num_tasks "askedarrproc") || return 1
         echo "${n} ${DEBASHER_PROCESS_OPT_LIST_LEN["askedarrproc"]+defined}" > "${BATS_TEST_TMPDIR}/asked"
         record_definition "askingarrproc" 0
     }
@@ -634,7 +634,7 @@ define_asking_array_program() {
     askingemptyproc_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "emptyarrproc") || return 1
+        n=$(debasher::get_process_num_tasks "emptyarrproc") || return 1
         echo "${n}" >> "${BATS_TEST_TMPDIR}/asked"
         record_definition "askingemptyproc" 0
     }
@@ -656,13 +656,13 @@ define_asking_array_program() {
     cyclearra_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "cyclearrb") || return 1
+        n=$(debasher::get_process_num_tasks "cyclearrb") || return 1
         record_definition "cyclearra" 0
     }
     cyclearrb_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "cyclearra") || return 1
+        n=$(debasher::get_process_num_tasks "cyclearra") || return 1
         record_definition "cyclearrb" 0
     }
 
@@ -677,12 +677,12 @@ define_asking_array_program() {
     {
         record_definition "cyclemixarr" 0 || return 1
         local n
-        n=$(get_process_num_tasks "cyclemixgen") || return 1
+        n=$(debasher::get_process_num_tasks "cyclemixgen") || return 1
         record_definition "cyclemixarr" 1
     }
     cyclemixgen_generate_opts_size()
     {
-        get_process_num_tasks "cyclemixarr"
+        debasher::get_process_num_tasks "cyclemixarr"
     }
     cyclemixgen_generate_opts()
     {
@@ -704,13 +704,13 @@ define_asking_array_program() {
     sizedoncegen_generate_opts()
     {
         local n
-        n=$(get_process_num_tasks "askingbackproc") || return 1
+        n=$(debasher::get_process_num_tasks "askingbackproc") || return 1
         record_definition "sizedoncegen" "$5"
     }
     askingbackproc_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "sizedoncegen") || return 1
+        n=$(debasher::get_process_num_tasks "sizedoncegen") || return 1
         record_definition "askingbackproc" 0
     }
 
@@ -734,7 +734,7 @@ define_asking_array_program() {
     askingfailproc_define_opts()
     {
         local n
-        n=$(get_process_num_tasks "failingarrproc") || return 1
+        n=$(debasher::get_process_num_tasks "failingarrproc") || return 1
         record_definition "askingfailproc" 0
     }
 
@@ -800,7 +800,7 @@ define_asking_array_program() {
     init_num_tasks_program "cyclegena" "cyclegenb"
     cyclegena_generate_opts_size()
     {
-        get_process_num_tasks "cyclegenb"
+        debasher::get_process_num_tasks "cyclegenb"
     }
     cyclegena_generate_opts()
     {
@@ -808,7 +808,7 @@ define_asking_array_program() {
     }
     cyclegenb_generate_opts_size()
     {
-        get_process_num_tasks "cyclegena"
+        debasher::get_process_num_tasks "cyclegena"
     }
     cyclegenb_generate_opts()
     {
@@ -827,9 +827,9 @@ define_asking_array_program() {
     DEBASHER_PROGRAM_OUTDIR="${BATS_TEST_TMPDIR}"
     tagproc_define_opts() {
         local optlist=""
-        define_fifo_opt "-trigger" "tagproc_trigger" optlist --control
-        define_fifo_opt "-ext" "tagproc_ext" optlist --external
-        define_fifo_opt "-out" "tagproc_out" optlist
+        debasher::define_fifo_opt "-trigger" "tagproc_trigger" optlist --control
+        debasher::define_fifo_opt "-ext" "tagproc_ext" optlist --external
+        debasher::define_fifo_opt "-out" "tagproc_out" optlist
     }
     tagproc_define_opts
 
@@ -845,19 +845,19 @@ define_asking_array_program() {
     DEBASHER_PROGRAM_OUTDIR="${BATS_TEST_TMPDIR}"
     bothproc_define_opts() {
         local optlist=""
-        define_fifo_opt "-x" "bothproc_x" optlist --control --external
+        debasher::define_fifo_opt "-x" "bothproc_x" optlist --control --external
     }
     run bothproc_define_opts
     [ "${status}" -eq 1 ]
-    [[ "${output}" == *"define_fifo_opt: Error, a fifo takes at most one of --control and --external"* ]]
+    [[ "${output}" == *"debasher::define_fifo_opt: Error, a fifo takes at most one of --control and --external"* ]]
 
     unknownproc_define_opts() {
         local optlist=""
-        define_fifo_opt "-x" "unknownproc_x" optlist --bogus
+        debasher::define_fifo_opt "-x" "unknownproc_x" optlist --bogus
     }
     run unknownproc_define_opts
     [ "${status}" -eq 1 ]
-    [[ "${output}" == *"define_fifo_opt: Error, unknown flag --bogus"* ]]
+    [[ "${output}" == *"debasher::define_fifo_opt: Error, unknown flag --bogus"* ]]
 }
 
 # --- debasher::define_opt_from_proc_out ----------------------------------
@@ -907,7 +907,7 @@ define_asking_array_program() {
 # --- one value per option: a process with option lists and a generator ---
 
 # Defines the options of the one task of process "dupproc", each given as
-# the words of a call of define_opt
+# the words of a call of debasher::define_opt
 define_dupproc_opts() {
     declare -gA DEBASHER_PROCESS_OPT_LIST_LEN=() DEBASHER_OUT_VALUE_TO_PROCESSES=()
     DEBASHER_PROGRAM_OUTDIR="${BATS_TEST_TMPDIR}"
@@ -916,9 +916,9 @@ define_dupproc_opts() {
     {
         local optlist="" value
         for value in "${DUPPROC_VALUES[@]}"; do
-            define_opt "-c" "${value}" optlist || return 1
+            debasher::define_opt "-c" "${value}" optlist || return 1
         done
-        save_opt_list optlist
+        debasher::save_opt_list optlist
     }
     set +e
     dupproc_define_opts "" "" dupproc "${BATS_TEST_TMPDIR}"
@@ -948,9 +948,9 @@ define_dupproc_opts() {
     twoconn_define_opts()
     {
         local optlist=""
-        define_opt_from_proc_out "-inf" "prodone" "-outf" optlist || return 1
-        define_opt_from_proc_out "-inf" "prodtwo" "-outf" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt_from_proc_out "-inf" "prodone" "-outf" optlist || return 1
+        debasher::define_opt_from_proc_out "-inf" "prodtwo" "-outf" optlist || return 1
+        debasher::save_opt_list optlist
     }
     set +e
     twoconn_define_opts "" "" twoconn "${BATS_TEST_TMPDIR}"
@@ -966,9 +966,9 @@ define_dupproc_opts() {
     {
         local optlist="" value
         for value in "${DUPGEN_VALUES[@]}"; do
-            define_opt "-c" "${value}" optlist || return 1
+            debasher::define_opt "-c" "${value}" optlist || return 1
         done
-        save_opt_list optlist
+        debasher::save_opt_list optlist
     }
 
     run debasher::_gen_opts_for_process_and_task "" dupgen "${BATS_TEST_TMPDIR}" dupgen_generate_opts 0
@@ -981,7 +981,7 @@ define_dupproc_opts() {
     [[ "${output}" == *"Error: option -c for process dupgen was given multiple, conflicting values (x y)"* ]]
 }
 
-@test "define_opt refuses an option list variable whose name does not end in optlist" {
+@test "debasher::define_opt refuses an option list variable whose name does not end in optlist" {
     local mylist=""
     run debasher::define_opt "-a" "1" mylist
     [ "${status}" -ne 0 ]
@@ -996,9 +996,9 @@ define_dupproc_opts() {
     relout_define_opts()
     {
         local optlist=""
-        define_opt "-outrel" "rel.txt" optlist || return 1
-        define_opt "-outabs" "/data/abs.txt" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-outrel" "rel.txt" optlist || return 1
+        debasher::define_opt "-outabs" "/data/abs.txt" optlist || return 1
+        debasher::save_opt_list optlist
     }
     set +e
     relout_define_opts "" "" relout "${BATS_TEST_TMPDIR}"
@@ -1007,15 +1007,15 @@ define_dupproc_opts() {
     [[ -v DEBASHER_OUT_VALUE_TO_PROCESSES["/data/abs.txt"] ]]
 }
 
-@test "define_shared_dir is refused from the methods that define the options of a process" {
+@test "debasher::define_shared_dir is refused from the methods that define the options of a process" {
     declare -gA DEBASHER_PROGRAM_PROCESSES=(["shproc"]=1 ["shgen"]=1)
     shproc_define_opts()
     {
-        define_shared_dir "mine"
+        debasher::define_shared_dir "mine"
     }
     shgen_generate_opts()
     {
-        define_shared_dir "mine"
+        debasher::define_shared_dir "mine"
     }
     run shproc_define_opts
     [ "${status}" -ne 0 ]
@@ -1025,7 +1025,7 @@ define_dupproc_opts() {
     [[ "${output}" == *"only be called from a module's shared_dirs function"* ]]
 }
 
-@test "define_infile_opt refuses a file that does not exist and a directory" {
+@test "debasher::define_infile_opt refuses a file that does not exist and a directory" {
     init_paths
     declare -gA DEBASHER_PROCESS_PFILE_DIR
     DEBASHER_PROCESS_PFILE_DIR["proc"]="${BATS_TEST_TMPDIR}"
@@ -1040,7 +1040,7 @@ define_dupproc_opts() {
     [[ "${output}" == *"ref does not exist (-data option)"* ]]
 }
 
-@test "define_opt_from_proc_out refuses an output option as the option being defined" {
+@test "debasher::define_opt_from_proc_out refuses an output option as the option being defined" {
     local optlist=""
     run debasher::define_opt_from_proc_out "-outx" "prod" "-outf" optlist
     [ "${status}" -ne 0 ]
@@ -1125,11 +1125,11 @@ PY
     cd "${BATS_TEST_TMPDIR}/elsewhere"
 }
 
-@test "tasks_from_file builds the array from the elements that tasks(run) returns, spaces and all" {
+@test "debasher::tasks_from_file builds the array from the elements that tasks(run) returns, spaces and all" {
     init_py_files
     local array
 
-    tasks_from_file array "proc_tasks.py" "$(cmdline_of -w 2)" proc /outd/proc
+    debasher::tasks_from_file array "proc_tasks.py" "$(cmdline_of -w 2)" proc /outd/proc
 
     [ "${#array[@]}" -eq 4 ]
     [ "${array[0]}" = "sample 0" ]
@@ -1138,7 +1138,7 @@ PY
     [ "${array[3]}" = "/outd/proc" ]
 }
 
-@test "tasks_from_file fails, leaving no file behind, when the function fails, and when the file is missing" {
+@test "debasher::tasks_from_file fails, leaving no file behind, when the function fails, and when the file is missing" {
     init_py_files
     local array
     TMPDIR="${BATS_TEST_TMPDIR}/tmp"; mkdir -p "${TMPDIR}"; export TMPDIR
@@ -1154,10 +1154,10 @@ PY
     [[ "${output}" == *"the tasks file missing.py of process proc does not exist"* ]]
 }
 
-@test "num_tasks_from_file prints the number of tasks that tasks(run) returns, and refuses a list" {
+@test "debasher::num_tasks_from_file prints the number of tasks that tasks(run) returns, and refuses a list" {
     init_py_files
 
-    run num_tasks_from_file "proc_count.py" "$(cmdline_of -w 3)" proc /outd/proc
+    run debasher::num_tasks_from_file "proc_count.py" "$(cmdline_of -w 3)" proc /outd/proc
     [ "${status}" -eq 0 ]
     [ "${output}" = "6" ]
 
@@ -1166,17 +1166,17 @@ PY
     [[ "${output}" == *"not a number of tasks"* ]]
 }
 
-@test "skip_from_file returns 0 to skip the task, 1 to run it, and 2 when the function fails" {
+@test "debasher::skip_from_file returns 0 to skip the task, 1 to run it, and 2 when the function fails" {
     init_py_files
 
-    run skip_from_file proc "proc_skip.py" -idx 1
+    run debasher::skip_from_file proc "proc_skip.py" -idx 1
     [ "${status}" -eq 0 ]
-    run skip_from_file proc "proc_skip.py" -idx 2
+    run debasher::skip_from_file proc "proc_skip.py" -idx 2
     [ "${status}" -eq 1 ]
-    run skip_from_file proc "proc_skip.py" -idx 2 -fail
+    run debasher::skip_from_file proc "proc_skip.py" -idx 2 -fail
     [ "${status}" -eq 2 ]
     [[ "${output}" == *"ValueError: asked to fail"* ]]
-    run skip_from_file proc "missing.py" -idx 1
+    run debasher::skip_from_file proc "missing.py" -idx 1
     [ "${status}" -eq 2 ]
     [[ "${output}" == *"the skip file missing.py of process proc does not exist"* ]]
 }

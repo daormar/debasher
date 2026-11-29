@@ -96,11 +96,11 @@ EOM
     [ "${output}" = "[]" ]
 }
 
-# Runs seq_execute_slurm from a bash that has loaded the engine, with an
-# srun that records the script it is given and runs it here, so that no
-# Slurm is needed. $1 is the text that the step writes, or "fail" for a
-# step that fails. Leaves the path of the script in srun_arg and prints
-# the exit code of seq_execute_slurm.
+# Runs debasher::seq_execute_slurm from a bash that has loaded the engine, with
+# an srun that records the script it is given and runs it here, so that no Slurm
+# is needed. $1 is the text that the step writes, or "fail" for a step that
+# fails. Leaves the path of the script in srun_arg and prints the exit code of
+# debasher::seq_execute_slurm.
 run_seq_execute_slurm() {
     local outd="${BATS_TEST_TMPDIR}/out"
     mkdir -p "${outd}/__exec__"
@@ -122,12 +122,12 @@ EOS
             step() { [ "$1" = fail ] && return 1; echo "step $1" > "$2"; }
             DEBASHER_PROGRAM_OUTDIR="${OUTD}"
             debasher::_write_exec_context "$(debasher::_get_exec_context_fname "${OUTD}")"
-            seq_execute_slurm step "${STEP_ARG}" "${OUTD}/result.txt"
+            debasher::seq_execute_slurm step "${STEP_ARG}" "${OUTD}/result.txt"
             echo "rc=$?"
         '
 }
 
-@test "seq_execute_slurm runs a function of the program through srun, from the output directory" {
+@test "debasher::seq_execute_slurm runs a function of the program through srun, from the output directory" {
     run run_seq_execute_slurm hello
     [ "$status" -eq 0 ]
     [ "$output" = "rc=0" ]
@@ -140,7 +140,7 @@ EOS
     [ ! -e "${script}" ]
 }
 
-@test "seq_execute_slurm fails when the step fails, and removes its script" {
+@test "debasher::seq_execute_slurm fails when the step fails, and removes its script" {
     run run_seq_execute_slurm fail
     [ "$status" -eq 0 ]
     [ "$output" = "rc=1" ]
@@ -158,27 +158,27 @@ run_with_engine() {
         '
 }
 
-@test "is_step_done tells a step marked with mark_step_done from one that is not" {
-    run run_with_engine 'mark_step_done "${DIR}" 0_a.txt && is_step_done "${DIR}" 0_a.txt && ! is_step_done "${DIR}" 0_b.txt'
+@test "debasher::is_step_done tells a step marked with debasher::mark_step_done from one that is not" {
+    run run_with_engine 'debasher::mark_step_done "${DIR}" 0_a.txt && debasher::is_step_done "${DIR}" 0_a.txt && ! debasher::is_step_done "${DIR}" 0_b.txt'
     [ "$status" -eq 0 ]
     [ -f "${BATS_TEST_TMPDIR}/DEBASHER_STEP_DONE_0_a.txt" ]
 }
 
-@test "unmark_steps removes the markers whose ids start with the prefix, and nothing else" {
-    run run_with_engine 'RM=$(command -v rm); mark_step_done "${DIR}" a.txt_1 && mark_step_done "${DIR}" a.txt_2 && mark_step_done "${DIR}" ab.txt_1 && unmark_steps "${DIR}" a.txt_ && ! is_step_done "${DIR}" a.txt_1 && ! is_step_done "${DIR}" a.txt_2 && is_step_done "${DIR}" ab.txt_1 && unmark_steps "${DIR}" none_'
+@test "debasher::unmark_steps removes the markers whose ids start with the prefix, and nothing else" {
+    run run_with_engine 'RM=$(command -v rm); debasher::mark_step_done "${DIR}" a.txt_1 && debasher::mark_step_done "${DIR}" a.txt_2 && debasher::mark_step_done "${DIR}" ab.txt_1 && debasher::unmark_steps "${DIR}" a.txt_ && ! debasher::is_step_done "${DIR}" a.txt_1 && ! debasher::is_step_done "${DIR}" a.txt_2 && debasher::is_step_done "${DIR}" ab.txt_1 && debasher::unmark_steps "${DIR}" none_'
     [ "$status" -eq 0 ]
 
     # An empty prefix would remove every marker of the directory
-    run run_with_engine 'RM=$(command -v rm); mark_step_done "${DIR}" x && ! unmark_steps "${DIR}" "" && is_step_done "${DIR}" x'
+    run run_with_engine 'RM=$(command -v rm); debasher::mark_step_done "${DIR}" x && ! debasher::unmark_steps "${DIR}" "" && debasher::is_step_done "${DIR}" x'
     [ "$status" -eq 0 ]
 }
 
-@test "mark_step_done fails when the step is already marked" {
-    run run_with_engine 'mark_step_done "${DIR}" s && mark_step_done "${DIR}" s'
+@test "debasher::mark_step_done fails when the step is already marked" {
+    run run_with_engine 'debasher::mark_step_done "${DIR}" s && debasher::mark_step_done "${DIR}" s'
     [ "$status" -eq 1 ]
 }
 
-# Runs seq_execute_slurm on a sequential process with the given
+# Runs debasher::seq_execute_slurm on a sequential process with the given
 # computational specifications, with an srun that records its arguments
 # and runs the script, the first argument in __exec__, with the rest.
 # Prints the arguments that srun got, with the script replaced by SCRIPT
@@ -204,30 +204,30 @@ EOS
             source "${ENGINE_BUILDDIR}/debasher_lib.sh"
             step() { echo "step $1" > "$2"; }
             DEBASHER_PROGRAM_FUNC_FOR_MODULE_PFILE_STACK=("${OUTD}/mod.sh")
-            add_debasher_seq_process step "${COMP_SPECS}"
+            debasher::add_debasher_seq_process step "${COMP_SPECS}"
             DEBASHER_PROGRAM_OUTDIR="${OUTD}"
             debasher::_write_exec_context "$(debasher::_get_exec_context_fname "${OUTD}")"
-            seq_execute_slurm step hello "${OUTD}/result.txt" || exit 1
+            debasher::seq_execute_slurm step hello "${OUTD}/result.txt" || exit 1
         ' || return 1
     sed "s|${outd}/__exec__/[^ ]*|SCRIPT|" "${BATS_TEST_TMPDIR}/srun_args"
 }
 
-@test "seq_execute_slurm passes the computational specifications of a sequential process to srun" {
+@test "debasher::seq_execute_slurm passes the computational specifications of a sequential process to srun" {
     run run_seq_execute_slurm_on_seq_process "cpus=2;mem=64;time=00:05:00;partition=short;account=lab"
     [ "$status" -eq 0 ]
     [ "$output" = "--cpus-per-task=2 --mem=64 --time=00:05:00 -A lab --partition=short SCRIPT hello ${BATS_TEST_TMPDIR}/out/result.txt" ]
     [ "$(cat "${BATS_TEST_TMPDIR}/out/result.txt")" = "step hello" ]
 }
 
-@test "seq_execute_slurm asks srun for nothing for a sequential process with no computational specifications" {
+@test "debasher::seq_execute_slurm asks srun for nothing for a sequential process with no computational specifications" {
     run run_seq_execute_slurm_on_seq_process ""
     [ "$status" -eq 0 ]
     [ "$output" = "SCRIPT hello ${BATS_TEST_TMPDIR}/out/result.txt" ]
 }
 
 # Runs a step of the sequential process "step", declared with the
-# additional specifications $2, with the call $1 (seq_execute or
-# seq_execute_slurm), from a run on the Slurm scheduler, with an srun
+# additional specifications $2, with the call $1 (debasher::seq_execute or
+# debasher::seq_execute_slurm), from a run on the Slurm scheduler, with an srun
 # that records its arguments and runs the script. Prints "srun <args>"
 # when the step went through srun, with the script replaced by SCRIPT,
 # or "shell" when it ran in the shell of the task, and then the exit
@@ -255,7 +255,7 @@ EOS
             DEBASHER_SCHEDULER="${DEBASHER_SLURM_SCHEDULER}"
             step() { echo "step $1" > "$2"; }
             DEBASHER_PROGRAM_FUNC_FOR_MODULE_PFILE_STACK=("${OUTD}/mod.sh")
-            add_debasher_seq_process step "cpus=2" "${ADD_SPECS}"
+            debasher::add_debasher_seq_process step "cpus=2" "${ADD_SPECS}"
             DEBASHER_PROGRAM_OUTDIR="${OUTD}"
             debasher::_write_exec_context "$(debasher::_get_exec_context_fname "${OUTD}")"
             "${CALL}" step hello "${OUTD}/result.txt"
@@ -268,41 +268,41 @@ EOS
     fi
 }
 
-@test "seq_execute runs the step of a sequential process without sched in the shell of the task, under the Slurm scheduler too" {
-    run run_step_of_seq_process seq_execute ""
+@test "debasher::seq_execute runs the step of a sequential process without sched in the shell of the task, under the Slurm scheduler too" {
+    run run_step_of_seq_process debasher::seq_execute ""
     [ "$status" -eq 0 ]
     [ "$output" = "$(printf 'rc=0\nshell')" ]
     [ "$(cat "${BATS_TEST_TMPDIR}/out/result.txt")" = "step hello" ]
 }
 
-@test "seq_execute runs the step of a sequential process with sched=BUILTIN in the shell of the task" {
-    run run_step_of_seq_process seq_execute "sched=BUILTIN"
+@test "debasher::seq_execute runs the step of a sequential process with sched=BUILTIN in the shell of the task" {
+    run run_step_of_seq_process debasher::seq_execute "sched=BUILTIN"
     [ "$status" -eq 0 ]
     [ "$output" = "$(printf 'rc=0\nshell')" ]
 }
 
-@test "seq_execute sends the step of a sequential process with sched=SLURM through srun, with its computational specifications" {
-    run run_step_of_seq_process seq_execute "sched=SLURM"
+@test "debasher::seq_execute sends the step of a sequential process with sched=SLURM through srun, with its computational specifications" {
+    run run_step_of_seq_process debasher::seq_execute "sched=SLURM"
     [ "$status" -eq 0 ]
     [ "$output" = "$(printf 'rc=0\nsrun --cpus-per-task=2 SCRIPT hello %s' "${BATS_TEST_TMPDIR}/out/result.txt")" ]
     [ "$(cat "${BATS_TEST_TMPDIR}/out/result.txt")" = "step hello" ]
 }
 
-@test "seq_execute_slurm sends the step of a sequential process without sched through srun" {
-    run run_step_of_seq_process seq_execute_slurm ""
+@test "debasher::seq_execute_slurm sends the step of a sequential process without sched through srun" {
+    run run_step_of_seq_process debasher::seq_execute_slurm ""
     [ "$status" -eq 0 ]
     [ "$output" = "$(printf 'rc=0\nsrun --cpus-per-task=2 SCRIPT hello %s' "${BATS_TEST_TMPDIR}/out/result.txt")" ]
 }
 
-@test "seq_execute_slurm refuses a sequential process with sched=BUILTIN, without running the step" {
-    run run_step_of_seq_process seq_execute_slurm "sched=BUILTIN"
+@test "debasher::seq_execute_slurm refuses a sequential process with sched=BUILTIN, without running the step" {
+    run run_step_of_seq_process debasher::seq_execute_slurm "sched=BUILTIN"
     [ "$status" -eq 0 ]
     [[ "$output" == *"sched=BUILTIN"*"rc=1"*"shell" ]]
     [ ! -e "${BATS_TEST_TMPDIR}/out/result.txt" ]
 }
 
-@test "seq_execute runs a function that is not a sequential process in the shell of the task, under the Slurm scheduler too" {
-    run run_with_engine 'DEBASHER_SCHEDULER="${DEBASHER_SLURM_SCHEDULER}"; SRUN=false; f() { echo "ran $1"; }; seq_execute f here'
+@test "debasher::seq_execute runs a function that is not a sequential process in the shell of the task, under the Slurm scheduler too" {
+    run run_with_engine 'DEBASHER_SCHEDULER="${DEBASHER_SLURM_SCHEDULER}"; SRUN=false; f() { echo "ran $1"; }; debasher::seq_execute f here'
     [ "$status" -eq 0 ]
     [ "$output" = "ran here" ]
 }

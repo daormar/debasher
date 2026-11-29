@@ -11,8 +11,9 @@ setup() {
     : "${ENGINE_BUILDDIR:?ENGINE_BUILDDIR must point at the built engine/ dir}"
     debasher_pkglibdir="${ENGINE_BUILDDIR}"
     source "${ENGINE_BUILDDIR}/debasher_lib.sh"
-    # The lock of define_conda_env goes under .conda of the home directory:
-    # the tests get a temporary one, so that nothing is left in the real one
+    # The lock of debasher::define_conda_env goes under .conda of the home
+    # directory: the tests get a temporary one, so that nothing is left in the
+    # real one
     HOME="${BATS_TEST_TMPDIR}/home"
     # The tools that the lock uses, normally supplied by the tool-path
     # preamble of the scripts that source this library
@@ -103,7 +104,7 @@ EOF
     ! grep -q "shell.bash hook" "${CONDA_CALLS}" || false
 }
 
-@test "conda_activate works in a shell that has the conda functions but not CONDA_EXE" {
+@test "debasher::conda_activate works in a shell that has the conda functions but not CONDA_EXE" {
     # As a task whose context carries the functions of conda, on a node
     # whose environment has no CONDA_EXE
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
@@ -111,31 +112,31 @@ EOF
     conda() { "${CONDA_EXE}" "$@"; }
     touch "${FAKE_ENVS}/myenv"
 
-    conda_activate myenv
+    debasher::conda_activate myenv
 
     [ "${CONDA_EXE}" = "${BATS_TEST_TMPDIR}/bin/conda" ]
     grep -qx "activate myenv" "${CONDA_CALLS}"
 }
 
-@test "conda_activate fails with its message when there is no conda executable" {
-    run conda_activate myenv
+@test "debasher::conda_activate fails with its message when there is no conda executable" {
+    run debasher::conda_activate myenv
 
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"conda was not found"* ]]
 }
 
-@test "define_conda_env leaves an existing environment alone" {
+@test "debasher::define_conda_env leaves an existing environment alone" {
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
     CONDA_CMD="${BATS_TEST_TMPDIR}/bin/conda"
     touch "${FAKE_ENVS}/myenv"
 
-    run define_conda_env myenv myenv.yml
+    run debasher::define_conda_env myenv myenv.yml
 
     [ "${status}" -eq 0 ]
     ! grep -q "^env create" "${CONDA_CALLS}" || false
 }
 
-@test "define_conda_env waits for the lock of another run that creates the environment, and then finds it" {
+@test "debasher::define_conda_env waits for the lock of another run that creates the environment, and then finds it" {
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
     CONDA_CMD="${BATS_TEST_TMPDIR}/bin/conda"
     touch "${debasher_datadir}/conda_envs/myenv.yml"
@@ -148,7 +149,7 @@ EOF
     # It creates the environment and lets the lock go in a few seconds
     (sleep 3; touch "${FAKE_ENVS}/myenv"; rm -rf "${lockdir}") &
 
-    run define_conda_env myenv myenv.yml
+    run debasher::define_conda_env myenv myenv.yml
 
     [ "${status}" -eq 0 ]
     # Found once the lock was free: nothing created here
@@ -156,7 +157,7 @@ EOF
     [ ! -d "${lockdir}" ]
 }
 
-@test "define_conda_env takes away the lock of a run that is gone and creates the environment" {
+@test "debasher::define_conda_env takes away the lock of a run that is gone and creates the environment" {
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
     CONDA_CMD="${BATS_TEST_TMPDIR}/bin/conda"
     touch "${debasher_datadir}/conda_envs/myenv.yml"
@@ -166,19 +167,19 @@ EOF
     # A process id that no process has: the holder is gone
     echo "4000000" > "${lockdir}/pid"
 
-    run define_conda_env myenv myenv.yml
+    run debasher::define_conda_env myenv myenv.yml
 
     [ "${status}" -eq 0 ]
     grep -q "^env create" "${CONDA_CALLS}"
     [ ! -d "${lockdir}" ]
 }
 
-@test "define_conda_env creates a missing environment, with its log in DEBASHER_CONDA_DIR" {
+@test "debasher::define_conda_env creates a missing environment, with its log in DEBASHER_CONDA_DIR" {
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
     CONDA_CMD="${BATS_TEST_TMPDIR}/bin/conda"
     touch "${debasher_datadir}/conda_envs/myenv.yml"
 
-    run --separate-stderr define_conda_env myenv myenv.yml
+    run --separate-stderr debasher::define_conda_env myenv myenv.yml
 
     [ "${status}" -eq 0 ]
     # Every message of the preparation goes to the standard error
@@ -187,7 +188,7 @@ EOF
     grep -q "creating myenv" "${DEBASHER_CONDA_DIR}/myenv.log"
 }
 
-@test "define_conda_env writes the log into the .conda directory of the output directory without DEBASHER_CONDA_DIR" {
+@test "debasher::define_conda_env writes the log into the .conda directory of the output directory without DEBASHER_CONDA_DIR" {
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
     CONDA_CMD="${BATS_TEST_TMPDIR}/bin/conda"
     touch "${debasher_datadir}/conda_envs/myenv.yml"
@@ -195,39 +196,39 @@ EOF
     DEBASHER_PROGRAM_OUTDIR="${BATS_TEST_TMPDIR}/out"
     mkdir -p "${DEBASHER_PROGRAM_OUTDIR}/.conda"
 
-    run define_conda_env myenv myenv.yml
+    run debasher::define_conda_env myenv myenv.yml
 
     [ "${status}" -eq 0 ]
     [ -f "${DEBASHER_PROGRAM_OUTDIR}/.conda/myenv.log" ]
 }
 
-@test "define_conda_env creates an environment given by its absolute path, with its log in the conda directory" {
+@test "debasher::define_conda_env creates an environment given by its absolute path, with its log in the conda directory" {
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
     CONDA_CMD="${BATS_TEST_TMPDIR}/bin/conda"
     touch "${debasher_datadir}/conda_envs/myenv.yml"
     local env_path="${BATS_TEST_TMPDIR}/prefixes/myenv"
 
-    run define_conda_env "${env_path}" myenv.yml
+    run debasher::define_conda_env "${env_path}" myenv.yml
 
     [ "${status}" -eq 0 ]
     grep -qx "env create -f ${debasher_datadir}/conda_envs/myenv.yml -p ${env_path}" "${CONDA_CALLS}"
     [ -f "${DEBASHER_CONDA_DIR}/${env_path//\//_}.log" ]
 }
 
-@test "define_conda_env fails, naming the log, when the environment cannot be created" {
+@test "debasher::define_conda_env fails, naming the log, when the environment cannot be created" {
     make_fake_conda "${BATS_TEST_TMPDIR}/bin/conda"
     CONDA_CMD="${BATS_TEST_TMPDIR}/bin/conda"
     touch "${debasher_datadir}/conda_envs/myenv.yml"
     export FAKE_CREATE_STATUS=1
 
-    run define_conda_env myenv myenv.yml
+    run debasher::define_conda_env myenv myenv.yml
 
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"See ${DEBASHER_CONDA_DIR}/myenv.log"* ]]
 }
 
-@test "define_conda_env fails with one error when there is no conda executable" {
-    run define_conda_env myenv myenv.yml
+@test "debasher::define_conda_env fails with one error when there is no conda executable" {
+    run debasher::define_conda_env myenv myenv.yml
 
     [ "${status}" -eq 1 ]
     [ "$(grep -c "conda was not found" <<< "${output}")" -eq 1 ]

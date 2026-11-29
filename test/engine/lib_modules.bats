@@ -203,23 +203,23 @@ setup() {
 
 # --- debasher::load_debasher_module -------------------------------------
 
-@test "load_debasher_module loads a module loaded by two others once, after the modules it loads" {
+@test "debasher::load_debasher_module loads a module loaded by two others once, after the modules it loads" {
     cat > "${mod_dir}/mod_c.sh" <<'EOM'
 echo "loading c" >> "${LOAD_LOG}"
 EOM
     cat > "${mod_dir}/mod_b.sh" <<'EOM'
-load_debasher_module mod_c
+debasher::load_debasher_module mod_c
 echo "loading b" >> "${LOAD_LOG}"
 EOM
     cat > "${mod_dir}/mod_a.sh" <<'EOM'
-load_debasher_module mod_b
-load_debasher_module mod_c
+debasher::load_debasher_module mod_b
+debasher::load_debasher_module mod_c
 echo "loading a" >> "${LOAD_LOG}"
 EOM
     export LOAD_LOG="${BATS_TEST_TMPDIR}/load.log"
     DEBASHER_MOD_DIR="${mod_dir}"
 
-    load_debasher_module mod_a 2> /dev/null
+    debasher::load_debasher_module mod_a 2> /dev/null
 
     [ "$(cat "${LOAD_LOG}")" = "$(printf 'loading c\nloading b\nloading a')" ]
     [ "${#DEBASHER_PROGRAM_MODULES[@]}" -eq 3 ]
@@ -227,33 +227,33 @@ EOM
     [ "${DEBASHER_PROGRAM_MODULES[2]}" = "${mod_dir}/mod_a.sh" ]
 }
 
-@test "load_debasher_module fails, naming the cycle, when two modules load each other" {
-    echo "load_debasher_module mod_b" > "${mod_dir}/mod_a.sh"
-    echo "load_debasher_module mod_a" > "${mod_dir}/mod_b.sh"
+@test "debasher::load_debasher_module fails, naming the cycle, when two modules load each other" {
+    echo "debasher::load_debasher_module mod_b" > "${mod_dir}/mod_a.sh"
+    echo "debasher::load_debasher_module mod_a" > "${mod_dir}/mod_b.sh"
     DEBASHER_MOD_DIR="${mod_dir}"
 
-    run timeout 20 bash -c "$(declare -p DEBASHER_MOD_DIR BASENAME DIRNAME FIND SORT GREP SED REALPATH debasher_pkglibdir debasher_bindir); source \"${ENGINE_BUILDDIR}/debasher_lib.sh\"; cd \"${cwd_dir}\"; load_debasher_module mod_a"
+    run timeout 20 bash -c "$(declare -p DEBASHER_MOD_DIR BASENAME DIRNAME FIND SORT GREP SED REALPATH debasher_pkglibdir debasher_bindir); source \"${ENGINE_BUILDDIR}/debasher_lib.sh\"; cd \"${cwd_dir}\"; debasher::load_debasher_module mod_a"
     [ "${status}" -ne 0 ]
     [ "${status}" -ne 124 ]
     [[ "${output}" == *"modules load each other in a cycle (mod_a.sh -> mod_b.sh -> mod_a.sh)"* ]]
 }
 
-@test "load_debasher_module fails when a module loads itself" {
-    echo "load_debasher_module mod_self" > "${mod_dir}/mod_self.sh"
+@test "debasher::load_debasher_module fails when a module loads itself" {
+    echo "debasher::load_debasher_module mod_self" > "${mod_dir}/mod_self.sh"
     DEBASHER_MOD_DIR="${mod_dir}"
 
-    run timeout 20 bash -c "$(declare -p DEBASHER_MOD_DIR BASENAME DIRNAME FIND SORT GREP SED REALPATH debasher_pkglibdir debasher_bindir); source \"${ENGINE_BUILDDIR}/debasher_lib.sh\"; cd \"${cwd_dir}\"; load_debasher_module mod_self"
+    run timeout 20 bash -c "$(declare -p DEBASHER_MOD_DIR BASENAME DIRNAME FIND SORT GREP SED REALPATH debasher_pkglibdir debasher_bindir); source \"${ENGINE_BUILDDIR}/debasher_lib.sh\"; cd \"${cwd_dir}\"; debasher::load_debasher_module mod_self"
     [ "${status}" -ne 0 ]
     [ "${status}" -ne 124 ]
     [[ "${output}" == *"(mod_self.sh -> mod_self.sh)"* ]]
 }
 
-@test "load_debasher_module loads once a module reached through a link and through the current directory" {
+@test "debasher::load_debasher_module loads once a module reached through a link and through the current directory" {
     cat > "${mod_dir}/mod_b.sh" <<'EOM'
 echo "loading b" >> "${LOAD_LOG}"
 EOM
     cat > "${mod_dir}/mod_a.sh" <<'EOM'
-load_debasher_module mod_b
+debasher::load_debasher_module mod_b
 echo "loading a" >> "${LOAD_LOG}"
 EOM
     ln -s "${mod_dir}" "${BATS_TEST_TMPDIR}/link"
@@ -262,51 +262,51 @@ EOM
 
     # mod_b is first reached through the link, and then, while mod_a
     # loads, through the current directory, that of mod_a
-    load_debasher_module mod_b 2> /dev/null
-    load_debasher_module mod_a 2> /dev/null
+    debasher::load_debasher_module mod_b 2> /dev/null
+    debasher::load_debasher_module mod_a 2> /dev/null
 
     [ "$(cat "${LOAD_LOG}")" = "$(printf 'loading b\nloading a')" ]
     [ "${DEBASHER_PROGRAM_MODULES[*]}" = "${mod_dir}/mod_b.sh ${mod_dir}/mod_a.sh" ]
 }
 
-@test "load_debasher_module names the cycle of two modules reached through a link" {
-    echo "load_debasher_module mod_b" > "${mod_dir}/mod_a.sh"
-    echo "load_debasher_module mod_a" > "${mod_dir}/mod_b.sh"
+@test "debasher::load_debasher_module names the cycle of two modules reached through a link" {
+    echo "debasher::load_debasher_module mod_b" > "${mod_dir}/mod_a.sh"
+    echo "debasher::load_debasher_module mod_a" > "${mod_dir}/mod_b.sh"
     ln -s "${mod_dir}" "${BATS_TEST_TMPDIR}/link"
     DEBASHER_MOD_DIR="${BATS_TEST_TMPDIR}/link"
 
-    run timeout 20 bash -c "$(declare -p DEBASHER_MOD_DIR BASENAME DIRNAME FIND SORT GREP SED REALPATH debasher_pkglibdir debasher_bindir); source \"${ENGINE_BUILDDIR}/debasher_lib.sh\"; cd \"${cwd_dir}\"; load_debasher_module mod_a"
+    run timeout 20 bash -c "$(declare -p DEBASHER_MOD_DIR BASENAME DIRNAME FIND SORT GREP SED REALPATH debasher_pkglibdir debasher_bindir); source \"${ENGINE_BUILDDIR}/debasher_lib.sh\"; cd \"${cwd_dir}\"; debasher::load_debasher_module mod_a"
     [ "${status}" -ne 0 ]
     [ "${status}" -ne 124 ]
     [[ "${output}" == *"modules load each other in a cycle (mod_a.sh -> mod_b.sh -> mod_a.sh)"* ]]
 }
 
-@test "load_debasher_module names a module whose last top-level command fails" {
+@test "debasher::load_debasher_module names a module whose last top-level command fails" {
     printf 'f() { :; }\nfalse\n' > "${mod_dir}/mod_fail.sh"
     DEBASHER_MOD_DIR="${mod_dir}"
 
-    run load_debasher_module mod_fail
+    run debasher::load_debasher_module mod_fail
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"loading module mod_fail (${mod_dir}/mod_fail.sh) ended with status 1"* ]]
 }
 
-@test "load_debasher_module refuses a second module with the name of one already loaded" {
+@test "debasher::load_debasher_module refuses a second module with the name of one already loaded" {
     mkdir -p "${mod_dir}/other"
     : > "${mod_dir}/dup.sh"
     : > "${mod_dir}/other/dup.sh"
 
-    load_debasher_module "${mod_dir}/dup.sh" 2> /dev/null
-    run load_debasher_module "${mod_dir}/other/dup.sh"
+    debasher::load_debasher_module "${mod_dir}/dup.sh" 2> /dev/null
+    run debasher::load_debasher_module "${mod_dir}/other/dup.sh"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"module dup is loaded from ${mod_dir}/other/dup.sh, but a module with the same name is already loaded from ${mod_dir}/dup.sh"* ]]
 }
 
-@test "load_debasher_module refuses a module with the name of one still loading" {
+@test "debasher::load_debasher_module refuses a module with the name of one still loading" {
     mkdir -p "${mod_dir}/other"
-    echo 'load_debasher_module other/dup' > "${mod_dir}/dup.sh"
+    echo 'debasher::load_debasher_module other/dup' > "${mod_dir}/dup.sh"
     : > "${mod_dir}/other/dup.sh"
 
-    run load_debasher_module "${mod_dir}/dup.sh"
+    run debasher::load_debasher_module "${mod_dir}/dup.sh"
     [ "${status}" -eq 1 ]
     [[ "${output}" == *"a module with the same name is already loaded from ${mod_dir}/dup.sh"* ]]
 }
