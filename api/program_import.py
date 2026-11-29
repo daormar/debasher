@@ -1,3 +1,4 @@
+import itertools
 import re
 import tempfile
 import uuid
@@ -43,7 +44,7 @@ from .models import (
     SeqComputationalSpecs,
     SeqProcess,
 )
-from .option_handler_import import ConnectionRef, SharedDirRef, get_verbatim_manual_code, recover_options_handler
+from .option_handler_import import ConnectionRef, OptionHandlerResult, SharedDirRef, get_verbatim_manual_code, recover_options_handler
 from .resident_import import import_resident_processes
 from .script_generation import SCRIPT_HEADER, defines_bash_function, is_provided_by_preamble
 
@@ -75,16 +76,9 @@ def _build_program_option(info: ProcessInfoOption) -> ProgramOption:
 
 
 def _synthesize_option(label: str) -> ProgramOption:
-    """
-    A minimal stand-in ProgramOption for a label that a recovered
-    connection references but that debasher_doc_mod's "Process Options"
-    section never declared: expected for array-mode processes, whose
-    per-task options (e.g. an -id or a connected -in built directly in
-    generate_opts) commonly aren't pre-declared via explain_opt at all
-    (see debasher_host_workflow.sh's host2, whose "-inf" only exists
-    inside generate_opts). Without this, such a connection would have
-    nowhere in the canvas to attach its edge to.
-    """
+    """Takes the label of an option that a connection names and no
+    explain_opt declares; returns a new option of type string with that
+    label, its direction taken from the label."""
     return ProgramOption(
         id=str(uuid.uuid4()),
         label=label,
@@ -246,6 +240,32 @@ def _extract_preamble(script_path: Path) -> str:
 _TASK_INDEXED_MODES = {"generator", "array"}
 
 
+def _find_option_by_label(options: list[ProgramOption], label: str) -> ProgramOption | None:
+    """Takes the options of a process and a label; returns the option with
+    that label, or None."""
+    return next((option for option in options if option.label == label), None)
+
+
+def _find_option(processes_by_name: dict[str, ProgramProcess], process_name: str, label: str) -> ProgramOption | None:
+    """Takes the processes by name, the name of a process and a label;
+    returns the option of that process with that label, or None when either
+    is missing."""
+    process = processes_by_name.get(process_name)
+    return _find_option_by_label(process.options, label) if process is not None else None
+
+
+def _make_edge(source: tuple[ProgramProcess, ProgramOption], target: tuple[ProgramProcess, ProgramOption]) -> ProgramEdge:
+    """Takes the (process, option) of an output and of an input; returns a
+    new edge between them."""
+    return ProgramEdge(
+        id=str(uuid.uuid4()),
+        sourceProcessId=source[0].id,
+        sourceOptionId=source[1].id,
+        targetProcessId=target[0].id,
+        targetOptionId=target[1].id,
+    )
+
+
 def _downgrade_unverifiable_task_indexed_connections(
     processes: list[ProgramProcess],
     pending_connections: list[tuple[str, ConnectionRef]],
@@ -294,6 +314,21 @@ def _downgrade_unverifiable_task_indexed_connections(
         )
 
 
+def _find_family_ends(process_name: str, option: ProgramOption, pending_connections: list) -> set[str]:
+    """Takes the name of a process, one of its fanout families and the
+    connections recovered for the program; returns the names of the
+    processes at the other end of the family: those it reads, for an input,
+    or those that read it, for an output."""
+    ends = set()
+    for target_name, connection in pending_connections:
+        if option.direction == "input":
+            if target_name == process_name and connection.option_label == option.label:
+                ends.add(connection.source_process)
+        elif connection.source_process == process_name and connection.source_option == option.label:
+            ends.add(target_name)
+    return ends
+
+
 def _downgrade_unverifiable_fanout_counts(
     processes: list[ProgramProcess],
     pending_connections: list[tuple[str, ConnectionRef]],
@@ -313,39 +348,37 @@ def _downgrade_unverifiable_fanout_counts(
     is not in "array" or "generator" mode.
     """
     processes_by_name = {process.name: process for process in processes}
-
-    # The model counts a family without a count source option only by the
-    # tasks of the process at the other end of its connections, in "array"
-    # or "generator" mode (see _find_fanout_count_process in
-    # script_generation.py): asking any other process could not be written
-    # back
     for process_name, fanout_label, count_process in pending_count_processes:
+        # Only a family of a "standard" process that the module declares
         process = processes_by_name.get(process_name)
-        if process is None or process.optionsHandler.mode != "standard":
+        option = _find_option(processes_by_name, process_name, fanout_label)
+        if option is None or process.optionsHandler.mode != "standard":
             continue
-        option = next((o for o in process.options if o.label == fanout_label), None)
-        if option is None:
-            continue
-        if option.direction == "input":
-            ends = {
-                connection.source_process
-                for target_name, connection in pending_connections
-                if target_name == process_name and connection.option_label == fanout_label
-            }
-        else:
-            ends = {
-                target_name
-                for target_name, connection in pending_connections
-                if connection.source_process == process_name and connection.source_option == fanout_label
-            }
+        # The count is written back only when it asks the one process at
+        # the other end, in "array" or "generator" mode (see
+        # _find_fanout_count_process in script_generation.py)
         asked = processes_by_name.get(count_process)
+        ends = _find_family_ends(process_name, option, pending_connections)
         if ends == {count_process} and asked is not None and asked.optionsHandler.mode in ("array", "generator"):
             continue
-        raw = option_handler_code_by_process.get(process_name, {})
-        define_opts = raw.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX)
+        # Otherwise the process keeps its function, verbatim, in manual mode
+        define_opts = option_handler_code_by_process.get(process_name, {}).get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX)
         process.optionsHandler = OptionsHandler(
             mode="manual", manualCode=get_verbatim_manual_code([define_opts], script_path, debasher_mod_dir)
         )
+
+def _find_or_add_option(process: ProgramProcess, label: str) -> ProgramOption:
+    """Takes a process and a label that a connection names; returns its
+    option of that label, added to it when the process declares none."""
+    # An option without explain_opt is not listed by debasher_doc_mod (an
+    # array process defines per-task options such as -id or a connected -in
+    # in generate_opts alone): a minimal option gives the edge somewhere to
+    # attach in the canvas
+    option = _find_option_by_label(process.options, label)
+    if option is None:
+        option = _synthesize_option(label)
+        process.options.append(option)
+    return option
 
 
 def _build_edges(
@@ -362,7 +395,6 @@ def _build_edges(
     """
     processes_by_name = {process.name: process for process in processes}
     edges: list[ProgramEdge] = []
-
     for target_process_name, connection in pending_connections:
         target_process = processes_by_name.get(target_process_name)
         source_process = processes_by_name.get(connection.source_process)
@@ -370,38 +402,39 @@ def _build_edges(
         # left dangling
         if target_process is None or source_process is None:
             continue
-
-        # An option without explain_opt is not listed by debasher_doc_mod
-        # (an array process defines per-task options such as -id or a
-        # connected -in in generate_opts alone): a minimal option gives the
-        # edge somewhere to attach in the canvas
-        target_option = next(
-            (option for option in target_process.options if option.label == connection.option_label),
-            None,
-        )
-        if target_option is None:
-            target_option = _synthesize_option(connection.option_label)
-            target_process.options.append(target_option)
-
-        source_option = next(
-            (option for option in source_process.options if option.label == connection.source_option),
-            None,
-        )
-        if source_option is None:
-            source_option = _synthesize_option(connection.source_option)
-            source_process.options.append(source_option)
-
-        edges.append(
-            ProgramEdge(
-                id=str(uuid.uuid4()),
-                sourceProcessId=source_process.id,
-                sourceOptionId=source_option.id,
-                targetProcessId=target_process.id,
-                targetOptionId=target_option.id,
-            )
-        )
-
+        target_option = _find_or_add_option(target_process, connection.option_label)
+        source_option = _find_or_add_option(source_process, connection.source_option)
+        edges.append(_make_edge((source_process, source_option), (target_process, target_option)))
     return edges
+
+def _get_shared_dir_name(ref: SharedDirRef, resolved_vars: dict[str, str], reachable: set[str]) -> str:
+    """Takes a shared directory reference, the values of the variables that
+    the engine resolved and the shared directories that the program
+    reaches; returns the name that the option takes: the directory, when
+    the reference names a reachable one, else the reference as the module
+    writes it."""
+    name = ref.literal_name if ref.literal_name is not None else resolved_vars.get(ref.var_name, "")
+    # A reference that the engine does not confirm (a directory that no
+    # module declares, a variable that holds something else) is kept as
+    # the module writes it, so that script generation writes the same
+    # define_opt_from_shared_dir again, and the engine checks it and
+    # creates its subdirectory as it did
+    if not name or name not in reachable:
+        name = ref.literal_name if ref.literal_name is not None else f"${{{ref.var_name}}}"
+    return name
+
+
+def _mark_shared_dir_options(processes, pending_shared_dir_refs, reachable: set[str], resolved_vars) -> None:
+    """Takes the imported processes, the shared directory references of their
+    options, the reachable shared directories and the values of the
+    resolved variables; returns nothing, and puts each option with a
+    reference on "shared_dir" with its name."""
+    processes_by_name = {process.name: process for process in processes}
+    for process_name, option_label, ref in pending_shared_dir_refs:
+        option = _find_option(processes_by_name, process_name, option_label)
+        if option is not None:
+            option.channel = "shared_dir"
+            option.value = _get_shared_dir_name(ref, resolved_vars, reachable)
 
 
 def _confirm_shared_dir_options(
@@ -423,38 +456,28 @@ def _confirm_shared_dir_options(
     # Without references the reachable set is not asked for at all
     if not pending_shared_dir_refs:
         return []
-
-    # The reachable set is needed for the check below, and returned for
-    # Program.availableSharedDirs from the same call
+    # The reachable set is needed to confirm the references, and returned
+    # for Program.availableSharedDirs from the same call
     all_shared_dirs = run_doc_mod_all_shared_dirs(script_path, debasher_mod_dir)
-    all_shared_dirs_set = set(all_shared_dirs)
-
     # A bare variable given to get_absolute_shdirname (`get_absolute_shdirname
     # ${SOME_BASENAME}`) is resolved to the name it holds without running
     # the process function that contains it
     var_names = sorted({ref.var_name for _, _, ref in pending_shared_dir_refs if ref.var_name})
     resolved_vars = run_doc_mod_resolve_vars(script_path, var_names, debasher_mod_dir) if var_names else {}
-
-    processes_by_name = {process.name: process for process in processes}
-    for process_name, option_label, ref in pending_shared_dir_refs:
-        name = ref.literal_name if ref.literal_name is not None else resolved_vars.get(ref.var_name, "")
-        # A reference that the engine does not confirm (a directory that no
-        # module declares, a variable that holds something else) is kept as
-        # the module writes it, so that script generation writes the same
-        # define_opt_from_shared_dir again, and the engine checks it and
-        # creates its subdirectory as it did
-        if not name or name not in all_shared_dirs_set:
-            name = ref.literal_name if ref.literal_name is not None else f"${{{ref.var_name}}}"
-        process = processes_by_name.get(process_name)
-        if process is None:
-            continue
-        option = next((o for o in process.options if o.label == option_label), None)
-        if option is None:
-            continue
-        option.channel = "shared_dir"
-        option.value = name
-
+    _mark_shared_dir_options(processes, pending_shared_dir_refs, set(all_shared_dirs), resolved_vars)
     return all_shared_dirs
+
+def _group_shared_dir_options(processes: list[ProgramProcess]) -> dict[str, tuple[list, list]]:
+    """Takes the imported processes; returns, by shared directory, its
+    writers and its readers, as lists of (process, option) of the
+    "shared_dir" outputs and inputs that name it."""
+    groups: dict[str, tuple[list, list]] = {}
+    for process in processes:
+        for option in process.options:
+            if option.channel == "shared_dir" and option.value:
+                outputs, inputs = groups.setdefault(option.value, ([], []))
+                (outputs if option.direction == "output" else inputs).append((process, option))
+    return groups
 
 
 def _build_shared_dir_edges(processes: list[ProgramProcess]) -> list[ProgramEdge]:
@@ -464,34 +487,17 @@ def _build_shared_dir_edges(processes: list[ProgramProcess]) -> list[ProgramEdge
     processes that name the same directory, whatever their subpaths.
     """
     # The edges a canvas would get by hand (see the fan-in rule of
-    # isValidEdge in frontend/src/models/connections.ts), so N writers and M
-    # readers of a directory give N*M edges. They only document: script
+    # isValidEdge in frontend/src/models/connections.ts), N writers and M
+    # readers of a directory giving N*M edges. They only document: script
     # generation writes a "shared_dir" option without its connections
-    options_by_value: dict[str, list[tuple[ProgramProcess, ProgramOption]]] = {}
-    for process in processes:
-        for option in process.options:
-            if option.channel == "shared_dir" and option.value:
-                options_by_value.setdefault(option.value, []).append((process, option))
-
     edges: list[ProgramEdge] = []
-    for owned_options in options_by_value.values():
-        outputs = [pair for pair in owned_options if pair[1].direction == "output"]
-        inputs = [pair for pair in owned_options if pair[1].direction == "input"]
-        for source_process, source_option in outputs:
-            for target_process, target_option in inputs:
-                if source_process is target_process:
-                    continue
-                edges.append(
-                    ProgramEdge(
-                        id=str(uuid.uuid4()),
-                        sourceProcessId=source_process.id,
-                        sourceOptionId=source_option.id,
-                        targetProcessId=target_process.id,
-                        targetOptionId=target_option.id,
-                    )
-                )
+    for outputs, inputs in _group_shared_dir_options(processes).values():
+        for source, target in itertools.product(outputs, inputs):
+            # No edge from a process to itself
+            if source[0] is target[0]:
+                continue
+            edges.append(_make_edge(source, target))
     return edges
-
 
 def _build_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_dir: str) -> SeqProcess:
     """
@@ -536,6 +542,74 @@ class _ModuleDescription:
     seq_processes: list[SeqProcess]
 
 
+def _apply_handler_result(options: list[ProgramOption], result: OptionHandlerResult) -> None:
+    """Takes the options of a process and the result of the recovery of its
+    options handler; returns nothing, and gives each option what the
+    option definition functions say of it: its value, its option channel,
+    its mirror and fifo tag, whether it comes from the process
+    specifications, its subpath, and the count source of a fanout family."""
+    facts = result.facts
+    for option in options:
+        value = facts.values.get(option.label)
+        if value is not None:
+            option.value = value
+        # The channel does not follow from the data type: a value descriptor
+        # is an output, while a FIFO may be an input that something outside
+        # the program writes
+        if option.direction == "output" and option.label in facts.value_descriptor_labels:
+            option.channel = "value_desc"
+        if option.label in facts.fifo_labels:
+            option.channel = "fifo"
+        if option.label in facts.mirrored_fifo_labels:
+            option.mirror = True
+        # The fifo tag of a resident program ("external" or "control"),
+        # written where a general program writes --mirror
+        if option.channel == "fifo":
+            option.fifoTag = result.fifo_tags.get(option.label)
+        # Not a channel: the value is the name of the specification
+        if option.label in facts.procspec_labels:
+            option.fromProcessSpec = True
+        # The process output directory is what the process produces
+        if option.direction == "output" and option.label in facts.process_outdir_labels:
+            option.channel = "process_outdir"
+            option.value = ""
+        # The subpath of a shared or task subdirectory, which stays on the
+        # two channels of a directory (see _describe_module)
+        option.subpath = facts.subpaths.get(option.label, "")
+    # The count source of a family, by its label, becomes the id of the
+    # option of the same process, as the editor stores it
+    for fanout_label, count_source_label in facts.fanout_count_source_labels.items():
+        fanout_option = _find_option_by_label(options, fanout_label)
+        count_source_option = _find_option_by_label(options, count_source_label)
+        if fanout_option is not None and count_source_option is not None:
+            fanout_option.countSourceOptionId = count_source_option.id
+
+
+def _build_process(name: str, info, result: OptionHandlerResult, script_path: Path, debasher_mod_dir: str) -> ProgramProcess:
+    """Takes the name of a process, what the engine describes of it, the
+    result of the recovery of its options handler, the module path and the
+    DEBASHER_MOD_DIR; returns the process of the model."""
+    options = [_build_program_option(option) for option in info.options]
+    _apply_handler_result(options, result)
+    process = ProgramProcess(
+        id=str(uuid.uuid4()),
+        name=name,
+        description=info.description,
+        # The module says nothing about positions: the frontend places the
+        # imported processes (see programLayout.ts)
+        position=Position(x=0, y=0),
+        options=options,
+        optionsHandler=result.handler,
+        language=info.language,
+        code=_get_verbatim_code(script_path, info.code, debasher_mod_dir),
+        computationalSpecs=_build_computational_specs(info.computationalSpecs),
+        additionalSpecs=_build_additional_specs(info.additionalSpecs),
+        additionalMethods=resolve_additional_methods(info.methods, script_path, debasher_mod_dir),
+    )
+    recover_function_files(process, script_path.resolve().parent)
+    return process
+
+
 def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescription:
     """
     Takes the path of a module and the DEBASHER_MOD_DIR; returns what the
@@ -559,58 +633,10 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
 
     for process_name, chunk in process_chunks:
         info = parse_proc_info_markdown(chunk)
-        options = [_build_program_option(option) for option in info.options]
         option_handler_code_by_process[process_name] = info.optionHandler
-
         result = recover_options_handler(info.optionHandler, script_path, debasher_mod_dir)
-        for option in options:
-            value = result.facts.values.get(option.label)
-            if value is not None:
-                option.value = value
-            # channel is independent of dataType (see models.py): a
-            # value_desc option is always output-direction (that call
-            # defines an output's own value, the consuming side just
-            # connects normally, it never marks itself value_desc), but
-            # fifo isn't direction-restricted: a process can legitimately
-            # open an *input* on a fifo it rendezvous on by name rather
-            # than a plain connection (see debasher_cycle_trigger_
-            # interactive.sh's worker, whose "-threshold" is an input
-            # fifo that something outside the program writes).
-            if option.direction == "output" and option.label in result.facts.value_descriptor_labels:
-                option.channel = "value_desc"
-            if option.label in result.facts.fifo_labels:
-                option.channel = "fifo"
-            if option.label in result.facts.mirrored_fifo_labels:
-                option.mirror = True
-            # The fifo tag of a resident program ("external" or "control"),
-            # written where a general program writes --mirror.
-            if option.channel == "fifo":
-                option.fifoTag = result.fifo_tags.get(option.label)
-            # Not a channel (see ProgramOption.fromProcessSpec): a
-            # process-spec-sourced option is an ordinary literal once
-            # resolved, this only flags where the value in `option.value`
-            # (the spec attribute's name, e.g. "cpus") came from.
-            if option.label in result.facts.procspec_labels:
-                option.fromProcessSpec = True
-            # The process output directory is what the process produces
-            if option.direction == "output" and option.label in result.facts.process_outdir_labels:
-                option.channel = "process_outdir"
-                option.value = ""
-            # The subpath of a shared or task subdirectory, which stays on
-            # the two channels of a directory (see below)
-            option.subpath = result.facts.subpaths.get(option.label, "")
-
-        # Resolve each recovered fanout family's count-source label (see
-        # OptionHandlerResult.fanout_count_source_labels) into the
-        # actual sibling ProgramOption's id, now that both have real
-        # ones: mirrors OptionEditor.tsx's own dropdown, which stores
-        # the same kind of same-process option reference.
-        for fanout_label, count_source_label in result.facts.fanout_count_source_labels.items():
-            fanout_option = next((option for option in options if option.label == fanout_label), None)
-            count_source_option = next((option for option in options if option.label == count_source_label), None)
-            if fanout_option is not None and count_source_option is not None:
-                fanout_option.countSourceOptionId = count_source_option.id
-
+        processes.append(_build_process(process_name, info, result, script_path, debasher_mod_dir))
+        # What can only be judged once every process is read
         pending_count_processes.extend(
             (process_name, fanout_label, count_process)
             for fanout_label, count_process in result.facts.fanout_count_processes.items()
@@ -619,25 +645,6 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
         pending_shared_dir_refs.extend(
             (process_name, option_label, ref) for option_label, ref in result.facts.shared_dir_refs.items()
         )
-
-        processes.append(
-            ProgramProcess(
-                id=str(uuid.uuid4()),
-                name=process_name,
-                description=info.description,
-                # The module says nothing about positions: the frontend
-                # places the imported processes (see programLayout.ts).
-                position=Position(x=0, y=0),
-                options=options,
-                optionsHandler=result.handler,
-                language=info.language,
-                code=_get_verbatim_code(script_path, info.code, debasher_mod_dir),
-                computationalSpecs=_build_computational_specs(info.computationalSpecs),
-                additionalSpecs=_build_additional_specs(info.additionalSpecs),
-                additionalMethods=resolve_additional_methods(info.methods, script_path, debasher_mod_dir),
-            )
-        )
-        recover_function_files(processes[-1], script_path.resolve().parent)
 
     _downgrade_unverifiable_task_indexed_connections(
         processes, pending_connections, option_handler_code_by_process, script_path, debasher_mod_dir

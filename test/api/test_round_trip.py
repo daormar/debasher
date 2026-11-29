@@ -76,64 +76,74 @@ def _list_option_exclusions(process, option, connected) -> set[str]:
     return excluded
 
 
-def _canonicalize_program(program: Program) -> dict:
-    """
-    The part of `program` that a module can carry, in a form that two
-    programs can be compared by: processes keyed by name and options by
-    label (import gives both new ids and follows the order of the
-    module documentation), connections named by process and option.
-    What lives only in the artifact is left out: ids, positions, groups,
-    the paths of the files, environment variables, execution and program
-    options, the three directories, the shared directories reachable
-    through loaded modules, which only import fills, and the value of a
-    connected input, its connection sentinel, which the frontend derives
-    from the edges compared here. A process of another language with
-    code of its own is taken as the module writes it, an external alias
-    of its process file, which is how import gives it back.
-    """
-    program = script_generation.with_process_files_as_aliases(program)
-    processes_by_id = {process.id: process for process in program.processes}
-    connected = {
-        (edge.targetProcessId, edge.targetOptionId)
-        for edge in program.edges
-    }
+def _get_option_label(processes_by_id: dict, process_id: str, option_id: str) -> str:
+    """Takes the processes by id, the id of a process and that of one of its
+    options; returns the label of that option."""
+    process = processes_by_id[process_id]
+    return next(option.label for option in process.options if option.id == option_id)
 
-    def option_label(process_id: str, option_id: str) -> str:
-        process = processes_by_id[process_id]
-        return next(option.label for option in process.options if option.id == option_id)
 
+def _canonicalize_processes(program: Program, connected: set) -> dict:
+    """Takes a program and its connected inputs, as (process id, option
+    id); returns its processes keyed by name, each with its options keyed by
+    label."""
     processes = {}
     for process in program.processes:
         labels_by_id = {option.id: option.label for option in process.options}
-        options = {
-            option.label: option.model_dump(exclude=_list_option_exclusions(process, option, connected))
-            | {"countSource": labels_by_id.get(option.countSourceOptionId)}
-            for option in process.options
-        }
+        options = {}
+        for option in process.options:
+            # The count source of a family is named by its label, ids being
+            # given anew on import
+            options[option.label] = option.model_dump(exclude=_list_option_exclusions(process, option, connected)) | {
+                "countSource": labels_by_id.get(option.countSourceOptionId)
+            }
+        # Ids, positions, groups and the paths of the files live only in the
+        # artifact
         processes[process.name] = process.model_dump(
             exclude={"id", "position", "options", "groupSource", "files"}
         ) | {"options": options}
+    return processes
 
-    edges = sorted(
-        (
+
+def _canonicalize_edges(program: Program) -> list:
+    """Takes a program; returns its edges, sorted, each named by the process
+    and the option at either end."""
+    processes_by_id = {process.id: process for process in program.processes}
+    edges = []
+    for edge in program.edges:
+        edges.append((
             processes_by_id[edge.sourceProcessId].name,
-            option_label(edge.sourceProcessId, edge.sourceOptionId),
+            _get_option_label(processes_by_id, edge.sourceProcessId, edge.sourceOptionId),
             processes_by_id[edge.targetProcessId].name,
-            option_label(edge.targetProcessId, edge.targetOptionId),
-        )
-        for edge in program.edges
-    )
+            _get_option_label(processes_by_id, edge.targetProcessId, edge.targetOptionId),
+        ))
+    return sorted(edges)
 
+
+def _canonicalize_program(program: Program) -> dict:
+    """Takes a program; returns the part of it that a module carries, keyed
+    by names, so that two programs can be compared."""
+    # A process of another language with code of its own is taken as the
+    # module writes it, an external alias of its process file, which is how
+    # import gives it back
+    program = script_generation.with_process_files_as_aliases(program)
+    # The value of a connected input, its connection sentinel, is derived
+    # from the edges (see _list_option_exclusions)
+    connected = {(edge.targetProcessId, edge.targetOptionId) for edge in program.edges}
     seq_processes = {
         seq_process.name: seq_process.model_dump(exclude={"id", "groupSource"})
         for seq_process in program.seqProcesses
     }
-
-    top = program.model_dump(
-        include={"name", "description", "preamble", "sharedDirs"}
-    )
-
-    return {"program": top, "processes": processes, "seqProcesses": seq_processes, "edges": edges}
+    # The environment variables, the execution and program options, the
+    # three directories and the shared directories that only import fills
+    # live only in the artifact
+    top = program.model_dump(include={"name", "description", "preamble", "sharedDirs"})
+    return {
+        "program": top,
+        "processes": _canonicalize_processes(program, connected),
+        "seqProcesses": seq_processes,
+        "edges": _canonicalize_edges(program),
+    }
 
 
 def _write_script(directory: str, program: Program) -> None:
