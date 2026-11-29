@@ -243,7 +243,7 @@ from api.models import (  # noqa: E402
     SeqProcess,
 )
 from api.script_generation import _stub_processes_missing_code, generate_script  # noqa: E402
-from api import paths  # noqa: E402
+from api import paths, script_generation  # noqa: E402
 
 
 def _seq_program(seq_processes, processes=(), **fields):
@@ -1050,3 +1050,15 @@ def test_an_input_of_a_manual_process_may_have_several_connections():
     )
     script = generate_script(program, skip_redundant_check=True)
     assert 'debasher::define_opt_from_proc_out "-in" "counter" "-outf" optlist' in script
+
+
+def test_an_empty_preamble_asks_the_engine_about_no_process(monkeypatch):
+    # Nothing can provide code then, and each question costs a run of
+    # debasher_get_proc_info on every save
+    def fail(*args, **kwargs):
+        raise AssertionError("debasher_get_proc_info was asked")
+
+    monkeypatch.setattr(script_generation, "_get_proc_info_code", fail)
+    program = _seq_program([], [_bash_process()]).model_copy(update={"preamble": "  \n"})
+
+    generate_script(program)

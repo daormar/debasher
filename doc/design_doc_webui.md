@@ -1254,9 +1254,16 @@ sequential process of a general program, script generation asks
 preamble alone defines it, and for the canonical form of the process's own code.
 If both exist and are equal, the generated module leaves the code out and relies
 on the loaded module. If either query fails, it writes the code: the check can
-only save a duplicate, never lose code. A process with an `alias` or an
-`ext_alias` gets no code of its own, since the engine builds its function from
-the aliased one.
+only save a duplicate, never lose code. With an empty preamble, which provides
+nothing, no query is made. Otherwise the check costs one or two runs of
+`debasher_get_proc_info` for each process or sequential process with Bash code
+and each alias target, one after another, on every save, including the one that
+comes before a run, a validation, a check of the program options and a run of
+the business tests: a limit, since one query for all the names would take a
+change of the tool. The query of the environment variables of a program skips
+the check (see "Environment variables of a program"). A process with an `alias`
+or an `ext_alias` gets no code of its own, since the engine builds its function
+from the aliased one.
 
 Import keeps, as the code of an `alias` (not an `ext_alias`), the code of the
 function it runs, since that is the implementation that the engine reports for

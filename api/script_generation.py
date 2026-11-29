@@ -1775,11 +1775,14 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
         # redundant to leave out.
         return _build_script(resident_program_for_generation(program))
     program = refer_to_code_files(program)
-    skip_exec_for = frozenset() if skip_redundant_check else _find_redundant_exec_funcs(program)
+    # An empty preamble loads no module and defines nothing, so it provides
+    # no code, and the engine is not asked about each process
+    check_provided = not skip_redundant_check and bool(program.preamble.strip())
+    skip_exec_for = _find_redundant_exec_funcs(program) if check_provided else frozenset()
     alias_target_codes = _collect_alias_target_codes(program)
     # Whether a module of the preamble already provides an alias target is
     # checked apart from the codes found, like the code of a process
-    if not skip_redundant_check:
+    if check_provided:
         provided = _find_module_provided_alias_targets(program, alias_target_codes)
         alias_target_codes = {
             target: code for target, code in alias_target_codes.items() if target not in provided
