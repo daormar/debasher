@@ -17,11 +17,13 @@ DIGEST_CONFLICT = "digest"
 
 def save_or_refuse(home_dir: str, program: Program) -> persistence.SavedProgram:
     """
-    Save `program` into `home_dir` (see persistence.save). A save that the
-    digest of the artifact refuses is a conflict whose detail has the code
-    "digest", the digest held and the message; a program that script
-    generation refuses is a bad request, or not implemented for what it
-    does not handle yet. Either way nothing is written.
+    Takes a home directory and a program; saves it there (see
+    persistence.save) and returns what the save wrote. Raises
+    HTTPException 409, with the code "digest", the digest held and the
+    message, for an artifact that changed since the program was loaded,
+    400 for a program that script generation or the paths of the artifact
+    refuse, and 501 for what script generation does not handle yet; either
+    way nothing is written.
     """
     try:
         return persistence.save(home_dir, program)

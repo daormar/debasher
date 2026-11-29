@@ -117,13 +117,11 @@ _ID_NAMESPACE = uuid.UUID("6f1c2b7e-3a9d-4d0e-9c1f-2b5a8e4d7c10")
 
 
 def element_id(*names: str) -> str:
-    """
-    The id of an element of the program model derived from the names that
-    identify it: the program name for the program, then the process name
-    for a process, then the label for an option; "edge" and the two ends
-    for an edge. The same names give the same id, so nothing reads an id
-    as a name and two loads of the same program agree.
-    """
+    """Takes the names that identify an element of the program model (the
+    program name, then the process name, then the label; "edge" and the
+    two ends for an edge); returns its id, a UUID."""
+    # The same names give the same id, so that two loads of the same
+    # program agree and nothing reads an id as a name
     return str(uuid.uuid5(_ID_NAMESPACE, "/".join(names)))
 
 
@@ -462,13 +460,13 @@ def _default_code_path(program_name: str, process_name: str, language: str) -> s
 
 
 def code_file_path(program_name: str, process) -> str:
-    """The path of the process file of a process, or of a sequential
-    process, in the artifact: the one it was loaded with, while its
-    extension still says the language of the process (or says none, for a
-    Bash process), or else the default name that saving chooses for it (see
-    _default_code_path). A process whose language changed so gets a file
-    of the new extension, since the engine runs a file by its extension."""
+    """Takes the program name and a process or a sequential process;
+    returns the path of its process file in the artifact: the one it was
+    loaded with, or else the default name (see _default_code_path)."""
     path = process.files.code
+    # The name loaded is kept while its extension says the language of the
+    # process, or none for Bash: the engine runs a file by its extension,
+    # so a process whose language changed gets the default name
     says = _extension_language(path) if path else None
     if path and (says == process.language or (says is None and process.language == "bash")):
         return path
@@ -522,13 +520,9 @@ def _inside(path: str) -> bool:
 
 
 def write_code_files(program: Program, directory: str | Path) -> None:
-    """
-    Writes the files of the artifact of `program` that the editor writes
-    (its process files, tasks files and method files, see split) into
-    `directory`, under the paths the topology names, for a generated
-    script written there to find the files it refers to. A path that
-    leaves the directory is skipped.
-    """
+    """Takes a program and a directory; writes there the process files,
+    tasks files and method files of its artifact (see split), at their
+    paths, skipping a path that leaves the directory. Returns nothing."""
     for path, text in split(program).files.items():
         if not _inside(path):
             continue
@@ -595,6 +589,10 @@ def _split_specs(specs: ComputationalSpecs, additional: AdditionalSpecs) -> Topo
 
 
 def _split_option(option: ProgramOption, process: ProgramProcess, sources: list[str], label_edges: bool) -> TopologyOption:
+    """Takes an option, its process, the sources it reads
+    (`<process>.<label>`) and whether its connections are drawn as label
+    edges; returns the option of the topology file, with None in every key
+    that holds its default."""
     labels_by_id = {other.id: other.label for other in process.options}
     is_flag = option.dataType == "None"
     default_mandatory = option.commandLine and not is_flag
@@ -621,6 +619,11 @@ def _split_option(option: ProgramOption, process: ProgramProcess, sources: list[
 
 
 def _split_process(split: SplitProgram, program: Program, process: ProgramProcess) -> TopologyProcess:
+    """Takes the artifact being built, the program and one of its
+    processes; returns the process of the topology file, adding to `split`
+    its process file, tasks file and method files. Raises TopologyError
+    for two texts at one path (see add_file)."""
+    # The connections go on the inputs, as the sources they read
     processes_by_id = {other.id: other for other in program.processes}
     sources: dict[str, list[str]] = {}
     label_edges: set[str] = set()
@@ -649,6 +652,7 @@ def _split_process(split: SplitProgram, program: Program, process: ProgramProces
     methods = {}
     for method, field_name in METHOD_FIELDS.items():
         code = getattr(process.additionalMethods, field_name)
+        # A method without a body gets no file
         if code:
             path = method_file_path(process, method)
             add_file(split.files, split.owners, path, _file_text(code), f'The {method} method of process "{process.name}"')
@@ -674,6 +678,9 @@ def _split_process(split: SplitProgram, program: Program, process: ProgramProces
 
 
 def _split_seq_process(split: SplitProgram, program: Program, seq_process: SeqProcess) -> TopologySeqProcess:
+    """Takes the artifact being built, the program and one of its
+    sequential processes; returns the sequential process of the topology
+    file, adding its process file to `split`."""
     return TopologySeqProcess(
         description=seq_process.description,
         **_split_code(split, program.name, seq_process),
@@ -700,13 +707,11 @@ def _split_execution(options: ExecutionOptions) -> TopologyExecution:
 
 
 def split(program: Program) -> SplitProgram:
-    """
-    The artifact of `program`: its topology, and the text of every file the
-    topology names that the editor writes, by path. Nothing of the machine
-    or of the editor goes into the topology: no id, no revision, no
-    directory; and a process without a path for a file gets the default
-    name (see _default_code_path).
-    """
+    """Takes a program; returns its artifact: the topology, and the text of
+    every file it names that the editor writes, by path, with what writes
+    each. Raises TopologyError for two texts at one path."""
+    # No id and no directory of the editor goes into the topology; a file
+    # without a path gets the default name (see _default_code_path)
     result = SplitProgram(topology=Topology(schema_version=SCHEMA_VERSION, name=program.name))
     result.topology = Topology(
         schema_version=SCHEMA_VERSION,
@@ -743,15 +748,13 @@ def _read_file(files: Mapping[str, str], path: str, what: str) -> str:
 
 
 def _language_of(path: str, language: str | None, what: str, script: bool) -> str:
-    """
-    The language of the file at `path`, the code file or the script of a
-    process. The engine runs a file by its extension, so the extension says
-    the language, and `language` may not say another. A code file whose
-    extension says none may be Bash only, with `language: bash`: the module
-    embeds a Bash function, while it runs a file of another language as it
-    is, by its extension; a script, which the module always runs as it is,
-    needs an extension that says its language.
-    """
+    """Takes the path of the process file or the script of a process, the
+    `language` the topology gives, the name of the process for the error
+    and whether it is a script; returns the language of the file. Raises
+    TopologyError when the extension and `language` disagree or say
+    nothing."""
+    # The engine runs a file by its extension, so the extension says the
+    # language and `language` may not say another
     name = path.rsplit("/", 1)[-1]
     extension = name.rsplit(".", 1)[-1] if "." in name else ""
     by_extension = LANGUAGE_BY_EXTENSION.get(extension)
@@ -762,6 +765,8 @@ def _language_of(path: str, language: str | None, what: str, script: bool) -> st
                 "runs the file by its extension: remove `language`, or rename the file"
             )
         return by_extension
+    # The module runs a script as it is, by its extension; a process file
+    # without one may only be a Bash function, which the module embeds
     if script:
         raise TopologyError(
             f"{what}: the extension of {path} says no language, and the engine runs a script by its extension: "
@@ -815,6 +820,11 @@ def _join_code(files: Mapping[str, str], process_name: str, topology_process, is
 
 
 def _join_option(program_name: str, process_name: str, label: str, option: TopologyOption, labels: set[str]) -> ProgramOption:
+    """Takes the program and process names, the label and the option of
+    the topology file, and the labels of its process; returns the option of
+    the program model, with its id and its direction from the label.
+    Raises TopologyError for a count source that is no option of the
+    process."""
     is_flag = option.type == "flag"
     mandatory = option.mandatory if option.mandatory is not None else (option.cmdline and not is_flag)
     count_source_id = None
@@ -876,6 +886,12 @@ def _join_edges(topology: Topology) -> list[ProgramEdge]:
 
 
 def _join_process(topology: Topology, files: Mapping[str, str], name: str, process: TopologyProcess) -> ProgramProcess:
+    """Takes the topology, the text of the files it names, and the name and
+    the process of the topology file; returns the process of the program
+    model, its code read from its files. Raises TopologyError for a file
+    that is missing or of the wrong language, a mode and a tasks file that
+    do not go together, or an environment given both as data and as a
+    method file."""
     what = f'process "{name}"'
     fields, specs = _join_code(files, name, process, process.kind is not None and process.kind != "Supervisor")
     if process.kind == "Supervisor":
@@ -934,6 +950,10 @@ def _join_process(topology: Topology, files: Mapping[str, str], name: str, proce
 
 
 def _join_seq_process(topology: Topology, files: Mapping[str, str], name: str, seq_process: TopologySeqProcess) -> SeqProcess:
+    """Takes the topology, the text of the files it names, and the name and
+    the sequential process of the topology file; returns the sequential
+    process of the program model. Raises TopologyError as _join_code
+    does."""
     fields, specs = _join_code(files, name, seq_process, False)
     return SeqProcess(
         id=element_id(topology.name, name),
@@ -977,15 +997,12 @@ def _place(program: Program, unplaced_names: set[str]) -> None:
 
 
 def join(topology: Topology, files: Mapping[str, str]) -> Program:
-    """
-    The program model of a topology and the text of the files it names, by
-    path (a missing process file, tasks file or method file is an error; a
-    missing script only leaves the editor nothing to show). The ids come
-    from the names (see element_id), the home directory, the output
-    directory and the revision are left empty for persistence to fill, and
-    a process without a position is placed as an imported one is. Raises
-    TopologyError for what the topology gets wrong (see the class).
-    """
+    """Takes a topology and the text of the files it names, by path;
+    returns the program model, with the ids from the names (see element_id)
+    and `homeDir` and `outputDir` empty. Raises TopologyError for what the
+    topology gets wrong, a missing process file, tasks file or method file
+    among it (a missing script only leaves the editor nothing to show)."""
+    # The directories are persistence's to fill
     program = Program(
         id=element_id(topology.name),
         name=topology.name,
@@ -1007,5 +1024,6 @@ def join(topology: Topology, files: Mapping[str, str]) -> Program:
         ],
         edges=_join_edges(topology),
     )
+    # A process without a position is placed as an imported one is
     _place(program, {name for name, process in topology.processes.items() if process.position is None})
     return program

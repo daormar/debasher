@@ -69,17 +69,16 @@ def resolve_within(home_dir: str, rel_path: str) -> Path:
 
 def resolve_entry_within(home_dir: str, rel_path: str) -> Path:
     """
-    Resolves `rel_path` against `home_dir` as resolve_within does, except
-    for its last component, which is left as it is: the path of the entry
-    itself, for deleting, renaming or moving it, so that a symbolic link is
-    removed or moved as a link, never the file or directory it points to.
-    Everything above the entry is resolved, and has to stay inside
-    `home_dir`, so a link can only be reached from inside it, and removing
-    or moving it never touches what it points to.
-
-    Raises ValueError, as resolve_within does, and for a path whose last
-    component names no entry ("..").
+    Takes a home directory and a relative path; returns the path of the
+    entry it names, everything above the entry resolved as resolve_within
+    does and the entry itself not followed. Raises ValueError as
+    resolve_within does, and for a path that names no entry (empty, ".",
+    "..").
     """
+    # The entry is left as it is so that deleting, renaming or moving a
+    # symbolic link acts on the link, never on what it points to; what is
+    # above it has to stay inside the home directory, so a link is only
+    # reached from inside it
     if not rel_path:
         raise ValueError("path must not be empty")
 
@@ -134,6 +133,11 @@ class FileEntry(BaseModel):
 
 
 def _build_tree(dir_path: Path, rel_prefix: str, owned_names: set[str]) -> list[FileEntry]:
+    """Takes a directory, the relative path it lies at (ending with "/",
+    or "") and the names the web UI writes at the top; returns its entries
+    and theirs, directories first, without the reserved names, the owned
+    names marked read-only, and nothing below a symbolic link to a
+    directory. A directory that cannot be read gives no entries."""
     entries: list[FileEntry] = []
 
     try:
@@ -186,13 +190,9 @@ class FileTreeRequest(BaseModel):
 
 @router.post("/tree", response_model=FileTreeResponse)
 def get_file_tree(request: FileTreeRequest) -> FileTreeResponse:
-    """
-    Lists everything under `request.homeDir` except DeBasher-reserved
-    entries (see persistence.is_reserved_name), for the "Program files"
-    panel. The generated `<programName>.sh` and the topology file are
-    included but flagged readonly=True; everything else is a plain
-    user-managed file or dir.
-    """
+    """Takes a home directory and the program name; returns the tree of
+    the user files with the generated script and the topology file, read
+    only (see _build_tree). Answers 400 for a blank directory."""
     if not request.homeDir.strip():
         raise HTTPException(status_code=400, detail="homeDir must not be empty")
 
@@ -213,10 +213,10 @@ class FileContentResponse(BaseModel):
 
 @router.post("/content", response_model=FileContentResponse)
 def get_file_content(request: FileContentRequest) -> FileContentResponse:
-    """
-    Returns one file's text content, for the panel's read-only preview
-    of the generated `.sh` (or any other text file the user selects).
-    """
+    """Takes a home directory and a relative path; returns the text of the
+    file there, up to a fixed number of lines, with its version, or only
+    the kind "binary" or "missing". Answers 400 for a path that
+    resolve_within refuses, and 500 for a file that cannot be read."""
     try:
         resolved = resolve_within(request.homeDir, request.path)
     except ValueError as err:
@@ -266,6 +266,10 @@ class MkdirRequest(BaseModel):
 
 @router.post("/mkdir", response_model=FileTreeResponse)
 def make_directory(request: MkdirRequest) -> FileTreeResponse:
+    """Takes a home directory, the program name and a relative path;
+    creates the directory there, with those above it, and returns the
+    tree. Answers 400 for an empty path, one that resolve_within refuses or
+    one that already exists, and 500 when it cannot be created."""
     if not request.path:
         raise HTTPException(status_code=400, detail="path must not be empty")
 
@@ -308,15 +312,14 @@ class WriteContentResponse(FileTreeResponse):
 @router.post("/write-content", response_model=WriteContentResponse)
 def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     """
-    Overwrites an existing file's content, for the panel's in-place
-    editor, or, with `create`, also creates a file that does not exist,
-    with the directories above it. Refuses the protected
-    `<programName>.sh`, and, without `create`, any path that doesn't
-    already name a file. A path that names a directory is always refused.
-    With `expectedVersion`, a file whose version is another one is refused
-    with a conflict whose detail has the code "file-version", the version
-    it holds and a message. The version is compared just before the write,
-    with no lock: a write by someone else in between goes unseen.
+    Takes a home directory, the program name, a relative path, the text,
+    `create` and `expectedVersion`; writes the text into the file there,
+    creating it with the directories above it when `create` is given, and
+    returns the tree with the version written. Answers 400 for a path that
+    resolve_within refuses, the generated script, the topology file or a
+    directory, 404 for a file that does not exist without `create`, 409,
+    with the code "file-version", for a file that holds another version
+    than `expectedVersion`, and 500 when it cannot be written.
     """
     if not request.path:
         raise HTTPException(status_code=400, detail="path must not be empty")
@@ -337,6 +340,8 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     if not target.is_file() and not request.create:
         raise HTTPException(status_code=404, detail=f"{request.path!r} does not exist")
 
+    # Compared just before the write, with no lock: a write by someone else
+    # in between goes unseen
     if request.expectedVersion is not None:
         current = file_version(target)
         if current != request.expectedVersion:
@@ -371,6 +376,11 @@ class DeleteRequest(BaseModel):
 
 @router.post("/delete", response_model=FileTreeResponse)
 def delete_entry(request: DeleteRequest) -> FileTreeResponse:
+    """Takes a home directory, the program name and a relative path;
+    deletes the entry it names (see resolve_entry_within), a directory with
+    its contents and a link as a link, and returns the tree. Answers 400
+    for a path refused or for the generated script or the topology file,
+    404 when nothing is there, and 500 when it cannot be deleted."""
     try:
         target = resolve_entry_within(request.homeDir, request.path)
     except ValueError as err:
@@ -405,11 +415,12 @@ class MoveRequest(BaseModel):
 
 @router.post("/move", response_model=FileTreeResponse)
 def move_entry(request: MoveRequest) -> FileTreeResponse:
-    """
-    Renames or moves a file/dir within homeDir: covers both "rename
-    in place" (same parent, new name) and "reorganize into a folder"
-    (new parent).
-    """
+    """Takes a home directory, the program name and two relative paths;
+    renames or moves the entry of the first to the second (see
+    resolve_entry_within), creating the directories above it, and returns
+    the tree. Answers 400 for a path refused, the generated script or the
+    topology file at either end, or a destination that exists, 404 when
+    nothing is at the source, and 500 when it cannot be moved."""
     if not request.srcPath or not request.dstPath:
         raise HTTPException(status_code=400, detail="srcPath and dstPath must not be empty")
 
@@ -449,14 +460,14 @@ async def upload_files(
     path: str = Form(""),
     files: list[UploadFile] = File(...),
 ) -> FileTreeResponse:
-    """
-    Uploads one or more files into `path` (relative to homeDir, ""
-    meaning homeDir itself), creating it if needed. Unfiltered by file
-    type or extension on purpose: this is also how an external-alias
-    script gets into a program's home directory when the program
-    wasn't built by importing one (see copy_ext_alias_files, which only
-    runs when program.sourceDir is set).
-    """
+    """Takes a home directory, the program name, a relative directory ("",
+    the home directory) and the files; writes them there, over a user file
+    of the same name and creating the directory, and returns the tree.
+    Answers 400 for a directory refused, a file without a name, a reserved
+    name or the generated script or the topology file, and 500 when a file
+    cannot be written."""
+    # Any type of file: this is also how the script of an external alias
+    # reaches a program that was not imported (see copy_ext_alias_files)
     try:
         target_dir = resolve_within(homeDir, path)
     except ValueError as err:

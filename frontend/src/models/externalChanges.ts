@@ -12,6 +12,8 @@ export function savedContent(program: Program): string {
   return JSON.stringify(canonical(kept));
 }
 
+// Takes a value of JSON; returns it with the keys of every object sorted
+// and the keys that hold undefined left out, arrays kept in their order.
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(canonical);
@@ -47,17 +49,21 @@ export interface DiskDigestState {
   unsavedChanges: boolean;
 }
 
-// Someone else saved the program when the digest on disk is not the one of
-// the tab. A tab with nothing unsaved loads the program again, since it loses
-// nothing; a tab with unsaved changes asks the user. Once the tab holds the
-// digest on disk, whoever brought it there, nothing is left to ask.
+// Takes the digest of the tab, the one on disk and whether the tab holds
+// unsaved changes; returns what the editor does: nothing when there is no
+// program on disk, "clear" when the tab holds the digest on disk, else
+// "reload" or "ask".
 export function onDiskDigest(state: DiskDigestState): DiskDigestAction {
   const { tabDigest, diskDigest, unsavedChanges } = state;
   if (diskDigest === null) {
     return "none";
   }
+  // Once the tab holds the digest on disk, whoever brought it there,
+  // nothing is left to ask
   if (diskDigest === tabDigest) {
     return "clear";
   }
+  // Someone else saved the program: a tab with nothing unsaved loses
+  // nothing by loading it again
   return unsavedChanges ? "ask" : "reload";
 }

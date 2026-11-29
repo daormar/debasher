@@ -41,24 +41,19 @@ LOCK_FILENAME = "program.lock"
 
 def is_reserved_name(name: str) -> bool:
     """
-    True for a file/directory name DeBasher itself manages inside a
-    program's home directory: the hidden .debasher directory, a
-    dot-prefixed engine file (.debasher_webui_run.log, .conda,
-    .sched_opts, .exec_context.sh, ...),
-    a __dunder__-wrapped engine directory (__exec__, __graphs__,
-    __fifos__), or command_line.sh, the one engine-written name that
-    follows neither convention.
-
-    This is a rule, not a hardcoded list, so it also covers any future
-    engine-internal file added under the same naming convention. The
-    program-files browser (see routers/program_files.py) must never
-    show, descend into, or write to anything this matches. The topology
-    file is not reserved: the panel shows it, read-only, as it shows the
-    generated script.
+    Takes one component of a path, a file or directory name; returns True
+    when DeBasher manages it inside a home directory, so that the user
+    files never include it.
     """
+    # A rule, not a list, so that a file the engine adds later under the
+    # same conventions is covered too. The topology file is not reserved:
+    # the program files panel shows it, read-only
     return (
+        # .debasher, and the engine's .conda, .sched_opts, ...
         name.startswith(".")
+        # __exec__, __fifos__, __graphs__, ...
         or (name.startswith("__") and name.endswith("__"))
+        # The one name of the engine that follows neither convention
         or name == "command_line.sh"
     )
 
@@ -87,12 +82,9 @@ def check_artifact_path(program_name: str, path: str, what: str) -> None:
 
 
 def same_dir(a: str, b: str) -> bool:
-    """
-    True when both non-blank paths resolve to the same directory.
-
-    Blank-safe: a blank on either side is never considered a match, so
-    two not-yet-set directories don't trip a same-dir guard.
-    """
+    """Takes two paths; returns True when both are not blank and resolve to
+    the same directory."""
+    # Two directories not set yet are not the same one
     if not a.strip() or not b.strip():
         return False
 
@@ -137,12 +129,9 @@ def read_local_state(home_dir: str) -> dict:
 
 
 def saved_output_dir(home_dir: str) -> str:
-    """
-    The output directory that the program in `home_dir` had when it was
-    last saved: the one of its local state, or, for a program still saved
-    as program metadata, the one the metadata records; "" when there is
-    none.
-    """
+    """Takes a home directory; returns the output directory of the program
+    saved there, from its local state or its program metadata, "" when it
+    has none."""
     state = read_local_state(home_dir)
     if "outputDir" in state:
         return str(state.get("outputDir") or "")
@@ -230,27 +219,23 @@ def saved_digest(home_dir: str) -> str | None:
 
 def load_program(input_dir: str) -> Program:
     """
-    The program saved in `input_dir`: from its artifact, or from the
-    program metadata of before the artifact when the directory has no
-    topology file.
-
-    The program's home directory is the directory it is loaded from, as
-    an absolute path, whatever was recorded when it was saved: a home
-    directory that was copied or moved, or one shipped with DeBasher
-    (data/webui_programs), goes on being saved and run where it now is.
-    The output directory comes from the local state, so a program opened
-    in a new place has none until the user sets one. The digest of what
-    was read goes with the program, for the next write to name.
-
+    Takes a home directory; returns the program saved there, from its
+    artifact or else from its program metadata, with `homeDir` the
+    absolute path of the directory and the digest of what was read.
     Raises FileNotFoundError when the directory holds neither, and
     TopologyError when the artifact cannot be read.
     """
+    # The home directory is where the program is loaded from, whatever was
+    # recorded at the save, so that a copied, moved or shipped program is
+    # saved and run where it now is
     home_dir = _home(input_dir).resolve()
     artifact = read_artifact(str(home_dir))
     if artifact is not None:
         program = topology.join(artifact.topology, artifact.files)
         program.homeDir = str(home_dir)
+        # From the local state, which the artifact does not carry
         program.outputDir = str(read_local_state(str(home_dir)).get("outputDir") or "")
+        # For the next write to name
         program.digest = artifact_digest(artifact.topology_text, artifact.files)
         return program
 
@@ -269,11 +254,8 @@ def load_program(input_dir: str) -> Program:
 
 
 def resolve_script_path(script_path: str) -> Path:
-    """
-    Resolve `script_path` to an existing file.
-
-    Raises FileNotFoundError if it doesn't exist.
-    """
+    """Takes the path of a script; returns it as a Path, with `~`
+    expanded. Raises FileNotFoundError when no file is there."""
     resolved_script_path = Path(script_path).expanduser()
 
     if not resolved_script_path.is_file():
@@ -287,19 +269,14 @@ def resolve_script_path(script_path: str) -> Path:
 
 def delete_stale_script(output_dir: str, new_name: str) -> None:
     """
-    If a program was already saved to `output_dir` under a different
-    name (the program can be renamed in the editor after being saved),
-    remove that now-orphaned <old_name>.sh before writing the new one,
-    otherwise renaming a program leaves a stale script sitting alongside
-    the current one on every subsequent save.
-
-    Called by save before it replaces the topology file, since that is
-    the only record of what the program used to be named (the program
-    metadata of before the artifact, for a program still saved as one). A
-    missing or unreadable file just means there's no prior save to clean
-    up after, not an error.
+    Takes a home directory and the name the program is saved under; when
+    the program saved there has another name, deletes the generated
+    script of that name, so that a renamed program leaves no stale
+    script beside the new one. Returns nothing and raises nothing.
     """
     home = _home(output_dir)
+    # The old name is read from the topology file, or from the program
+    # metadata; one that cannot be read means nothing to delete
     old_name = None
     topology_path = home / TOPOLOGY_FILENAME
     if topology_path.is_file():
@@ -320,31 +297,16 @@ def delete_stale_script(output_dir: str, new_name: str) -> None:
 
 def copy_ext_alias_files(program: Program, output_dir: str) -> None:
     """
-    Copies each process's, and each sequential process's, external-alias
-    script (AdditionalSpecs.externalAlias, see AdditionalSpecsEditor.tsx
-    and script_generation.py's _format_additional_specs, which writes it into
-    the generated .sh as "ext_alias=<path>") from where `program` was
-    originally imported from (program.sourceDir) into `output_dir`,
-    preserving the same relative path.
-
-    This matters because the engine resolves a relative ext_alias
-    against the directory of the .sh that declares it (see
-    debasher::_add_debasher_ext_alias_process in
-    engine/debasher_lib_programs.sh), not against where it was
-    originally imported from, so without this, saving an imported
-    program anywhere other than its original directory would produce a
-    script whose ext_alias process can't find its file.
-
-    A missing source file, an absolute externalAlias (already a fixed,
-    non-portable path per the engine's own warning when it's used), a
-    relative one that climbs out with ".." (its copy would land outside
-    the home directory, over whatever is there), a program with no
-    recorded sourceDir (not imported), or source and
-    destination resolving to the same file (saving back into the
-    program's own original directory) are all silently skipped rather
-    than treated as an error: Save should never fail just because an
-    ext-alias file can't be located or copied.
+    Takes a program and its home directory; copies the script of each
+    relative external alias of its processes and sequential processes
+    from `program.sourceDir` into the home directory, at the same
+    relative path. A script that cannot be copied is skipped: returns
+    nothing and raises nothing.
     """
+    # The engine resolves a relative ext_alias against the directory of
+    # the module that declares it, so a program imported and saved
+    # elsewhere would lose its scripts without the copy. Only import sets
+    # sourceDir
     if not program.sourceDir:
         return
 
@@ -354,12 +316,16 @@ def copy_ext_alias_files(program: Program, output_dir: str) -> None:
     # A sequential process may have an external alias too
     for process in [*program.processes, *program.seqProcesses]:
         external_alias = process.additionalSpecs.externalAlias
+        # An absolute path is already fixed; one with ".." would be copied
+        # outside the home directory, over whatever is there
         if not external_alias or Path(external_alias).is_absolute() or ".." in Path(external_alias).parts:
             continue
 
         source_file = source_root / external_alias
         dest_file = resolved_output_dir / external_alias
 
+        # A save never fails for a script it cannot copy; one saved back
+        # into its own directory is already there
         try:
             if not source_file.is_file() or source_file.resolve() == dest_file.resolve():
                 continue
@@ -388,6 +354,9 @@ class DigestConflict(Exception):
 
 @contextmanager
 def _metadata_lock(home_dir: Path):
+    """Takes a home directory; holds its lock, `.debasher/program.lock`,
+    exclusively while the `with` block runs, waiting for it when another
+    save holds it."""
     metadata_dir = home_dir / METADATA_DIRNAME
     metadata_dir.mkdir(parents=True, exist_ok=True)
     with open(metadata_dir / LOCK_FILENAME, "a") as lock_file:
@@ -431,12 +400,9 @@ class SavedProgram:
 
 
 def _check_paths(program: Program, files: dict[str, str], owners: dict[str, str]) -> None:
-    """
-    Refuses, with ValueError, a path of the artifact that the module, the
-    topology file or a reserved name holds: those of the files that the
-    program is taken apart into, and those of its external aliases, which
-    the module names and a save copies beside it.
-    """
+    """Takes a program, the files it is taken apart into and their owners;
+    raises ValueError for one of those paths, or of its external aliases,
+    that check_artifact_path refuses."""
     for path in files:
         check_artifact_path(program.name, path, owners[path])
     for member in [*program.processes, *program.seqProcesses]:
@@ -475,26 +441,14 @@ def _write_artifact(home: Path, program: Program, topology_text: str, files: dic
 
 def save(home_dir: str, program: Program) -> SavedProgram:
     """
-    Save `program` into `home_dir`: its artifact (the topology file, and
-    every file it names that the editor writes, each only when its content
-    changed, so that a file that holds what it should keeps its
-    modification time), its local state when the output directory
-    changed, its generated script, the files of its relative external
-    aliases (see copy_ext_alias_files), and, when it was renamed, the
-    removal of the script with its old name. A program still saved as
-    program metadata of before the artifact loses that file: the home
-    directory never holds both forms.
-
-    The script is generated first, so that a program that script generation
-    refuses (ValueError, NotImplementedError) leaves the home directory as it
-    was. A save that would leave the artifact and the local state as they
-    are keeps the digest, whatever digest the program names: it overwrites
-    nobody's work. Any other save into the program's own home directory is
-    refused with DigestConflict unless the artifact there holds the digest
-    the program was loaded with (`program.digest`); a save into another
-    directory replaces what is there, as a first save does. The comparison
-    and the writes happen under a lock on the home directory, so that two
-    saves arriving together cannot both pass the comparison.
+    Takes a home directory and a program; writes the program there, its
+    artifact, its local state, the scripts of its external aliases and its
+    generated script, and returns the paths of the topology file and of
+    the script with the digest written. Raises ValueError or
+    NotImplementedError for a program that script generation or the paths
+    of the artifact refuse, and DigestConflict for a save into the
+    program's own home directory over an artifact that changed since it
+    was loaded; either way nothing is written.
     """
     # Everything that can refuse the program comes before the home
     # directory is touched: script generation, taking the program apart and

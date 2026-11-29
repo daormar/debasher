@@ -51,13 +51,14 @@ class GetAllEnvVarsResponse(BaseModel):
 @router.post("/save", response_model=SaveProgramResponse)
 def save_program_to_dir(request: SaveProgramRequest) -> SaveProgramResponse:
     """
-    Save the whole program as its artifact into `request.outputDir`,
-    creating the directory if needed. Refused while there is a run in
-    progress in the program's output directory, or in the one that the
-    program already saved there names (see run_guard), and, for a save into
-    the program's own home directory, when the artifact there holds another
-    digest than the program's, with a conflict whose detail has the code
-    "digest" (see persistence.save).
+    Takes the program and the directory to save it into, `outputDir`;
+    saves it there (see persistence.save) and returns the paths of its
+    topology file and of its generated script with the digest written.
+    Answers 400 for a blank directory, the output directory of the program
+    or a program that script generation refuses, 409 while a run is in
+    progress (see run_guard) or for an artifact that changed since the
+    program was loaded, and 501 for what script generation does not
+    handle yet.
     """
     if not request.outputDir.strip():
         raise HTTPException(status_code=400, detail="outputDir must not be empty")
@@ -85,12 +86,11 @@ def save_program_to_dir(request: SaveProgramRequest) -> SaveProgramResponse:
 
 @router.post("/digest", response_model=ProgramDigestResponse)
 def get_program_digest(request: ProgramDigestRequest) -> ProgramDigestResponse:
-    """
-    The digest of the artifact saved in `request.homeDir`, without building
-    the program: what an editor polls to learn that someone else wrote the
-    program since it was loaded. Each file is replaced whole when it is
-    written (see persistence.save), so reading them needs no lock.
-    """
+    """Takes a home directory; returns the digest of the artifact saved
+    there (see persistence.saved_digest), None when it holds no program,
+    without building the program. Answers 400 for a blank directory."""
+    # Read without the lock: a save writes each file it takes from the
+    # program whole, through a file beside it
     if not request.homeDir.strip():
         raise HTTPException(status_code=400, detail="homeDir must not be empty")
 
@@ -99,9 +99,9 @@ def get_program_digest(request: ProgramDigestRequest) -> ProgramDigestResponse:
 
 @router.post("/load", response_model=Program)
 def load_program_from_dir(request: LoadProgramRequest) -> Program:
-    """
-    Read a program previously saved into `request.inputDir` via `/save`.
-    """
+    """Takes a home directory, `inputDir`; returns the program saved there
+    (see persistence.load_program). Answers 400 for a blank directory or an
+    artifact that cannot be read, and 404 when it holds no program."""
     if not request.inputDir.strip():
         raise HTTPException(status_code=400, detail="inputDir must not be empty")
 
@@ -119,11 +119,10 @@ def load_program_from_dir(request: LoadProgramRequest) -> Program:
 
 @router.post("/import", response_model=Program)
 def import_program(request: ImportProgramRequest) -> Program:
-    """
-    Import a program from an existing Bash script, by running
-    debasher_doc_mod over it and parsing the Markdown it generates (see
-    program_import.py for what can and can't be recovered this way).
-    """
+    """Takes the path of a module and the `DEBASHER_MOD_DIR` to load it
+    with; returns its program model, which nothing has saved yet (see
+    program_import.py). Answers 400 for a blank path or a module that the
+    engine cannot read, and 404 when no file is there."""
     if not request.scriptPath.strip():
         raise HTTPException(status_code=400, detail="scriptPath must not be empty")
 
@@ -142,12 +141,9 @@ def import_program(request: ImportProgramRequest) -> Program:
 
 @router.post("/all-envvars", response_model=GetAllEnvVarsResponse)
 def get_all_envvars(request: GetAllEnvVarsRequest) -> GetAllEnvVarsResponse:
-    """
-    Every variable newly bound while the module of the program is sourced
-    (see script_generation.get_all_envvars), computed again on each call.
-    Answers 400 with the reason for a program that script generation
-    refuses.
-    """
+    """Takes a program; returns every variable newly bound while its module
+    is sourced (see script_generation.get_all_envvars). Answers 400 for a
+    program that script generation refuses."""
     try:
         envvars = script_generation.get_all_envvars(request.program)
     except (ValueError, NotImplementedError) as err:

@@ -30,13 +30,14 @@ interface Options {
 }
 
 /**
- * Follows the digest of the artifact in the home directory, which
- * another tab or an agent through the MCP server may save: polled while the
- * page is visible, every DISK_DIGEST_POLL_INTERVAL_MS. A tab with nothing
- * unsaved loads the program again on its own; a tab with unsaved changes gets
- * `externalDigest`, the digest on disk, for the user to choose between
- * loading it and saving the tab over it. `askAbout` raises the same question
- * when a write of the tab finds the digest first, refused for it.
+ * Takes the home directory, the refs of the program, of the program last
+ * saved and of the writes in flight, and the function that loads the
+ * program again; polls the digest of the artifact there every
+ * DISK_DIGEST_POLL_INTERVAL_MS while the page is visible, and loads the
+ * program again into a tab with nothing unsaved. Returns
+ * `externalDigest`, the digest on disk that the user is asked about, null
+ * when there is none, and `askAbout`, which sets it when a write of the
+ * tab is refused for it.
  */
 export function useDiskDigest({ homeDir, programRef, savedProgramRef, writesRef, reloadFromDisk }: Options) {
 
@@ -45,6 +46,7 @@ export function useDiskDigest({ homeDir, programRef, savedProgramRef, writesRef,
 
   usePolling(async isCancelled => {
     const writes = writesRef.current;
+    // A digest read during a write of the tab may be that write's own
     if (writes.inFlight > 0) {
       return;
     }
