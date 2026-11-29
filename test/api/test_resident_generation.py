@@ -379,7 +379,7 @@ def test_the_supervisor_reads_the_heartbeats_of_an_array_as_a_fanout_family():
     worker = _function(script, "worker_define_opts")
     assert 'debasher::define_fifo_opt "-outhb" "worker_hb_${task_idx}" optlist || return 1' in worker
     sup = _function(script, "sup_define_opts")
-    assert 'local w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")' in sup
+    assert 'local count_w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")' in sup
     assert 'debasher::define_opt_from_proc_task_out "-worker_hb${i}" "worker" "${i}" "-outhb" optlist || return 1' in sup
     assert 'debasher::define_cmdline_opt "${cmdline}" "-w" optlist || return 1' in sup
     assert 'debasher::opt_is_cmdline "-w"' in _function(script, "sup_identify_cmdline_opts")

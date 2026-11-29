@@ -694,8 +694,19 @@ def test_a_family_with_a_count_source_option_keeps_reading_it(family_direction):
         _family_program(family_direction, ["generator"], count_source=True), skip_redundant_check=True
     )
 
-    assert 'local w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")' in script
+    assert 'local count_w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")' in script
     assert "get_process_num_tasks" not in script
+
+
+def test_the_count_of_a_family_does_not_overwrite_a_variable_of_its_function():
+    # A count source labeled "-i" would otherwise give the loop
+    # "for ((i=0; i<i; i++))", which runs no time
+    program = _family_program("output", ["generator"], count_source=True)
+    program.processes[0].options[1].label = "-i"
+    script = generate_script(program, skip_redundant_check=True)
+
+    assert 'local count_i=$(debasher::read_opt_value_from_line "${cmdline}" "-i")' in script
+    assert "    for ((i=0; i<count_i; i++)); do\n" in script
 
 
 def test_an_output_family_without_count_source_nor_connection_is_refused():

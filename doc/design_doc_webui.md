@@ -1178,6 +1178,12 @@ reading side. The count is that of the count source of the family:
   definition function again, so a `generator` is the cheaper process to count
   (see "Arrays and option generators" in `doc/design_doc_engine.md`).
 
+The variable that holds the count is named after the count source option, as
+`count_w` for `-w`, or, without one, after the family, as `n_ind` for
+`-ind-ith`: the prefix keeps it apart from the variables of the option
+definition function (`cmdline`, `optlist`, the loop's `i`), which a count
+source option labeled `-i` or `-cmdline` would otherwise overwrite.
+
 A number that the engine cannot give has to stop the function, so the count is
 assigned apart from the `local` that declares it, with `|| return 1`:
 

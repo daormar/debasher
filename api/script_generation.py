@@ -524,11 +524,11 @@ def _is_fanout_label(label: str) -> bool:
 
 
 def _get_fanout_count_var(count_source_label: str) -> str:
-    # Derived from the count-source option's own label (e.g. "-w" ->
-    # "w") so generated code reads like the hand-written reference
-    # script. Two fanout options sharing one count source each emit a
-    # harmless redundant "local <var>=...", acceptable.
-    return re.sub(r"[^a-zA-Z0-9]+", "_", count_source_label.lstrip("-")) or "n"
+    # Named after the count source option ("-w" -> "count_w"): the prefix
+    # keeps it apart from the fixed variables of the function (cmdline,
+    # optlist, the loop's i...), which a label such as "-i" would overwrite.
+    # Two families with the same count source both declare it, harmlessly
+    return "count_" + (re.sub(r"[^a-zA-Z0-9]+", "_", count_source_label.lstrip("-")) or "n")
 
 
 def _get_fanout_tasks_count_var(option_label: str) -> str:

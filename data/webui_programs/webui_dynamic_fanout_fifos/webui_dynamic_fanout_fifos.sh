@@ -246,8 +246,8 @@ aggregate_define_opts()
 
     debasher::define_opt "-outf" "${process_outdir}/result.txt" optlist || return 1
     debasher::define_cmdline_opt "${cmdline}" "-w" optlist || return 1
-    local w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")
-    for ((i=0; i<w; i++)); do
+    local count_w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")
+    for ((i=0; i<count_w; i++)); do
         debasher::define_opt_from_proc_task_out "-ind${i}" "worker" "${i}" "-outd" optlist || return 1
     done
 
@@ -335,8 +335,8 @@ dispatch_define_opts()
     local process_outdir=$4
     local optlist=""
 
-    local w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")
-    for ((i=0; i<w; i++)); do
+    local count_w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")
+    for ((i=0; i<count_w; i++)); do
         debasher::define_fifo_opt "-outf${i}" "dispatch_fifo_${i}" optlist || return 1
     done
     debasher::define_cmdline_opt "${cmdline}" "-w" optlist || return 1
