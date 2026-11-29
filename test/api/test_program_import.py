@@ -163,6 +163,113 @@ def test_import_keeps_the_connection_of_an_input_of_a_type_that_the_model_has_no
     assert [(e.targetProcessId, e.targetOptionId) for e in program.edges] == [(dst.id, inf.id)]
 
 
+def _array_reader_defs(source_process: str) -> str:
+    """The functions of src, a standard process with an output -outf, and
+    of reader, an array process that reads it task by task, its
+    _define_opts with a comment of the author."""
+    return "\n".join([
+        "src_explain_opts() { debasher::explain_opt \"-outf\" \"<file>\" \"out\"; }",
+        "src_define_opts() { local optlist=\"\"; debasher::define_opt \"-outf\" \"${4}/f\" optlist || return 1; save_opt_list optlist; }",
+        "src() { :; }",
+        "reader_explain_opts() { debasher::explain_opt \"-inf\" \"<file>\" \"in\"; }",
+        "reader_define_opts()",
+        "{",
+        "    # Initialize variables",
+        "    local cmdline=$1",
+        "    local process_spec=$2",
+        "    local process_name=$3",
+        "    local process_outdir=$4",
+        "",
+        "    # A comment of the author",
+        "    local array=(a b)",
+        "",
+        "    local task_idx",
+        "    for task_idx in \"${!array[@]}\"; do",
+        "        local optlist=\"\"",
+        f"        debasher::define_opt_from_proc_task_out \"-inf\" \"{source_process}\" \"${{task_idx}}\" \"-outf\" optlist || return 1",
+        "        save_opt_list optlist",
+        "    done",
+        "}",
+        "reader() { :; }",
+    ])
+
+
+@pytest.mark.parametrize("source_process", ["src", "elsewhere"])
+def test_a_connection_by_task_index_that_cannot_be_written_again_keeps_the_function_verbatim(tmp_path, source_process):
+    # A source in "standard" mode, or one outside the program, sends the
+    # reader to "manual" mode, which keeps the source of its function as
+    # any function kept in that mode does
+    script = _write_script(tmp_path, "sample_task_index", _array_reader_defs(source_process), ["src", "reader"])
+
+    program = import_program_from_script(script, "")
+
+    reader = next(p for p in program.processes if p.name == "reader")
+    assert reader.optionsHandler.mode == "manual"
+    assert "# A comment of the author" in reader.optionsHandler.manualCode
+
+
+def _array_writer_defs(name: str) -> str:
+    """The functions of an array process `name` of two tasks, each with an
+    output -outd."""
+    return "\n".join([
+        f"{name}_explain_opts() {{ debasher::explain_opt \"-outd\" \"<dir>\" \"out\"; }}",
+        f"{name}_define_opts()",
+        "{",
+        "    # Initialize variables",
+        "    local cmdline=$1",
+        "    local process_spec=$2",
+        "    local process_name=$3",
+        "    local process_outdir=$4",
+        "",
+        "    local array=(a b)",
+        "",
+        "    local task_idx",
+        "    for task_idx in \"${!array[@]}\"; do",
+        "        local optlist=\"\"",
+        "        debasher::define_opt \"-outd\" \"${process_outdir}/${task_idx}\" optlist || return 1",
+        "        save_opt_list optlist",
+        "    done",
+        "}",
+        f"{name}() {{ :; }}",
+    ])
+
+
+def test_a_family_counted_by_another_process_keeps_the_function_verbatim(tmp_path):
+    # The family reads worker but counts the tasks of other, which the
+    # model cannot write again, so its process falls back to "manual"
+    # mode, with the source of its function
+    agg = "\n".join([
+        "agg_explain_opts() { debasher::explain_opt \"-ind-ith\" \"<dir>\" \"in\"; }",
+        "agg_define_opts()",
+        "{",
+        "    # Initialize variables",
+        "    local cmdline=$1",
+        "    local process_spec=$2",
+        "    local process_name=$3",
+        "    local process_outdir=$4",
+        "    local optlist=\"\"",
+        "",
+        "    # A comment of the author",
+        "    local n_ind",
+        "    n_ind=$(debasher::get_process_num_tasks \"other\") || return 1",
+        "    for ((i=0; i<n_ind; i++)); do",
+        "        debasher::define_opt_from_proc_task_out \"-ind${i}\" \"worker\" \"${i}\" \"-outd\" optlist || return 1",
+        "    done",
+        "",
+        "    save_opt_list optlist",
+        "}",
+        "agg() { :; }",
+    ])
+    defs = "\n".join([_array_writer_defs("worker"), _array_writer_defs("other"), agg])
+    script = _write_script(tmp_path, "sample_count", defs, ["worker", "other", "agg"])
+
+    program = import_program_from_script(script, "")
+
+    agg_process = next(p for p in program.processes if p.name == "agg")
+    assert agg_process.optionsHandler.mode == "manual"
+    assert "# A comment of the author" in agg_process.optionsHandler.manualCode
+
+
 def test_import_does_not_pull_in_a_sibling_process_via_a_shadowing_local_variable(tmp_path):
     sibling = _process_boilerplate("count", ["    :"])
     fragment = _process_boilerplate(

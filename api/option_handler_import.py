@@ -1150,6 +1150,19 @@ def _get_verbatim_whole_function(script_path: Path, code: str, debasher_mod_dir:
     return verbatim if verbatim else code
 
 
+def get_verbatim_manual_code(functions: list[str | None], script_path: Path, debasher_mod_dir: str) -> str:
+    """
+    Takes the `declare -f` sources of the option definition functions of a
+    process (a missing one as None or empty), the module path and the
+    DeBasher module directory; returns the manualCode that keeps them: the
+    original source of each, blank-line separated, or its `declare -f`
+    source when it cannot be recovered.
+    """
+    return "\n\n".join(
+        _get_verbatim_whole_function(script_path, code, debasher_mod_dir) for code in functions if code
+    )
+
+
 def _skip_verbatim_header(body: list[str]) -> int | None:
     """
     Takes the lines of a verbatim function body; returns the index of the
@@ -1333,10 +1346,8 @@ def _resolve_generator(
     # script_generation.py can't reproduce it, so this falls back to manual
     # with everything kept verbatim.
     combined = f"{generate_opts_size}\n\n{generate_opts}" if generate_opts else generate_opts_size
-    combined_verbatim = _get_verbatim_whole_function(script_path, generate_opts_size, debasher_mod_dir)
-    if generate_opts:
-        combined_verbatim = f"{combined_verbatim}\n\n{_get_verbatim_whole_function(script_path, generate_opts, debasher_mod_dir)}"
-    return _make_handler_result(OptionsHandler(mode="manual", manualCode=combined_verbatim), _scan_facts(combined))
+    manual_code = get_verbatim_manual_code([generate_opts_size, generate_opts], script_path, debasher_mod_dir)
+    return _make_handler_result(OptionsHandler(mode="manual", manualCode=manual_code), _scan_facts(combined))
 
 
 def _resolve_define_opts(define_opts: str, script_path: Path, debasher_mod_dir: str) -> OptionHandlerResult:

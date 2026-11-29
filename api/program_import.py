@@ -43,7 +43,7 @@ from .models import (
     SeqComputationalSpecs,
     SeqProcess,
 )
-from .option_handler_import import ConnectionRef, SharedDirRef, resolve_options_handler
+from .option_handler_import import ConnectionRef, SharedDirRef, get_verbatim_manual_code, resolve_options_handler
 from .resident_import import import_resident_processes
 from .script_generation import SCRIPT_HEADER
 
@@ -250,12 +250,15 @@ def _downgrade_unverifiable_task_indexed_connections(
     processes: list[ProgramProcess],
     pending_connections: list[tuple[str, ConnectionRef]],
     option_handler_code_by_process: dict[str, dict[str, str]],
+    script_path: Path,
+    debasher_mod_dir: str,
 ) -> None:
     """
     Takes the imported processes, the connections recovered for them
-    (target process name, connection) and the `declare -f` code of the
-    options handler methods of each process; returns nothing. Sets to
-    "manual", with its handler code kept, each "generator" or "array"
+    (target process name, connection), the `declare -f` code of the
+    options handler methods of each process, the module path and the
+    DEBASHER_MOD_DIR; returns nothing. Sets to "manual", with the verbatim
+    source of its handler functions, each "generator" or "array"
     process with a task-indexed connection (define_opt_from_proc_task_out
     "${task_idx}") from a source outside _TASK_INDEXED_MODES or outside
     the program.
@@ -279,17 +282,16 @@ def _downgrade_unverifiable_task_indexed_connections(
         if source is not None and source.optionsHandler.mode in _TASK_INDEXED_MODES:
             continue
 
-        # The `declare -f` code, as resolve_options_handler keeps for a body
-        # it cannot parse, not the verbatim source: this case is rare, so
-        # script_path and debasher_mod_dir are not passed down just for it
+        # As any function kept in "manual" mode, the functions keep their
+        # verbatim source
         raw = option_handler_code_by_process.get(target_name, {})
         if target.optionsHandler.mode == "generator":
-            generate_opts_size = raw.get(PROCESS_METHOD_GENERATE_OPTS_SIZE_SUFFIX, "")
-            generate_opts = raw.get(PROCESS_METHOD_GENERATE_OPTS_SUFFIX)
-            combined = f"{generate_opts_size}\n\n{generate_opts}" if generate_opts else generate_opts_size
+            functions = [raw.get(PROCESS_METHOD_GENERATE_OPTS_SIZE_SUFFIX), raw.get(PROCESS_METHOD_GENERATE_OPTS_SUFFIX)]
         else:  # "array"
-            combined = raw.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX, "")
-        target.optionsHandler = OptionsHandler(mode="manual", manualCode=combined)
+            functions = [raw.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX)]
+        target.optionsHandler = OptionsHandler(
+            mode="manual", manualCode=get_verbatim_manual_code(functions, script_path, debasher_mod_dir)
+        )
 
 
 def _downgrade_unverifiable_fanout_counts(
@@ -297,13 +299,16 @@ def _downgrade_unverifiable_fanout_counts(
     pending_connections: list[tuple[str, ConnectionRef]],
     pending_count_processes: list[tuple[str, str, str]],
     option_handler_code_by_process: dict[str, dict[str, str]],
+    script_path: Path,
+    debasher_mod_dir: str,
 ) -> None:
     """
     Takes the imported processes, the connections recovered for them, the
     fanout families counted by the tasks of a process (process, family
-    label, process asked) and the `declare -f` code of the options handler
-    methods of each process; returns nothing. Sets to "manual", with its
-    _define_opts kept, each "standard" process with a family whose process
+    label, process asked), the `declare -f` code of the options handler
+    methods of each process, the module path and the DEBASHER_MOD_DIR;
+    returns nothing. Sets to "manual", with the verbatim source of its
+    _define_opts, each "standard" process with a family whose process
     asked is not the only process at the other end of its connections, or
     is not in "array" or "generator" mode.
     """
@@ -337,8 +342,9 @@ def _downgrade_unverifiable_fanout_counts(
         if ends == {count_process} and asked is not None and asked.optionsHandler.mode in ("array", "generator"):
             continue
         raw = option_handler_code_by_process.get(process_name, {})
+        define_opts = raw.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX)
         process.optionsHandler = OptionsHandler(
-            mode="manual", manualCode=raw.get(PROCESS_METHOD_DEFINE_OPTS_SUFFIX, "")
+            mode="manual", manualCode=get_verbatim_manual_code([define_opts], script_path, debasher_mod_dir)
         )
 
 
@@ -628,9 +634,16 @@ def _read_module(script_path: Path, debasher_mod_dir: str) -> _ReadModule:
         )
         recover_function_files(processes[-1], script_path.resolve().parent)
 
-    _downgrade_unverifiable_task_indexed_connections(processes, pending_connections, option_handler_code_by_process)
+    _downgrade_unverifiable_task_indexed_connections(
+        processes, pending_connections, option_handler_code_by_process, script_path, debasher_mod_dir
+    )
     _downgrade_unverifiable_fanout_counts(
-        processes, pending_connections, pending_count_processes, option_handler_code_by_process
+        processes,
+        pending_connections,
+        pending_count_processes,
+        option_handler_code_by_process,
+        script_path,
+        debasher_mod_dir,
     )
 
     available_shared_dirs = _resolve_shared_dir_refs(

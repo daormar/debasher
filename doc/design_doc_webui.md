@@ -1453,15 +1453,17 @@ With the processes read, import assembles the program:
   that no `explain_opt` declares, common in `array` mode, gets a minimal
   option of type `string` so that the edge has somewhere to attach.
 - **Connections.** Each recovered connection becomes an edge, and a connection
-  to a process outside the program is dropped. A connection by task index whose
-  source does not run in `array` or `generator` mode cannot be written again as
-  it was, so its target falls back to `manual` mode. Neither can a fanout family
-  whose loop asks for the number of tasks of a process that is not the one at
-  the other end of its connections, or that is not in `array` or `generator`
-  mode, so its process falls back to `manual` mode too. An input of a process
-  in another mode that a module reads from several outputs, other than writers
-  of the same shared directory, is refused when the program is saved, until all
-  its connections but one are removed (see "What script generation refuses").
+  to a process outside the program is dropped. A connection by task index
+  whose source is outside the program, or does not run in `array` or
+  `generator` mode, cannot be written again as it was, so its target falls
+  back to `manual` mode, with its functions verbatim. Neither can a fanout
+  family whose loop asks for the number of tasks of a process that is not the
+  one at the other end of its connections, or that is not in `array` or
+  `generator` mode, so its process falls back to `manual` mode too. An input of
+  a process in another mode that a module reads from several outputs, other
+  than writers of the same shared directory, is refused when the program is
+  saved, until all its connections but one are removed (see "What script
+  generation refuses").
 - **Shared directories.** An option whose value names a shared directory,
   literally or through a variable that the engine resolves, becomes a
   `shared_dir` option when that directory is one the program can reach, and
