@@ -143,10 +143,13 @@ def import_program(request: ImportProgramRequest) -> Program:
 @router.post("/all-envvars", response_model=GetAllEnvVarsResponse)
 def get_all_envvars(request: GetAllEnvVarsRequest) -> GetAllEnvVarsResponse:
     """
-    Every variable newly bound while sourcing the program's current
-    preamble (see script_generation.get_all_envvars), recomputed live
-    each time this is called, e.g. every time the Env vars editor's
-    read-only "module-defined" section is opened, rather than cached
-    against whatever was true when the program was last imported.
+    Every variable newly bound while the module of the program is sourced
+    (see script_generation.get_all_envvars), computed again on each call.
+    Answers 400 with the reason for a program that script generation
+    refuses.
     """
-    return GetAllEnvVarsResponse(envVars=script_generation.get_all_envvars(request.program))
+    try:
+        envvars = script_generation.get_all_envvars(request.program)
+    except (ValueError, NotImplementedError) as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    return GetAllEnvVarsResponse(envVars=envvars)

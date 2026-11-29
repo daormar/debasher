@@ -32,6 +32,11 @@ export default function EnvVarsEditor({ onClose }: Props) {
   const [isLoadingInheritedVars, setLoadingInheritedVars] =
     useState(true);
 
+  // Why the lookup failed, such as a program that script generation
+  // refuses, shown in place of the list.
+  const [inheritedVarsError, setInheritedVarsError] =
+    useState("");
+
   useEffect(() => {
 
     let cancelled = false;
@@ -44,8 +49,10 @@ export default function EnvVarsEditor({ onClose }: Props) {
           setInheritedVars(envVars);
         }
       })
-      .catch(() => {
-        // A convenience lookup: leave whatever was already shown.
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setInheritedVarsError(error instanceof Error ? error.message : String(error));
+        }
       })
       .finally(() => {
         if (!cancelled) {
@@ -153,7 +160,13 @@ export default function EnvVarsEditor({ onClose }: Props) {
 
           spellCheck={false}
 
-          placeholder={isLoadingInheritedVars ? "Loading..." : "(none)"}
+          placeholder={
+            isLoadingInheritedVars
+              ? "Loading..."
+              : inheritedVarsError
+                ? inheritedVarsError
+                : "(none)"
+          }
 
           style={{
             width: "100%",

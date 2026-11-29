@@ -1581,7 +1581,8 @@ def get_all_envvars(program: Program) -> dict[str, str]:
     Takes a program; returns, by name, every variable newly bound while
     its generated script is sourced, or an empty dict for a program with
     no name or when debasher_doc_mod is missing, fails or times out.
-    Raises ValueError for a program that generate_script refuses.
+    Raises ValueError or NotImplementedError for a program that
+    generate_script refuses.
     """
     if not program.name:
         return {}

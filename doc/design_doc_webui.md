@@ -1311,16 +1311,28 @@ Three of the rules need a reason:
 ## Environment variables of a program
 
 The environment variables editor shows, besides the program's own `envVars`,
-every variable that the module and the modules it loads define. Script
-generation serves this too: the backend generates the module into a temporary
-directory, gives each process and sequential process that has no code and no
-alias a function that does nothing (the engine refuses to load a module with a
-process without code), writes beside it the files that the module refers to
-(the process files and the files of relative external aliases), runs
-`debasher_doc_mod --show-all-envvars` on it and discards it. That module never
-reaches the home directory, and it skips the check of "Code that a loaded
-module already provides", which would be wasted on it. A failure of the
-generation or of the tool leaves the list of inherited variables empty.
+every variable that the module and the modules it loads define. Those values
+exist only once Bash loads the code, so the backend asks the engine, in these
+steps:
+
+1. It gives each process and sequential process that has no code and no alias
+   a function that does nothing, in a copy of the program, since the engine
+   refuses to load a module with a process without code, as a process still
+   being written is.
+2. In a temporary directory, it writes the files that the module refers to
+   (the process files and the files of relative external aliases), since the
+   engine resolves them against the directory of the module.
+3. It generates the module there, since the program being edited may not be
+   saved, or may differ from what is saved. That module never reaches the home
+   directory.
+4. It runs `debasher_doc_mod --show-all-envvars` on it, and discards the
+   directory.
+
+The generation skips the check of "Code that a loaded module already
+provides", which would only cost time on a module that is thrown away. For a
+program that script generation refuses, the editor shows the refusal in place
+of the list; a program with no name, or a failure of the tool, leaves the
+list empty.
 
 # From a module to the model: import
 
