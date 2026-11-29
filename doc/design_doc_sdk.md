@@ -507,10 +507,10 @@ process contract:
   name of the process and the label of the option, as a module names them
   in `define_opt_from_proc_out`; a list of sources, a fan-in, is written
   only when every source is an output that names the same shared
-  directory, as script generation refuses any other input with several
-  connections (see "What script generation refuses" in
-  `doc/design_doc_webui.md`), and `display="label"` draws the connection
-  as a label edge on the canvas.
+  directory and the input is not a fanout family, as script generation
+  refuses any other input with several connections (see "What script
+  generation refuses" in `doc/design_doc_webui.md`), and `display="label"`
+  draws the connection as a label edge on the canvas.
   The reading of the output of an array task by task
   (`define_opt_from_proc_task_out`) follows from the modes of the two
   processes, and is not given.

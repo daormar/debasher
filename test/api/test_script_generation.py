@@ -677,6 +677,24 @@ def _family_program(family_direction, partner_modes, count_source=False):
     return _seq_program([], processes, edges=edges)
 
 
+@pytest.mark.parametrize("second_mode", ["array", "standard"])
+def test_an_input_family_with_two_connections_is_refused(second_mode):
+    # Two "shared_dir" outputs of one directory pass the check of an input
+    # with several connections; with a count source, the loop would read
+    # the first and drop the other without a word
+    program = _family_program("input", ["array"], count_source=True)
+    second = program.processes[1].model_copy(update={"id": "second", "name": "second"})
+    second.optionsHandler = second.optionsHandler.model_copy(update={"mode": second_mode})
+    program.processes.append(second)
+    program.edges.append(program.edges[0].model_copy(update={"id": "e9", "sourceProcessId": "second"}))
+    for partner in program.processes[1:]:
+        partner.options[0].channel, partner.options[0].value, partner.options[0].dataType = "shared_dir", "nums", "dir"
+    program = program.model_copy(update={"sharedDirs": ["nums"]})
+
+    with pytest.raises(ValueError, match=r'"-ind-ith" on "fam" is connected to 2 outputs .*: a family reads'):
+        generate_script(program, skip_redundant_check=True)
+
+
 def test_the_input_of_a_family_reads_each_task_of_a_shared_directory_output():
     # A shared directory is no channel for a family, which reads each task
     # of the process at the other end

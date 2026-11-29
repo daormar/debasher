@@ -682,6 +682,16 @@ def _validate_fanout_option(process, option, process_modes, connections: Connect
                 f'Fanout input "{option.label}" on "{process.name}" must be connected '
                 'to an "array"- or "generator"-mode process output.'
             )
+        # A family reads the tasks of one process; several connections into
+        # it pass the check of an input only when they come from "shared_dir"
+        # outputs of one directory, and the loop would read the first alone
+        if len(connections) > 1:
+            listed = ", ".join(f'"{label}" of "{name}"' for name, label, _ in connections)
+            raise ValueError(
+                f'Fanout input "{option.label}" on "{process.name}" is connected to '
+                f"{len(connections)} outputs ({listed}): a family reads one output of the "
+                "tasks of one process. Remove all its connections but one."
+            )
         conn_proc, _, _ = connections[0]
         if process_modes.get(conn_proc) not in _FANOUT_PARTNER_MODES:
             raise ValueError(
