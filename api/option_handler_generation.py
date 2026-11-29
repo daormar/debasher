@@ -16,7 +16,7 @@ from .debasher_constants import (
     TASK_IDX_VAR,
 )
 from .models import Program, ProgramOption
-from .topology import tasks_file_path
+from .topology import get_tasks_file_path
 
 
 def _get_fifo_tag_flag(option) -> str:
@@ -773,7 +773,7 @@ def _add_array_opts_func(process, process_modes, connections_by_option):
         # doc/design_doc_engine.md)
         lines.append(f"{INDENT}local array")
         lines.append(
-            f'{INDENT}debasher::tasks_from_file array {quote_func_file_path(process, tasks_file_path(process))} '
+            f'{INDENT}debasher::tasks_from_file array {quote_func_file_path(process, get_tasks_file_path(process))} '
             f'{_PY_TASKS_ARGS} || return 1'
         )
         lines.append("")
@@ -813,7 +813,7 @@ def _add_generate_opts_size_func(process):
     if process.optionsHandler.language == "python":
         # The tasks file in Python prints the number of tasks
         lines.append(
-            f"{INDENT}debasher::num_tasks_from_file {quote_func_file_path(process, tasks_file_path(process))} {_PY_TASKS_ARGS}"
+            f"{INDENT}debasher::num_tasks_from_file {quote_func_file_path(process, get_tasks_file_path(process))} {_PY_TASKS_ARGS}"
         )
     elif process.optionsHandler.generatorSizeCode:
         # The user's code as it is, which only has to print the count

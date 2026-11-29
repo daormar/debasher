@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hasUnsavedChanges, onDiskDigest, savedContent } from "./externalChanges";
+import { hasUnsavedChanges, decideDiskDigestAction, getSavedContent } from "./externalChanges";
 import { createEmptyProgram } from "../storage/programStorage";
 import type { Program } from "./program";
 
@@ -15,7 +15,7 @@ describe("hasUnsavedChanges", () => {
   it("sees no change in the order of the keys of an object", () => {
     const program = saved();
     const reordered = Object.fromEntries(Object.entries(program).reverse()) as unknown as Program;
-    expect(savedContent(reordered)).toBe(savedContent(program));
+    expect(getSavedContent(reordered)).toBe(getSavedContent(program));
   });
 
   it("sees no change in a field that holds undefined, which the metadata cannot hold", () => {
@@ -31,26 +31,26 @@ describe("hasUnsavedChanges", () => {
 
 });
 
-describe("onDiskDigest", () => {
+describe("decideDiskDigestAction", () => {
 
   const state = { tabDigest: "3", diskDigest: "3", unsavedChanges: false };
 
   it("does nothing when there is no saved program on disk", () => {
-    expect(onDiskDigest({ ...state, diskDigest: null })).toBe("none");
-    expect(onDiskDigest({ ...state, diskDigest: null, unsavedChanges: true })).toBe("none");
+    expect(decideDiskDigestAction({ ...state, diskDigest: null })).toBe("none");
+    expect(decideDiskDigestAction({ ...state, diskDigest: null, unsavedChanges: true })).toBe("none");
   });
 
   it("clears any question once the tab holds the digest on disk", () => {
-    expect(onDiskDigest(state)).toBe("clear");
-    expect(onDiskDigest({ ...state, unsavedChanges: true })).toBe("clear");
+    expect(decideDiskDigestAction(state)).toBe("clear");
+    expect(decideDiskDigestAction({ ...state, unsavedChanges: true })).toBe("clear");
   });
 
   it("loads another digest when the tab holds nothing unsaved", () => {
-    expect(onDiskDigest({ ...state, diskDigest: "4" })).toBe("reload");
+    expect(decideDiskDigestAction({ ...state, diskDigest: "4" })).toBe("reload");
   });
 
   it("asks when the tab holds unsaved changes", () => {
-    expect(onDiskDigest({ ...state, diskDigest: "4", unsavedChanges: true })).toBe("ask");
+    expect(decideDiskDigestAction({ ...state, diskDigest: "4", unsavedChanges: true })).toBe("ask");
   });
 
 });

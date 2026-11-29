@@ -63,7 +63,7 @@ def save_program_to_dir(request: SaveProgramRequest) -> SaveProgramResponse:
     if not request.outputDir.strip():
         raise HTTPException(status_code=400, detail="outputDir must not be empty")
 
-    if persistence.same_dir(request.outputDir, request.program.outputDir):
+    if persistence.is_same_dir(request.outputDir, request.program.outputDir):
         raise HTTPException(
             status_code=400,
             detail=(
@@ -87,14 +87,14 @@ def save_program_to_dir(request: SaveProgramRequest) -> SaveProgramResponse:
 @router.post("/digest", response_model=ProgramDigestResponse)
 def get_program_digest(request: ProgramDigestRequest) -> ProgramDigestResponse:
     """Takes a home directory; returns the digest of the artifact saved
-    there (see persistence.saved_digest), None when it holds no program,
+    there (see persistence.read_saved_digest), None when it holds no program,
     without building the program. Answers 400 for a blank directory."""
     # Read without the lock: a save writes each file it takes from the
     # program whole, through a file beside it
     if not request.homeDir.strip():
         raise HTTPException(status_code=400, detail="homeDir must not be empty")
 
-    return ProgramDigestResponse(digest=persistence.saved_digest(request.homeDir))
+    return ProgramDigestResponse(digest=persistence.read_saved_digest(request.homeDir))
 
 
 @router.post("/load", response_model=Program)

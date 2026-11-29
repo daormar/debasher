@@ -460,7 +460,7 @@ def test_defaults_are_not_written():
 
 
 def test_the_json_schema_names_the_version_and_refuses_unknown_keys():
-    schema = topology.json_schema()
+    schema = topology.get_json_schema()
 
     assert schema["properties"]["schema_version"]["type"] == "integer"
     assert schema["additionalProperties"] is False
@@ -666,7 +666,7 @@ def test_the_conda_environments_and_docker_images_as_data_survive_the_round_trip
 def test_the_published_schema_is_the_one_of_the_model():
     published = _REPO_ROOT / "rtdocs" / "source" / "_static" / "schema" / f"program-{topology.SCHEMA_VERSION}.json"
 
-    assert json.loads(published.read_text()) == topology.json_schema()
+    assert json.loads(published.read_text()) == topology.get_json_schema()
     assert topology.SCHEMA_URL.endswith(f"/_static/schema/program-{topology.SCHEMA_VERSION}.json")
 
 

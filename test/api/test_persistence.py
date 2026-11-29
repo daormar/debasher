@@ -155,7 +155,7 @@ def test_a_file_that_cannot_be_read_does_not_hold_the_text_of_a_save(tmp_path):
     path.write_text("step\n")
     path.chmod(0)
     try:
-        assert not persistence._same_text(path, "step\n")
+        assert not persistence._holds_text(path, "step\n")
     finally:
         path.chmod(0o644)
-    assert persistence._same_text(Path(path), "step\n")
+    assert persistence._holds_text(Path(path), "step\n")

@@ -233,11 +233,11 @@ def test_a_directory_with_no_program_and_an_outdir_with_a_directory_are_refused(
 def test_the_schema_of_the_topology_file_is_printed(capsys):
     import json
 
-    from api.topology import json_schema
+    from api.topology import get_json_schema
 
     assert main(["--schema"]) == 0
 
-    assert json.loads(capsys.readouterr().out) == json_schema()
+    assert json.loads(capsys.readouterr().out) == get_json_schema()
 
 
 # The launcher is built by make beside its source; a source tree that has

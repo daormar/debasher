@@ -78,9 +78,10 @@ def run_or_validation_in_progress(output_dir: str, debasher_mod_dir: str) -> boo
 def _saved_output_dir(home_dir: str) -> str:
     """
     The output directory that the program in `home_dir` had when it was
-    last saved, or "" when there is none (see persistence.saved_output_dir).
+    last saved, or "" when there is none (see
+    persistence.read_saved_output_dir).
     """
-    return persistence.saved_output_dir(home_dir)
+    return persistence.read_saved_output_dir(home_dir)
 
 
 def refuse_while_running(program: Program, action: str, home_dir: str | None = None) -> None:
@@ -113,7 +114,7 @@ def refuse_while_running(program: Program, action: str, home_dir: str | None = N
     saved = _saved_output_dir(home_dir)
     if (
         saved.strip()
-        and not persistence.same_dir(saved, program.outputDir)
+        and not persistence.is_same_dir(saved, program.outputDir)
         and run_or_validation_in_progress(saved, debasher_mod_dir)
     ):
         raise HTTPException(

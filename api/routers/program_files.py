@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/program-files", tags=["program-files"])
 FILE_VERSION_CONFLICT = "file-version"
 
 
-def file_version(path: Path) -> str | None:
+def read_file_version(path: Path) -> str | None:
     """
     The version of the file at `path`: its modification time and its size,
     which a write that changes the file changes, or None when there is no
@@ -93,13 +93,13 @@ def resolve_entry_within(home_dir: str, rel_path: str) -> Path:
     return resolve_within(home_dir, str(relative.parent)) / relative.name
 
 
-def _lexists(path: Path) -> bool:
+def _entry_exists(path: Path) -> bool:
     """Whether `path` exists, a symbolic link counting even when it points
     nowhere."""
     return path.exists() or path.is_symlink()
 
 
-def _owned_names(program_name: str) -> set[str]:
+def _get_owned_names(program_name: str) -> set[str]:
     """The files of the home directory that the web UI writes and the
     panel shows read-only: the generated script and the topology file."""
     return {f"{program_name}.sh", persistence.TOPOLOGY_FILENAME}
@@ -117,7 +117,7 @@ def _is_protected_script(target: Path, home: Path, program_name: str) -> bool:
     except ValueError:
         return False
 
-    return len(parts) == 1 and parts[0] in _owned_names(program_name)
+    return len(parts) == 1 and parts[0] in _get_owned_names(program_name)
 
 
 class FileEntry(BaseModel):
@@ -176,11 +176,11 @@ class FileTreeResponse(BaseModel):
     entries: list[FileEntry]
 
 
-def _tree_response(home_dir: str, program_name: str) -> FileTreeResponse:
+def _build_tree_response(home_dir: str, program_name: str) -> FileTreeResponse:
     home = Path(home_dir).expanduser().resolve()
     if not home.is_dir():
         return FileTreeResponse(entries=[])
-    return FileTreeResponse(entries=_build_tree(home, "", _owned_names(program_name)))
+    return FileTreeResponse(entries=_build_tree(home, "", _get_owned_names(program_name)))
 
 
 class FileTreeRequest(BaseModel):
@@ -196,7 +196,7 @@ def get_file_tree(request: FileTreeRequest) -> FileTreeResponse:
     if not request.homeDir.strip():
         raise HTTPException(status_code=400, detail="homeDir must not be empty")
 
-    return _tree_response(request.homeDir, request.programName)
+    return _build_tree_response(request.homeDir, request.programName)
 
 
 class FileContentRequest(BaseModel):
@@ -207,7 +207,7 @@ class FileContentRequest(BaseModel):
 class FileContentResponse(BaseModel):
     kind: Literal["file", "binary", "missing"]
     content: str | None = None
-    # The version of the file read (see file_version), None when missing.
+    # The version of the file read (see read_file_version), None when missing.
     version: str | None = None
 
 
@@ -227,7 +227,7 @@ def get_file_content(request: FileContentRequest) -> FileContentResponse:
 
     # Before reading, so that a write between the two shows as a newer
     # version than the one read, never as the same one.
-    version = file_version(resolved)
+    version = read_file_version(resolved)
 
     if file_inspection.looks_binary(resolved):
         return FileContentResponse(kind="binary", version=version)
@@ -247,15 +247,16 @@ class FileVersionResponse(BaseModel):
 @router.post("/version", response_model=FileVersionResponse)
 def get_file_version(request: FileContentRequest) -> FileVersionResponse:
     """
-    The version of one file (see file_version), without reading it: what the
-    panel polls to learn that someone else wrote the file it shows.
+    The version of one file (see read_file_version), without reading it:
+    what the panel polls to learn that someone else wrote the file it
+    shows.
     """
     try:
         resolved = resolve_within(request.homeDir, request.path)
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
-    return FileVersionResponse(version=file_version(resolved))
+    return FileVersionResponse(version=read_file_version(resolved))
 
 
 class MkdirRequest(BaseModel):
@@ -285,7 +286,7 @@ def make_directory(request: MkdirRequest) -> FileTreeResponse:
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not create {request.path!r}: {e}")
 
-    return _tree_response(request.homeDir, request.programName)
+    return _build_tree_response(request.homeDir, request.programName)
 
 
 class WriteContentRequest(BaseModel):
@@ -297,7 +298,7 @@ class WriteContentRequest(BaseModel):
     # above it, as "Add test" and the MCP server need; without it, only an
     # existing file is written, as the panel's editor does.
     create: bool = False
-    # The version of the file that the writer read (see file_version): the
+    # The version of the file that the writer read (see read_file_version): the
     # write is refused when the file holds another one, so that it never
     # overwrites what someone else wrote since. Without it, the file is
     # written whatever it holds.
@@ -343,7 +344,7 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     # Compared just before the write, with no lock: a write by someone else
     # in between goes unseen
     if request.expectedVersion is not None:
-        current = file_version(target)
+        current = read_file_version(target)
         if current != request.expectedVersion:
             raise HTTPException(
                 status_code=409,
@@ -364,8 +365,8 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not write {request.path!r}: {e}")
 
-    tree = _tree_response(request.homeDir, request.programName)
-    return WriteContentResponse(entries=tree.entries, version=file_version(target))
+    tree = _build_tree_response(request.homeDir, request.programName)
+    return WriteContentResponse(entries=tree.entries, version=read_file_version(target))
 
 
 class DeleteRequest(BaseModel):
@@ -392,7 +393,7 @@ def delete_entry(request: DeleteRequest) -> FileTreeResponse:
             status_code=400, detail="Cannot delete the program's generated script or its topology file: both are written by every save"
         )
 
-    if not _lexists(target):
+    if not _entry_exists(target):
         raise HTTPException(status_code=404, detail=f"{request.path!r} does not exist")
 
     try:
@@ -403,7 +404,7 @@ def delete_entry(request: DeleteRequest) -> FileTreeResponse:
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not delete {request.path!r}: {e}")
 
-    return _tree_response(request.homeDir, request.programName)
+    return _build_tree_response(request.homeDir, request.programName)
 
 
 class MoveRequest(BaseModel):
@@ -438,10 +439,10 @@ def move_entry(request: MoveRequest) -> FileTreeResponse:
             status_code=400, detail="Cannot move the program's generated script or its topology file: both are written by every save"
         )
 
-    if not _lexists(src):
+    if not _entry_exists(src):
         raise HTTPException(status_code=404, detail=f"{request.srcPath!r} does not exist")
 
-    if _lexists(dst):
+    if _entry_exists(dst):
         raise HTTPException(status_code=400, detail=f"{request.dstPath!r} already exists")
 
     try:
@@ -450,7 +451,7 @@ def move_entry(request: MoveRequest) -> FileTreeResponse:
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not move {request.srcPath!r}: {e}")
 
-    return _tree_response(request.homeDir, request.programName)
+    return _build_tree_response(request.homeDir, request.programName)
 
 
 @router.post("/upload", response_model=FileTreeResponse)
@@ -503,4 +504,4 @@ async def upload_files(
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not save uploaded file: {e}")
 
-    return _tree_response(homeDir, programName)
+    return _build_tree_response(homeDir, programName)

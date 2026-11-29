@@ -81,7 +81,7 @@ def check_artifact_path(program_name: str, path: str, what: str) -> None:
         raise ValueError(f"{what} is written at {path}, a name that DeBasher manages: {_WAY_OUT}")
 
 
-def same_dir(a: str, b: str) -> bool:
+def is_same_dir(a: str, b: str) -> bool:
     """Takes two paths; returns True when both are not blank and resolve to
     the same directory."""
     # Two directories not set yet are not the same one
@@ -91,7 +91,7 @@ def same_dir(a: str, b: str) -> bool:
     return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
 
 
-def _home(home_dir: str) -> Path:
+def _expand_home_dir(home_dir: str) -> Path:
     return Path(home_dir).expanduser()
 
 
@@ -101,7 +101,7 @@ def read_raw_metadata(home_dir: str) -> dict | None:
     JSON, so that metadata the program model would refuse can still be
     read, or None when it is absent or is not a JSON object.
     """
-    metadata_path = _home(home_dir) / METADATA_DIRNAME / PROGRAM_FILENAME
+    metadata_path = _expand_home_dir(home_dir) / METADATA_DIRNAME / PROGRAM_FILENAME
     try:
         metadata = json.loads(metadata_path.read_text())
     except (OSError, ValueError):
@@ -112,7 +112,7 @@ def read_raw_metadata(home_dir: str) -> dict | None:
 def is_program_saved(home_dir: str) -> bool:
     """Whether `home_dir` holds a saved program: its topology file, or
     the program metadata of before the artifact."""
-    home = _home(home_dir)
+    home = _expand_home_dir(home_dir)
     return (home / TOPOLOGY_FILENAME).is_file() or (
         home / METADATA_DIRNAME / PROGRAM_FILENAME
     ).is_file()
@@ -122,13 +122,13 @@ def read_local_state(home_dir: str) -> dict:
     """The local state of the editor for the program in `home_dir`, {} when
     there is none or it cannot be read."""
     try:
-        state = json.loads((_home(home_dir) / METADATA_DIRNAME / LOCAL_FILENAME).read_text())
+        state = json.loads((_expand_home_dir(home_dir) / METADATA_DIRNAME / LOCAL_FILENAME).read_text())
     except (OSError, ValueError):
         return {}
     return state if isinstance(state, dict) else {}
 
 
-def saved_output_dir(home_dir: str) -> str:
+def read_saved_output_dir(home_dir: str) -> str:
     """Takes a home directory; returns the output directory of the program
     saved there, from its local state or its program metadata, "" when it
     has none."""
@@ -151,7 +151,7 @@ class Artifact:
     files: dict[str, str] = field(default_factory=dict)
 
 
-def named_files(topology: Topology) -> list[str]:
+def list_named_files(topology: Topology) -> list[str]:
     """The paths of every file a topology names: the process files, the
     scripts, the tasks files and the method files, in their order."""
     paths = []
@@ -170,21 +170,21 @@ def read_artifact(home_dir: str) -> Artifact | None:
     file the topology names and that does not exist is left out, for
     join to report when it matters.
     """
-    home = _home(home_dir)
+    home = _expand_home_dir(home_dir)
     topology_path = home / TOPOLOGY_FILENAME
     if not topology_path.is_file():
         return None
     text = topology_path.read_text()
     loaded = topology.loads(text)
     files = {}
-    for path in named_files(loaded):
+    for path in list_named_files(loaded):
         file_path = home / path
         if file_path.is_file():
             files[path] = file_path.read_text()
     return Artifact(topology_text=text, topology=loaded, files=files)
 
 
-def artifact_digest(topology_text: str, files: dict[str, str]) -> str:
+def compute_artifact_digest(topology_text: str, files: dict[str, str]) -> str:
     """The digest of an artifact: of the text of the topology file and of
     every file it names, by path."""
     digest = hashlib.sha256()
@@ -196,21 +196,21 @@ def artifact_digest(topology_text: str, files: dict[str, str]) -> str:
     return digest.hexdigest()
 
 
-def saved_digest(home_dir: str) -> str | None:
+def read_saved_digest(home_dir: str) -> str | None:
     """
-    The digest of the artifact in `home_dir` (see artifact_digest), of the
-    text of the topology file alone when it cannot be read, or of the
-    program metadata of before the artifact when that is what the
-    directory holds; None when it holds neither.
+    The digest of the artifact in `home_dir` (see
+    compute_artifact_digest), of the text of the topology file alone when
+    it cannot be read, or of the program metadata of before the artifact
+    when that is what the directory holds; None when it holds neither.
     """
-    home = _home(home_dir)
+    home = _expand_home_dir(home_dir)
     topology_path = home / TOPOLOGY_FILENAME
     if topology_path.is_file():
         try:
             artifact = read_artifact(home_dir)
         except TopologyError:
-            return artifact_digest(topology_path.read_text(), {})
-        return artifact_digest(artifact.topology_text, artifact.files)
+            return compute_artifact_digest(topology_path.read_text(), {})
+        return compute_artifact_digest(artifact.topology_text, artifact.files)
     metadata_path = home / METADATA_DIRNAME / PROGRAM_FILENAME
     if metadata_path.is_file():
         return hashlib.sha256(metadata_path.read_bytes()).hexdigest()
@@ -228,7 +228,7 @@ def load_program(input_dir: str) -> Program:
     # The home directory is where the program is loaded from, whatever was
     # recorded at the save, so that a copied, moved or shipped program is
     # saved and run where it now is
-    home_dir = _home(input_dir).resolve()
+    home_dir = _expand_home_dir(input_dir).resolve()
     artifact = read_artifact(str(home_dir))
     if artifact is not None:
         program = topology.join(artifact.topology, artifact.files)
@@ -236,7 +236,7 @@ def load_program(input_dir: str) -> Program:
         # From the local state, which the artifact does not carry
         program.outputDir = str(read_local_state(str(home_dir)).get("outputDir") or "")
         # For the next write to name
-        program.digest = artifact_digest(artifact.topology_text, artifact.files)
+        program.digest = compute_artifact_digest(artifact.topology_text, artifact.files)
         return program
 
     program_path = home_dir / METADATA_DIRNAME / PROGRAM_FILENAME
@@ -274,7 +274,7 @@ def delete_stale_script(output_dir: str, new_name: str) -> None:
     script of that name, so that a renamed program leaves no stale
     script beside the new one. Returns nothing and raises nothing.
     """
-    home = _home(output_dir)
+    home = _expand_home_dir(output_dir)
     # The old name is read from the topology file, or from the program
     # metadata; one that cannot be read means nothing to delete
     old_name = None
@@ -353,7 +353,7 @@ class DigestConflict(Exception):
 
 
 @contextmanager
-def _metadata_lock(home_dir: Path):
+def _hold_home_dir_lock(home_dir: Path):
     """Takes a home directory; holds its lock, `.debasher/program.lock`,
     exclusively while the `with` block runs, waiting for it when another
     save holds it."""
@@ -367,7 +367,7 @@ def _metadata_lock(home_dir: Path):
             fcntl.flock(lock_file, fcntl.LOCK_UN)
 
 
-def _same_text(path: Path, text: str) -> bool:
+def _holds_text(path: Path, text: str) -> bool:
     try:
         return path.is_file() and path.read_text() == text
     except OSError:
@@ -382,14 +382,14 @@ def _write_text(path: Path, text: str) -> None:
     os.replace(temp_path, path)
 
 
-def _same_artifact(home: Path, topology_text: str, files: dict[str, str], output_dir: str) -> bool:
+def _holds_artifact(home: Path, topology_text: str, files: dict[str, str], output_dir: str) -> bool:
     """Whether the artifact in `home` already holds what a save would write,
     and its local state the output directory."""
-    if not _same_text(home / TOPOLOGY_FILENAME, topology_text):
+    if not _holds_text(home / TOPOLOGY_FILENAME, topology_text):
         return False
-    if any(not _same_text(home / path, text) for path, text in files.items()):
+    if any(not _holds_text(home / path, text) for path, text in files.items()):
         return False
-    return saved_output_dir(str(home)) == (output_dir or "")
+    return read_saved_output_dir(str(home)) == (output_dir or "")
 
 
 @dataclass
@@ -422,7 +422,7 @@ def _write_artifact(home: Path, program: Program, topology_text: str, files: dic
     delete_stale_script(str(home), program.name)
 
     for path, text in files.items():
-        if not _same_text(home / path, text):
+        if not _holds_text(home / path, text):
             _write_text(home / path, text)
     _write_text(home / TOPOLOGY_FILENAME, topology_text)
 
@@ -458,25 +458,25 @@ def save(home_dir: str, program: Program) -> SavedProgram:
     topology_text = topology.dumps(taken_apart.topology)
     _check_paths(program, taken_apart.files, taken_apart.owners)
 
-    home = _home(home_dir)
+    home = _expand_home_dir(home_dir)
     home.mkdir(parents=True, exist_ok=True)
 
-    with _metadata_lock(home):
+    with _hold_home_dir_lock(home):
         # Compared under the lock, so that two saves arriving together
         # cannot both pass. A save that changes nothing overwrites nobody's
         # work; any other one into the program's own home directory needs
         # the digest the program was loaded with
-        current = saved_digest(home_dir)
+        current = read_saved_digest(home_dir)
 
-        if current is None or not _same_artifact(home, topology_text, taken_apart.files, program.outputDir):
-            if current is not None and same_dir(home_dir, program.homeDir) and current != program.digest:
+        if current is None or not _holds_artifact(home, topology_text, taken_apart.files, program.outputDir):
+            if current is not None and is_same_dir(home_dir, program.homeDir) and current != program.digest:
                 raise DigestConflict(current)
             _write_artifact(home, program, topology_text, taken_apart.files)
 
         # The scripts are part of the digest, so they are copied before it
         # is read: a copy that brings a script the artifact lacked changes it
         copy_ext_alias_files(program, home_dir)
-        digest = saved_digest(home_dir)
+        digest = read_saved_digest(home_dir)
 
         script_path = home / f"{program.name}.sh"
         script_path.write_text(script)

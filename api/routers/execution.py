@@ -1492,7 +1492,7 @@ def reset_output_dir(program: Program) -> ResetOutputDirResponse:
     if resolved == Path(resolved.root) or resolved == Path.home():
         return ResetOutputDirResponse(cleared=False)
 
-    if persistence.same_dir(program.outputDir, program.homeDir):
+    if persistence.is_same_dir(program.outputDir, program.homeDir):
         return ResetOutputDirResponse(cleared=False)
 
     try:

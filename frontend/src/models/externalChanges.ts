@@ -5,18 +5,18 @@ import type { Program } from "./program";
 // every object in order, so that the order in which an edit built an object
 // does not count, and with no field that holds undefined, which a saved
 // program cannot hold.
-export function savedContent(program: Program): string {
+export function getSavedContent(program: Program): string {
   const kept: Partial<Program> = { ...program };
   delete kept.digest;
   delete kept.homeDir;
-  return JSON.stringify(canonical(kept));
+  return JSON.stringify(canonicalize(kept));
 }
 
 // Takes a value of JSON; returns it with the keys of every object sorted
 // and the keys that hold undefined left out, arrays kept in their order.
-function canonical(value: unknown): unknown {
+function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map(canonical);
+    return value.map(canonicalize);
   }
   if (value !== null && typeof value === "object") {
     const record = value as Record<string, unknown>;
@@ -24,7 +24,7 @@ function canonical(value: unknown): unknown {
       Object.keys(record)
         .filter(key => record[key] !== undefined)
         .sort()
-        .map(key => [key, canonical(record[key])])
+        .map(key => [key, canonicalize(record[key])])
     );
   }
   return value;
@@ -33,7 +33,7 @@ function canonical(value: unknown): unknown {
 // Whether `program` holds changes that `saved`, the program as it was last
 // loaded or saved, does not: what leaving the editor would lose.
 export function hasUnsavedChanges(program: Program, saved: Program): boolean {
-  return savedContent(program) !== savedContent(saved);
+  return getSavedContent(program) !== getSavedContent(saved);
 }
 
 // What the editor does when it learns the digest of the program saved in
@@ -53,7 +53,7 @@ export interface DiskDigestState {
 // unsaved changes; returns what the editor does: nothing when there is no
 // program on disk, "clear" when the tab holds the digest on disk, else
 // "reload" or "ask".
-export function onDiskDigest(state: DiskDigestState): DiskDigestAction {
+export function decideDiskDigestAction(state: DiskDigestState): DiskDigestAction {
   const { tabDigest, diskDigest, unsavedChanges } = state;
   if (diskDigest === null) {
     return "none";

@@ -277,7 +277,7 @@ def test_what_saves_before_running_answers_with_the_digest_it_wrote(tmp_path, mo
     program = _program(tmp_path)
 
     first = execution.validate_program(program).digest
-    assert first == persistence.saved_digest(program.homeDir)
+    assert first == persistence.read_saved_digest(program.homeDir)
     assert execution.check_program_options(program).digest == first
 
     changed = program.model_copy(update={"description": "changed"})
@@ -411,4 +411,4 @@ def test_changing_the_output_directory_alone_is_saved(tmp_path):
 
     assert saved.digest == loaded.digest
     assert persistence.load_program(program.homeDir).outputDir == str(tmp_path / "other_out")
-    assert persistence.saved_output_dir(program.homeDir) == str(tmp_path / "other_out")
+    assert persistence.read_saved_output_dir(program.homeDir) == str(tmp_path / "other_out")

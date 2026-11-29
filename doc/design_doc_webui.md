@@ -1920,7 +1920,7 @@ The topology file has a model of its own, Pydantic as the program model is,
 with no ids and with the connections on the inputs, which refuses an unknown
 key, so that a misspelt key is an error and not a silently ignored one; the
 backend converts between it and the program model in both directions. Its JSON
-Schema is exported from it (`topology.json_schema`, printed by
+Schema is exported from it (`topology.get_json_schema`, printed by
 `debasher_build --schema`), published with the documentation
 (`rtdocs/source/_static/schema/program-<version>.json`, a copy that
 `test/api/test_topology.py` keeps equal to the model's), and named on the first
@@ -2114,10 +2114,10 @@ artifact, and not a counter of saves, which would count the saves made through
 the backend and never a file that git, a person or an agent wrote.
 
 **What it is.** A hash of the content of the topology file and of every file it
-names, by path (`persistence.artifact_digest`), which loading computes over the
-files it read and returns with the program. A topology file that cannot be read
-has the digest of its text alone, and a program still saved as program metadata
-the digest of that file. The store keeps it, and every request that writes the
+names, by path (`persistence.compute_artifact_digest`), which loading computes
+over the files it read and returns with the program. A topology file that
+cannot be read has the digest of its text alone, and a program still saved as
+program metadata the digest of that file. The store keeps it, and every request that writes the
 program (saving, and the requests that save before they run, such as "Run
 program") carries it and, when it succeeds, answers with the digest it wrote.
 

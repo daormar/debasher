@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { RefObject } from "react";
 
 import type { Program } from "../models/program";
-import { hasUnsavedChanges, onDiskDigest } from "../models/externalChanges";
+import { hasUnsavedChanges, decideDiskDigestAction } from "../models/externalChanges";
 import { getProgramDigest } from "../storage/programStorage";
 import { usePolling } from "../utils/usePolling";
 
@@ -55,7 +55,7 @@ export function useDiskDigest({ homeDir, programRef, savedProgramRef, writesRef,
     if (isCancelled() || writes.inFlight > 0 || writes.answered !== answered) {
       return;
     }
-    const action = onDiskDigest({
+    const action = decideDiskDigestAction({
       tabDigest: programRef.current.digest ?? "",
       diskDigest,
       unsavedChanges: hasUnsavedChanges(programRef.current, savedProgramRef.current),

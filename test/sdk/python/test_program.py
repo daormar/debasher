@@ -447,7 +447,7 @@ def test_writing_keeps_the_output_directory_that_the_editor_recorded(tmp_path):
 
     prg.write(home)
 
-    assert persistence.saved_output_dir(str(home)) == str(tmp_path / "out")
+    assert persistence.read_saved_output_dir(str(home)) == str(tmp_path / "out")
 
 
 def test_writing_a_changed_program_changes_its_digest(tmp_path):

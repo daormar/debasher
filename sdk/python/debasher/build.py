@@ -97,7 +97,7 @@ def rebuild(home_dir: str | Path) -> Path:
     # a program still saved as program metadata has no artifact
     description = f"{program.name}.py"
     artifact = persistence.read_artifact(str(home))
-    artifact_files = persistence.named_files(artifact.topology) if artifact else []
+    artifact_files = persistence.list_named_files(artifact.topology) if artifact else []
     if (home / description).is_file() and description not in artifact_files:
         raise DefinitionError(
             f"{home} holds {description}, the Python description of its program, which a build from the artifact "
@@ -149,9 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.schema:
-        from api.topology import json_schema
+        from api.topology import get_json_schema
 
-        print(json.dumps(json_schema(), indent=2))
+        print(json.dumps(get_json_schema(), indent=2))
         return 0
     try:
         home = _home_of(args.target)

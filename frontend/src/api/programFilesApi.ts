@@ -28,7 +28,7 @@ interface FileTreeResponse {
   entries: FileEntry[];
 }
 
-// A file read, with the file version of what was read (see file_version in
+// A file read, with the file version of what was read (see read_file_version in
 // api/routers/program_files.py).
 export type FileContent =
   | { kind: "file"; content: string; version: string }

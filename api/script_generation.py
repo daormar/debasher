@@ -37,7 +37,7 @@ from .option_handler_generation import (
 )
 from .process_names import find_option_label_problem
 from .resident_generation import resident_program_for_generation
-from .topology import code_file_path, method_file_path, write_code_files
+from .topology import get_code_file_path, get_method_file_path, write_code_files
 
 
 SCRIPT_HEADER = "# AUTOMATICALLY GENERATED DEBASHER SCRIPT"
@@ -384,7 +384,7 @@ def _get_method_bodies(process) -> dict[str, str]:
     methods = process.additionalMethods
     bodies = {field: getattr(methods, field) for field, _ in _ADDITIONAL_METHOD_SUFFIXES}
     if methods.skipLanguage == "python" and methods.skipCode:
-        path = quote_func_file_path(process, method_file_path(process, "skip"))
+        path = quote_func_file_path(process, get_method_file_path(process, "skip"))
         bodies["skipCode"] = f'debasher::skip_from_file "{process.name}" {path} "$@"'
     if methods.condaEnvs:
         _set_body_from_data(process, bodies, "condaEnvsCode", "condaEnvs", "Conda environments",
@@ -827,7 +827,7 @@ def with_process_files_as_aliases(program: Program) -> Program:
     def referenced(process):
         if not _refers_to_code_file(process):
             return process
-        specs = process.additionalSpecs.model_copy(update={"externalAlias": code_file_path(program.name, process)})
+        specs = process.additionalSpecs.model_copy(update={"externalAlias": get_code_file_path(program.name, process)})
         return process.model_copy(update={"additionalSpecs": specs})
 
     return program.model_copy(
