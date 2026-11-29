@@ -1251,34 +1251,6 @@ def _get_intact_group_ids(program):
     }
 
 
-def _get_intact_group_program_names(program) -> list[str]:
-    """
-    Takes a program; returns the name of the program of each of its intact
-    groups, in the order in which the first member of each group comes, as
-    _add_program_function adds the groups.
-    """
-    intact_group_ids = _get_intact_group_ids(program)
-    names = []
-    seen_group_ids = set()
-    for member in [*program.processes, *program.seqProcesses]:
-        group = member.groupSource
-        if group is not None and group.groupId in intact_group_ids and group.groupId not in seen_group_ids:
-            seen_group_ids.add(group.groupId)
-            names.append(group.programName)
-    return names
-
-
-def _add_group_module_loads(program):
-    """
-    Takes a program; returns a load_debasher_module line for the module of
-    each of its intact groups.
-    """
-    # add_debasher_program runs the _program method of a module only when it
-    # is loaded, which the engine finds through DEBASHER_MOD_DIR, where "Add
-    # program" puts its directory
-    return [f'load_debasher_module "{name}"' for name in _get_intact_group_program_names(program)]
-
-
 def _add_program_function(program):
     """
     Takes a program; returns the lines of the _program method of its
@@ -1434,13 +1406,6 @@ def _build_script(
     preamble_lines = _add_preamble(program.preamble)
     if preamble_lines:
         lines.extend(preamble_lines)
-        lines.extend(["", ""])
-
-    # Load the modules of the intact groups, which the program function
-    # adds with add_debasher_program
-    group_load_lines = _add_group_module_loads(program)
-    if group_load_lines:
-        lines.extend(group_load_lines)
         lines.extend(["", ""])
 
     # Add program description

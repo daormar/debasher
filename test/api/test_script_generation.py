@@ -378,21 +378,15 @@ def test_an_intact_group_adds_its_sequential_processes_with_its_add_debasher_pro
     assert 'add_debasher_process "count"' not in script
 
 
-def test_an_intact_group_loads_its_module_before_the_program_function_adds_it():
+def test_an_intact_group_loads_no_module_of_its_own():
+    # The load of its module is in the preamble, which "Add program" writes
+    # it into; the module is written as the preamble says, and no more
     group = GroupSource(programName="other", groupId="g", groupSize=2, sourceDir="/other")
     process = _make_process([]).model_copy(update={"groupSource": group})
     step = SeqProcess(id="s", name="step", code="step()\n{\n    :\n}", groupSource=group)
     script = generate_script(_seq_program([step], [process]), skip_redundant_check=True)
 
-    assert script.count('load_debasher_module "other"') == 1
-    assert script.index('load_debasher_module "other"') < script.index("prog_program()")
-
-
-def test_a_dissolved_group_loads_no_module():
-    group = GroupSource(programName="other", groupId="g", groupSize=2, sourceDir="/other")
-    process = _make_process([]).model_copy(update={"groupSource": group})
-    script = generate_script(_seq_program([], [process]), skip_redundant_check=True)
-
+    assert 'add_debasher_program "other"' in script
     assert "load_debasher_module" not in script
 
 
@@ -408,7 +402,10 @@ def test_the_engine_runs_the_program_of_an_intact_group(tmp_path):
     (other_dir / "other.sh").write_text(generate_script(other, skip_redundant_check=True))
 
     group = GroupSource(programName="other", groupId="g", groupSize=1, sourceDir=str(other_dir))
-    prog = _seq_program([], [counter.model_copy(update={"groupSource": group})])
+    # The preamble loads the module of the group, as "Add program" writes it
+    prog = _seq_program([], [counter.model_copy(update={"groupSource": group})]).model_copy(
+        update={"preamble": 'load_debasher_module "other"'}
+    )
     pfile = tmp_path / "prog.sh"
     pfile.write_text(generate_script(prog, skip_redundant_check=True))
 

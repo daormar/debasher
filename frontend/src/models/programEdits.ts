@@ -472,6 +472,10 @@ export interface MergedGroup {
   // module of the group, or null when nothing is loaded from it.
   modDir: string | null;
 
+  // The module that the preamble has to load for the add_debasher_program
+  // of the group, or null when nothing is loaded from it.
+  moduleName: string | null;
+
 }
 
 /**
@@ -546,13 +550,27 @@ export function prepareMerge(
   }));
 
   // A resident program loads nothing from the directory of what it takes
-  return { processes, seqProcesses, edges, modDir: isResident ? null : sourceDir };
+  return {
+    processes,
+    seqProcesses,
+    edges,
+    modDir: isResident ? null : sourceDir,
+    moduleName: isResident ? null : loaded.name,
+  };
 
 }
 
+// Takes a preamble and the name of a module; returns whether a line of the
+// preamble loads that module with load_debasher_module.
+function loadsModule(preamble: string, moduleName: string): boolean {
+  const name = moduleName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const load = new RegExp(`^\\s*(debasher::)?load_debasher_module\\s+"?${name}(\\.sh)?"?\\s*$`, "m");
+  return load.test(preamble);
+}
+
 // Takes a program and what prepareMerge made; returns the program with it
-// added, and its directory added to DEBASHER_MOD_DIR unless it is there
-// already.
+// added, its directory added to DEBASHER_MOD_DIR and the load of its module
+// added to the preamble, each unless it is there already.
 export function addGroup(program: Program, group: MergedGroup): Program {
 
   const modDirEntries = splitModDir(program.envVars.DEBASHER_MOD_DIR ?? "");
@@ -564,12 +582,20 @@ export function addGroup(program: Program, group: MergedGroup): Program {
         DEBASHER_MOD_DIR: [...modDirEntries, group.modDir].join(MOD_DIR_SEP),
       };
 
+  // The add_debasher_program of an intact group runs the _program method of
+  // a module already loaded; the preamble is the one place of the loads of
+  // a module, as in a module written by hand
+  const preamble = group.moduleName === null || loadsModule(program.preamble, group.moduleName)
+    ? program.preamble
+    : [program.preamble.trimEnd(), `load_debasher_module "${group.moduleName}"`].filter(Boolean).join("\n");
+
   return {
     ...program,
     processes: [...program.processes, ...group.processes],
     seqProcesses: [...program.seqProcesses, ...group.seqProcesses],
     edges: [...program.edges, ...group.edges],
     envVars,
+    preamble,
   };
 
 }

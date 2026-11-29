@@ -219,6 +219,27 @@ describe("Add program", () => {
     expect(addGroup(once, group).envVars.DEBASHER_MOD_DIR).toBe("/lib:/src/other");
   });
 
+  it("writes the load of the module of the group into the preamble once", () => {
+    // The add_debasher_program of the group runs a module already loaded
+    const group = prepareMerge(program(), other(), "/src/other", counter());
+
+    const once = addGroup({ ...program(), preamble: "MY_VAR=1" }, group);
+    expect(once.preamble).toBe('MY_VAR=1\nload_debasher_module "other"');
+    expect(addGroup(once, group).preamble).toBe(once.preamble);
+
+    const loaded = { ...program(), preamble: "debasher::load_debasher_module other.sh" };
+    expect(addGroup(loaded, group).preamble).toBe(loaded.preamble);
+    expect(addGroup(program(), group).preamble).toBe('load_debasher_module "other"');
+  });
+
+  it("writes no load for the nodes that a resident program takes", () => {
+    const resident = (p: Program): Program => ({ ...p, programType: "resident", seqProcesses: [] });
+
+    const group = prepareMerge(resident(program()), resident(other()), "/src/other", counter());
+
+    expect(addGroup(resident(program()), group).preamble).toBe("");
+  });
+
 });
 
 describe("edits as data", () => {

@@ -1017,19 +1017,26 @@ general program it makes what it brings a group:
   the `groupSize`, and the other program's home directory.
 - It adds that home directory to `DEBASHER_MOD_DIR`, so that the engine finds
   the other program's generated script.
+- It adds `load_debasher_module "<other program>"` to the preamble, unless a
+  line of the preamble is already that load, since `add_debasher_program`
+  adds only the program of a module already loaded. The preamble is the one
+  place where a module loads other modules, as in a module written by hand,
+  and import reads the loads there.
 
 A resident program takes the processes one by one, never as a group, and adds
-nothing to `DEBASHER_MOD_DIR` (see "The program model of a resident program").
+nothing to `DEBASHER_MOD_DIR` or to the preamble (see "The program model of a
+resident program").
 How a group treats its sequential processes is in "Generating and importing a
 sequential process".
 
 **One declaration while the group is intact.** While every member of a group
 still carries its `groupSource`, which an edit that touches the group clears
 first (see below), script generation declares them with a single
-`add_debasher_program` of the other program's module. The generated module
-loads that module with `load_debasher_module` right after the preamble, since
-`add_debasher_program` adds only the program of a module already loaded. That
-module stays the one place where the members of the group are defined.
+`add_debasher_program` of the other program's module, which the preamble
+loads. That module stays the one place where the members of the group are
+defined. A preamble from which the user removed the load gives a module that
+the engine refuses whenever it runs the program function (a run, a
+validation, the import), with a message that names the missing load.
 
 **Dissolving a group.** The engine cannot express a module minus one process, or
 with one process changed. So each of these edits first asks the user, and then
@@ -1043,7 +1050,13 @@ dissolves the whole group:
   has it, also when they are outside the group: that removes the connection
   too.
 
-The members of a dissolved group are then generated one by one, like any other.
+The members of a dissolved group are then generated one by one, like any
+other, and the load of its module stays in the preamble. So the code of a
+member that is unchanged is left out, since the loaded module defines it
+identically (see "Code that a loaded module already provides"), and the
+function of an edited member, written later in the module, is the one that
+runs. Once the user removes the load, the next save writes the code of every
+member.
 Moving a process of the group, and connecting one of its outputs to a process
 outside it, leave the group whole: that connection is defined in the function
 of its target.
@@ -1063,8 +1076,8 @@ change into the program is to import the script.
 
 The generated module holds, in this order:
 
-1. The header line, then the preamble, as it is, and one
-   `load_debasher_module` for the module of each group that is still whole.
+1. The header line, then the preamble, as it is, which loads the modules that
+   the program builds on, those of its groups included (see "Groups").
 2. `<name>_document`, with the program's description, `<name>_shared_dirs`,
    with one `define_shared_dir` per shared directory, and, for a resident
    program, `<name>_program_type` (see "The program model of a resident
