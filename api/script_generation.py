@@ -28,7 +28,7 @@ from .debasher_constants import (
 )
 from .doc_mod import parse_all_envvars_markdown, run_doc_mod, run_get_proc_info
 from .markdown_parsing import parse_proc_info_markdown
-from .models import ComputationalSpecs, AdditionalSpecs, Program, SeqAdditionalSpecs, SeqComputationalSpecs
+from .models import ComputationalSpecs, AdditionalSpecs, Program, ProgramOption, SeqAdditionalSpecs, SeqComputationalSpecs
 from .process_names import find_option_label_problem
 from .resident_generation import resident_program_for_generation
 from .topology import code_file_path, method_file_path, tasks_file_path, write_code_files
@@ -349,6 +349,41 @@ def _get_connected_input_channel(process, option, source_option) -> str:
     return "shared_dir" if source_option.channel == "shared_dir" and not is_fanout else "none"
 
 
+def _map_options_by_key(program: Program) -> dict[tuple[str, str], ProgramOption]:
+    """Takes a program; returns its options by (process id, option id)."""
+    options = {}
+    for process in program.processes:
+        for option in process.options:
+            options[(process.id, option.id)] = option
+    return options
+
+
+def _group_sources_by_input(program: Program) -> dict[tuple[str, str], list[tuple[str, str]]]:
+    """Takes a program; returns, by input as (process id, option id), the
+    outputs connected to it, as (process id, option id), leaving out the
+    inputs of the processes in "manual" mode."""
+    options = _map_options_by_key(program)
+    # A manual process is written as its function is, which may read an
+    # input from one output or another; its edges only draw that
+    manual = {process.id for process in program.processes if process.optionsHandler.mode == "manual"}
+    sources_by_input: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for edge in program.edges:
+        source = (edge.sourceProcessId, edge.sourceOptionId)
+        target = (edge.targetProcessId, edge.targetOptionId)
+        if edge.targetProcessId not in manual and source in options and target in options:
+            sources_by_input.setdefault(target, []).append(source)
+    return sources_by_input
+
+
+def _is_one_shared_dir(sources: list, options: dict) -> bool:
+    """Takes outputs, as (process id, option id), and the options by that
+    key; returns whether every one is a "shared_dir" output of the same
+    directory."""
+    return all(options[source].channel == "shared_dir" for source in sources) and (
+        len({options[source].value for source in sources}) == 1
+    )
+
+
 def _refuse_inputs_with_several_connections(program: Program) -> None:
     """
     Takes a program; returns nothing. Raises ValueError for an input with
@@ -356,32 +391,13 @@ def _refuse_inputs_with_several_connections(program: Program) -> None:
     the same shared directory: the engine could not tell which value the
     input takes, and would refuse values that differ only when it runs.
     """
-    options = {}
-    names = {}
-    manual_processes = set()
-    for process in program.processes:
-        if process.optionsHandler.mode == "manual":
-            manual_processes.add(process.id)
-        for option in process.options:
-            options[(process.id, option.id)] = option
-            names[(process.id, option.id)] = f'"{option.label}" of "{process.name}"'
-    sources_by_input = {}
-    for edge in program.edges:
-        source = (edge.sourceProcessId, edge.sourceOptionId)
-        target = (edge.targetProcessId, edge.targetOptionId)
-        # A manual process is written as its function is, which may read an
-        # input from one output or another; its edges only draw that
-        if edge.targetProcessId in manual_processes:
+    options = _map_options_by_key(program)
+    for target, sources in _group_sources_by_input(program).items():
+        if len(sources) < 2 or _is_one_shared_dir(sources, options):
             continue
-        if source in options and target in options:
-            sources_by_input.setdefault(target, []).append(source)
-    for target, sources in sources_by_input.items():
-        if len(sources) < 2:
-            continue
-        directories = {options[source].value for source in sources if options[source].channel == "shared_dir"}
-        all_shared_dir = all(options[source].channel == "shared_dir" for source in sources)
-        if all_shared_dir and len(directories) == 1:
-            continue
+        # The names, for the message only
+        processes = {process.id: process.name for process in program.processes}
+        names = {key: f'"{options[key].label}" of "{processes[key[0]]}"' for key in [target, *sources]}
         listed = ", ".join(names[source] for source in sources)
         raise ValueError(
             f"Option {names[target]} is connected to {len(sources)} outputs ({listed}): an input "
@@ -636,7 +652,11 @@ def _find_fanout_count_process(process, option, process_modes, connections: Conn
     return end
 
 
-def _refuse_unwritable_fanout_option(process, option, process_modes, connections: Connections) -> None:
+def _refuse_fanout_value_source(process, option) -> None:
+    """Takes a process and one of its fanout family options; returns
+    nothing. Raises ValueError for a family whose members would take their
+    value from elsewhere than its loop: a flag, the command line, the
+    process specifications, a subpath."""
     if option.dataType == "None":
         raise ValueError(f'Fanout option "{option.label}" on "{process.name}" can\'t be a flag.')
     if option.commandLine:
@@ -650,55 +670,119 @@ def _refuse_unwritable_fanout_option(process, option, process_modes, connections
             f'Fanout option "{option.label}" on "{process.name}" has a subpath, which only '
             'the channels "shared_dir" and "process_outdir" take. Leave the subpath of the family empty.'
         )
+
+
+def _refuse_bad_fanout_output(process, option, connections: Connections) -> None:
+    """Takes a process, one of its output fanout families and the
+    connections into it; returns nothing. Raises ValueError for a family
+    on a channel other than "none" or "fifo", mirrored, or connected."""
+    # "fifo" gives a family of per-task named pipes ("dispatch_fifo_${i}");
+    # "value_desc" has no single descriptor for a whole family
+    if option.channel not in ("none", "fifo"):
+        raise ValueError(
+            f'Fanout output "{option.label}" on "{process.name}" must use channel "none" or "fifo".'
+        )
+    if option.mirror:
+        raise ValueError(
+            f'Fanout output "{option.label}" on "{process.name}" can\'t be mirrored, '
+            '"Watch FIFO" only supports a single, non-fanout output fifo for now.'
+        )
+    if connections:
+        raise ValueError(
+            f'Fanout output "{option.label}" on "{process.name}" can\'t be connected, '
+            'give it a literal value referencing "$i" instead.'
+        )
+
+
+def _refuse_bad_fanout_input(process, option, process_modes, connections: Connections) -> None:
+    """Takes a process, one of its input fanout families, the modes of the
+    processes by name and the connections into it; returns nothing. Raises
+    ValueError for a family on a channel other than "none", or not
+    connected to one output of a process in "array" or "generator" mode."""
+    # A gather input reads the output of each task of the process it is
+    # connected to (define_opt_from_proc_task_out)
+    if option.channel != "none":
+        raise ValueError(f'Fanout input "{option.label}" on "{process.name}" must use channel "none".')
+    if not connections:
+        raise ValueError(
+            f'Fanout input "{option.label}" on "{process.name}" must be connected '
+            'to an "array"- or "generator"-mode process output.'
+        )
+    # A family reads the tasks of one process; several connections into
+    # it pass the check of an input only when they come from "shared_dir"
+    # outputs of one directory, and the loop would read the first alone
+    if len(connections) > 1:
+        listed = ", ".join(f'"{label}" of "{name}"' for name, label, _ in connections)
+        raise ValueError(
+            f'Fanout input "{option.label}" on "{process.name}" is connected to '
+            f"{len(connections)} outputs ({listed}): a family reads one output of the "
+            "tasks of one process. Remove all its connections but one."
+        )
+    conn_proc, _, _ = connections[0]
+    if process_modes.get(conn_proc) not in _FANOUT_PARTNER_MODES:
+        raise ValueError(
+            f'Fanout input "{option.label}" on "{process.name}" is connected to '
+            f'"{conn_proc}", which is not "array"- or "generator"-mode, v1 only '
+            "supports standard <-> array/generator fanout pairings."
+        )
+
+
+def _refuse_unwritable_fanout_option(process, option, process_modes, connections: Connections) -> None:
+    """Takes a process, one of its fanout family options, the modes of the
+    processes by name and the connections into the family; returns
+    nothing. Raises ValueError for a family that the loop of script
+    generation cannot write."""
+    _refuse_fanout_value_source(process, option)
     if option.direction == "output":
-        # "fifo" is the one channel a fanout output can use besides
-        # "none", a family of per-task named pipes (e.g.
-        # "dispatch_fifo_${i}"), same primitive as an ordinary fifo
-        # option (see data/programs/debasher_dynamic_fanout_fifos.sh's
-        # dispatch). "value_desc" makes no sense here (there is no
-        # single engine-synthesized descriptor for a whole family).
-        if option.channel not in ("none", "fifo"):
-            raise ValueError(
-                f'Fanout output "{option.label}" on "{process.name}" must use channel "none" or "fifo".'
-            )
-        if option.mirror:
-            raise ValueError(
-                f'Fanout output "{option.label}" on "{process.name}" can\'t be mirrored, '
-                '"Watch FIFO" only supports a single, non-fanout output fifo for now.'
-            )
-        if connections:
-            raise ValueError(
-                f'Fanout output "{option.label}" on "{process.name}" can\'t be connected, '
-                'give it a literal value referencing "$i" instead.'
-            )
+        _refuse_bad_fanout_output(process, option, connections)
     else:
-        # A gather input is always a connection to an array-mode
-        # process's per-task output (define_opt_from_proc_task_out);
-        # incompatible with any other channel.
-        if option.channel != "none":
-            raise ValueError(f'Fanout input "{option.label}" on "{process.name}" must use channel "none".')
-        if not connections:
-            raise ValueError(
-                f'Fanout input "{option.label}" on "{process.name}" must be connected '
-                'to an "array"- or "generator"-mode process output.'
-            )
-        # A family reads the tasks of one process; several connections into
-        # it pass the check of an input only when they come from "shared_dir"
-        # outputs of one directory, and the loop would read the first alone
-        if len(connections) > 1:
-            listed = ", ".join(f'"{label}" of "{name}"' for name, label, _ in connections)
-            raise ValueError(
-                f'Fanout input "{option.label}" on "{process.name}" is connected to '
-                f"{len(connections)} outputs ({listed}): a family reads one output of the "
-                "tasks of one process. Remove all its connections but one."
-            )
-        conn_proc, _, _ = connections[0]
-        if process_modes.get(conn_proc) not in _FANOUT_PARTNER_MODES:
-            raise ValueError(
-                f'Fanout input "{option.label}" on "{process.name}" is connected to '
-                f'"{conn_proc}", which is not "array"- or "generator"-mode, v1 only '
-                "supports standard <-> array/generator fanout pairings."
-            )
+        _refuse_bad_fanout_input(process, option, process_modes, connections)
+
+
+def _write_fanout_count_lines(process, option, process_modes, connections, readers, indent: str) -> tuple[list[str], str]:
+    """
+    Takes a "standard" process, one of its fanout family options, the modes
+    of the processes by name, the connections into the family and its
+    readers, and the indent of the lines; returns the lines that read the
+    count of the family and the name of the variable that holds it.
+    Raises ValueError for a family that no count can be given.
+    """
+    if option.countSourceOptionId:
+        # The count is the value of another command line option of the
+        # same process
+        count_source = _find_fanout_count_source_option(process, option)
+        count_var = _get_fanout_count_var(count_source.label)
+        return [
+            f'{indent}local {count_var}=$(debasher::read_opt_value_from_line "${{cmdline}}" "{count_source.label}")',
+        ], count_var
+    else:
+        # Without a count source, the count is the number of tasks of the
+        # process at the other end of its connections. It is assigned
+        # apart from the "local" that declares it, so that a failure to
+        # know it stops the function
+        count_process = _find_fanout_count_process(process, option, process_modes, connections, readers)
+        count_var = _get_fanout_tasks_count_var(option.label)
+        return [
+            f'{indent}local {count_var}',
+            f'{indent}{count_var}=$(debasher::get_process_num_tasks "{count_process}") || return 1',
+        ], count_var
+
+
+def _write_fanout_member_line(option, connections, indent: str) -> str:
+    """Takes a fanout family option, the connections into it and the indent
+    of the loop; returns the line, inside the loop, that defines the member
+    of index i."""
+    base_label = _get_fanout_base_label(option.label)
+    if option.direction == "output":
+        # Scatter: an output whose literal value refers to "$i"
+        func = "define_fifo_opt" if option.channel == "fifo" else "define_opt"
+        tag_flag = _get_fifo_tag_flag(option) if option.channel == "fifo" else ""
+        return f'{indent}{INDENT}debasher::{func} "{base_label}${{i}}" "{option.value}" optlist{tag_flag} || return 1'
+    else:
+        # Gather: an input that reads the output of each task of the
+        # "array" or "generator" process it is connected to
+        conn_proc, conn_opt, _ = connections[0]
+        return f'{indent}{INDENT}debasher::define_opt_from_proc_task_out "{base_label}${{i}}" "{conn_proc}" "${{i}}" "{conn_opt}" optlist || return 1'
 
 
 def _write_fanout_definition_lines(
@@ -714,51 +798,16 @@ def _write_fanout_definition_lines(
     or connection, or no count it can be given.
     """
     connections = connections_by_option.get((process.id, option.id), [])
+    readers = readers_by_option.get((process.id, option.id), [])
     _refuse_unwritable_fanout_option(process, option, process_modes, connections)
-    base_label = _get_fanout_base_label(option.label)
-
-    if option.countSourceOptionId:
-        # The count is the value of another command line option of the
-        # same process
-        count_source = _find_fanout_count_source_option(process, option)
-        count_var = _get_fanout_count_var(count_source.label)
-        lines = [
-            f'{indent}local {count_var}=$(debasher::read_opt_value_from_line "${{cmdline}}" "{count_source.label}")',
-        ]
-    else:
-        # Without a count source, the count is the number of tasks of the
-        # process at the other end of its connections. It is assigned
-        # apart from the "local" that declares it, so that a failure to
-        # know it stops the function
-        readers = readers_by_option.get((process.id, option.id), [])
-        count_process = _find_fanout_count_process(process, option, process_modes, connections, readers)
-        count_var = _get_fanout_tasks_count_var(option.label)
-        lines = [
-            f'{indent}local {count_var}',
-            f'{indent}{count_var}=$(debasher::get_process_num_tasks "{count_process}") || return 1',
-        ]
-    # One member per value of i from 0 to count-1, as the hand-written
-    # dispatch_define_opts/aggregate_define_opts of
-    # data/programs/debasher_dynamic_fanout.sh do
-    lines.append(f'{indent}for ((i=0; i<{count_var}; i++)); do')
-
-    if option.direction == "output":
-        # Scatter: an output whose literal value refers to "$i"
-        func = "define_fifo_opt" if option.channel == "fifo" else "define_opt"
-        tag_flag = _get_fifo_tag_flag(option) if option.channel == "fifo" else ""
-        lines.append(
-            f'{indent}{INDENT}debasher::{func} "{base_label}${{i}}" "{option.value}" optlist{tag_flag} || return 1'
-        )
-    else:
-        # Gather: an input that reads the output of each task of the
-        # "array" or "generator" process it is connected to
-        conn_proc, conn_opt, _ = connections[0]
-        lines.append(
-            f'{indent}{INDENT}debasher::define_opt_from_proc_task_out "{base_label}${{i}}" "{conn_proc}" "${{i}}" "{conn_opt}" optlist || return 1'
-        )
-
-    lines.append(f'{indent}done')
-    return lines
+    count_lines, count_var = _write_fanout_count_lines(process, option, process_modes, connections, readers, indent)
+    # One member per value of i from 0 to count-1
+    return [
+        *count_lines,
+        f'{indent}for ((i=0; i<{count_var}; i++)); do',
+        _write_fanout_member_line(option, connections, indent),
+        f'{indent}done',
+    ]
 
 
 def _refuse_conflicting_option_sources(process, option) -> None:
@@ -878,11 +927,14 @@ def _write_connection_lines(process, option, process_modes, connections: Connect
     of a member of a fanout family in a scatter.
     Raises ValueError for a scatter into a process of another mode.
     """
-    conn_proc, conn_opt, _ = connections[0]
-    # A scatter: each task reads the member of the fanout family of a
-    # "standard" process that its index names. The source saves the whole
-    # family in one option list, so define_opt_from_proc_out, not _task_out
-    if _is_fanout_label(conn_opt) and process_modes.get(conn_proc) == "standard":
+    # One connection: an input with several reads a shared directory, and
+    # never comes here (see _refuse_inputs_with_several_connections)
+    conn_proc, conn_opt, conn_mode = connections[0]
+    if _is_fanout_label(conn_opt) and conn_mode == "standard":
+        # A scatter: each task reads the member of the fanout family of a
+        # "standard" process that its index names. The source saves the
+        # whole family in one option list, so define_opt_from_proc_out, not
+        # _task_out
         if process.optionsHandler.mode not in _FANOUT_PARTNER_MODES:
             raise ValueError(
                 f'Option "{option.label}" on "{process.name}" is connected to fanout '
@@ -892,35 +944,29 @@ def _write_connection_lines(process, option, process_modes, connections: Connect
             )
         base_conn_opt = _get_fanout_base_label(conn_opt)
         return [f'debasher::define_opt_from_proc_out "{option.label}" "{conn_proc}" "{base_conn_opt}${{{TASK_IDX_VAR}}}" optlist || return 1']
-
-    # One connection: an input with several reads a shared directory, and
-    # never comes here (see _refuse_inputs_with_several_connections)
-    _, _, conn_mode = connections[0]
-    # Two processes of several tasks each are read task by task
-    if process.optionsHandler.mode in _TASK_INDEXED_MODES and conn_mode in _TASK_INDEXED_MODES:
+    elif process.optionsHandler.mode in _TASK_INDEXED_MODES and conn_mode in _TASK_INDEXED_MODES:
+        # Two processes of several tasks each are read task by task
         return [
             f'debasher::define_opt_from_proc_task_out "{option.label}" "{conn_proc}" "${{{TASK_IDX_VAR}}}" "{conn_opt}" optlist || return 1'
         ]
-    return [f'debasher::define_opt_from_proc_out "{option.label}" "{conn_proc}" "{conn_opt}" optlist || return 1']
+    else:
+        return [f'debasher::define_opt_from_proc_out "{option.label}" "{conn_proc}" "{conn_opt}" optlist || return 1']
 
 
 def _write_literal_lines(process, option) -> list[str]:
+    """Takes a process and one of its options with a literal value; returns
+    the line that defines it with that value."""
     if option.dataType in _LITERAL_PATH_FUNCS and option.direction == "input":
-        # Resolved relative to the .sh defining the process (see
-        # debasher::define_infile_opt in engine/debasher_lib_opts.sh); lets
-        # a baked-in path value point at something shipped alongside the
-        # program (e.g. via the webui's program-files browser) with a
-        # portable, relative path, the same way
-        # AdditionalSpecs.externalAlias already does for process scripts.
-        # Output-direction options fall through to the plain define_opt
-        # below instead: define_infile_opt requires the value to already
-        # exist on disk, which a "file"-typed output (e.g. "-outf") never
-        # does until the process itself creates it at run time.
+        # An input file or directory is resolved relative to the module (see
+        # debasher::define_infile_opt), so that a path shipped with the
+        # program can be given portably
         return [
             f'debasher::{_LITERAL_PATH_FUNCS[option.dataType]} "{option.label}" "{option.value}" optlist '
             f'"{process.name}" || return 1'
         ]
-    return [f'debasher::define_opt "{option.label}" "{option.value}" optlist || return 1']
+    else:
+        # An output is created by the process, so it is not checked to exist
+        return [f'debasher::define_opt "{option.label}" "{option.value}" optlist || return 1']
 
 
 def _write_option_definition_lines(process, option, process_modes, connections_by_option):
@@ -952,22 +998,29 @@ def _write_option_definition_lines(process, option, process_modes, connections_b
 
 
 def _add_opts_definition_func(process, suffix, header_lines, process_modes, connections_by_option, readers_by_option):
-    lines = [f"{process.name}{suffix}()", "{"]
-    lines.extend(header_lines)
-    lines.append("")
-    if process.options:
-        for option in process.options:
-            if process.optionsHandler.mode == "standard" and _is_fanout_label(option.label):
-                lines.extend(
-                    _write_fanout_definition_lines(
-                        process, option, process_modes, connections_by_option, readers_by_option, INDENT
-                    )
+    """Takes a process, the suffix of its option definition method, the
+    fixed lines of its header, the modes of the processes by name and the
+    maps of connections and readers by option; returns the lines of the
+    function that defines the options of its one task. Raises ValueError as
+    the definition of each option does."""
+    # The fixed header holds the arguments that the engine calls the
+    # function with
+    lines = [f"{process.name}{suffix}()", "{", *header_lines, ""]
+    for option in process.options:
+        # A fanout family exists only in "standard" mode, written as a loop;
+        # in "generator" mode a label in "-ith" is an ordinary option
+        if process.optionsHandler.mode == "standard" and _is_fanout_label(option.label):
+            lines.extend(
+                _write_fanout_definition_lines(
+                    process, option, process_modes, connections_by_option, readers_by_option, INDENT
                 )
-            else:
-                lines.extend(
-                    INDENT + line
-                    for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
-                )
+            )
+        else:
+            lines.extend(
+                INDENT + line
+                for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
+            )
+    # save_opt_list makes the list the options of the one task
     lines.append("")
     lines.extend(_write_define_opts_func_foot())
     lines.append("}")
@@ -1169,41 +1222,53 @@ _ADDITIONAL_METHOD_SUFFIXES = (
 )
 
 
+def _write_conda_env_lines(envs) -> str:
+    """Takes the Conda environments given as data; returns the body of the
+    method that declares them."""
+    return "\n".join(
+        f"debasher::define_conda_env {_quote_word(env.name, 'A Conda environment name')} "
+        f"{_quote_word(env.file, 'A Conda environment file')} || return 1"
+        for env in envs
+    )
+
+
+def _write_docker_img_lines(imgs) -> str:
+    """Takes the Docker images given as data; returns the body of the method
+    that pulls them."""
+    return "\n".join(f"debasher::pull_docker_img {_quote_word(img, 'A Docker image')} || return 1" for img in imgs)
+
+
+def _set_body_from_data(process, bodies: dict, field: str, data_field: str, what: str, body: str) -> None:
+    """Takes a process, the bodies of its methods by field, the field of a
+    method, the field of the same data given as a list, the name of that
+    data and the body written from the list; returns nothing, and sets the
+    body. Raises ValueError when the method has a body of its own too."""
+    if bodies[field]:
+        raise ValueError(
+            f'Process "{process.name}" gives its {what} both as a list and as the body of the method: '
+            f"empty {field} or remove {data_field}."
+        )
+    bodies[field] = body
+
+
 def _get_method_bodies(process) -> dict[str, str]:
     """The body of each additional method of a process, by the field of
     AdditionalMethods that holds it: as the process gives it, but for a skip
     method in Python, which calls its skip file, and for the Conda
     environments and Docker images given as data, which become the calls
-    of the engine that declare them."""
+    of the engine that declare them. Raises ValueError for data given both
+    as a list and as the body of its method."""
     methods = process.additionalMethods
     bodies = {field: getattr(methods, field) for field, _ in _ADDITIONAL_METHOD_SUFFIXES}
     if methods.skipLanguage == "python" and methods.skipCode:
         path = _quote_func_file_path(process, method_file_path(process, "skip"))
         bodies["skipCode"] = f'debasher::skip_from_file "{process.name}" {path} "$@"'
-    for data, field, line in (
-        (
-            methods.condaEnvs,
-            "condaEnvsCode",
-            lambda env: (
-                f"debasher::define_conda_env {_quote_word(env.name, 'A Conda environment name')} "
-                f"{_quote_word(env.file, 'A Conda environment file')} || return 1"
-            ),
-        ),
-        (
-            methods.dockerImgs,
-            "dockerImgsCode",
-            lambda img: f"debasher::pull_docker_img {_quote_word(img, 'A Docker image')} || return 1",
-        ),
-    ):
-        if not data:
-            continue
-        if bodies[field]:
-            what = "Conda environments" if field == "condaEnvsCode" else "Docker images"
-            raise ValueError(
-                f'Process "{process.name}" gives its {what} both as a list and as the body of the method: '
-                f"empty {field} or remove {'condaEnvs' if field == 'condaEnvsCode' else 'dockerImgs'}."
-            )
-        bodies[field] = "\n".join(line(item) for item in data)
+    if methods.condaEnvs:
+        _set_body_from_data(process, bodies, "condaEnvsCode", "condaEnvs", "Conda environments",
+                            _write_conda_env_lines(methods.condaEnvs))
+    if methods.dockerImgs:
+        _set_body_from_data(process, bodies, "dockerImgsCode", "dockerImgs", "Docker images",
+                            _write_docker_img_lines(methods.dockerImgs))
     return bodies
 
 
@@ -1217,14 +1282,10 @@ def _add_method_body_func(process_name, suffix, code):
 
 
 def _add_additional_methods_funcs(process):
-    lines = []
+    """Takes a process; returns the lines of the function of each of its
+    additional methods that has a body, one list per function."""
     bodies = _get_method_bodies(process)
-    for field, suffix in _ADDITIONAL_METHOD_SUFFIXES:
-        method_lines = _add_method_body_func(process.name, suffix, bodies[field])
-        if method_lines:
-            lines.extend(method_lines)
-            lines.extend(["", ""])
-    return lines
+    return [_add_method_body_func(process.name, suffix, bodies[field]) for field, suffix in _ADDITIONAL_METHOD_SUFFIXES]
 
 
 def _get_intact_group_ids(program):
@@ -1352,17 +1413,71 @@ def defines_bash_function(code: str, name: str) -> bool:
     return re.search(pattern, code, re.MULTILINE) is not None
 
 
+def _join_blocks(blocks: list[list[str]]) -> list[str]:
+    """Takes the lines of the functions of a module, one list per function,
+    an empty one for a function that is not written; returns them as the
+    lines of the module, each function followed by two blank lines."""
+    lines: list[str] = []
+    for block in blocks:
+        if block:
+            lines.extend([*block, "", ""])
+    return lines
+
+
+def _write_module_head_blocks(program: Program) -> list[list[str]]:
+    """Takes a program; returns the head of its module: the header line, the
+    preamble and the methods of the module, one list of lines each."""
+    blocks = [[SCRIPT_HEADER], _add_preamble(program.preamble)]
+    blocks.append(_add_document_module_func(program.name, program.description))
+    blocks.append(_add_shared_dirs_func(program.name, program.sharedDirs))
+    # Only a resident program says its type
+    if program.programType == "resident":
+        blocks.append(_add_program_type_func(program.name, program.durability))
+    return blocks
+
+
+def _write_process_blocks(
+    process, provided_processes, process_modes, connections_by_option, readers_by_option
+) -> list[list[str]]:
+    """Takes a process, the names of the processes whose code the preamble
+    provides, the modes of the processes by name and the maps of
+    connections and readers by option; returns the functions of the
+    process, one list of lines each. Raises ValueError as its option
+    definitions do."""
+    return [
+        _add_document_proc_func(process),
+        _add_explain_opts_func(process),
+        _add_explain_task_shaping_opts_func(process),
+        _add_identify_cmdline_opts_func(process),
+        _add_opts_handler(process, process_modes, connections_by_option, readers_by_option),
+        # The code that a module of the preamble provides is left out
+        [] if process.name in provided_processes else _add_exec_func(process),
+        *_add_additional_methods_funcs(process),
+    ]
+
+
+def _write_seq_process_blocks(seq_process, provided_processes) -> list[list[str]]:
+    """Takes a sequential process and the names of the processes whose code
+    the preamble provides; returns its functions, its description and its
+    code, written as those of a process."""
+    return [
+        _add_document_proc_func(seq_process),
+        [] if seq_process.name in provided_processes else _add_exec_func(seq_process),
+    ]
+
+
 def _build_script(
     program: Program,
     provided_processes: frozenset[str] = frozenset(),
 ) -> str:
     """
-    Build the <program.name>.sh contents, omitting the exec function
-    (_add_exec_func) for any process whose name is in `provided_processes`, used by generate_script to leave out processes _find_processes_provided_by_preamble
-    determined are already provided by a loaded module.
+    Takes a program and the names of its processes and sequential
+    processes whose code a module of the preamble provides, which are left
+    out; returns the text of its module, in the order of "Layout of the
+    generated module". Raises ValueError for what the module could not
+    express.
     """
-    lines = [SCRIPT_HEADER, "", ""]
-
+    # The checks that need every connection, before any line is written
     process_modes = {p.name: p.optionsHandler.mode for p in program.processes}
     _refuse_inputs_with_several_connections(program)
     _refuse_connected_inputs_with_value_elsewhere(program)
@@ -1370,68 +1485,15 @@ def _build_script(
     connections_by_option = _map_connections_by_option(program)
     readers_by_option = _map_readers_by_option(program)
 
-    # Add preamble
-    preamble_lines = _add_preamble(program.preamble)
-    if preamble_lines:
-        lines.extend(preamble_lines)
-        lines.extend(["", ""])
-
-    # Add program description
-    lines.extend(_add_document_module_func(program.name, program.description))
-    lines.extend(["", ""])
-
-    # Add shared directories
-    lines.extend(_add_shared_dirs_func(program.name, program.sharedDirs))
-    lines.extend(["", ""])
-
-    # Add the program type of a resident program
-    if program.programType == "resident":
-        lines.extend(_add_program_type_func(program.name, program.durability))
-        lines.extend(["", ""])
-
-    # Add process functions
+    blocks = _write_module_head_blocks(program)
     for process in program.processes:
-        lines.extend(_add_document_proc_func(process))
-        lines.extend(["", ""])
-
-        lines.extend(_add_explain_opts_func(process))
-        lines.extend(["", ""])
-
-        explain_task_shaping_lines = _add_explain_task_shaping_opts_func(process)
-        if explain_task_shaping_lines:
-            lines.extend(explain_task_shaping_lines)
-            lines.extend(["", ""])
-
-        lines.extend(_add_identify_cmdline_opts_func(process))
-        lines.extend(["", ""])
-
-        lines.extend(_add_opts_handler(process, process_modes, connections_by_option, readers_by_option))
-        lines.extend(["", ""])
-
-        if process.name not in provided_processes:
-            exec_func_lines = _add_exec_func(process)
-            if exec_func_lines:
-                lines.extend(exec_func_lines)
-                lines.extend(["", ""])
-
-        lines.extend(_add_additional_methods_funcs(process))
-
-    # Add the functions of the sequential processes: their description and
-    # their code, written as those of a process
+        blocks.extend(_write_process_blocks(
+            process, provided_processes, process_modes, connections_by_option, readers_by_option
+        ))
     for seq_process in program.seqProcesses:
-        lines.extend(_add_document_proc_func(seq_process))
-        lines.extend(["", ""])
-
-        if seq_process.name not in provided_processes:
-            exec_func_lines = _add_exec_func(seq_process)
-            if exec_func_lines:
-                lines.extend(exec_func_lines)
-                lines.extend(["", ""])
-
-    # Add program function
-    lines.extend(_add_program_function(program))
-
-    return "\n".join(lines) + "\n"
+        blocks.extend(_write_seq_process_blocks(seq_process, provided_processes))
+    # The program function ends the module, with no blank line after it
+    return "\n".join([*_join_blocks(blocks), *_add_program_function(program)]) + "\n"
 
 
 def _get_proc_info_code(script_path: Path, process_name: str, debasher_mod_dir: str) -> str:
