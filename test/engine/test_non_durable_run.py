@@ -178,7 +178,7 @@ def test_debasher_exec_keeps_the_mode_of_the_declaration_and_of_the_state(outdir
     durable_dir.mkdir()
     durable_pfile = durable_dir / PFILE.name
     durable_pfile.write_text(
-        PFILE.read_text().replace('program_type "resident" "non-durable"', 'program_type "resident"')
+        PFILE.read_text().replace('debasher::program_type "resident" "non-durable"', 'debasher::program_type "resident"')
     )
     result = _run(DEBASHER_EXEC, "--pfile", str(durable_pfile), "--outdir", outdir, "--validate")
     assert result.returncode == 1

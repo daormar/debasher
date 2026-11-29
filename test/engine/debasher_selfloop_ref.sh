@@ -15,23 +15,23 @@ debasher_selfloop_ref_shared_dirs()
 
 debasher_selfloop_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 counter_document()
 {
-    document_process "Counts from 0 to the limit that arrives from outside, one step per message it sends itself, and sends each value to sink."
+    debasher::document_process "Counts from 0 to the limit that arrives from outside, one step per message it sends itself, and sends each value to sink."
 }
 
 counter_explain_opts()
 {
-    explain_opt "-ext" "<fifo>" "externally fed input fifo, with the limit"
-    explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
-    explain_opt "-self" "<fifo>" "input fifo from counter itself"
-    explain_opt "-outself" "<fifo>" "output fifo to counter itself"
-    explain_opt "-outsink" "<fifo>" "output fifo to sink"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-ext" "<fifo>" "externally fed input fifo, with the limit"
+    debasher::explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
+    debasher::explain_opt "-self" "<fifo>" "input fifo from counter itself"
+    debasher::explain_opt "-outself" "<fifo>" "output fifo to counter itself"
+    debasher::explain_opt "-outsink" "<fifo>" "output fifo to sink"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 counter_identify_cmdline_opts()
@@ -42,13 +42,13 @@ counter_identify_cmdline_opts()
 counter_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-ext" "counter_ext" optlist --external || return 1
-    define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
-    define_opt_from_proc_out "-self" "counter" "-outself" optlist || return 1
-    define_fifo_opt "-outself" "counter_self" optlist || return 1
-    define_fifo_opt "-outsink" "counter_to_sink" optlist || return 1
-    define_fifo_opt "-outhb" "counter_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-ext" "counter_ext" optlist --external || return 1
+    debasher::define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
+    debasher::define_opt_from_proc_out "-self" "counter" "-outself" optlist || return 1
+    debasher::define_fifo_opt "-outself" "counter_self" optlist || return 1
+    debasher::define_fifo_opt "-outsink" "counter_to_sink" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "counter_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 counter_heredoc_py()
@@ -96,13 +96,13 @@ EOF
 ########
 sink_document()
 {
-    document_process "Receives the values of counter; its input log is the trace a test reads."
+    debasher::document_process "Receives the values of counter; its input log is the trace a test reads."
 }
 
 sink_explain_opts()
 {
-    explain_opt "-from_counter" "<fifo>" "input fifo from counter"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-from_counter" "<fifo>" "input fifo from counter"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 sink_identify_cmdline_opts()
@@ -113,9 +113,9 @@ sink_identify_cmdline_opts()
 sink_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-from_counter" "counter" "-outsink" optlist || return 1
-    define_fifo_opt "-outhb" "sink_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-from_counter" "counter" "-outsink" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "sink_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 sink_heredoc_py()
@@ -147,15 +147,15 @@ EOF
 ########
 sup_document()
 {
-    document_process "Supervises counter and sink; relays a manual trigger from outside to counter."
+    debasher::document_process "Supervises counter and sink; relays a manual trigger from outside to counter."
 }
 
 sup_explain_opts()
 {
-    explain_opt "-hb_counter" "<fifo>" "counter's heartbeat fifo"
-    explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
-    explain_opt "-outtrig" "<fifo>" "trigger fifo to counter"
-    explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
+    debasher::explain_opt "-hb_counter" "<fifo>" "counter's heartbeat fifo"
+    debasher::explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
+    debasher::explain_opt "-outtrig" "<fifo>" "trigger fifo to counter"
+    debasher::explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
 }
 
 sup_identify_cmdline_opts()
@@ -166,11 +166,11 @@ sup_identify_cmdline_opts()
 sup_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-hb_counter" "counter" "-outhb" optlist || return 1
-    define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
-    define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
-    define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-hb_counter" "counter" "-outhb" optlist || return 1
+    debasher::define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
+    debasher::define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
+    debasher::define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
+    debasher::save_opt_list optlist
 }
 
 sup_heredoc_py()
@@ -194,7 +194,7 @@ EOF
 ########
 debasher_selfloop_ref_program()
 {
-    add_debasher_process "counter" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "sink" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "counter" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "sink" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
 }

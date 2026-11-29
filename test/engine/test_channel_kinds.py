@@ -55,7 +55,7 @@ def _resident_process(name, explain, define, inputs, outputs, control=(), extern
     return f"""
 {name}_document()
 {{
-    document_process "{name}"
+    debasher::document_process "{name}"
 }}
 
 {name}_explain_opts()
@@ -72,7 +72,7 @@ def _resident_process(name, explain, define, inputs, outputs, control=(), extern
 {{
     local optlist=""
 {define}
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }}
 
 {name}_heredoc_py()
@@ -114,17 +114,17 @@ debasher_unreachable_ref_shared_dirs()
 
 debasher_unreachable_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 """
         + _resident_process(
             "a",
-            '    explain_opt "-trigger" "<fifo>" "control"\n'
-            '    explain_opt "-ext" "<fifo>" "from outside"\n'
-            '    explain_opt "-outc" "<fifo>" "to c"',
-            '    define_fifo_opt "-trigger" "a_trigger" optlist --control || return 1\n'
-            '    define_fifo_opt "-ext" "a_ext" optlist --external || return 1\n'
-            '    define_fifo_opt "-outc" "a_to_c" optlist || return 1',
+            '    debasher::explain_opt "-trigger" "<fifo>" "control"\n'
+            '    debasher::explain_opt "-ext" "<fifo>" "from outside"\n'
+            '    debasher::explain_opt "-outc" "<fifo>" "to c"',
+            '    debasher::define_fifo_opt "-trigger" "a_trigger" optlist --control || return 1\n'
+            '    debasher::define_fifo_opt "-ext" "a_ext" optlist --external || return 1\n'
+            '    debasher::define_fifo_opt "-outc" "a_to_c" optlist || return 1',
             inputs=["trigger", "ext"],
             outputs=["outc"],
             control=["trigger"],
@@ -132,29 +132,29 @@ debasher_unreachable_ref_program_type()
         )
         + _resident_process(
             "b",
-            '    explain_opt "-ext" "<fifo>" "from outside"\n'
-            '    explain_opt "-outc" "<fifo>" "to c"',
-            '    define_fifo_opt "-ext" "b_ext" optlist --external || return 1\n'
-            '    define_fifo_opt "-outc" "b_to_c" optlist || return 1',
+            '    debasher::explain_opt "-ext" "<fifo>" "from outside"\n'
+            '    debasher::explain_opt "-outc" "<fifo>" "to c"',
+            '    debasher::define_fifo_opt "-ext" "b_ext" optlist --external || return 1\n'
+            '    debasher::define_fifo_opt "-outc" "b_to_c" optlist || return 1',
             inputs=["ext"],
             outputs=["outc"],
             external=["ext"],
         )
         + _resident_process(
             "c",
-            '    explain_opt "-from_a" "<fifo>" "from a"\n'
-            '    explain_opt "-from_b" "<fifo>" "from b"',
-            '    define_opt_from_proc_out "-from_a" "a" "-outc" optlist || return 1\n'
-            '    define_opt_from_proc_out "-from_b" "b" "-outc" optlist || return 1',
+            '    debasher::explain_opt "-from_a" "<fifo>" "from a"\n'
+            '    debasher::explain_opt "-from_b" "<fifo>" "from b"',
+            '    debasher::define_opt_from_proc_out "-from_a" "a" "-outc" optlist || return 1\n'
+            '    debasher::define_opt_from_proc_out "-from_b" "b" "-outc" optlist || return 1',
             inputs=["from_a", "from_b"],
             outputs=[],
         )
         + """
 debasher_unreachable_ref_program()
 {
-    add_debasher_process "a" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "b" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "c" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "a" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "b" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "c" "cpus=1 mem=32 time=00:10:00"
 }
 """
     )
@@ -177,12 +177,12 @@ debasher_tagged_general_ref_shared_dirs()
 
 writer_document()
 {
-    document_process "writer"
+    debasher::document_process "writer"
 }
 
 writer_explain_opts()
 {
-    explain_opt "-outf" "<fifo>" "output"
+    debasher::explain_opt "-outf" "<fifo>" "output"
 }
 
 writer_identify_cmdline_opts()
@@ -193,8 +193,8 @@ writer_identify_cmdline_opts()
 writer_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-outf" "writer_out" optlist --external || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-outf" "writer_out" optlist --external || return 1
+    debasher::save_opt_list optlist
 }
 
 writer()
@@ -204,7 +204,7 @@ writer()
 
 debasher_tagged_general_ref_program()
 {
-    add_debasher_process "writer" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "writer" "cpus=1 mem=32 time=00:10:00"
 }
 """
     )

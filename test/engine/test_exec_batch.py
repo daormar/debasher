@@ -35,7 +35,7 @@ w_explain_opts()
 w_define_opts()
 {
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 w()
@@ -45,7 +45,7 @@ w()
 
 debasher_slow_program()
 {
-    add_debasher_process "w" "cpus=1 mem=32 time=00:05:00"
+    debasher::add_debasher_process "w" "cpus=1 mem=32 time=00:05:00"
 }
 """
 
@@ -65,7 +65,7 @@ w_explain_opts()
 w_define_opts()
 {
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 w()
@@ -75,7 +75,7 @@ w()
 
 debasher_fail_program()
 {
-    add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
 }
 """
 

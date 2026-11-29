@@ -13,19 +13,19 @@ debasher_resume_ref_shared_dirs()
 
 debasher_resume_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 solo_document()
 {
-    document_process "A node triggered only by the Supervisor."
+    debasher::document_process "A node triggered only by the Supervisor."
 }
 
 solo_explain_opts()
 {
-    explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 solo_identify_cmdline_opts()
@@ -36,9 +36,9 @@ solo_identify_cmdline_opts()
 solo_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
-    define_fifo_opt "-outhb" "solo_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "solo_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 solo_heredoc_py()
@@ -70,13 +70,13 @@ EOF
 ########
 sup_document()
 {
-    document_process "Supervises solo and triggers it; has no manual trigger."
+    debasher::document_process "Supervises solo and triggers it; has no manual trigger."
 }
 
 sup_explain_opts()
 {
-    explain_opt "-hb_solo" "<fifo>" "solo's heartbeat fifo"
-    explain_opt "-outtrig" "<fifo>" "trigger fifo to solo"
+    debasher::explain_opt "-hb_solo" "<fifo>" "solo's heartbeat fifo"
+    debasher::explain_opt "-outtrig" "<fifo>" "trigger fifo to solo"
 }
 
 sup_identify_cmdline_opts()
@@ -87,9 +87,9 @@ sup_identify_cmdline_opts()
 sup_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-hb_solo" "solo" "-outhb" optlist || return 1
-    define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-hb_solo" "solo" "-outhb" optlist || return 1
+    debasher::define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
+    debasher::save_opt_list optlist
 }
 
 sup_heredoc_py()
@@ -110,6 +110,6 @@ EOF
 ########
 debasher_resume_ref_program()
 {
-    add_debasher_process "solo" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "solo" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
 }

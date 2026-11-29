@@ -26,14 +26,14 @@ HELLO_WORLD = REPO_ROOT / "data" / "programs" / "debasher_hello_world.sh"
 CD_POST_MODULE = """\
 cdpost_explain_opts()
 {
-    explain_opt "-x" "<int>" "Unused value"
+    debasher::explain_opt "-x" "<int>" "Unused value"
 }
 
 cdpost_define_opts()
 {
     local optlist=""
-    define_opt "-x" "1" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-x" "1" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 cdpost()
@@ -48,7 +48,7 @@ cdpost_post()
 
 debasher_cdpost_program()
 {
-    add_debasher_process "cdpost" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "cdpost" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -210,33 +210,33 @@ def test_the_elapsed_time_of_an_array_gives_the_total_of_its_tasks(tmp_path, sch
 VALUES_MODULE = """\
 values_explain_opts()
 {
-    explain_opt "-n" "<int>" "A negative number"
-    explain_opt "-e" "<string>" "An empty value"
-    explain_flag "-f" "A flag"
+    debasher::explain_opt "-n" "<int>" "A negative number"
+    debasher::explain_opt "-e" "<string>" "An empty value"
+    debasher::explain_flag "-f" "A flag"
 }
 
 values_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-n" "-5" optlist || return 1
-    define_opt "-e" "" optlist || return 1
-    define_flag "-f" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-n" "-5" optlist || return 1
+    debasher::define_opt "-e" "" optlist || return 1
+    debasher::define_flag "-f" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 values()
 {
-    local n=$(read_opt_value_from_func_args "-n" "$@")
-    local e=$(read_opt_value_from_func_args "-e" "$@")
+    local n=$(debasher::read_opt_value_from_func_args "-n" "$@")
+    local e=$(debasher::read_opt_value_from_func_args "-e" "$@")
     local f=no
-    read_flag_from_func_args "-f" "$@" && f=yes
+    debasher::read_flag_from_func_args "-f" "$@" && f=yes
     echo "n=[${n}] e=[${e}] f=[${f}]"
 }
 
 debasher_values_program()
 {
-    add_debasher_process "values" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "values" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -273,14 +273,14 @@ PARAM_FROM_FILE=$(cat params.txt)
 
 show_param_explain_opts()
 {
-    explain_opt "-x" "<int>" "Unused value"
+    debasher::explain_opt "-x" "<int>" "Unused value"
 }
 
 show_param_define_opts()
 {
     local optlist=""
-    define_opt "-x" "1" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-x" "1" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 show_param()
@@ -290,7 +290,7 @@ show_param()
 
 debasher_relread_program()
 {
-    add_debasher_process "show_param" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "show_param" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -337,25 +337,25 @@ message()
 
 gated_explain_opts()
 {
-    explain_opt "-gate" "<file>" "File whose creation lets the process end"
+    debasher::explain_opt "-gate" "<file>" "File whose creation lets the process end"
 }
 
 gated_identify_cmdline_opts()
 {
-    opt_is_cmdline "-gate"
+    debasher::opt_is_cmdline "-gate"
 }
 
 gated_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_cmdline_opt "${cmdline}" "-gate" optlist || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "${cmdline}" "-gate" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 gated()
 {
-    local gate=$(read_opt_value_from_func_args "-gate" "$@")
+    local gate=$(debasher::read_opt_value_from_func_args "-gate" "$@")
     while [ ! -f "${gate}" ]; do
         sleep 0.1
     done
@@ -364,14 +364,14 @@ gated()
 
 later_explain_opts()
 {
-    explain_opt "-x" "<int>" "Unused value"
+    debasher::explain_opt "-x" "<int>" "Unused value"
 }
 
 later_define_opts()
 {
     local optlist=""
-    define_opt "-x" "1" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-x" "1" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 later()
@@ -381,15 +381,15 @@ later()
 
 debasher_gated_program()
 {
-    add_debasher_process "gated" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "later" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:gated"
+    debasher::add_debasher_process "gated" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "later" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:gated"
 }
 """
 
 
 # The gated process alone, which the oneshot mode accepts
 GATED_ONLY_MODULE = GATED_MODULE.replace(
-    '    add_debasher_process "later" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:gated"\n', ""
+    '    debasher::add_debasher_process "later" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:gated"\n', ""
 )
 
 
@@ -467,15 +467,15 @@ def test_a_task_runs_the_code_of_the_module_as_it_was_when_the_run_was_prepared(
 SKIP_CHAIN_MODULE = """\
 producer_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-outf" "<file>" "Output file"
 }
 
 producer_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "__PRODUCED_FILE__" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "__PRODUCED_FILE__" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 producer_skip()
@@ -485,30 +485,30 @@ producer_skip()
 
 producer()
 {
-    echo "produced by the process" > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo "produced by the process" > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 consumer_explain_opts()
 {
-    explain_opt "-inf" "<file>" "Input file"
+    debasher::explain_opt "-inf" "<file>" "Input file"
 }
 
 consumer_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "producer" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "producer" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 consumer()
 {
-    cat "$(read_opt_value_from_func_args "-inf" "$@")"
+    cat "$(debasher::read_opt_value_from_func_args "-inf" "$@")"
 }
 
 debasher_skipchain_program()
 {
-    add_debasher_process "producer" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "consumer" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "producer" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "consumer" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -556,7 +556,7 @@ def test_the_skip_example_finishes_when_value_reader_is_skipped(tmp_path):
 SKIP_ARRAY_MODULE = """\
 arr_explain_opts()
 {
-    explain_opt "-idx" "<int>" "Index of the task"
+    debasher::explain_opt "-idx" "<int>" "Index of the task"
 }
 
 arr_define_opts()
@@ -564,25 +564,25 @@ arr_define_opts()
     local i
     for (( i = 0; i < 4; i++ )); do
         local optlist=""
-        define_opt "-idx" "${i}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-idx" "${i}" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 arr_skip()
 {
-    local idx=$(read_opt_value_from_func_args "-idx" "$@")
+    local idx=$(debasher::read_opt_value_from_func_args "-idx" "$@")
     (( idx % 2 == 1 ))
 }
 
 arr()
 {
-    echo "ran $(read_opt_value_from_func_args "-idx" "$@")"
+    echo "ran $(debasher::read_opt_value_from_func_args "-idx" "$@")"
 }
 
 debasher_skiparray_program()
 {
-    add_debasher_process "arr" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "arr" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -718,8 +718,8 @@ def test_status_reports_the_run_in_progress_before_debasher_exec_writes_the_comm
 AFTERANY_MODULE = """\
 produce_explain_opts()
 {
-    explain_opt "-ok" "<file>" "File whose existence lets the producer succeed"
-    explain_opt "-outf" "<file>" "What the producer wrote"
+    debasher::explain_opt "-ok" "<file>" "File whose existence lets the producer succeed"
+    debasher::explain_opt "-outf" "<file>" "What the producer wrote"
 }
 
 produce_define_opts()
@@ -729,15 +729,15 @@ produce_define_opts()
     local process_name=$3
     local process_outdir=$4
     local optlist=""
-    define_cmdline_opt "$cmdline" "-ok" optlist || return 1
-    define_opt "-outf" "${process_outdir}/out.txt" optlist || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "$cmdline" "-ok" optlist || return 1
+    debasher::define_opt "-outf" "${process_outdir}/out.txt" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 produce()
 {
-    local ok=$(read_opt_value_from_func_args "-ok" "$@")
-    local outf=$(read_opt_value_from_func_args "-outf" "$@")
+    local ok=$(debasher::read_opt_value_from_func_args "-ok" "$@")
+    local outf=$(debasher::read_opt_value_from_func_args "-outf" "$@")
     if [ -f "${ok}" ]; then
         echo new > "${outf}"
     else
@@ -748,8 +748,8 @@ produce()
 
 consume_explain_opts()
 {
-    explain_opt "-inf" "<file>" "What the producer wrote"
-    explain_opt "-outf" "<file>" "A copy of it"
+    debasher::explain_opt "-inf" "<file>" "What the producer wrote"
+    debasher::explain_opt "-outf" "<file>" "A copy of it"
 }
 
 consume_define_opts()
@@ -759,22 +759,22 @@ consume_define_opts()
     local process_name=$3
     local process_outdir=$4
     local optlist=""
-    define_opt_from_proc_out "-inf" "produce" "-outf" optlist || return 1
-    define_opt "-outf" "${process_outdir}/copy.txt" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "produce" "-outf" optlist || return 1
+    debasher::define_opt "-outf" "${process_outdir}/copy.txt" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 consume()
 {
-    local inf=$(read_opt_value_from_func_args "-inf" "$@")
-    local outf=$(read_opt_value_from_func_args "-outf" "$@")
+    local inf=$(debasher::read_opt_value_from_func_args "-inf" "$@")
+    local outf=$(debasher::read_opt_value_from_func_args "-outf" "$@")
     cp "${inf}" "${outf}"
 }
 
 debasher_afterany_program()
 {
-    add_debasher_process "produce" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "consume" "cpus=1 mem=32 time=00:01:00" "processdeps=afterany:produce"
+    debasher::add_debasher_process "produce" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "consume" "cpus=1 mem=32 time=00:01:00" "processdeps=afterany:produce"
 }
 """
 
@@ -850,8 +850,8 @@ def test_a_program_runs_and_is_inspected_from_a_directory_with_spaces(tmp_path):
 ARRAY_OF_FOUR_MODULE = """\
 arr_explain_opts()
 {
-    explain_opt "-idx" "<int>" "Index of the task"
-    explain_opt "-outd" "<dir>" "Task subdirectory"
+    debasher::explain_opt "-idx" "<int>" "Index of the task"
+    debasher::explain_opt "-outd" "<dir>" "Task subdirectory"
 }
 
 arr_define_opts()
@@ -860,22 +860,22 @@ arr_define_opts()
     local i
     for i in 0 1 2 3; do
         local optlist=""
-        define_opt "-idx" "${i}" optlist || return 1
-        define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
-        save_opt_list optlist
+        debasher::define_opt "-idx" "${i}" optlist || return 1
+        debasher::define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 arr()
 {
-    local idx=$(read_opt_value_from_func_args "-idx" "$@")
-    local outd=$(read_opt_value_from_func_args "-outd" "$@")
+    local idx=$(debasher::read_opt_value_from_func_args "-idx" "$@")
+    local outd=$(debasher::read_opt_value_from_func_args "-outd" "$@")
     echo "${idx}" > "${outd}/out"
 }
 
 debasher_array_of_four_program()
 {
-    add_debasher_process "arr" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "arr" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -910,25 +910,25 @@ def _task_steps_process(name, body, methods=""):
     return f"""\
 {name}_explain_opts()
 {{
-    explain_opt "-t" "<dir>" "Directory where the steps leave their traces"
+    debasher::explain_opt "-t" "<dir>" "Directory where the steps leave their traces"
 }}
 
 {name}_identify_cmdline_opts()
 {{
-    opt_is_cmdline "-t"
+    debasher::opt_is_cmdline "-t"
 }}
 
 {name}_define_opts()
 {{
     local cmdline=$1
     local optlist=""
-    define_cmdline_opt "${{cmdline}}" "-t" optlist || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "${{cmdline}}" "-t" optlist || return 1
+    debasher::save_opt_list optlist
 }}
 
 {name}()
 {{
-    local t=$(read_opt_value_from_func_args "-t" "$@")
+    local t=$(debasher::read_opt_value_from_func_args "-t" "$@")
     {body}
 }}
 {methods}
@@ -946,17 +946,17 @@ TASK_STEPS_MODULE = (
     + _task_steps_process(
         "b",
         'touch "${t}/b_ran"; return 1',
-        'b_post()\n{\n    local t=$(read_opt_value_from_func_args "-t" "$@")\n    touch "${t}/b_post"\n}\n',
+        'b_post()\n{\n    local t=$(debasher::read_opt_value_from_func_args "-t" "$@")\n    touch "${t}/b_post"\n}\n',
     )
     + _task_steps_process("c", 'touch "${t}/c_ran"', "c_post()\n{\n    return 1\n}\n")
     + _task_steps_process("d", 'echo "${DEBASHER_PROCESS_EXECDIR:-}" > "${t}/d_execdir"')
     + """
 debasher_task_steps_program()
 {
-    add_debasher_process "a" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "c" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "d" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "a" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "c" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "d" "cpus=1 mem=32 time=00:01:00"
 }
 """
 )
@@ -1327,50 +1327,50 @@ def test_debug_is_refused_and_launches_nothing(tmp_path):
 LATE_READ_MODULE = """\
 editor_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Trace of the edit"
+    debasher::explain_opt "-outf" "<file>" "Trace of the edit"
 }
 
 editor_define_opts()
 {
     local optlist=""
-    define_opt "-outf" "$4/done" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "$4/done" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 editor()
 {
     echo 'echo after' > "__DIR__/ext.sh"
     printf 'def skip(task):\\n    return True\\n' > "__DIR__/skipper_skip.py"
-    touch "$(read_opt_value_from_func_args "-outf" "$@")"
+    touch "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 ext_explain_opts()
 {
-    explain_opt "-inf" "<file>" "Trace of the edit"
+    debasher::explain_opt "-inf" "<file>" "Trace of the edit"
 }
 
 ext_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "editor" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "editor" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 skipper_explain_opts()
 {
-    explain_opt "-inf" "<file>" "Trace of the edit"
+    debasher::explain_opt "-inf" "<file>" "Trace of the edit"
 }
 
 skipper_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "editor" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "editor" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 skipper_skip()
 {
-    skip_from_file "skipper" "skipper_skip.py" "$@"
+    debasher::skip_from_file "skipper" "skipper_skip.py" "$@"
 }
 
 skipper()
@@ -1380,9 +1380,9 @@ skipper()
 
 debasher_lateread_program()
 {
-    add_debasher_process "editor" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "ext" "cpus=1 mem=32 time=00:01:00" "ext_alias=ext.sh"
-    add_debasher_process "skipper" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "editor" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "ext" "cpus=1 mem=32 time=00:01:00" "ext_alias=ext.sh"
+    debasher::add_debasher_process "skipper" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -1412,12 +1412,12 @@ def test_the_external_script_of_an_alias_and_a_python_skip_file_are_read_when_th
 PY_FUNCS_MODULE = """\
 arr_explain_opts()
 {
-    explain_opt "-elem" "<string>" "Element of the task"
+    debasher::explain_opt "-elem" "<string>" "Element of the task"
 }
 
 arr_explain_task_shaping_opts()
 {
-    explain_task_shaping_opt "-n" "<int>" "Number of tasks"
+    debasher::explain_task_shaping_opt "-n" "<int>" "Number of tasks"
 }
 
 arr_define_opts()
@@ -1428,34 +1428,34 @@ arr_define_opts()
     local process_outdir=$4
 
     local array
-    tasks_from_file array "py/arr_tasks.py" "${cmdline}" "${process_name}" "${process_outdir}" || return 1
+    debasher::tasks_from_file array "py/arr_tasks.py" "${cmdline}" "${process_name}" "${process_outdir}" || return 1
 
     local task_idx
     for task_idx in "${!array[@]}"; do
         local optlist=""
-        define_opt "-elem" "${array[$task_idx]}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-elem" "${array[$task_idx]}" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 arr_skip()
 {
-    skip_from_file "arr" "py/arr_skip.py" "$@"
+    debasher::skip_from_file "arr" "py/arr_skip.py" "$@"
 }
 
 arr()
 {
-    echo "ran $(read_opt_value_from_func_args "-elem" "$@")"
+    echo "ran $(debasher::read_opt_value_from_func_args "-elem" "$@")"
 }
 
 gen_explain_opts()
 {
-    explain_opt "-idx" "<int>" "Index of the task"
+    debasher::explain_opt "-idx" "<int>" "Index of the task"
 }
 
 gen_explain_task_shaping_opts()
 {
-    explain_task_shaping_opt "-n" "<int>" "Number of tasks"
+    debasher::explain_task_shaping_opt "-n" "<int>" "Number of tasks"
 }
 
 gen_generate_opts_size()
@@ -1465,7 +1465,7 @@ gen_generate_opts_size()
     local process_name=$3
     local process_outdir=$4
 
-    num_tasks_from_file "py/gen_tasks.py" "${cmdline}" "${process_name}" "${process_outdir}"
+    debasher::num_tasks_from_file "py/gen_tasks.py" "${cmdline}" "${process_name}" "${process_outdir}"
 }
 
 gen_generate_opts()
@@ -1477,19 +1477,19 @@ gen_generate_opts()
     local task_idx=$5
     local optlist=""
 
-    define_opt "-idx" "${task_idx}" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-idx" "${task_idx}" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 gen()
 {
-    echo "gen $(read_opt_value_from_func_args "-idx" "$@")"
+    echo "gen $(debasher::read_opt_value_from_func_args "-idx" "$@")"
 }
 
 debasher_pyfuncs_program()
 {
-    add_debasher_process "arr" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "gen" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "arr" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "gen" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -1618,8 +1618,8 @@ rext_explain_opts()
 
 debasher_nor_program()
 {
-    add_debasher_process "rheredoc" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "rext" "cpus=1 mem=32 time=00:01:00" "ext_alias=hello.R"
+    debasher::add_debasher_process "rheredoc" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "rext" "cpus=1 mem=32 time=00:01:00" "ext_alias=hello.R"
 }
 """
 
@@ -1650,33 +1650,33 @@ def test_a_process_whose_interpreter_was_not_found_is_documented_but_not_run(tmp
 ECHO_FLAG_MODULE = """\
 echoflag_explain_opts()
 {
-    explain_flag "-n" "A flag"
-    explain_opt "-x" "<int>" "A number"
+    debasher::explain_flag "-n" "A flag"
+    debasher::explain_opt "-x" "<int>" "A number"
 }
 
 echoflag_define_opts()
 {
     local optlist=""
-    define_flag "-n" optlist || return 1
-    save_opt_list optlist
+    debasher::define_flag "-n" optlist || return 1
+    debasher::save_opt_list optlist
     optlist=""
-    define_opt "-x" "1" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-x" "1" optlist || return 1
+    debasher::save_opt_list optlist
     optlist=""
-    define_opt "-x" "2" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-x" "2" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 echoflag()
 {
     local n=no
-    read_flag_from_func_args "-n" "$@" && n=yes
-    echo "n=${n} x=$(read_opt_value_from_func_args "-x" "$@")"
+    debasher::read_flag_from_func_args "-n" "$@" && n=yes
+    echo "n=${n} x=$(debasher::read_opt_value_from_func_args "-x" "$@")"
 }
 
 debasher_echoflag_program()
 {
-    add_debasher_process "echoflag" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "echoflag" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -1699,45 +1699,45 @@ def test_each_task_of_an_array_receives_its_own_options_when_the_first_one_is_on
 BLANKS_PATH_MODULE = """\
 prod_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-outf" "<file>" "Output file"
 }
 
 prod_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/a  b*.txt" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/a  b*.txt" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 prod()
 {
-    echo produced > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo produced > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 cons_explain_opts()
 {
-    explain_opt "-inf" "<file>" "Input file"
+    debasher::explain_opt "-inf" "<file>" "Input file"
 }
 
 cons_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "prod" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "prod" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 cons()
 {
-    local inf=$(read_opt_value_from_func_args "-inf" "$@")
+    local inf=$(debasher::read_opt_value_from_func_args "-inf" "$@")
     echo "inf=[${inf}]"
     cat "${inf}"
 }
 
 debasher_blanks_program()
 {
-    add_debasher_process "prod" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "cons" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "prod" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "cons" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -1765,7 +1765,7 @@ def test_a_connected_path_with_blanks_reaches_the_consumer_as_it_is_and_keeps_it
 GEN_FAILS_AT_LAUNCH_MODULE = """\
 slgen_explain_opts()
 {
-    explain_opt "-c" "<string>" "A value"
+    debasher::explain_opt "-c" "<string>" "A value"
 }
 
 slgen_generate_opts_size()
@@ -1778,18 +1778,18 @@ slgen_generate_opts()
     local process_outdir=$4
     [ ! -d "${process_outdir%/*}/__exec__/slgen" ] || return 1
     local optlist=""
-    define_opt "-c" "x" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-c" "x" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 slgen()
 {
-    echo "c=$(read_opt_value_from_func_args "-c" "$@")"
+    echo "c=$(debasher::read_opt_value_from_func_args "-c" "$@")"
 }
 
 debasher_slgen_program()
 {
-    add_debasher_process "slgen" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "slgen" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -1826,7 +1826,7 @@ def test_a_task_whose_options_cannot_be_generated_fails_instead_of_running(tmp_p
 TWO_VALUES_GEN_MODULE = """\
 twoval_explain_opts()
 {
-    explain_opt "-c" "<string>" "A value"
+    debasher::explain_opt "-c" "<string>" "A value"
 }
 
 twoval_generate_opts_size()
@@ -1837,19 +1837,19 @@ twoval_generate_opts_size()
 twoval_generate_opts()
 {
     local optlist=""
-    define_opt "-c" "x" optlist || return 1
-    define_opt "-c" "y" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-c" "x" optlist || return 1
+    debasher::define_opt "-c" "y" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 twoval()
 {
-    echo "c=$(read_opt_value_from_func_args "-c" "$@")"
+    echo "c=$(debasher::read_opt_value_from_func_args "-c" "$@")"
 }
 
 debasher_twoval_program()
 {
-    add_debasher_process "twoval" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "twoval" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -1875,7 +1875,7 @@ def test_an_option_generator_that_gives_an_option_two_values_stops_the_preparati
 MISSING_CONNECTION_MODULE = """\
 genprod_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-outf" "<file>" "Output file"
 }
 
 genprod_generate_opts_size()
@@ -1887,35 +1887,35 @@ genprod_generate_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/out.txt" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/out.txt" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 genprod()
 {
-    echo produced > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo produced > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 listcons_explain_opts()
 {
-    explain_opt "-inf" "<file>" "Input file"
+    debasher::explain_opt "-inf" "<file>" "Input file"
 }
 
 listcons_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "genprod" "-outmissing" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "genprod" "-outmissing" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 listcons()
 {
-    echo "inf=$(read_opt_value_from_func_args "-inf" "$@")"
+    echo "inf=$(debasher::read_opt_value_from_func_args "-inf" "$@")"
 }
 
 gencons_explain_opts()
 {
-    explain_opt "-inf" "<file>" "Input file"
+    debasher::explain_opt "-inf" "<file>" "Input file"
 }
 
 gencons_generate_opts_size()
@@ -1926,18 +1926,18 @@ gencons_generate_opts_size()
 gencons_generate_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "__CONNECTED_PROCESS__" "__CONNECTED_OPT__" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "__CONNECTED_PROCESS__" "__CONNECTED_OPT__" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 gencons()
 {
-    echo "inf=$(read_opt_value_from_func_args "-inf" "$@")"
+    echo "inf=$(debasher::read_opt_value_from_func_args "-inf" "$@")"
 }
 
 debasher_missconn_program()
 {
-    add_debasher_process "genprod" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "genprod" "cpus=1 mem=32 time=00:01:00"
     __CONSUMER__
 }
 """
@@ -1957,7 +1957,7 @@ def test_a_connection_that_does_not_resolve_stops_the_preparation(
     module = (
         MISSING_CONNECTION_MODULE.replace("__CONNECTED_PROCESS__", connected_process)
         .replace("__CONNECTED_OPT__", connected_opt)
-        .replace("__CONSUMER__", f'add_debasher_process "{consumer}" "cpus=1 mem=32 time=00:01:00"')
+        .replace("__CONSUMER__", f'debasher::add_debasher_process "{consumer}" "cpus=1 mem=32 time=00:01:00"')
     )
     pfile = tmp_path / "debasher_missconn.sh"
     pfile.write_text(module)
@@ -1974,38 +1974,38 @@ def test_a_connection_that_does_not_resolve_stops_the_preparation(
 LINES_GEN_MODULE = """\
 lines_explain_opts()
 {
-    explain_opt "-f" "<string>" "A line"
+    debasher::explain_opt "-f" "<string>" "A line"
 }
 
 lines_explain_task_shaping_opts()
 {
-    explain_task_shaping_opt "-in" "<file>" "One task per line"
+    debasher::explain_task_shaping_opt "-in" "<file>" "One task per line"
 }
 
 lines_generate_opts_size()
 {
-    wc -l < "$(get_cmdline_opt "$1" -in)"
+    wc -l < "$(debasher::get_cmdline_opt "$1" -in)"
 }
 
 lines_generate_opts()
 {
     local task_idx=$5
     local line
-    line=$(sed -n "$(( task_idx + 1 ))p" "$(get_cmdline_opt "$1" -in)")
+    line=$(sed -n "$(( task_idx + 1 ))p" "$(debasher::get_cmdline_opt "$1" -in)")
     [ -n "${line}" ] || return 1
     local optlist=""
-    define_opt "-f" "${line}" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-f" "${line}" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 lines()
 {
-    echo "f=$(read_opt_value_from_func_args "-f" "$@")"
+    echo "f=$(debasher::read_opt_value_from_func_args "-f" "$@")"
 }
 
 debasher_lines_program()
 {
-    add_debasher_process "lines" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "lines" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2028,35 +2028,35 @@ def test_an_option_generator_with_no_task_is_prepared_and_runs_nothing(tmp_path)
 CMDLINE_MODULE = """\
 cl_explain_opts()
 {
-    explain_opt "-s" "<string>" "A string"
-    explain_flag "-f" "A flag"
+    debasher::explain_opt "-s" "<string>" "A string"
+    debasher::explain_flag "-f" "A flag"
 }
 
 cl_identify_cmdline_opts()
 {
-    opt_is_cmdline "-s"
-    opt_is_non_mandatory_cmdline "-f"
+    debasher::opt_is_cmdline "-s"
+    debasher::opt_is_non_mandatory_cmdline "-f"
 }
 
 cl_define_opts()
 {
     local optlist=""
-    define_cmdline_opt "$1" "-s" optlist || return 1
-    define_cmdline_flag_if_given "$1" "-f" optlist
-    save_opt_list optlist
+    debasher::define_cmdline_opt "$1" "-s" optlist || return 1
+    debasher::define_cmdline_flag_if_given "$1" "-f" optlist
+    debasher::save_opt_list optlist
 }
 
 cl()
 {
-    local s=$(read_opt_value_from_func_args "-s" "$@")
+    local s=$(debasher::read_opt_value_from_func_args "-s" "$@")
     local f=no
-    read_flag_from_func_args "-f" "$@" && f=yes
+    debasher::read_flag_from_func_args "-f" "$@" && f=yes
     printf 's=[%s] f=[%s]\\n' "${s}" "${f}"
 }
 
 debasher_cl_program()
 {
-    add_debasher_process "cl" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "cl" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2096,29 +2096,29 @@ def test_a_command_line_option_followed_by_an_option_instead_of_a_value_stops_th
 SHARED_DIR_MODULE = """\
 debasher_shdir_shared_dirs()
 {
-    define_shared_dir "data"
+    debasher::define_shared_dir "data"
 }
 
 shd_explain_opts()
 {
-    explain_opt "-datadir" "<dir>" "A shared directory"
+    debasher::explain_opt "-datadir" "<dir>" "A shared directory"
 }
 
 shd_define_opts()
 {
     local optlist=""
-    define_opt_from_shared_dir "-datadir" "__SHDIR__" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_shared_dir "-datadir" "__SHDIR__" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 shd()
 {
-    ls "$(read_opt_value_from_func_args "-datadir" "$@")"
+    ls "$(debasher::read_opt_value_from_func_args "-datadir" "$@")"
 }
 
 debasher_shdir_program()
 {
-    add_debasher_process "shd" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "shd" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2143,12 +2143,12 @@ def test_an_option_that_names_a_shared_directory_no_module_declares_stops_the_pr
 EXTRA_SHDIR_MODULE = """\
 extra_shared_dirs()
 {
-    define_shared_dir "extradata"
+    debasher::define_shared_dir "extradata"
 }
 """
 
 LOADS_EXTRA_MODULE = """\
-load_debasher_module "extra"
+debasher::load_debasher_module "extra"
 
 loader_explain_opts()
 {
@@ -2158,7 +2158,7 @@ loader_explain_opts()
 loader_define_opts()
 {
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 loader()
@@ -2168,7 +2168,7 @@ loader()
 
 debasher_loader_program()
 {
-    add_debasher_process "loader" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "loader" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2248,14 +2248,14 @@ def test_debasher_exec_takes_the_memory_of_the_builtin_scheduler_with_a_unit(tmp
 FLAG_MODULE = """\
 p_explain_opts()
 {
-    explain_opt "-v" "" "A flag"
+    debasher::explain_opt "-v" "" "A flag"
 }
 
 p_define_opts()
 {
     local optlist=""
-    define_flag "-v" optlist || return 1
-    save_opt_list optlist
+    debasher::define_flag "-v" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 p()
@@ -2265,7 +2265,7 @@ p()
 
 debasher_flagged_program()
 {
-    add_debasher_process "p" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "p" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2292,8 +2292,8 @@ def test_debasher_exec_ignores_an_option_that_no_process_knows(tmp_path):
 TWELVE_MODULE = """\
 twelve_explain_opts()
 {
-    explain_opt "-x" "<int>" "A number"
-    explain_opt "-s" "<string>" "A string"
+    debasher::explain_opt "-x" "<int>" "A number"
+    debasher::explain_opt "-s" "<string>" "A string"
 }
 
 twelve_define_opts()
@@ -2301,9 +2301,9 @@ twelve_define_opts()
     local i
     for i in $(seq 0 11); do
         local optlist=""
-        define_opt "-x" "${i}" optlist || return 1
-        define_opt "-s" "a b" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-x" "${i}" optlist || return 1
+        debasher::define_opt "-s" "a b" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
@@ -2320,18 +2320,18 @@ asker_explain_opts()
 asker_define_opts()
 {
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 asker()
 {
-    echo "tasks=$(get_process_num_tasks twelve)"
+    echo "tasks=$(debasher::get_process_num_tasks twelve)"
 }
 
 debasher_twelve_program()
 {
-    add_debasher_process "twelve" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "asker" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "twelve" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "asker" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2378,16 +2378,16 @@ def test_a_task_reads_the_number_of_tasks_of_another_process_from_the_execution_
 PARTIAL_MODULE = """\
 part_explain_opts()
 {
-    explain_opt "-x" "<string>" "The value that each task writes"
-    explain_opt "-failf" "<file>" "File whose existence makes task 2 fail"
-    explain_opt "-idx" "<int>" "Index of the task"
-    explain_opt "-outd" "<dir>" "Task subdirectory"
+    debasher::explain_opt "-x" "<string>" "The value that each task writes"
+    debasher::explain_opt "-failf" "<file>" "File whose existence makes task 2 fail"
+    debasher::explain_opt "-idx" "<int>" "Index of the task"
+    debasher::explain_opt "-outd" "<dir>" "Task subdirectory"
 }
 
 part_identify_cmdline_opts()
 {
-    opt_is_cmdline "-x"
-    opt_is_cmdline "-failf"
+    debasher::opt_is_cmdline "-x"
+    debasher::opt_is_cmdline "-failf"
 }
 
 part_define_opts()
@@ -2396,20 +2396,20 @@ part_define_opts()
     local i
     for i in 0 1 2; do
         local optlist=""
-        define_cmdline_opt "${cmdline}" "-x" optlist || return 1
-        define_cmdline_opt "${cmdline}" "-failf" optlist || return 1
-        define_opt "-idx" "${i}" optlist || return 1
-        define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
-        save_opt_list optlist
+        debasher::define_cmdline_opt "${cmdline}" "-x" optlist || return 1
+        debasher::define_cmdline_opt "${cmdline}" "-failf" optlist || return 1
+        debasher::define_opt "-idx" "${i}" optlist || return 1
+        debasher::define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 part()
 {
-    local x=$(read_opt_value_from_func_args "-x" "$@")
-    local failf=$(read_opt_value_from_func_args "-failf" "$@")
-    local idx=$(read_opt_value_from_func_args "-idx" "$@")
-    local outd=$(read_opt_value_from_func_args "-outd" "$@")
+    local x=$(debasher::read_opt_value_from_func_args "-x" "$@")
+    local failf=$(debasher::read_opt_value_from_func_args "-failf" "$@")
+    local idx=$(debasher::read_opt_value_from_func_args "-idx" "$@")
+    local outd=$(debasher::read_opt_value_from_func_args "-outd" "$@")
     if [ "${idx}" -eq 2 ] && [ -f "${failf}" ]; then
         return 1
     fi
@@ -2418,7 +2418,7 @@ part()
 
 debasher_partial_program()
 {
-    add_debasher_process "part" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "part" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2502,32 +2502,32 @@ def test_an_unfinished_array_run_again_runs_only_its_unfinished_tasks(tmp_path, 
 LINKED_SUBDIR_MODULE = """\
 lfirst_explain_opts()
 {
-    explain_opt "-outf" "<file>" "What the process writes"
+    debasher::explain_opt "-outf" "<file>" "What the process writes"
 }
 
 lfirst_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/out.txt" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/out.txt" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 lfirst()
 {
-    echo done > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo done > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 lsecond_explain_opts()
 {
-    explain_opt "-outd" "<dir>" "Task subdirectory"
+    debasher::explain_opt "-outd" "<dir>" "Task subdirectory"
 }
 
 lsecond_define_opts()
 {
     local optlist=""
-    define_opt_from_process_outdir "-outd" optlist --subdir "t" || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_process_outdir "-outd" optlist --subdir "t" || return 1
+    debasher::save_opt_list optlist
 }
 
 lsecond()
@@ -2537,8 +2537,8 @@ lsecond()
 
 debasher_linkedsub_program()
 {
-    add_debasher_process "lfirst" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "lsecond" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "lfirst" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "lsecond" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2565,12 +2565,12 @@ def test_a_failure_to_prepare_one_process_launches_no_process(tmp_path):
 SUBDEPS_MODULE = """\
 debasher_subdeps_shared_dirs()
 {
-    define_shared_dir "data"
+    debasher::define_shared_dir "data"
 }
 
 ws_explain_opts()
 {
-    explain_opt "-outd" "<dir>" "Shared subdirectory of the task"
+    debasher::explain_opt "-outd" "<dir>" "Shared subdirectory of the task"
 }
 
 ws_define_opts()
@@ -2578,19 +2578,19 @@ ws_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_opt_from_shared_dir "-outd" "data" optlist --subdir "${i}" || return 1
-        save_opt_list optlist
+        debasher::define_opt_from_shared_dir "-outd" "data" optlist --subdir "${i}" || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 ws()
 {
-    echo "ws" > "$(read_opt_value_from_func_args "-outd" "$@")/f"
+    echo "ws" > "$(debasher::read_opt_value_from_func_args "-outd" "$@")/f"
 }
 
 rs_explain_opts()
 {
-    explain_opt "-ind" "<dir>" "Shared subdirectory that ws writes"
+    debasher::explain_opt "-ind" "<dir>" "Shared subdirectory that ws writes"
 }
 
 rs_define_opts()
@@ -2598,8 +2598,8 @@ rs_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_opt "-ind" "$(get_absolute_shdirname data)/${i}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-ind" "$(debasher::get_absolute_shdirname data)/${i}" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
@@ -2610,7 +2610,7 @@ rs()
 
 wt_explain_opts()
 {
-    explain_opt "-outd" "<dir>" "Task subdirectory"
+    debasher::explain_opt "-outd" "<dir>" "Task subdirectory"
 }
 
 wt_define_opts()
@@ -2618,8 +2618,8 @@ wt_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
-        save_opt_list optlist
+        debasher::define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
+        debasher::save_opt_list optlist
     done
 }
 
@@ -2630,7 +2630,7 @@ wt()
 
 rt_explain_opts()
 {
-    explain_opt "-ind" "<dir>" "Task subdirectory of wt"
+    debasher::explain_opt "-ind" "<dir>" "Task subdirectory of wt"
 }
 
 rt_define_opts()
@@ -2638,8 +2638,8 @@ rt_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_opt_from_proc_task_out "-ind" "wt" "${i}" "-outd" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt_from_proc_task_out "-ind" "wt" "${i}" "-outd" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
@@ -2650,14 +2650,14 @@ rt()
 
 whole_explain_opts()
 {
-    explain_opt "-dir" "<dir>" "The whole shared directory"
+    debasher::explain_opt "-dir" "<dir>" "The whole shared directory"
 }
 
 whole_define_opts()
 {
     local optlist=""
-    define_opt_from_shared_dir "-dir" "data" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_shared_dir "-dir" "data" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 whole()
@@ -2667,11 +2667,11 @@ whole()
 
 debasher_subdeps_program()
 {
-    add_debasher_process "ws" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "rs" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "wt" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "rt" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "whole" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "ws" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "rs" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "wt" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "rt" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "whole" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2697,48 +2697,48 @@ def test_a_validation_infers_dependencies_through_subdirectories_and_leaves_only
 FIFO_AND_FILE_MODULE = """\
 w_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
-    explain_opt "-outfifo" "<fifo>" "Output fifo"
+    debasher::explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-outfifo" "<fifo>" "Output fifo"
 }
 
 w_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/f" optlist || return 1
-    define_fifo_opt "-outfifo" "fifo" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1
+    debasher::define_fifo_opt "-outfifo" "fifo" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 w()
 {
-    echo f > "$(read_opt_value_from_func_args "-outf" "$@")"
-    echo line > "$(read_opt_value_from_func_args "-outfifo" "$@")"
+    echo f > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
+    echo line > "$(debasher::read_opt_value_from_func_args "-outfifo" "$@")"
 }
 
 r_explain_opts()
 {
-    explain_opt "-inf" "<file>" "File of w"
-    explain_opt "-infifo" "<fifo>" "Fifo of w"
+    debasher::explain_opt "-inf" "<file>" "File of w"
+    debasher::explain_opt "-infifo" "<fifo>" "Fifo of w"
 }
 
 r_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
-    define_opt_from_proc_out "-infifo" "w" "-outfifo" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
+    debasher::define_opt_from_proc_out "-infifo" "w" "-outfifo" optlist || return 1
+    debasher::save_opt_list optlist
 }
 @@DEFINE_OPT_DEPS@@
 r()
 {
-    cat "$(read_opt_value_from_func_args "-infifo" "$@")"
+    cat "$(debasher::read_opt_value_from_func_args "-infifo" "$@")"
 }
 
 debasher_fifofile_program()
 {
-    add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -2778,17 +2778,17 @@ def test_a_dependency_stronger_than_after_between_the_two_ends_of_a_fifo_stops_t
 INFERENCE_MODULE = """\
 w2_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
-    explain_opt "-outcommon" "<file>" "File written by w too"
+    debasher::explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-outcommon" "<file>" "File written by w too"
 }
 
 w2_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/f" optlist || return 1
-    define_opt "-outcommon" "$(dirname "${process_outdir}")/common" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1
+    debasher::define_opt "-outcommon" "$(dirname "${process_outdir}")/common" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 w2()
@@ -2798,21 +2798,21 @@ w2()
 
 w_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
-    explain_opt "-self" "<file>" "Its own output file"
-    explain_opt "-inf" "<file>" "File of w2"
-    explain_opt "-outcommon" "<file>" "File written by w2 too"
+    debasher::explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-self" "<file>" "Its own output file"
+    debasher::explain_opt "-inf" "<file>" "File of w2"
+    debasher::explain_opt "-outcommon" "<file>" "File written by w2 too"
 }
 
 w_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/f" optlist || return 1
-    define_opt "-self" "${process_outdir}/f" optlist || return 1
-    define_opt_from_proc_out "-inf" "w2" "-outf" optlist || return 1
-    define_opt "-outcommon" "$(dirname "${process_outdir}")/common" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1
+    debasher::define_opt "-self" "${process_outdir}/f" optlist || return 1
+    debasher::define_opt_from_proc_out "-inf" "w2" "-outf" optlist || return 1
+    debasher::define_opt "-outcommon" "$(dirname "${process_outdir}")/common" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 w()
@@ -2822,16 +2822,16 @@ w()
 
 f_explain_opts()
 {
-    explain_opt "-outfifo1" "<fifo>" "Fifo read by r"
-    explain_opt "-outfifo2" "<fifo>" "Fifo read by g"
+    debasher::explain_opt "-outfifo1" "<fifo>" "Fifo read by r"
+    debasher::explain_opt "-outfifo2" "<fifo>" "Fifo read by g"
 }
 
 f_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-outfifo1" "fifo1" optlist || return 1
-    define_fifo_opt "-outfifo2" "fifo2" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-outfifo1" "fifo1" optlist || return 1
+    debasher::define_fifo_opt "-outfifo2" "fifo2" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 f()
@@ -2841,16 +2841,16 @@ f()
 
 r_explain_opts()
 {
-    explain_opt "-incommon" "<file>" "File of w and w2"
-    explain_opt "-infifo" "<fifo>" "Fifo of f"
+    debasher::explain_opt "-incommon" "<file>" "File of w and w2"
+    debasher::explain_opt "-infifo" "<fifo>" "Fifo of f"
 }
 
 r_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-incommon" "w" "-outcommon" optlist || return 1
-    define_opt_from_proc_out "-infifo" "f" "-outfifo1" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-incommon" "w" "-outcommon" optlist || return 1
+    debasher::define_opt_from_proc_out "-infifo" "f" "-outfifo1" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 r()
@@ -2860,14 +2860,14 @@ r()
 
 g_explain_opts()
 {
-    explain_opt "-infifo" "<fifo>" "Fifo of f"
+    debasher::explain_opt "-infifo" "<fifo>" "Fifo of f"
 }
 
 g_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-infifo" "f" "-outfifo2" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-infifo" "f" "-outfifo2" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 g_define_opt_deps()
@@ -2882,7 +2882,7 @@ g()
 
 a_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file of the task"
+    debasher::explain_opt "-outf" "<file>" "Output file of the task"
 }
 
 a_define_opts()
@@ -2891,8 +2891,8 @@ a_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_opt "-outf" "${process_outdir}/${i}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt "-outf" "${process_outdir}/${i}" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
@@ -2903,7 +2903,7 @@ a()
 
 b_explain_opts()
 {
-    explain_opt "-inf" "<file>" "File of the other task of a"
+    debasher::explain_opt "-inf" "<file>" "File of the other task of a"
 }
 
 b_define_opts()
@@ -2911,8 +2911,8 @@ b_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_opt_from_proc_task_out "-inf" "a" "$((1 - i))" "-outf" optlist || return 1
-        save_opt_list optlist
+        debasher::define_opt_from_proc_task_out "-inf" "a" "$((1 - i))" "-outf" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
@@ -2923,7 +2923,7 @@ b()
 
 c_explain_opts()
 {
-    explain_opt "-inf" "<file>" "File of the task of a of the same index"
+    debasher::explain_opt "-inf" "<file>" "File of the task of a of the same index"
 }
 
 c_generate_opts_size()
@@ -2935,8 +2935,8 @@ c_generate_opts()
 {
     local task_idx=$5
     local optlist=""
-    define_opt_from_proc_task_out "-inf" "a" "${task_idx}" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_task_out "-inf" "a" "${task_idx}" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 c()
@@ -2948,7 +2948,7 @@ debasher_inference_program()
 {
     local p
     for p in w2 w f r g a b c; do
-        add_debasher_process "${p}" "cpus=1 mem=32 time=00:01:00"
+        debasher::add_debasher_process "${p}" "cpus=1 mem=32 time=00:01:00"
     done
 }
 """
@@ -2999,13 +2999,13 @@ def test_the_oneshot_mode_refuses_a_dependency_that_waits_for_a_process_to_end_a
 TIMED_ARRAY_MODULE = """\
 timed_explain_opts()
 {
-    explain_opt "-t" "<dir>" "Directory of the times of the tasks"
-    explain_opt "-idx" "<int>" "Index of the task"
+    debasher::explain_opt "-t" "<dir>" "Directory of the times of the tasks"
+    debasher::explain_opt "-idx" "<int>" "Index of the task"
 }
 
 timed_identify_cmdline_opts()
 {
-    opt_is_cmdline "-t"
+    debasher::opt_is_cmdline "-t"
 }
 
 timed_define_opts()
@@ -3014,16 +3014,16 @@ timed_define_opts()
     local i
     for i in 0 1 2 3; do
         local optlist=""
-        define_cmdline_opt "${cmdline}" "-t" optlist || return 1
-        define_opt "-idx" "${i}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_cmdline_opt "${cmdline}" "-t" optlist || return 1
+        debasher::define_opt "-idx" "${i}" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 timed()
 {
-    local t=$(read_opt_value_from_func_args "-t" "$@")
-    local idx=$(read_opt_value_from_func_args "-idx" "$@")
+    local t=$(debasher::read_opt_value_from_func_args "-t" "$@")
+    local idx=$(debasher::read_opt_value_from_func_args "-idx" "$@")
     local start=$(python3 -c 'import time; print(time.time_ns())')
     sleep 1
     echo "${start} $(python3 -c 'import time; print(time.time_ns())')" > "${t}/${idx}"
@@ -3031,7 +3031,7 @@ timed()
 
 debasher_timed_program()
 {
-    add_debasher_process "timed" "cpus=1 mem=32 time=00:01:00THROTTLE"
+    debasher::add_debasher_process "timed" "cpus=1 mem=32 time=00:01:00THROTTLE"
 }
 """
 
@@ -3107,10 +3107,10 @@ def explicit_chain_module(name, *processes):
     for entry in processes:
         proc, status, deps = entry.split("|")
         lines.append(f"{proc}_explain_opts()\n{{\n    :\n}}\n")
-        lines.append(f"{proc}_define_opts()\n{{\n    local optlist=\"\"\n    save_opt_list optlist\n}}\n")
+        lines.append(f"{proc}_define_opts()\n{{\n    local optlist=\"\"\n    debasher::save_opt_list optlist\n}}\n")
         lines.append(f"{proc}()\n{{\n    return {status}\n}}\n")
         specs = f' "processdeps={deps}"' if deps else ""
-        adds.append(f'    add_debasher_process "{proc}" "cpus=1 mem=32 time=00:01:00"{specs}')
+        adds.append(f'    debasher::add_debasher_process "{proc}" "cpus=1 mem=32 time=00:01:00"{specs}')
     return "\n".join(lines) + f"\n{name}_program()\n{{\n" + "\n".join(adds) + "\n}\n"
 
 
@@ -3165,29 +3165,29 @@ def test_under_slurm_a_process_whose_dependency_on_a_process_not_launched_can_no
 ATTEMPTS_MODULE = """\
 p_explain_opts()
 {
-    explain_opt "-t" "<dir>" "Directory of the traces"
-    explain_opt "-fail" "<int>" "Number of attempts that fail"
+    debasher::explain_opt "-t" "<dir>" "Directory of the traces"
+    debasher::explain_opt "-fail" "<int>" "Number of attempts that fail"
 }
 
 p_identify_cmdline_opts()
 {
-    opt_is_cmdline "-t"
-    opt_is_cmdline "-fail"
+    debasher::opt_is_cmdline "-t"
+    debasher::opt_is_cmdline "-fail"
 }
 
 p_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_cmdline_opt "${cmdline}" "-t" optlist || return 1
-    define_cmdline_opt "${cmdline}" "-fail" optlist || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "${cmdline}" "-t" optlist || return 1
+    debasher::define_cmdline_opt "${cmdline}" "-fail" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 p()
 {
-    local t=$(read_opt_value_from_func_args "-t" "$@")
-    local fail=$(read_opt_value_from_func_args "-fail" "$@")
+    local t=$(debasher::read_opt_value_from_func_args "-t" "$@")
+    local fail=$(debasher::read_opt_value_from_func_args "-fail" "$@")
     local n=$(( $(cat "${t}/p_attempts" 2> /dev/null || echo 0) + 1 ))
     echo "${n}" > "${t}/p_attempts"
     [ "${n}" -gt "${fail}" ]
@@ -3195,32 +3195,32 @@ p()
 
 q_explain_opts()
 {
-    explain_opt "-t" "<dir>" "Directory of the traces"
+    debasher::explain_opt "-t" "<dir>" "Directory of the traces"
 }
 
 q_identify_cmdline_opts()
 {
-    opt_is_cmdline "-t"
+    debasher::opt_is_cmdline "-t"
 }
 
 q_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_cmdline_opt "${cmdline}" "-t" optlist || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "${cmdline}" "-t" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 q()
 {
-    local t=$(read_opt_value_from_func_args "-t" "$@")
+    local t=$(debasher::read_opt_value_from_func_args "-t" "$@")
     touch "${t}/q_ran"
 }
 
 debasher_attempts_program()
 {
-    add_debasher_process "p" "cpus=1 mem=32 time=00:01:00,00:02:00"
-    add_debasher_process "q" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:p"
+    debasher::add_debasher_process "p" "cpus=1 mem=32 time=00:01:00,00:02:00"
+    debasher::add_debasher_process "q" "cpus=1 mem=32 time=00:01:00" "processdeps=afterok:p"
 }
 """
 
@@ -3283,14 +3283,14 @@ def test_under_slurm_a_list_of_dependencies_joined_by_a_question_mark_with_more_
 EXTERNAL_FIFO_MODULE = """\
 o_explain_opts()
 {
-    explain_opt "-outf" "<fifo>" "A FIFO for someone outside the program"
+    debasher::explain_opt "-outf" "<fifo>" "A FIFO for someone outside the program"
 }
 
 o_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-outf" "o_fifo" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-outf" "o_fifo" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 o()
@@ -3300,7 +3300,7 @@ o()
 
 debasher_extfifo_program()
 {
-    add_debasher_process "o" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "o" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -3328,36 +3328,36 @@ def test_the_owner_of_a_fifo_with_an_external_end_runs_again_on_every_run(tmp_pa
 SLOW_MODULE = """\
 slow_explain_opts()
 {
-    explain_opt "-s" "<string>" "The value written"
-    explain_opt "-z" "<int>" "Seconds to sleep"
+    debasher::explain_opt "-s" "<string>" "The value written"
+    debasher::explain_opt "-z" "<int>" "Seconds to sleep"
 }
 
 slow_identify_cmdline_opts()
 {
-    opt_is_cmdline "-s"
-    opt_is_cmdline "-z"
+    debasher::opt_is_cmdline "-s"
+    debasher::opt_is_cmdline "-z"
 }
 
 slow_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_cmdline_opt "${cmdline}" "-s" optlist || return 1
-    define_cmdline_opt "${cmdline}" "-z" optlist || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "${cmdline}" "-s" optlist || return 1
+    debasher::define_cmdline_opt "${cmdline}" "-z" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 slow()
 {
-    local s=$(read_opt_value_from_func_args "-s" "$@")
-    local z=$(read_opt_value_from_func_args "-z" "$@")
+    local s=$(debasher::read_opt_value_from_func_args "-s" "$@")
+    local z=$(debasher::read_opt_value_from_func_args "-z" "$@")
     sleep "${z}"
     echo "${s}"
 }
 
 debasher_slow_program()
 {
-    add_debasher_process "slow" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "slow" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -3469,7 +3469,7 @@ def test_debasher_exec_that_only_submits_to_slurm_ends_with_0_whatever_the_proce
 def test_a_validation_refuses_an_attribute_that_the_engine_would_ignore(tmp_path, specs, message):
     pfile = tmp_path / "debasher_specs.sh"
     module = explicit_chain_module("debasher_specs", "a|0|", "b|0|")
-    module = module.replace('add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"', f'add_debasher_process "b" {specs}')
+    module = module.replace('debasher::add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"', f'debasher::add_debasher_process "b" {specs}')
     pfile.write_text(module)
     result = run_exec("--pfile", str(pfile), "--outdir", str(tmp_path / "out"), "--validate")
     assert result.returncode == 1
@@ -3532,17 +3532,17 @@ def test_a_loop_through_fifos_is_a_cycle_only_with_after_on_every_link(tmp_path,
 FILE_CYCLE_MODULE = """\
 x_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
-    explain_opt "-inf" "<file>" "File of y"
+    debasher::explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-inf" "<file>" "File of y"
 }
 
 x_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/f" optlist || return 1
-    define_opt_from_proc_out "-inf" "y" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1
+    debasher::define_opt_from_proc_out "-inf" "y" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 x()
@@ -3552,17 +3552,17 @@ x()
 
 y_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
-    explain_opt "-inf" "<file>" "File of x"
+    debasher::explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-inf" "<file>" "File of x"
 }
 
 y_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/f" optlist || return 1
-    define_opt_from_proc_out "-inf" "x" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1
+    debasher::define_opt_from_proc_out "-inf" "x" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 y()
@@ -3572,8 +3572,8 @@ y()
 
 debasher_filecycle_program()
 {
-    add_debasher_process "x" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "y" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "x" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "y" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -3593,46 +3593,46 @@ def test_a_cycle_of_files_is_refused_naming_a_process_of_it(tmp_path):
 FIFO_FILE_CLASH_MODULE = """\
 w_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
-    explain_opt "-outfifo" "<fifo>" "Fifo named like the file"
+    debasher::explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-outfifo" "<fifo>" "Fifo named like the file"
 }
 
 w_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/data" optlist || return 1
-    define_fifo_opt "-outfifo" "data" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/data" optlist || return 1
+    debasher::define_fifo_opt "-outfifo" "data" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 w()
 {
     sleep 2
-    echo written > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo written > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 r_explain_opts()
 {
-    explain_opt "-inf" "<file>" "File of w"
+    debasher::explain_opt "-inf" "<file>" "File of w"
 }
 
 r_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 r()
 {
-    cat "$(read_opt_value_from_func_args "-inf" "$@")"
+    cat "$(debasher::read_opt_value_from_func_args "-inf" "$@")"
 }
 
 debasher_fifofileclash_program()
 {
-    add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -3658,8 +3658,8 @@ def test_a_file_named_like_a_fifo_of_its_writer_is_read_as_a_file_after_the_writ
 ARRAY_FIFO_RERUN_MODULE = """\
 ring_explain_opts()
 {
-    explain_opt "-outf" "<fifo>" "Fifo of task 0"
-    explain_opt "-inf" "<fifo>" "Fifo that task 1 reads"
+    debasher::explain_opt "-outf" "<fifo>" "Fifo of task 0"
+    debasher::explain_opt "-inf" "<fifo>" "Fifo that task 1 reads"
 }
 
 ring_generate_opts_size()
@@ -3672,21 +3672,21 @@ ring_generate_opts()
     local task_idx=$5
     local optlist=""
     if [ "${task_idx}" -eq 0 ]; then
-        define_fifo_opt "-outf" "ring_0" optlist || return 1
+        debasher::define_fifo_opt "-outf" "ring_0" optlist || return 1
     else
-        define_opt_from_proc_task_out "-inf" "ring" 0 "-outf" optlist || return 1
+        debasher::define_opt_from_proc_task_out "-inf" "ring" 0 "-outf" optlist || return 1
     fi
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 ring()
 {
-    local outf=$(read_opt_value_from_func_args "-outf" "$@")
+    local outf=$(debasher::read_opt_value_from_func_args "-outf" "$@")
     if [ "${outf}" != "${DEBASHER_OPT_NOT_FOUND}" ]; then
         echo line > "${outf}"
         return 0
     fi
-    cat "$(read_opt_value_from_func_args "-inf" "$@")"
+    cat "$(debasher::read_opt_value_from_func_args "-inf" "$@")"
     if [ ! -f "@@MARKER@@" ]; then
         touch "@@MARKER@@"
         return 1
@@ -3695,7 +3695,7 @@ ring()
 
 debasher_arrayfiforerun_program()
 {
-    add_debasher_process "ring" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "ring" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -3723,45 +3723,45 @@ def test_a_fifo_between_a_finished_task_and_a_failed_one_of_an_array_reruns_both
 MIRROR_MODULE = """\
 w_explain_opts()
 {
-    explain_opt "-outf" "<fifo>" "Fifo that r reads"
+    debasher::explain_opt "-outf" "<fifo>" "Fifo that r reads"
 }
 
 w_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-outf" "f" optlist @@MIRROR@@ || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-outf" "f" optlist @@MIRROR@@ || return 1
+    debasher::save_opt_list optlist
 }
 
 w()
 {
     # One open: with no mirror, a reader that reads until the end of the data
     # would end at the first close
-    printf 'a\nb\n' > "$(read_opt_value_from_func_args "-outf" "$@")"
+    printf 'a\nb\n' > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
     @@END@@
 }
 
 r_explain_opts()
 {
-    explain_opt "-inf" "<fifo>" "Fifo of w"
+    debasher::explain_opt "-inf" "<fifo>" "Fifo of w"
 }
 
 r_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 r()
 {
-    cat "$(read_opt_value_from_func_args "-inf" "$@")"
+    cat "$(debasher::read_opt_value_from_func_args "-inf" "$@")"
 }
 
 debasher_mirror_program()
 {
-    add_debasher_process "w" "cpus=1 mem=32 time=00:01:00" "force=yes"
-    add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "w" "cpus=1 mem=32 time=00:01:00" "force=yes"
+    debasher::add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -3811,7 +3811,7 @@ def test_a_reader_of_a_mirrored_fifo_that_is_gone_does_not_keep_the_task_of_the_
     # after its reader is gone stays blocked (see "Mirror taps")
     module = pfile.read_text()
     module = module.replace("printf 'a\nb\n' >", "seq 1 1000 >")
-    module = module.replace('cat "$(read_opt_value_from_func_args "-inf"', 'head -n 1 "$(read_opt_value_from_func_args "-inf"')
+    module = module.replace('cat "$(debasher::read_opt_value_from_func_args "-inf"', 'head -n 1 "$(debasher::read_opt_value_from_func_args "-inf"')
     assert "seq 1 1000 >" in module and "head -n 1" in module
     pfile.write_text(module)
     outdir = tmp_path / "out"
@@ -3845,32 +3845,32 @@ def test_a_fifo_no_longer_declared_with_mirror_is_not_mirrored_in_the_next_run(t
 EXPLICIT_DEPS_MODULE = """\
 w_explain_opts()
 {
-    explain_opt "-outf" "<file>" "Output file"
+    debasher::explain_opt "-outf" "<file>" "Output file"
 }
 
 w_define_opts()
 {
     local process_outdir=$4
     local optlist=""
-    define_opt "-outf" "${process_outdir}/f" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 w()
 {
-    echo f > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo f > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 r_explain_opts()
 {
-    explain_opt "-inf" "<file>" "File of w"
+    debasher::explain_opt "-inf" "<file>" "File of w"
 }
 
 r_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 r_define_opt_deps()
@@ -3880,13 +3880,13 @@ r_define_opt_deps()
 
 r()
 {
-    cat "$(read_opt_value_from_func_args "-inf" "$@")"
+    cat "$(debasher::read_opt_value_from_func_args "-inf" "$@")"
 }
 
 debasher_explicitdeps_program()
 {
-    add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "r" "cpus=1 mem=32 time=00:01:00" "@@SPECS@@"
+    debasher::add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "r" "cpus=1 mem=32 time=00:01:00" "@@SPECS@@"
 }
 """
 
@@ -3934,47 +3934,47 @@ def test_explicit_dependencies_are_refused_before_the_dependency_graph_is_drawn(
 SHARED_LEFT_MODULE = """\
 debasher_shleft_shared_dirs()
 {
-    define_shared_dir "data"
+    debasher::define_shared_dir "data"
 }
 
 a_explain_opts()
 {
-    explain_opt "-outd" "<dir>" "Shared subdirectory"
+    debasher::explain_opt "-outd" "<dir>" "Shared subdirectory"
 }
 
 a_define_opts()
 {
     local optlist=""
-    define_opt_from_shared_dir "-outd" "data" optlist --subdir "a" || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_shared_dir "-outd" "data" optlist --subdir "a" || return 1
+    debasher::save_opt_list optlist
 }
 
 a()
 {
-    echo a > "$(read_opt_value_from_func_args "-outd" "$@")/f"
+    echo a > "$(debasher::read_opt_value_from_func_args "-outd" "$@")/f"
 }
 
 b_explain_opts()
 {
-    explain_opt "-outd" "<dir>" "Shared subdirectory"
+    debasher::explain_opt "-outd" "<dir>" "Shared subdirectory"
 }
 
 b_define_opts()
 {
     local optlist=""
-    define_opt_from_shared_dir "-outd" "data" optlist --subdir "b" || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_shared_dir "-outd" "data" optlist --subdir "b" || return 1
+    debasher::save_opt_list optlist
 }
 
 b()
 {
-    echo b > "$(read_opt_value_from_func_args "-outd" "$@")/f"
+    echo b > "$(debasher::read_opt_value_from_func_args "-outd" "$@")/f"
 }
 
 debasher_shleft_program()
 {
-    add_debasher_process "a" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "a" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -3988,7 +3988,7 @@ def test_a_process_that_left_the_program_loses_its_shared_subdirectory_and_a_fin
     kept = outdir / "data" / "a" / "f"
     before = kept.stat().st_mtime_ns
 
-    pfile.write_text(SHARED_LEFT_MODULE.replace('    add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"\n', ""))
+    pfile.write_text(SHARED_LEFT_MODULE.replace('    debasher::add_debasher_process "b" "cpus=1 mem=32 time=00:01:00"\n', ""))
     result = run_exec("--pfile", str(pfile), "--outdir", str(outdir))
     assert result.returncode == 0, result.stderr
     assert not (outdir / "data" / "b").exists()
@@ -4003,14 +4003,14 @@ def test_a_process_that_left_the_program_loses_its_shared_subdirectory_and_a_fin
 TASK_SUBDIR_MODULE = """\
 ts_explain_opts()
 {
-    explain_opt "-x" "<string>" "The value that each task writes"
-    explain_opt "-idx" "<int>" "Index of the task"
-    explain_opt "-outd" "<dir>" "Task subdirectory"
+    debasher::explain_opt "-x" "<string>" "The value that each task writes"
+    debasher::explain_opt "-idx" "<int>" "Index of the task"
+    debasher::explain_opt "-outd" "<dir>" "Task subdirectory"
 }
 
 ts_identify_cmdline_opts()
 {
-    opt_is_cmdline "-x"
+    debasher::opt_is_cmdline "-x"
 }
 
 ts_define_opts()
@@ -4018,26 +4018,26 @@ ts_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_cmdline_opt "$1" "-x" optlist || return 1
-        define_opt "-idx" "${i}" optlist || return 1
-        define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
-        save_opt_list optlist
+        debasher::define_cmdline_opt "$1" "-x" optlist || return 1
+        debasher::define_opt "-idx" "${i}" optlist || return 1
+        debasher::define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 ts_skip()
 {
-    [ "$(read_opt_value_from_func_args "-idx" "$@")" = "1" ] && [ "$(read_opt_value_from_func_args "-x" "$@")" = "b" ]
+    [ "$(debasher::read_opt_value_from_func_args "-idx" "$@")" = "1" ] && [ "$(debasher::read_opt_value_from_func_args "-x" "$@")" = "b" ]
 }
 
 ts()
 {
-    echo "$(read_opt_value_from_func_args "-x" "$@")" > "$(read_opt_value_from_func_args "-outd" "$@")/out"
+    echo "$(debasher::read_opt_value_from_func_args "-x" "$@")" > "$(debasher::read_opt_value_from_func_args "-outd" "$@")/out"
 }
 
 debasher_tsub_program()
 {
-    add_debasher_process "ts" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "ts" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -4047,10 +4047,10 @@ TASK_SUBDIR_GEN_MODULE = TASK_SUBDIR_MODULE.replace(
     local i
     for i in 0 1; do
         local optlist=""
-        define_cmdline_opt "$1" "-x" optlist || return 1
-        define_opt "-idx" "${i}" optlist || return 1
-        define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
-        save_opt_list optlist
+        debasher::define_cmdline_opt "$1" "-x" optlist || return 1
+        debasher::define_opt "-idx" "${i}" optlist || return 1
+        debasher::define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
+        debasher::save_opt_list optlist
     done
 }""",
     """ts_generate_opts_size()
@@ -4062,10 +4062,10 @@ ts_generate_opts()
 {
     local i=$5
     local optlist=""
-    define_cmdline_opt "$1" "-x" optlist || return 1
-    define_opt "-idx" "${i}" optlist || return 1
-    define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "$1" "-x" optlist || return 1
+    debasher::define_opt "-idx" "${i}" optlist || return 1
+    debasher::define_opt_from_process_outdir "-outd" optlist --subdir "${i}" || return 1
+    debasher::save_opt_list optlist
 }""",
 )
 
@@ -4106,13 +4106,13 @@ def test_a_task_empties_its_task_subdirectories_and_a_skipped_one_finds_them_as_
 OUTDIR_ARRAY_MODULE = """\
 oa_explain_opts()
 {
-    explain_opt "-x" "<string>" "The value that each task writes"
-    explain_opt "-outf" "<file>" "What the task writes"
+    debasher::explain_opt "-x" "<string>" "The value that each task writes"
+    debasher::explain_opt "-outf" "<file>" "What the task writes"
 }
 
 oa_identify_cmdline_opts()
 {
-    opt_is_cmdline "-x"
+    debasher::opt_is_cmdline "-x"
 }
 
 oa_define_opts()
@@ -4121,20 +4121,20 @@ oa_define_opts()
     local i
     for i in 0 1; do
         local optlist=""
-        define_cmdline_opt "$1" "-x" optlist || return 1
-        define_opt "-outf" "${process_outdir}/${i}.txt" optlist || return 1
-        save_opt_list optlist
+        debasher::define_cmdline_opt "$1" "-x" optlist || return 1
+        debasher::define_opt "-outf" "${process_outdir}/${i}.txt" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 oa()
 {
-    echo "$(read_opt_value_from_func_args "-x" "$@")" > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo "$(debasher::read_opt_value_from_func_args "-x" "$@")" > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 debasher_outdarray_program()
 {
-    add_debasher_process "oa" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "oa" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -4175,23 +4175,23 @@ def fifo_rules_module(name, *processes):
     value of an option. A process with a method named <process>_post in
     `body` after a line "---" gets it as well.
     """
-    lines = ["opt() { read_opt_value_from_func_args \"$1\" \"${ARGS[@]}\"; }\n"]
+    lines = ["opt() { debasher::read_opt_value_from_func_args \"$1\" \"${ARGS[@]}\"; }\n"]
     adds = []
     for proc, cpus, defines, body in processes:
         body, _, post = body.partition("---")
         define_lines = "\n".join(
             f"    {line if line.endswith(' optlist') else line + ' optlist'} || return 1" for line in defines
         )
-        explains = "\n".join(f'    explain_opt "{line.split()[1].strip(chr(34))}" "<value>" "Option"' for line in defines)
+        explains = "\n".join(f'    debasher::explain_opt "{line.split()[1].strip(chr(34))}" "<value>" "Option"' for line in defines)
         lines.append(f"{proc}_explain_opts()\n{{\n    :\n{explains}\n}}\n")
         lines.append(
             f"{proc}_define_opts()\n{{\n    local process_outdir=$4\n    local optlist=\"\"\n"
-            f"{define_lines}\n    save_opt_list optlist\n}}\n"
+            f"{define_lines}\n    debasher::save_opt_list optlist\n}}\n"
         )
         lines.append(f"{proc}()\n{{\n    ARGS=(\"$@\")\n{body}\n}}\n")
         if post.strip():
             lines.append(f"{proc}_post()\n{{\n    ARGS=(\"$@\")\n{post}\n}}\n")
-        adds.append(f'    add_debasher_process "{proc}" "cpus={cpus} mem=32 time=00:01:00"')
+        adds.append(f'    debasher::add_debasher_process "{proc}" "cpus={cpus} mem=32 time=00:01:00"')
     return "\n".join(lines) + f"\n{name}_program()\n{{\n" + "\n".join(adds) + "\n}\n"
 
 
@@ -4202,11 +4202,11 @@ def test_an_end_of_a_fifo_waits_while_its_other_end_waits_for_a_process_to_end(t
     pfile = tmp_path / "debasher_heldback.sh"
     pfile.write_text(fifo_rules_module(
         "debasher_heldback",
-        ("x", 2, ['define_opt "-outf" "${process_outdir}/done"'], '    sleep 1; date +%s%N > "$(opt -outf)"'),
-        ("w", 1, ['define_fifo_opt "-outf" "f" optlist', 'define_opt "-outts" "${process_outdir}/start"'],
+        ("x", 2, ['debasher::define_opt "-outf" "${process_outdir}/done"'], '    sleep 1; date +%s%N > "$(opt -outf)"'),
+        ("w", 1, ['debasher::define_fifo_opt "-outf" "f" optlist', 'debasher::define_opt "-outts" "${process_outdir}/start"'],
          '    date +%s%N > "$(opt -outts)"; echo hi > "$(opt -outf)"'),
-        ("r", 1, ['define_opt_from_proc_out "-inx" "x" "-outf" optlist',
-                  'define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    cat "$(opt -inf)"'),
+        ("r", 1, ['debasher::define_opt_from_proc_out "-inx" "x" "-outf" optlist',
+                  'debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    cat "$(opt -inf)"'),
     ))
     outdir = tmp_path / "out"
 
@@ -4222,10 +4222,10 @@ def test_an_end_of_a_fifo_whose_other_end_is_cancelled_is_cancelled_with_its_cau
     pfile = tmp_path / "debasher_endcancelled.sh"
     pfile.write_text(fifo_rules_module(
         "debasher_endcancelled",
-        ("f", 1, ['define_opt "-outf" "${process_outdir}/out"'], '    return 1'),
-        ("w", 1, ['define_fifo_opt "-outf" "f" optlist'], '    echo hi > "$(opt -outf)"'),
-        ("r", 1, ['define_opt_from_proc_out "-inx" "f" "-outf" optlist',
-                  'define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    cat "$(opt -inf)"'),
+        ("f", 1, ['debasher::define_opt "-outf" "${process_outdir}/out"'], '    return 1'),
+        ("w", 1, ['debasher::define_fifo_opt "-outf" "f" optlist'], '    echo hi > "$(opt -outf)"'),
+        ("r", 1, ['debasher::define_opt_from_proc_out "-inx" "f" "-outf" optlist',
+                  'debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    cat "$(opt -inf)"'),
     ))
     outdir = tmp_path / "out"
 
@@ -4245,10 +4245,10 @@ def test_the_ends_of_a_chain_of_fifos_are_launched_together_under_a_cpu_limit(tm
     pfile.write_text(fifo_rules_module(
         "debasher_chain",
         ("z", 1, [], '    sleep 1'),
-        ("a", 1, ['define_fifo_opt "-outf" "fa" optlist'], '    seq 1 3 > "$(opt -outf)"'),
-        ("b", 1, ['define_opt_from_proc_out "-inf" "a" "-outf" optlist', 'define_fifo_opt "-outf" "fb" optlist'],
+        ("a", 1, ['debasher::define_fifo_opt "-outf" "fa" optlist'], '    seq 1 3 > "$(opt -outf)"'),
+        ("b", 1, ['debasher::define_opt_from_proc_out "-inf" "a" "-outf" optlist', 'debasher::define_fifo_opt "-outf" "fb" optlist'],
          '    cat "$(opt -inf)" > "$(opt -outf)"'),
-        ("c", 1, ['define_opt_from_proc_out "-inf" "b" "-outf" optlist'], '    cat "$(opt -inf)"'),
+        ("c", 1, ['debasher::define_opt_from_proc_out "-inf" "b" "-outf" optlist'], '    cat "$(opt -inf)"'),
     ))
     outdir = tmp_path / "out"
 
@@ -4275,8 +4275,8 @@ def test_an_end_that_fails_before_opening_its_fifo_leaves_the_other_in_progress_
     pfile = tmp_path / "debasher_oneend.sh"
     pfile.write_text(fifo_rules_module(
         "debasher_oneend",
-        ("w", 1, ['define_fifo_opt "-outf" "f" optlist'], '    echo hi > "$(opt -outf)"'),
-        ("r", 1, ['define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    return 1'),
+        ("w", 1, ['debasher::define_fifo_opt "-outf" "f" optlist'], '    echo hi > "$(opt -outf)"'),
+        ("r", 1, ['debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    return 1'),
     ))
     outdir = tmp_path / "out"
 
@@ -4304,10 +4304,10 @@ def test_a_writer_whose_shell_is_ended_by_sigpipe_is_unfinished_and_runs_no_post
     pfile = tmp_path / "debasher_sigpipe.sh"
     pfile.write_text(fifo_rules_module(
         "debasher_sigpipe",
-        ("w", 1, ['define_fifo_opt "-outf" "f" optlist', 'define_opt "-outpost" "${process_outdir}/post_ran"'],
+        ("w", 1, ['debasher::define_fifo_opt "-outf" "f" optlist', 'debasher::define_opt "-outpost" "${process_outdir}/post_ran"'],
          '    for (( i = 0; i < 1000000; i++ )); do echo "${i}"; done > "$(opt -outf)"\n'
          '---\n    touch "$(opt -outpost)"'),
-        ("r", 1, ['define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    head -n 1 "$(opt -inf)"'),
+        ("r", 1, ['debasher::define_opt_from_proc_out "-inf" "w" "-outf" optlist'], '    head -n 1 "$(opt -inf)"'),
     ))
     outdir = tmp_path / "out"
 
@@ -4360,10 +4360,10 @@ def sleeping_module(name, *processes):
     for entry in processes:
         proc, secs, deps = entry.split("|")
         lines.append(f"{proc}_explain_opts()\n{{\n    :\n}}\n")
-        lines.append(f"{proc}_define_opts()\n{{\n    local optlist=\"\"\n    save_opt_list optlist\n}}\n")
+        lines.append(f"{proc}_define_opts()\n{{\n    local optlist=\"\"\n    debasher::save_opt_list optlist\n}}\n")
         lines.append(f"{proc}()\n{{\n    sleep {secs}\n    touch \"TRACES/{proc}\"\n}}\n")
         specs = f' "processdeps={deps}"' if deps else ""
-        adds.append(f'    add_debasher_process "{proc}" "cpus=1 mem=32 time=00:05:00"{specs}')
+        adds.append(f'    debasher::add_debasher_process "{proc}" "cpus=1 mem=32 time=00:05:00"{specs}')
     return "\n".join(lines) + f"\n{name}_program()\n{{\n" + "\n".join(adds) + "\n}\n"
 
 
@@ -4385,7 +4385,7 @@ slowprep_define_opts()
 {
     sleep 6
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 slowprep()
@@ -4395,7 +4395,7 @@ slowprep()
 
 debasher_slowprep_program()
 {
-    add_debasher_process "slowprep" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "slowprep" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -4437,7 +4437,7 @@ def test_debasher_stop_stops_the_first_run_of_a_directory_while_it_is_being_prep
 FIFOS_READ_BY_SOME_MODULE = """\
 w_explain_opts()
 {
-    explain_opt "-outf" "<fifo>" "Fifo of the task"
+    debasher::explain_opt "-outf" "<fifo>" "Fifo of the task"
 }
 
 w_define_opts()
@@ -4445,37 +4445,37 @@ w_define_opts()
     local task_idx
     for task_idx in 0 1; do
         local optlist=""
-        define_fifo_opt "-outf" "f${task_idx}" optlist || return 1
-        save_opt_list optlist
+        debasher::define_fifo_opt "-outf" "f${task_idx}" optlist || return 1
+        debasher::save_opt_list optlist
     done
 }
 
 w()
 {
-    echo hi > "$(read_opt_value_from_func_args "-outf" "$@")"
+    echo hi > "$(debasher::read_opt_value_from_func_args "-outf" "$@")"
 }
 
 r_explain_opts()
 {
-    explain_opt "-inf" "<fifo>" "Fifo of the first task of w"
+    debasher::explain_opt "-inf" "<fifo>" "Fifo of the first task of w"
 }
 
 r_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_task_out "-inf" "w" 0 "-outf" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_task_out "-inf" "w" 0 "-outf" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 r()
 {
-    cat "$(read_opt_value_from_func_args "-inf" "$@")"
+    cat "$(debasher::read_opt_value_from_func_args "-inf" "$@")"
 }
 
 debasher_someread_program()
 {
-    add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "w" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "r" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -4501,7 +4501,7 @@ forced_explain_opts()
 forced_define_opts()
 {
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 forced()
@@ -4517,7 +4517,7 @@ plain_explain_opts()
 plain_define_opts()
 {
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 plain()
@@ -4527,8 +4527,8 @@ plain()
 
 debasher_forced_program()
 {
-    add_debasher_process "forced" "cpus=1 mem=32 time=00:01:00" "force=yes"
-    add_debasher_process "plain" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "forced" "cpus=1 mem=32 time=00:01:00" "force=yes"
+    debasher::add_debasher_process "plain" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -4576,11 +4576,11 @@ def test_debasher_exec_warns_when_it_runs_the_builtin_scheduler_without_ps(tmp_p
 
 def _many_processes_module(num, sleep_secs):
     procs = "".join(
-        f"p{i}_explain_opts()\n{{\n    :\n}}\n\np{i}_define_opts()\n{{\n    local optlist=\"\"\n    save_opt_list optlist\n}}\n\n"
+        f"p{i}_explain_opts()\n{{\n    :\n}}\n\np{i}_define_opts()\n{{\n    local optlist=\"\"\n    debasher::save_opt_list optlist\n}}\n\n"
         f"p{i}()\n{{\n    sleep {sleep_secs}\n}}\n\n"
         for i in range(num)
     )
-    adds = "".join(f'    add_debasher_process "p{i}" "cpus=1 mem=1 time=00:10:00"\n' for i in range(num))
+    adds = "".join(f'    debasher::add_debasher_process "p{i}" "cpus=1 mem=1 time=00:10:00"\n' for i in range(num))
     return procs + "debasher_many_program()\n{\n" + adds + "}\n"
 
 
@@ -4707,12 +4707,12 @@ runner_explain_opts()
 runner_define_opts()
 {
     local optlist=""
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 runner()
 {
-    seq_execute slurmstep
+    debasher::seq_execute slurmstep
 }
 
 slurmstep()
@@ -4722,8 +4722,8 @@ slurmstep()
 
 debasher_slurmstep_program()
 {
-    add_debasher_process "runner" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_seq_process "slurmstep" "" "sched=SLURM"
+    debasher::add_debasher_process "runner" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_seq_process "slurmstep" "" "sched=SLURM"
 }
 """
 
@@ -4766,25 +4766,25 @@ def test_a_run_with_a_sequential_process_on_slurm_is_refused_without_srun_and_la
 STEP_MARKERS_MODULE = """\
 steps_explain_opts()
 {
-    explain_opt "-list" "<file>" "Files to process, one per line"
-    explain_opt "-v" "<int>" "A value that only changes the options"
-    explain_opt "-outd" "<dir>" "Task subdirectory"
+    debasher::explain_opt "-list" "<file>" "Files to process, one per line"
+    debasher::explain_opt "-v" "<int>" "A value that only changes the options"
+    debasher::explain_opt "-outd" "<dir>" "Task subdirectory"
 }
 
 steps_identify_cmdline_opts()
 {
-    opt_is_cmdline "-list"
-    opt_is_cmdline "-v"
+    debasher::opt_is_cmdline "-list"
+    debasher::opt_is_cmdline "-v"
 }
 
 steps_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_cmdline_opt "${cmdline}" "-list" optlist || return 1
-    define_cmdline_opt "${cmdline}" "-v" optlist || return 1
-    define_opt_from_process_outdir "-outd" optlist --subdir 0 || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "${cmdline}" "-list" optlist || return 1
+    debasher::define_cmdline_opt "${cmdline}" "-v" optlist || return 1
+    debasher::define_opt_from_process_outdir "-outd" optlist --subdir 0 || return 1
+    debasher::save_opt_list optlist
 }
 
 steps_reset_outfiles()
@@ -4802,18 +4802,18 @@ work()
 
 steps()
 {
-    local list=$(read_opt_value_from_func_args "-list" "$@")
-    local outd=$(read_opt_value_from_func_args "-outd" "$@")
+    local list=$(debasher::read_opt_value_from_func_args "-list" "$@")
+    local outd=$(debasher::read_opt_value_from_func_args "-outd" "$@")
     local exit_code=0
     local filepath
     while IFS= read -r filepath; do
         local base=$(basename "${filepath}")
         local sum=$(cksum < "${filepath}" | awk '{print $1}')
         local stepid="${base}_${sum}"
-        is_step_done "${outd}" "${stepid}" && continue
-        unmark_steps "${outd}" "${base}_" || return 1
-        if seq_execute work "${filepath}" "${outd}/${base}" < /dev/null; then
-            mark_step_done "${outd}" "${stepid}" || return 1
+        debasher::is_step_done "${outd}" "${stepid}" && continue
+        debasher::unmark_steps "${outd}" "${base}_" || return 1
+        if debasher::seq_execute work "${filepath}" "${outd}/${base}" < /dev/null; then
+            debasher::mark_step_done "${outd}" "${stepid}" || return 1
         else
             exit_code=1
         fi
@@ -4823,8 +4823,8 @@ steps()
 
 debasher_stepmarkers_program()
 {
-    add_debasher_process "steps" "cpus=1 mem=32 time=00:01:00"
-    add_debasher_seq_process "work"
+    debasher::add_debasher_process "steps" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_seq_process "work"
 }
 """
 

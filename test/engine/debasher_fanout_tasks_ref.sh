@@ -1,11 +1,11 @@
 # *- bash -*
-# The program of debasher_fanout_cmdline_ref.sh with worker written as an
-# option generator, whose number of tasks the task shaping option -w gives:
-# start, collect and the Supervisor read no -w, and ask the engine for the
-# number of tasks of worker with get_process_num_tasks instead, as a process
-# without an option generator may ask about one with an option generator.
-# Each node finds as many ports as worker has tasks, and a node relaunched
-# by the Supervisor asks again, inside its task, and gets the same number.
+# The program of debasher_fanout_cmdline_ref.sh with worker written as an option
+# generator, whose number of tasks the task shaping option -w gives: start,
+# collect and the Supervisor read no -w, and ask the engine for the number of
+# tasks of worker with debasher::get_process_num_tasks instead, as a process
+# without an option generator may ask about one with an option generator. Each
+# node finds as many ports as worker has tasks, and a node relaunched by the
+# Supervisor asks again, inside its task, and gets the same number.
 
 debasher_fanout_tasks_ref_shared_dirs()
 {
@@ -14,21 +14,21 @@ debasher_fanout_tasks_ref_shared_dirs()
 
 debasher_fanout_tasks_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 start_document()
 {
-    document_process "Fan-out: sends each message from outside to the next task of worker, in turn."
+    debasher::document_process "Fan-out: sends each message from outside to the next task of worker, in turn."
 }
 
 start_explain_opts()
 {
-    explain_opt "-ext" "<fifo>" "externally fed input fifo"
-    explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
-    explain_opt "-outf-ith" "<fifo>" "output fifo to the i'th task of worker"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-ext" "<fifo>" "externally fed input fifo"
+    debasher::explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
+    debasher::explain_opt "-outf-ith" "<fifo>" "output fifo to the i'th task of worker"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 start_identify_cmdline_opts()
@@ -40,15 +40,15 @@ start_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_fifo_opt "-ext" "start_ext" optlist --external || return 1
-    define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
+    debasher::define_fifo_opt "-ext" "start_ext" optlist --external || return 1
+    debasher::define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
     local w i
-    w=$(get_process_num_tasks "worker") || return 1
+    w=$(debasher::get_process_num_tasks "worker") || return 1
     for (( i = 0; i < w; i++ )); do
-        define_fifo_opt "-outf${i}" "start_out_${i}" optlist || return 1
+        debasher::define_fifo_opt "-outf${i}" "start_out_${i}" optlist || return 1
     done
-    define_fifo_opt "-outhb" "start_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-outhb" "start_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 start_heredoc_py()
@@ -92,19 +92,19 @@ EOF
 ########
 worker_document()
 {
-    document_process "Option generator of -w tasks: task i reads the i'th output of start and forwards what it gets to collect."
+    debasher::document_process "Option generator of -w tasks: task i reads the i'th output of start and forwards what it gets to collect."
 }
 
 worker_explain_opts()
 {
-    explain_opt "-inf" "<fifo>" "input fifo from start"
-    explain_opt "-outf" "<fifo>" "output fifo to collect"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-inf" "<fifo>" "input fifo from start"
+    debasher::explain_opt "-outf" "<fifo>" "output fifo to collect"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 worker_explain_task_shaping_opts()
 {
-    explain_task_shaping_opt "-w" "<int>" "number of tasks"
+    debasher::explain_task_shaping_opt "-w" "<int>" "number of tasks"
 }
 
 worker_identify_cmdline_opts()
@@ -126,10 +126,10 @@ worker_generate_opts()
     local process_outdir=$4
     local task_idx=$5
     local optlist=""
-    define_opt_from_proc_out "-inf" "start" "-outf${task_idx}" optlist || return 1
-    define_fifo_opt "-outf" "worker_out_${task_idx}" optlist || return 1
-    define_fifo_opt "-outhb" "worker_hb_${task_idx}" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "start" "-outf${task_idx}" optlist || return 1
+    debasher::define_fifo_opt "-outf" "worker_out_${task_idx}" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "worker_hb_${task_idx}" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 worker_heredoc_py()
@@ -161,13 +161,13 @@ EOF
 ########
 collect_document()
 {
-    document_process "Fan-in: counts what arrives from each task of worker."
+    debasher::document_process "Fan-in: counts what arrives from each task of worker."
 }
 
 collect_explain_opts()
 {
-    explain_opt "-ind-ith" "<fifo>" "input fifo from the i'th task of worker"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-ind-ith" "<fifo>" "input fifo from the i'th task of worker"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 collect_identify_cmdline_opts()
@@ -180,12 +180,12 @@ collect_define_opts()
     local cmdline=$1
     local optlist=""
     local w i
-    w=$(get_process_num_tasks "worker") || return 1
+    w=$(debasher::get_process_num_tasks "worker") || return 1
     for (( i = 0; i < w; i++ )); do
-        define_opt_from_proc_task_out "-ind${i}" "worker" "${i}" "-outf" optlist || return 1
+        debasher::define_opt_from_proc_task_out "-ind${i}" "worker" "${i}" "-outf" optlist || return 1
     done
-    define_fifo_opt "-outhb" "collect_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-outhb" "collect_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 collect_heredoc_py()
@@ -222,16 +222,16 @@ EOF
 ########
 sup_document()
 {
-    document_process "Supervises start, every task of worker and collect; relays a manual trigger from outside to start."
+    debasher::document_process "Supervises start, every task of worker and collect; relays a manual trigger from outside to start."
 }
 
 sup_explain_opts()
 {
-    explain_opt "-hb_start" "<fifo>" "start's heartbeat fifo"
-    explain_opt "-hb-ith" "<fifo>" "heartbeat fifo of the i'th task of worker"
-    explain_opt "-hb_collect" "<fifo>" "collect's heartbeat fifo"
-    explain_opt "-outtrig" "<fifo>" "trigger fifo to start"
-    explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
+    debasher::explain_opt "-hb_start" "<fifo>" "start's heartbeat fifo"
+    debasher::explain_opt "-hb-ith" "<fifo>" "heartbeat fifo of the i'th task of worker"
+    debasher::explain_opt "-hb_collect" "<fifo>" "collect's heartbeat fifo"
+    debasher::explain_opt "-outtrig" "<fifo>" "trigger fifo to start"
+    debasher::explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
 }
 
 sup_identify_cmdline_opts()
@@ -243,16 +243,16 @@ sup_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_opt_from_proc_out "-hb_start" "start" "-outhb" optlist || return 1
+    debasher::define_opt_from_proc_out "-hb_start" "start" "-outhb" optlist || return 1
     local w i
-    w=$(get_process_num_tasks "worker") || return 1
+    w=$(debasher::get_process_num_tasks "worker") || return 1
     for (( i = 0; i < w; i++ )); do
-        define_opt_from_proc_task_out "-hb${i}" "worker" "${i}" "-outhb" optlist || return 1
+        debasher::define_opt_from_proc_task_out "-hb${i}" "worker" "${i}" "-outhb" optlist || return 1
     done
-    define_opt_from_proc_out "-hb_collect" "collect" "-outhb" optlist || return 1
-    define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
-    define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-hb_collect" "collect" "-outhb" optlist || return 1
+    debasher::define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
+    debasher::define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
+    debasher::save_opt_list optlist
 }
 
 sup_heredoc_py()
@@ -276,8 +276,8 @@ EOF
 ########
 debasher_fanout_tasks_ref_program()
 {
-    add_debasher_process "start" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "worker" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "collect" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "start" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "worker" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "collect" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
 }

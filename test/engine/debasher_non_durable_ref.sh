@@ -16,21 +16,21 @@ debasher_non_durable_ref_shared_dirs()
 
 debasher_non_durable_ref_program_type()
 {
-    program_type "resident" "non-durable"
+    debasher::program_type "resident" "non-durable"
 }
 
 ########
 count_document()
 {
-    document_process "Counts what arrives on ext, in memory, and forwards each message with its count to sink."
+    debasher::document_process "Counts what arrives on ext, in memory, and forwards each message with its count to sink."
 }
 
 count_explain_opts()
 {
-    explain_opt "-ext" "<fifo>" "externally fed input fifo"
-    explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
-    explain_opt "-outsink" "<fifo>" "output fifo to sink"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-ext" "<fifo>" "externally fed input fifo"
+    debasher::explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
+    debasher::explain_opt "-outsink" "<fifo>" "output fifo to sink"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 count_identify_cmdline_opts()
@@ -41,11 +41,11 @@ count_identify_cmdline_opts()
 count_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-ext" "count_ext" optlist --external || return 1
-    define_opt_from_proc_out "-trigger" "sup" "-outtrig_count" optlist || return 1
-    define_fifo_opt "-outsink" "count_to_sink" optlist || return 1
-    define_fifo_opt "-outhb" "count_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-ext" "count_ext" optlist --external || return 1
+    debasher::define_opt_from_proc_out "-trigger" "sup" "-outtrig_count" optlist || return 1
+    debasher::define_fifo_opt "-outsink" "count_to_sink" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "count_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 count_heredoc_py()
@@ -78,13 +78,13 @@ EOF
 ########
 sink_document()
 {
-    document_process "Appends every message it receives to trace.jsonl in its output directory."
+    debasher::document_process "Appends every message it receives to trace.jsonl in its output directory."
 }
 
 sink_explain_opts()
 {
-    explain_opt "-from_count" "<fifo>" "input fifo from count"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-from_count" "<fifo>" "input fifo from count"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 sink_identify_cmdline_opts()
@@ -95,9 +95,9 @@ sink_identify_cmdline_opts()
 sink_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-from_count" "count" "-outsink" optlist || return 1
-    define_fifo_opt "-outhb" "sink_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-from_count" "count" "-outsink" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "sink_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 sink_heredoc_py()
@@ -130,15 +130,15 @@ EOF
 ########
 sup_document()
 {
-    document_process "Supervises count and sink; drops the triggers of its manual trigger port, since the program is non-durable."
+    debasher::document_process "Supervises count and sink; drops the triggers of its manual trigger port, since the program is non-durable."
 }
 
 sup_explain_opts()
 {
-    explain_opt "-hb_count" "<fifo>" "count's heartbeat fifo"
-    explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
-    explain_opt "-outtrig_count" "<fifo>" "trigger fifo to count"
-    explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
+    debasher::explain_opt "-hb_count" "<fifo>" "count's heartbeat fifo"
+    debasher::explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
+    debasher::explain_opt "-outtrig_count" "<fifo>" "trigger fifo to count"
+    debasher::explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
 }
 
 sup_identify_cmdline_opts()
@@ -149,11 +149,11 @@ sup_identify_cmdline_opts()
 sup_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-hb_count" "count" "-outhb" optlist || return 1
-    define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
-    define_fifo_opt "-outtrig_count" "sup_trig_count" optlist --control || return 1
-    define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-hb_count" "count" "-outhb" optlist || return 1
+    debasher::define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
+    debasher::define_fifo_opt "-outtrig_count" "sup_trig_count" optlist --control || return 1
+    debasher::define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
+    debasher::save_opt_list optlist
 }
 
 sup_heredoc_py()
@@ -173,7 +173,7 @@ EOF
 ########
 debasher_non_durable_ref_program()
 {
-    add_debasher_process "count" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "sink" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "count" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "sink" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
 }

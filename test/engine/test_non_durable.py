@@ -1,7 +1,7 @@
 """
 Unit tests of the non-durable mode of a node (see "The non-durable mode" in
 doc/design_doc_resident.md): a node of a program declared
-`program_type "resident" "non-durable"` keeps no input log and no
+`debasher::program_type "resident" "non-durable"` keeps no input log and no
 checkpoint, takes part in no round, compares no sequence number, and bounds
 what it has read and not yet processed by waiting instead of by the cap of
 a log. The node learns the mode from DEBASHER_PROGRAM_DURABILITY, which the

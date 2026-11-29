@@ -33,20 +33,20 @@ needs_bats = pytest.mark.skipif(shutil.which("bats") is None, reason="bats is no
 GREET_MODULE = """\
 greet_explain_opts()
 {
-    explain_opt "-text" "<string>" "Text to greet"
+    debasher::explain_opt "-text" "<string>" "Text to greet"
 }
 
 greet_define_opts()
 {
     local cmdline=$1
     local optlist=""
-    define_cmdline_opt "${cmdline}" "-text" optlist || return 1
-    save_opt_list optlist
+    debasher::define_cmdline_opt "${cmdline}" "-text" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 greet()
 {
-    local text=$(read_opt_value_from_func_args "-text" "$@")
+    local text=$(debasher::read_opt_value_from_func_args "-text" "$@")
     echo "greeting ${text}" >&2
     [ "${text}" = "fail" ] && return 3
     echo "Hello ${text}"
@@ -54,7 +54,7 @@ greet()
 
 debasher_handmade_program()
 {
-    add_debasher_process "greet" "cpus=1 mem=32 time=00:01:00"
+    debasher::add_debasher_process "greet" "cpus=1 mem=32 time=00:01:00"
 }
 """
 
@@ -203,8 +203,8 @@ def test_debasher_exec_process_refuses_a_program_whose_program_method_fails(tmp_
     pfile = tmp_path / "debasher_prgfail.sh"
     pfile.write_text(
         GREET_MODULE.replace("debasher_handmade_program", "debasher_prgfail_program")
-        .replace('add_debasher_process "greet" "cpus=1 mem=32 time=00:01:00"',
-                 'add_debasher_process "greet" "cpus=1 mem=32 time=00:01:00"\n    return 1')
+        .replace('debasher::add_debasher_process "greet" "cpus=1 mem=32 time=00:01:00"',
+                 'debasher::add_debasher_process "greet" "cpus=1 mem=32 time=00:01:00"\n    return 1')
     )
 
     result = subprocess.run([str(DEBASHER_EXEC_PROCESS), "-q", str(pfile), "greet", "--", "-text", "Ann"],

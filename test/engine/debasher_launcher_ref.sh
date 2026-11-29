@@ -15,22 +15,22 @@ debasher_launcher_ref_shared_dirs()
 
 debasher_launcher_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 launch_document()
 {
-    document_process "Launches the batch program once for each request, and tells sink when each batch run ends."
+    debasher::document_process "Launches the batch program once for each request, and tells sink when each batch run ends."
 }
 
 launch_explain_opts()
 {
-    explain_opt "-pfile" "<string>" "general program to launch, found beside this module"
-    explain_opt "-requests" "<fifo>" "externally fed fifo of requests"
-    explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
-    explain_opt "-outdone" "<fifo>" "output fifo to sink, one message per batch run that ends"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-pfile" "<string>" "general program to launch, found beside this module"
+    debasher::explain_opt "-requests" "<fifo>" "externally fed fifo of requests"
+    debasher::explain_opt "-trigger" "<fifo>" "control fifo from the supervisor"
+    debasher::explain_opt "-outdone" "<fifo>" "output fifo to sink, one message per batch run that ends"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 launch_identify_cmdline_opts()
@@ -41,12 +41,12 @@ launch_identify_cmdline_opts()
 launch_define_opts()
 {
     local optlist=""
-    define_opt "-pfile" "debasher_launcher_batch.sh" optlist || return 1
-    define_fifo_opt "-requests" "launch_requests" optlist --external || return 1
-    define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
-    define_fifo_opt "-outdone" "launch_done" optlist || return 1
-    define_fifo_opt "-outhb" "launch_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt "-pfile" "debasher_launcher_batch.sh" optlist || return 1
+    debasher::define_fifo_opt "-requests" "launch_requests" optlist --external || return 1
+    debasher::define_opt_from_proc_out "-trigger" "sup" "-outtrig" optlist || return 1
+    debasher::define_fifo_opt "-outdone" "launch_done" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "launch_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 launch_heredoc_py()
@@ -68,13 +68,13 @@ EOF
 ########
 sink_document()
 {
-    document_process "Receives the done messages of launch; its input log is the trace a test reads."
+    debasher::document_process "Receives the done messages of launch; its input log is the trace a test reads."
 }
 
 sink_explain_opts()
 {
-    explain_opt "-from_launch" "<fifo>" "input fifo from launch"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-from_launch" "<fifo>" "input fifo from launch"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 sink_identify_cmdline_opts()
@@ -85,9 +85,9 @@ sink_identify_cmdline_opts()
 sink_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-from_launch" "launch" "-outdone" optlist || return 1
-    define_fifo_opt "-outhb" "sink_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-from_launch" "launch" "-outdone" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "sink_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 sink_heredoc_py()
@@ -119,15 +119,15 @@ EOF
 ########
 sup_document()
 {
-    document_process "Supervises launch and sink; relays a manual trigger from outside to launch."
+    debasher::document_process "Supervises launch and sink; relays a manual trigger from outside to launch."
 }
 
 sup_explain_opts()
 {
-    explain_opt "-hb_launch" "<fifo>" "launch's heartbeat fifo"
-    explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
-    explain_opt "-outtrig" "<fifo>" "trigger fifo to launch"
-    explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
+    debasher::explain_opt "-hb_launch" "<fifo>" "launch's heartbeat fifo"
+    debasher::explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
+    debasher::explain_opt "-outtrig" "<fifo>" "trigger fifo to launch"
+    debasher::explain_opt "-manual" "<fifo>" "externally fed manual trigger fifo"
 }
 
 sup_identify_cmdline_opts()
@@ -138,11 +138,11 @@ sup_identify_cmdline_opts()
 sup_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-hb_launch" "launch" "-outhb" optlist || return 1
-    define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
-    define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
-    define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-hb_launch" "launch" "-outhb" optlist || return 1
+    debasher::define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
+    debasher::define_fifo_opt "-outtrig" "sup_trig" optlist --control || return 1
+    debasher::define_fifo_opt "-manual" "sup_manual" optlist --control || return 1
+    debasher::save_opt_list optlist
 }
 
 sup_heredoc_py()
@@ -163,7 +163,7 @@ EOF
 ########
 debasher_launcher_ref_program()
 {
-    add_debasher_process "launch" "cpus=1; mem=32; time=00:10:00; batch_sched=${DEBASHER_LAUNCHER_REF_SCHED:-BUILTIN}"
-    add_debasher_process "sink" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "launch" "cpus=1; mem=32; time=00:10:00; batch_sched=${DEBASHER_LAUNCHER_REF_SCHED:-BUILTIN}"
+    debasher::add_debasher_process "sink" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "sup" "cpus=1 mem=32 time=00:10:00"
 }

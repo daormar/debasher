@@ -14,21 +14,21 @@ debasher_backlog_ref_shared_dirs()
 
 debasher_backlog_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 src_document()
 {
-    document_process "Forwards to sink every message that arrives from outside."
+    debasher::document_process "Forwards to sink every message that arrives from outside."
 }
 
 src_explain_opts()
 {
-    explain_opt "-ext" "<fifo>" "externally fed input fifo"
-    explain_opt "-trigger" "<fifo>" "externally fed control fifo"
-    explain_opt "-outsink" "<fifo>" "fifo to sink"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-ext" "<fifo>" "externally fed input fifo"
+    debasher::explain_opt "-trigger" "<fifo>" "externally fed control fifo"
+    debasher::explain_opt "-outsink" "<fifo>" "fifo to sink"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 src_identify_cmdline_opts()
@@ -39,11 +39,11 @@ src_identify_cmdline_opts()
 src_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-ext" "src_ext" optlist --external || return 1
-    define_fifo_opt "-trigger" "src_trigger" optlist --control || return 1
-    define_fifo_opt "-outsink" "src_sink" optlist || return 1
-    define_fifo_opt "-outhb" "src_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-ext" "src_ext" optlist --external || return 1
+    debasher::define_fifo_opt "-trigger" "src_trigger" optlist --control || return 1
+    debasher::define_fifo_opt "-outsink" "src_sink" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "src_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 src_heredoc_py()
@@ -75,13 +75,13 @@ EOF
 ########
 sink_document()
 {
-    document_process "Takes what src sends; its input log holds it."
+    debasher::document_process "Takes what src sends; its input log holds it."
 }
 
 sink_explain_opts()
 {
-    explain_opt "-insrc" "<fifo>" "fifo from src"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-insrc" "<fifo>" "fifo from src"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 sink_identify_cmdline_opts()
@@ -92,9 +92,9 @@ sink_identify_cmdline_opts()
 sink_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-insrc" "src" "-outsink" optlist || return 1
-    define_fifo_opt "-outhb" "sink_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-insrc" "src" "-outsink" optlist || return 1
+    debasher::define_fifo_opt "-outhb" "sink_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 sink_heredoc_py()
@@ -126,13 +126,13 @@ EOF
 ########
 sup_document()
 {
-    document_process "Supervises src and sink."
+    debasher::document_process "Supervises src and sink."
 }
 
 sup_explain_opts()
 {
-    explain_opt "-hb_src" "<fifo>" "src's heartbeat fifo"
-    explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
+    debasher::explain_opt "-hb_src" "<fifo>" "src's heartbeat fifo"
+    debasher::explain_opt "-hb_sink" "<fifo>" "sink's heartbeat fifo"
 }
 
 sup_identify_cmdline_opts()
@@ -143,9 +143,9 @@ sup_identify_cmdline_opts()
 sup_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-hb_src" "src" "-outhb" optlist || return 1
-    define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-hb_src" "src" "-outhb" optlist || return 1
+    debasher::define_opt_from_proc_out "-hb_sink" "sink" "-outhb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 sup_heredoc_py()
@@ -165,7 +165,7 @@ EOF
 ########
 debasher_backlog_ref_program()
 {
-    add_debasher_process "src" "cpus=1; mem=32; time=00:10:00; startup_timeout_s=60; out_backlog_fail_mb=1"
-    add_debasher_process "sink" "cpus=1; mem=32; time=00:10:00"
-    add_debasher_process "sup" "cpus=1; mem=32; time=00:10:00; heartbeat_timeout_s=20"
+    debasher::add_debasher_process "src" "cpus=1; mem=32; time=00:10:00; startup_timeout_s=60; out_backlog_fail_mb=1"
+    debasher::add_debasher_process "sink" "cpus=1; mem=32; time=00:10:00"
+    debasher::add_debasher_process "sup" "cpus=1; mem=32; time=00:10:00; heartbeat_timeout_s=20"
 }

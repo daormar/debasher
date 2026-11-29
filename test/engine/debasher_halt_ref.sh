@@ -16,18 +16,18 @@ debasher_halt_ref_shared_dirs()
 
 debasher_halt_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 solo_document()
 {
-    document_process "A single node with only a control port, fed from outside; no Supervisor in this program at all."
+    debasher::document_process "A single node with only a control port, fed from outside; no Supervisor in this program at all."
 }
 
 solo_explain_opts()
 {
-    explain_opt "-trigger" "<fifo>" "externally fed control fifo"
+    debasher::explain_opt "-trigger" "<fifo>" "externally fed control fifo"
 }
 
 solo_identify_cmdline_opts()
@@ -38,8 +38,8 @@ solo_identify_cmdline_opts()
 solo_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-trigger" "solo_trigger" optlist --control || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-trigger" "solo_trigger" optlist --control || return 1
+    debasher::save_opt_list optlist
 }
 
 solo_heredoc_py()
@@ -69,5 +69,5 @@ EOF
 ########
 debasher_halt_ref_program()
 {
-    add_debasher_process "solo" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "solo" "cpus=1 mem=32 time=00:10:00"
 }

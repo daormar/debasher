@@ -13,20 +13,20 @@ debasher_startup_ref_shared_dirs()
 
 debasher_startup_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 slow_document()
 {
-    document_process "Takes a while over every message that arrives from outside."
+    debasher::document_process "Takes a while over every message that arrives from outside."
 }
 
 slow_explain_opts()
 {
-    explain_opt "-ext" "<fifo>" "externally fed input fifo"
-    explain_opt "-trigger" "<fifo>" "externally fed control fifo"
-    explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
+    debasher::explain_opt "-ext" "<fifo>" "externally fed input fifo"
+    debasher::explain_opt "-trigger" "<fifo>" "externally fed control fifo"
+    debasher::explain_opt "-outhb" "<fifo>" "heartbeat fifo to the supervisor"
 }
 
 slow_identify_cmdline_opts()
@@ -37,10 +37,10 @@ slow_identify_cmdline_opts()
 slow_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-ext" "slow_ext" optlist --external || return 1
-    define_fifo_opt "-trigger" "slow_trigger" optlist --control || return 1
-    define_fifo_opt "-outhb" "slow_hb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_fifo_opt "-ext" "slow_ext" optlist --external || return 1
+    debasher::define_fifo_opt "-trigger" "slow_trigger" optlist --control || return 1
+    debasher::define_fifo_opt "-outhb" "slow_hb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 slow_heredoc_py()
@@ -81,12 +81,12 @@ EOF
 ########
 sup_document()
 {
-    document_process "Supervises slow."
+    debasher::document_process "Supervises slow."
 }
 
 sup_explain_opts()
 {
-    explain_opt "-hb_slow" "<fifo>" "slow's heartbeat fifo"
+    debasher::explain_opt "-hb_slow" "<fifo>" "slow's heartbeat fifo"
 }
 
 sup_identify_cmdline_opts()
@@ -97,8 +97,8 @@ sup_identify_cmdline_opts()
 sup_define_opts()
 {
     local optlist=""
-    define_opt_from_proc_out "-hb_slow" "slow" "-outhb" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-hb_slow" "slow" "-outhb" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 sup_heredoc_py()
@@ -118,6 +118,6 @@ EOF
 ########
 debasher_startup_ref_program()
 {
-    add_debasher_process "slow" "cpus=1; mem=32; time=00:10:00; startup_timeout_s=30; input_log_max_mb=50"
-    add_debasher_process "sup" "cpus=1; mem=32; time=00:10:00; heartbeat_timeout_s=2"
+    debasher::add_debasher_process "slow" "cpus=1; mem=32; time=00:10:00; startup_timeout_s=30; input_log_max_mb=50"
+    debasher::add_debasher_process "sup" "cpus=1; mem=32; time=00:10:00; heartbeat_timeout_s=2"
 }

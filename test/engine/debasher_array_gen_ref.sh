@@ -14,19 +14,19 @@ debasher_array_gen_ref_shared_dirs()
 
 debasher_array_gen_ref_program_type()
 {
-    program_type "resident"
+    debasher::program_type "resident"
 }
 
 ########
 start_document()
 {
-    document_process "Initiator: fans out to every task of worker; its control port is fed from outside."
+    debasher::document_process "Initiator: fans out to every task of worker; its control port is fed from outside."
 }
 
 start_explain_opts()
 {
-    explain_opt "-trigger" "<fifo>" "externally fed control fifo"
-    explain_opt "-outf-ith" "<fifo>" "output fifo to the i'th task of worker"
+    debasher::explain_opt "-trigger" "<fifo>" "externally fed control fifo"
+    debasher::explain_opt "-outf-ith" "<fifo>" "output fifo to the i'th task of worker"
 }
 
 start_identify_cmdline_opts()
@@ -37,12 +37,12 @@ start_identify_cmdline_opts()
 start_define_opts()
 {
     local optlist=""
-    define_fifo_opt "-trigger" "start_trigger" optlist --control || return 1
+    debasher::define_fifo_opt "-trigger" "start_trigger" optlist --control || return 1
     local i
     for (( i = 0; i < DEBASHER_ARRAY_GEN_REF_NUM_WORKERS; i++ )); do
-        define_fifo_opt "-outf${i}" "start_out_${i}" optlist || return 1
+        debasher::define_fifo_opt "-outf${i}" "start_out_${i}" optlist || return 1
     done
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 start_heredoc_py()
@@ -72,13 +72,13 @@ EOF
 ########
 worker_document()
 {
-    document_process "Array of tasks: task i reads the i'th output of start and writes to its own fifo."
+    debasher::document_process "Array of tasks: task i reads the i'th output of start and writes to its own fifo."
 }
 
 worker_explain_opts()
 {
-    explain_opt "-inf" "<fifo>" "input fifo from start"
-    explain_opt "-outf" "<fifo>" "output fifo to collect"
+    debasher::explain_opt "-inf" "<fifo>" "input fifo from start"
+    debasher::explain_opt "-outf" "<fifo>" "output fifo to collect"
 }
 
 worker_identify_cmdline_opts()
@@ -100,9 +100,9 @@ worker_generate_opts()
     local task_idx=$5
     local optlist=""
 
-    define_opt_from_proc_out "-inf" "start" "-outf${task_idx}" optlist || return 1
-    define_fifo_opt_generator "-outf" "worker_out_${task_idx}" "${task_idx}" optlist || return 1
-    save_opt_list optlist
+    debasher::define_opt_from_proc_out "-inf" "start" "-outf${task_idx}" optlist || return 1
+    debasher::define_fifo_opt_generator "-outf" "worker_out_${task_idx}" "${task_idx}" optlist || return 1
+    debasher::save_opt_list optlist
 }
 
 worker_heredoc_py()
@@ -132,12 +132,12 @@ EOF
 ########
 collect_document()
 {
-    document_process "Fans in from every task of worker."
+    debasher::document_process "Fans in from every task of worker."
 }
 
 collect_explain_opts()
 {
-    explain_opt "-ind-ith" "<fifo>" "input fifo from the i'th task of worker"
+    debasher::explain_opt "-ind-ith" "<fifo>" "input fifo from the i'th task of worker"
 }
 
 collect_identify_cmdline_opts()
@@ -150,9 +150,9 @@ collect_define_opts()
     local optlist=""
     local i
     for (( i = 0; i < DEBASHER_ARRAY_GEN_REF_NUM_WORKERS; i++ )); do
-        define_opt_from_proc_task_out "-ind${i}" "worker" "${i}" "-outf" optlist || return 1
+        debasher::define_opt_from_proc_task_out "-ind${i}" "worker" "${i}" "-outf" optlist || return 1
     done
-    save_opt_list optlist
+    debasher::save_opt_list optlist
 }
 
 collect_heredoc_py()
@@ -182,7 +182,7 @@ EOF
 ########
 debasher_array_gen_ref_program()
 {
-    add_debasher_process "start" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "worker" "cpus=1 mem=32 time=00:10:00"
-    add_debasher_process "collect" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "start" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "worker" "cpus=1 mem=32 time=00:10:00"
+    debasher::add_debasher_process "collect" "cpus=1 mem=32 time=00:10:00"
 }
