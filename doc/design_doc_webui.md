@@ -1436,10 +1436,9 @@ their indentation, blank lines and comment lines are left out
 | `_conda_envs` or `_docker_imgs` made only of `define_conda_env` or `pull_docker_img` calls with literal arguments | the environments or the images, as data |
 
 The path in the first three rows, a literal word, has to name a `.py` file that
-can be read, taken relative to the directory of the module when it is not
-absolute. Any other body stays Bash, which
-runs the same: a call of a Python file that cannot be read is still a Bash body
-that makes it.
+can be read as UTF-8 text, taken relative to the directory of the module when
+it is not absolute. Any other body stays Bash, which runs the same: a call of a
+Python file that cannot be read is still a Bash body that makes it.
 
 ## Building the program
 

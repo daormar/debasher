@@ -56,12 +56,14 @@ def _split_statements(code: str | None) -> list[str]:
 def _read_python_file_text(module_dir: Path, path: str) -> str | None:
     """The code in the Python file `path` of the module, without the
     newlines that end it, or None when the path is not that of a Python
-    file beside the module that can be read."""
+    file beside the module that can be read as UTF-8 text."""
     if not path.endswith(".py"):
         return None
+    # A file that cannot be read as text is treated as one that is not
+    # there: the body stays the Bash that calls it
     try:
-        return (module_dir / path).read_text().rstrip("\n")
-    except OSError:
+        return (module_dir / path).read_text(encoding="utf-8").rstrip("\n")
+    except (OSError, UnicodeDecodeError):
         return None
 
 

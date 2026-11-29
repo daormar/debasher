@@ -389,6 +389,25 @@ def test_a_hand_written_call_of_a_python_file_that_is_missing_is_imported_as_bas
     assert "tasks_from_file array" in handler.arrayCode
 
 
+def test_a_call_of_a_python_file_that_is_not_utf8_is_imported_as_bash(tmp_path):
+    # A file that cannot be read as text leaves the body as it is, as a
+    # missing one does, instead of failing the import
+    process = _process(
+        "arrayproc",
+        [_option("-id", value="${array[$task_idx]}")],
+        optionsHandler=OptionsHandler(mode="array", arrayCode="def tasks(run):\n    return ['a']", language="python"),
+    )
+    program = _program("rt_not_utf8", [process], [])
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        _write_script(tmp_dir, program)
+        (Path(tmp_dir) / "arrayproc_tasks.py").write_bytes(b"def tasks(run):\n    return ['\xff']\n")
+        imported = import_program_from_script(Path(tmp_dir) / "rt_not_utf8.sh", str(tmp_path))
+
+    handler = imported.processes[0].optionsHandler
+    assert (handler.mode, handler.language) == ("array", "bash")
+    assert "tasks_from_file array" in handler.arrayCode
+
+
 def test_hand_written_conda_and_docker_methods_are_imported_as_data():
     imported = {
         name: import_program_from_script(_PROGRAMS_DIR / f"debasher_{name}_example.sh", str(_PROGRAMS_DIR))
