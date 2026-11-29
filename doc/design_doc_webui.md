@@ -822,7 +822,9 @@ the engine:
   no value, nor a command line option, nor an option taken from the process
   specifications: script generation writes all of these before it looks at
   any connection. The editor of an option does not turn a connected input into
-  any of these either. An input on an option channel of its own takes the
+  any of these either, and script generation refuses such a connection in a
+  program edited by hand, which would otherwise be left out of the module
+  without a word. An input on an option channel of its own takes the
   connection, which gives it its channel (see "Data type and option
   channel").
 - An output may feed any number of inputs, but an input accepts only one
@@ -1158,7 +1160,11 @@ Two kinds of option always get their definition from one or two fixed rules:
 - A connected input takes the channel that its connection gives it (see "Data
   type and option channel"), so it gets its definition from rule 4, on
   `shared_dir` with the directory of the output it reads, or from rule 7: the
-  channel field that a program holds for it is never written.
+  channel field that a program holds for it is never written. A connection
+  into an input that takes its value from elsewhere (a flag, an option taken
+  from the process specifications, a command line option, a task shaping
+  option included), which rules 1, 5 or 6 would write or no rule writes, is
+  refused (see "What script generation refuses").
 - A command line option gets its definition from rule 6, or from rule 1 for a
   flag, since one with an option channel other than `none` is refused (see
   "What script generation refuses").
@@ -1280,7 +1286,7 @@ Script generation refuses what this table lists, by subject:
 | The label of an option (any mode) | a label that the engine refuses (see "Processes and options") |
 | The source of a value (a process not in `manual` mode) | an option both `fromProcessSpec` and a command line option; an output taken from the process specifications; a command line option with an option channel other than `none` |
 | The option channel and the subpath (a process not in `manual` mode) | an input on `process_outdir`; an option on `value_desc` whose label does not start with `-out` or `--out`, the label by which the engine tells an output; a subpath on an option channel other than `shared_dir` and `process_outdir`, a fanout family included |
-| Connections | more than one into an input of a process not in `manual` mode, unless every one comes from an output that names the same shared directory; one from a fanout family into an input of a process in `standard` mode (a process in `manual` mode is written as it is) |
+| Connections | more than one into an input of a process not in `manual` mode, unless every one comes from an output that names the same shared directory; one from a fanout family into an input of a process in `standard` mode (a process in `manual` mode is written as it is); one into an input of a process not in `manual` mode that takes its value from elsewhere: a flag, a command line option (a task shaping option included) or an option taken from the process specifications |
 | A task shaping option (any mode) | one that is not a mandatory command line input with a value taken from the command line alone (no option channel, not from the process specifications); one that is a fanout family |
 | The kind of a fanout family | a flag, a command line option or one taken from the process specifications; an output that is the target of a connection, mirrored, or on an option channel other than `none` or `fifo`; an input on an option channel other than `none`, or not connected to a process in `array` or `generator` mode |
 | The count of a fanout family | a `countSourceOptionId` that names no option of the process, or one that is not a command line option or is a task shaping option; without a count source option, a family not connected to exactly one process, in `array` or `generator` mode, at the other end of its connections |
@@ -1292,8 +1298,8 @@ Script generation refuses what this table lists, by subject:
 Three of the rules need a reason:
 
 - A process in `manual` mode is left out of the checks of the source of a
-  value, of the option channel and the subpath, and of several connections
-  into one input, since its function is written as it is.
+  value, of the option channel and the subpath, and of the connections into
+  one input, since its function is written as it is.
 - Several connections into one input are refused because the engine could not
   tell which value the input takes.
 - A process named as its program would have, as its `_document` method,
@@ -1428,11 +1434,13 @@ that makes it.
 With the processes read, import assembles the program:
 
 - **Options.** Each explained option becomes an option, its direction taken from
-  its label, and each one that the module documentation lists among the task
-  shaping options becomes one with `taskShaping` set. An option that a
-  connection names but that no `explain_opt` declares, common in `array` mode,
-  gets a minimal option of type `string` so that the edge has somewhere to
-  attach.
+  its label and its data type from the type of its explanation (a type for
+  which the model has no data type, such as `<fifo>` or `<value>`, taken as
+  `string`, and an option explained with `explain_flag` as a flag), and each
+  one that the module documentation lists among the task shaping options
+  becomes one with `taskShaping` set. An option that a connection names but
+  that no `explain_opt` declares, common in `array` mode, gets a minimal
+  option of type `string` so that the edge has somewhere to attach.
 - **Connections.** Each recovered connection becomes an edge, and a connection
   to a process outside the program is dropped. A connection by task index whose
   source does not run in `array` or `generator` mode cannot be written again as
@@ -1514,6 +1522,7 @@ back with the same behavior, written the way script generation writes it:
 | code in another language held in a heredoc | the code of the process in its language, which script generation writes as an external alias of its process file (see "The process files"), and import gives back as a script file; the round trip takes it for the same process |
 | the dependency types of `_define_opt_deps` and the termination handler `_slurm_sigterm_handler`, which the module documentation shows | lost |
 | code after the first function of the module that belongs to no process or sequential process, but for a Bash function that an alias runs (see "Code that a loaded module already provides") | lost |
+| an option explained with a type for which the model has no data type, such as `<fifo>` | an option with a value, of data type `string`; an option explained with `explain_flag`, or with a type that is not one word in angle brackets, comes back as a flag |
 | the specifications that the model does not hold | lost |
 
 `test/api/test_round_trip.py` checks both directions. From the model to a module

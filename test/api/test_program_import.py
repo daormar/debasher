@@ -142,6 +142,27 @@ def test_import_keeps_a_bash_process_with_a_here_document_whole(tmp_path):
     subprocess.run(["bash", "-n"], input=process.code, text=True, check=True)
 
 
+def test_import_keeps_the_connection_of_an_input_of_a_type_that_the_model_has_not(tmp_path):
+    # An option explained as "<fifo>" has a value: taken as a flag, its
+    # connection would be written as a define_flag
+    defs = "\n".join([
+        "src_explain_opts() { debasher::explain_opt \"-outf\" \"<fifo>\" \"out\"; }",
+        "src_define_opts() { local optlist=\"\"; debasher::define_fifo_opt \"-outf\" \"f\" optlist || return 1; save_opt_list optlist; }",
+        "src() { :; }",
+        "dst_explain_opts() { debasher::explain_opt \"-inf\" \"<fifo>\" \"in\"; }",
+        "dst_define_opts() { local optlist=\"\"; debasher::define_opt_from_proc_out \"-inf\" \"src\" \"-outf\" optlist || return 1; save_opt_list optlist; }",
+        "dst() { :; }",
+    ])
+    script = _write_script(tmp_path, "sample_fifo_type", defs, ["src", "dst"])
+
+    program = import_program_from_script(script, "")
+
+    dst = next(p for p in program.processes if p.name == "dst")
+    [inf] = dst.options
+    assert inf.dataType == "string"
+    assert [(e.targetProcessId, e.targetOptionId) for e in program.edges] == [(dst.id, inf.id)]
+
+
 def test_import_does_not_pull_in_a_sibling_process_via_a_shadowing_local_variable(tmp_path):
     sibling = _process_boilerplate("count", ["    :"])
     fragment = _process_boilerplate(

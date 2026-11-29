@@ -134,8 +134,9 @@ function isConnected(program: Program, target: ConnectionEnd): boolean {
 }
 
 // Takes the input of a connection; returns whether its value comes from
-// elsewhere: a flag, a command line option or the process specifications,
-// which script generation writes before it looks at any connection.
+// elsewhere: a flag, a command line option or the process specifications.
+// Script generation refuses such a connection too, since it writes those
+// inputs before it looks at any connection.
 function takesValueElsewhere(target: ConnectionEnd): boolean {
   const { option } = target;
   return option.dataType === "None" || option.commandLine || option.fromProcessSpec;

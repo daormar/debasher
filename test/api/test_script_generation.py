@@ -570,6 +570,31 @@ def test_a_connected_input_reads_its_connection():
     assert 'debasher::define_opt_from_proc_out "-in" "counter" "-outf" optlist' in script
 
 
+@pytest.mark.parametrize("fields, reason", [
+    ({"dataType": "None"}, "is a flag"),
+    ({"commandLine": True, "mandatory": True}, "takes its value from the command line"),
+    ({"commandLine": True, "mandatory": True, "taskShaping": True}, "takes its value from the command line"),
+    ({"fromProcessSpec": True, "value": "cpus"}, "takes its value from the process specifications"),
+])
+def test_a_connection_into_an_input_that_takes_its_value_elsewhere_is_refused(fields, reason):
+    # Written by its own rule, the input would lose its connection without
+    # a word
+    program = _connected_program("none", source_channel="none")
+    reader_input = program.processes[1].options[0]
+    for field, value in fields.items():
+        setattr(reader_input, field, value)
+    with pytest.raises(ValueError, match=f'"-in" on "reader" {reason}, so it can\'t be connected'):
+        generate_script(program, skip_redundant_check=True)
+
+
+def test_a_connection_into_an_input_of_a_manual_process_is_not_judged():
+    # A manual process is written as its function is
+    program = _connected_program("none", source_channel="none")
+    program.processes[1].options[0].commandLine = True
+    program.processes[1].optionsHandler = OptionsHandler(mode="manual", manualCode="reader_define_opts()\n{\n    :\n}")
+    generate_script(program, skip_redundant_check=True)
+
+
 @pytest.mark.parametrize("reader_mode, counter_mode, call", [
     ("array", "array", 'debasher::define_opt_from_proc_task_out "-in" "counter" "${task_idx}" "-outf" optlist'),
     ("generator", "array", 'debasher::define_opt_from_proc_task_out "-in" "counter" "${task_idx}" "-outf" optlist'),

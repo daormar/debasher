@@ -59,7 +59,11 @@ _OPTION_LINE_RE = re.compile(r"^-\s*`(?P<label>[^`]+)`\s*(?P<rest>.*)$")
 # primitive call to recover them from _define_opts: a path option may
 # be defined with the exact same debasher::define_opt as any other
 # string, so a declaration is the only place it can come from at all.
-_OPTION_TYPE_RE = re.compile(r"^<(?P<type>int|float|string|file|dir)>\s+(?P<rest>.*)$")
+# Any type in angle brackets marks an option with a value, explained with
+# explain_opt (an explain_flag prints none); one that the model has no data
+# type for ("<fifo>", "<value>") is taken as a string
+_OPTION_TYPE_RE = re.compile(r"^<(?P<type>[^<>\s]+)>\s+(?P<rest>.*)$")
+_MODEL_DATA_TYPES = {"int", "float", "string", "file", "dir"}
 _OPTION_FLAGS_RE = re.compile(r"^(?P<desc>.*?)\s*\((?P<flags>[^)]*)\)\s*$")
 _CODE_FENCE_START_RE = re.compile(r"^```(?P<lang>\S*)\s*$")
 
@@ -174,7 +178,8 @@ def parse_options(lines: list[str]) -> list[ProcessInfoOption]:
         data_type: OptionDataType = "None"
         type_match = _OPTION_TYPE_RE.match(rest)
         if type_match:
-            data_type = type_match.group("type")  # type: ignore[assignment]
+            declared_type = type_match.group("type")
+            data_type = declared_type if declared_type in _MODEL_DATA_TYPES else "string"  # type: ignore[assignment]
             rest = type_match.group("rest")
 
         flags_match = _OPTION_FLAGS_RE.match(rest)

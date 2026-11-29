@@ -390,6 +390,39 @@ def _check_inputs_with_several_connections(program: Program) -> None:
         )
 
 
+def _refuse_connected_inputs_with_value_elsewhere(program: Program) -> None:
+    """
+    Takes a program; returns nothing. Raises ValueError for a connection
+    into an input that takes its value from elsewhere: a flag, a command
+    line option (a task shaping option is one) or an option taken from the
+    process specifications, of a process not in "manual" mode.
+    """
+    # The options are written by the first rule that applies, and those of
+    # a flag, a command line option and the specifications come before the
+    # connection, which would be left out of the module without a word. The
+    # editor never draws such an edge (takesValueElsewhere in isValidEdge)
+    processes = {process.id: process for process in program.processes}
+    for edge in program.edges:
+        process = processes.get(edge.targetProcessId)
+        if process is None or process.optionsHandler.mode == "manual":
+            continue
+        option = next((o for o in process.options if o.id == edge.targetOptionId), None)
+        if option is None:
+            continue
+        if option.dataType == "None":
+            source, way_out = "is a flag", "make it an option with a value"
+        elif option.commandLine:
+            source, way_out = "takes its value from the command line", 'unmark "command line"'
+        elif option.fromProcessSpec:
+            source, way_out = "takes its value from the process specifications", 'unmark "from process spec"'
+        else:
+            continue
+        raise ValueError(
+            f'Option "{option.label}" on "{process.name}" {source}, so it can\'t be connected: '
+            f"remove the connection or {way_out}."
+        )
+
+
 def _normalize_connected_inputs(program: Program) -> Program:
     """
     Takes a program; returns a copy with every connected input on the
@@ -1382,6 +1415,7 @@ def _build_script(
 
     process_modes = {p.name: p.optionsHandler.mode for p in program.processes}
     _check_inputs_with_several_connections(program)
+    _refuse_connected_inputs_with_value_elsewhere(program)
     program = _normalize_connected_inputs(program)
     connections_by_option = _map_connections_by_option(program)
     readers_by_option = _map_readers_by_option(program)

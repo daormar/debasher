@@ -74,3 +74,14 @@ def test_parse_proc_info_markdown_reads_the_task_shaping_options_apart():
     assert options["-w"].commandLine and options["-w"].mandatory
     assert options["-w"].dataType == "int"
     assert options["-w"].description == "Number of workers."
+
+
+def test_parse_options_takes_a_type_that_the_model_has_not_as_a_string():
+    # Only explain_flag gives an option without a type, a flag
+    from api.markdown_parsing import parse_options
+
+    [fifo, flag] = parse_options(["- `-from_count` <fifo> input fifo from count", "- `-v` verbose flag"])
+
+    assert fifo.dataType == "string"
+    assert fifo.description == "input fifo from count"
+    assert flag.dataType == "None"
