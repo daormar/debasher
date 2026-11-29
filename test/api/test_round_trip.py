@@ -57,6 +57,8 @@ from api.models import (
     SeqComputationalSpecs,
     SeqProcess,
 )
+from api.doc_mod import parse_module_markdown, run_doc_mod
+from api.markdown_parsing import parse_proc_info_markdown
 from api.program_import import import_program_from_script
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -159,6 +161,58 @@ def test_import_is_a_fixed_point_of_the_round_trip(module):
     reimported = _generate_and_import(imported, debasher_mod_dir)
 
     assert _canonical_program(reimported) == _canonical_program(imported)
+
+
+# The specifications that the model does not hold, lost by the round trip
+# (see "What the round trip preserves")
+_SPECS_NOT_IN_THE_MODEL = {"throttle", "nodes", "account", "partition"}
+
+
+def _describe_processes(module: Path, debasher_mod_dir: str) -> dict:
+    """Takes a module and the DEBASHER_MOD_DIR to read it with; returns,
+    by process, the options and the specifications that the engine says
+    of it, those that the model does not hold left out."""
+    _, _, _, chunks = parse_module_markdown(run_doc_mod(module, debasher_mod_dir))
+    described = {}
+    for name, chunk in chunks:
+        info = parse_proc_info_markdown(chunk)
+        options = sorted((o.label, o.dataType, o.commandLine, o.mandatory, o.taskShaping) for o in info.options)
+        specs = {key: value for key, value in info.computationalSpecs.items() if key not in _SPECS_NOT_IN_THE_MODEL}
+        described[name] = (options, specs)
+    return described
+
+
+@pytest.mark.parametrize("module", _EXAMPLE_MODULES, ids=lambda module: module.name)
+def test_the_engine_describes_a_generated_module_as_the_module_it_comes_from(module):
+    # The fixed point compares two imports, which would agree on code that
+    # both broke; the engine has to load the generated module and say the
+    # same of its processes
+    debasher_mod_dir = str(_PROGRAMS_DIR)
+    imported = import_program_from_script(module, debasher_mod_dir)
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        _write_script(tmp_dir, imported)
+        persistence.copy_ext_alias_files(imported, tmp_dir)
+        generated = Path(tmp_dir) / f"{imported.name}.sh"
+        subprocess.run(["bash", "-n", str(generated)], check=True)
+        assert _describe_processes(generated, debasher_mod_dir) == _describe_processes(module, debasher_mod_dir)
+
+
+def test_a_manual_function_that_fits_the_grammar_comes_back_in_standard_mode(tmp_path):
+    # Import takes the shape of the function, not the mode it was written in
+    manual_code = "\n".join([
+        "work_define_opts()", "{",
+        "    local cmdline=$1", "    local process_spec=$2", "    local process_name=$3",
+        "    local process_outdir=$4", '    local optlist=""',
+        '    debasher::define_opt "-n" "3" optlist || return 1',
+        "    save_opt_list optlist", "}",
+    ])
+    work = _process("work", [_option("-n")], optionsHandler=OptionsHandler(mode="manual", manualCode=manual_code))
+
+    [reimported] = _generate_and_import(_program("rt_manual_std", [work], []), str(tmp_path)).processes
+
+    assert reimported.optionsHandler.mode == "standard"
+    assert [(o.label, o.value) for o in reimported.options] == [("-n", "3")]
 
 
 def test_the_sequential_process_of_a_module_is_imported():

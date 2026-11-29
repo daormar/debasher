@@ -417,3 +417,244 @@ def test_an_array_loop_over_another_variable_is_imported_as_manual_mode(tmp_path
 
     [process] = program.processes
     assert process.optionsHandler.mode == "manual"
+
+
+# --- What import reads and builds -----------------------------------------
+
+
+def _write_module(tmp_path: Path, basename: str, text: str) -> Path:
+    path = tmp_path / f"{basename}.sh"
+    path.write_text(textwrap.dedent(text))
+    return path
+
+
+def _std_defs(name: str, explain: str, define: str) -> str:
+    """The functions of a process `name` in standard mode, with the given
+    lines of its _explain_opts and of its _define_opts."""
+    return "\n".join([
+        f"{name}_explain_opts()", "{", f"    {explain}", "}",
+        f"{name}_define_opts()", "{",
+        "    local cmdline=$1", "    local process_spec=$2", "    local process_name=$3",
+        "    local process_outdir=$4", '    local optlist=""',
+        *[f"    {line}" for line in define.splitlines()],
+        "    save_opt_list optlist", "}",
+        f"{name}() {{ :; }}",
+    ])
+
+
+def test_the_code_of_a_bash_process_comes_back_with_its_comments_and_layout(tmp_path):
+    body = ["    # A comment of the author", "    echo one", "", "      echo indented"]
+    script = _write_script(tmp_path, "sample_layout", _process_boilerplate("work", body), ["work"])
+
+    [work] = import_program_from_script(script, "").processes
+
+    assert work.code == "\n".join(["work()", "{", *body, "}"])
+
+
+def test_the_debasher_mod_dir_given_to_import_is_kept_in_the_program(tmp_path):
+    # The engine loads the module again whenever the program runs, is saved
+    # or shows its environment variables
+    script = _write_script(tmp_path, "sample_mod_dir", _process_boilerplate("work", ["    :"]), ["work"])
+
+    program = import_program_from_script(script, str(tmp_path))
+
+    assert program.envVars["DEBASHER_MOD_DIR"] == str(tmp_path)
+
+
+def test_a_module_that_composes_others_comes_back_flattened():
+    programs_dir = Path(__file__).resolve().parents[2] / "data" / "programs"
+
+    program = import_program_from_script(programs_dir / "debasher_subprogram_example.sh", str(programs_dir))
+
+    # The processes that its add_debasher_program brings are ordinary
+    # processes, of no group
+    assert len(program.processes) > 1
+    assert all(p.groupSource is None for p in program.processes)
+
+
+def test_a_value_given_through_a_local_is_recovered(tmp_path):
+    defs = _std_defs("work", 'debasher::explain_opt "-outf" "<file>" "out"',
+                     'local name="result.txt"\ndebasher::define_opt "-outf" "${process_outdir}/${name}" optlist || return 1')
+    [work] = import_program_from_script(_write_script(tmp_path, "sample_local", defs, ["work"]), "").processes
+
+    assert work.optionsHandler.mode == "standard"
+    assert [(o.label, o.value) for o in work.options] == [("-outf", "${process_outdir}/result.txt")]
+
+
+def test_a_value_of_an_array_task_may_use_a_local_of_its_array_code(tmp_path):
+    defs = "\n".join([
+        'work_explain_opts() { debasher::explain_opt "-outf" "<file>" "out"; }',
+        "work_define_opts()", "{",
+        "    local cmdline=$1", "    local process_spec=$2", "    local process_name=$3", "    local process_outdir=$4",
+        "", '    local suffix="txt"', "    local array=(a b)", "",
+        "    local task_idx", '    for task_idx in "${!array[@]}"; do', '        local optlist=""',
+        '        debasher::define_opt "-outf" "${process_outdir}/${task_idx}.${suffix}" optlist || return 1',
+        "        save_opt_list optlist", "    done", "}",
+        "work() { :; }",
+    ])
+    [work] = import_program_from_script(_write_script(tmp_path, "sample_array_local", defs, ["work"]), "").processes
+
+    assert work.optionsHandler.mode == "array"
+    assert 'local suffix="txt"' in work.optionsHandler.arrayCode
+    assert work.options[0].value == "${process_outdir}/${task_idx}.txt"
+
+
+def _generator_defs(size_body: list[str], generate_opts: bool) -> str:
+    lines = [
+        'gen_explain_opts() { debasher::explain_opt "-id" "<int>" "id"; }',
+        "gen_generate_opts_size()", "{", *size_body, "}",
+    ]
+    if generate_opts:
+        lines += [
+            "gen_generate_opts()", "{",
+            "    local cmdline=$1", "    local process_spec=$2", "    local process_name=$3",
+            "    local process_outdir=$4", "    local task_idx=$5", '    local optlist=""',
+            '    debasher::define_opt "-id" "${task_idx}" optlist || return 1',
+            "    save_opt_list optlist", "}",
+        ]
+    return "\n".join([*lines, "gen() { :; }"])
+
+
+_SIZE_HEADER = ["    local cmdline=$1", "    local process_spec=$2", "    local process_name=$3", "    local process_outdir=$4"]
+
+
+@pytest.mark.parametrize("size_body, generate_opts, mode, labels", [
+    # Both functions in their shape: a generator
+    ([*_SIZE_HEADER, "    echo 3"], True, "generator", ["-id"]),
+    # The size without its fixed lines: manual
+    (["    echo 3"], True, "manual", ["-id"]),
+    # The size without _generate_opts: a generator with no options defined
+    ([*_SIZE_HEADER, "    echo 3"], False, "generator", ["-id"]),
+])
+def test_the_mode_of_a_generator_depends_on_the_shape_of_its_functions(tmp_path, size_body, generate_opts, mode, labels):
+    script = _write_script(tmp_path, "sample_gen", _generator_defs(size_body, generate_opts), ["gen"])
+
+    [gen] = import_program_from_script(script, "").processes
+
+    assert gen.optionsHandler.mode == mode
+    assert [o.label for o in gen.options] == labels
+
+
+def test_a_process_with_no_option_definition_function_is_standard_with_no_options(tmp_path):
+    script = _write_script(tmp_path, "sample_none", "work_explain_opts() { :; }\nwork() { :; }", ["work"])
+
+    [work] = import_program_from_script(script, "").processes
+
+    assert work.optionsHandler.mode == "standard"
+    assert work.options == []
+
+
+def test_a_manual_function_gives_its_connections_and_option_channels(tmp_path):
+    # Not in the grammar (an if), so kept as it is, but scanned for what the
+    # canvas draws
+    defs = "\n".join([
+        _std_defs("src", 'debasher::explain_opt "-outf" "<file>" "out"',
+                  'debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1'),
+        _std_defs("dst", 'debasher::explain_opt "-inf" "<file>" "in"; debasher::explain_opt "-outp" "<string>" "pipe"',
+                  'if true; then\n    debasher::define_opt_from_proc_out "-inf" "src" "-outf" optlist || return 1\nfi\n'
+                  'debasher::define_fifo_opt "-outp" "p" optlist || return 1'),
+    ])
+    program = import_program_from_script(_write_script(tmp_path, "sample_manual", defs, ["src", "dst"]), "")
+
+    dst = next(p for p in program.processes if p.name == "dst")
+    assert dst.optionsHandler.mode == "manual"
+    assert len(program.edges) == 1
+    assert {o.label: o.channel for o in dst.options}["-outp"] == "fifo"
+
+
+def test_a_connection_to_a_process_outside_the_program_is_dropped(tmp_path):
+    defs = "\n".join([
+        _std_defs("away", 'debasher::explain_opt "-outf" "<file>" "out"',
+                  'debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1'),
+        _std_defs("dst", 'debasher::explain_opt "-inf" "<file>" "in"',
+                  'debasher::define_opt_from_proc_out "-inf" "away" "-outf" optlist || return 1'),
+    ])
+    program = import_program_from_script(_write_script(tmp_path, "sample_outside", defs, ["dst"]), "")
+
+    assert [p.name for p in program.processes] == ["dst"]
+    assert program.edges == []
+
+
+def test_an_option_that_a_connection_names_and_no_explanation_declares_is_added(tmp_path):
+    defs = "\n".join([
+        _std_defs("src", 'debasher::explain_opt "-outf" "<file>" "out"',
+                  'debasher::define_opt "-outf" "${process_outdir}/f" optlist || return 1'),
+        _std_defs("dst", ":", 'debasher::define_opt_from_proc_out "-inf" "src" "-outf" optlist || return 1'),
+    ])
+    program = import_program_from_script(_write_script(tmp_path, "sample_synth", defs, ["src", "dst"]), "")
+
+    dst = next(p for p in program.processes if p.name == "dst")
+    assert [o.label for o in dst.options] == ["-inf"]
+    assert [(e.targetProcessId, e.targetOptionId) for e in program.edges] == [(dst.id, dst.options[0].id)]
+
+
+def _shared_dir_module(tmp_path: Path, writers: list[str], readers: list[str], both: list[str] = (),
+                       reference: str = '"data"', preamble: str = "") -> Path:
+    """A module whose processes write (an output) or read (an input) the
+    shared directory "data", named in define_opt_from_shared_dir as
+    `reference`."""
+    defs = []
+    for name in writers:
+        defs.append(_std_defs(name, 'debasher::explain_opt "-out-d" "<dir>" "out"',
+                              f'debasher::define_opt_from_shared_dir "-out-d" {reference} optlist || return 1'))
+    for name in readers:
+        defs.append(_std_defs(name, 'debasher::explain_opt "-in-d" "<dir>" "in"',
+                              f'debasher::define_opt_from_shared_dir "-in-d" {reference} optlist || return 1'))
+    for name in both:
+        defs.append(_std_defs(
+            name, 'debasher::explain_opt "-out-d" "<dir>" "out"; debasher::explain_opt "-in-d" "<dir>" "in"',
+            f'debasher::define_opt_from_shared_dir "-out-d" {reference} optlist || return 1\n'
+            f'debasher::define_opt_from_shared_dir "-in-d" {reference} optlist || return 1'))
+    adds = [f'    add_debasher_process "{n}" "cpus=1 mem=32 time=00:01:00"' for n in [*writers, *readers, *both]]
+    text = "\n".join([preamble, "shd_shared_dirs()", "{", '    define_shared_dir "data"', "}", *defs,
+                      "shd_program()", "{", *adds, "}", ""])
+    path = tmp_path / "shd.sh"
+    path.write_text(text)
+    return path
+
+
+def test_every_writer_of_a_shared_directory_is_connected_to_every_reader(tmp_path):
+    # Two writers and two readers, the smallest case that tells every pair
+    # from the first writer alone, the first reader alone or the pairs by
+    # position; a process that writes and reads it gets no edge to itself
+    program = import_program_from_script(_shared_dir_module(tmp_path, ["w1", "w2"], ["r1", "r2"], ["wr"]), "")
+
+    names = {p.id: p.name for p in program.processes}
+    pairs = {(names[e.sourceProcessId], names[e.targetProcessId]) for e in program.edges}
+    assert pairs == {(w, r) for w in ("w1", "w2", "wr") for r in ("r1", "r2", "wr") if w != r}
+
+
+def test_a_shared_directory_named_through_a_variable_is_recovered(tmp_path):
+    module = _shared_dir_module(tmp_path, ["w1"], ["r1"], reference='"${DATA_NAME}"', preamble="DATA_NAME=data")
+
+    program = import_program_from_script(module, "")
+
+    assert {(o.label, o.channel, o.value) for p in program.processes for o in p.options} == {
+        ("-out-d", "shared_dir", "data"), ("-in-d", "shared_dir", "data")}
+    assert program.availableSharedDirs == ["data"]
+
+
+def test_the_shared_directories_a_program_reaches_are_empty_without_references(tmp_path, monkeypatch):
+    # Without a reference the engine is not asked for them
+    from api import program_import
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the shared directories were asked for")
+
+    monkeypatch.setattr(program_import, "run_doc_mod_all_shared_dirs", fail)
+    script = _write_script(tmp_path, "sample_no_shd", _process_boilerplate("work", ["    :"]), ["work"])
+
+    assert import_program_from_script(script, "").availableSharedDirs == []
+
+
+def test_the_specifications_that_the_model_does_not_hold_are_dropped(tmp_path):
+    defs = _process_boilerplate("work", ["    :"])
+    text = _write_script(tmp_path, "sample_specs", defs, ["work"]).read_text().replace(
+        "time=00:01:00", "time=00:01:00 throttle=2 nodes=1")
+    script = tmp_path / "sample_specs.sh"
+    script.write_text(text)
+
+    [work] = import_program_from_script(script, "").processes
+
+    assert (work.computationalSpecs.cpus, work.computationalSpecs.time) == (1, "00:01:00")
+    assert "throttle" not in work.computationalSpecs.model_dump()
