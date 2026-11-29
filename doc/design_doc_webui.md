@@ -1509,7 +1509,10 @@ says:
 | a function in `manual` mode | the same, or `standard` mode when it fits its grammar, which defines the same options |
 | the code in Bash | the same |
 | the code in another language | an external alias of its process file, which runs the same, unless the process has an alias of its own or is a node of a resident program, which keeps its code |
-| the additional methods, the languages of the tasks and of the skip method, the Conda environments and Docker images given as data, the specifications, the descriptions and the sequential processes | the same |
+| the additional methods, the languages of the tasks and of the skip method, the Conda environments and Docker images given as data, the specifications, the descriptions (but for the three cases below) and the sequential processes | the same |
+| a newline in the description of an option | one blank for the newline, the blanks around it and the blank lines after it: the engine prints the lines of the description inside the item of the option, and import joins them to it |
+| blanks and blank lines at the start or the end of the description of the program or of a process | lost |
+| a line of a description that starts like the heading of a process (`## `), or, in the description of a process, like the heading of one of its sections (`### `), or, in that of an option, like the item of an option (``- ` ``) | read as that heading or item: a `## ` line starts a process of that name, which takes the options and sections that follow it, and the rest of the description is lost |
 | the ids | given anew |
 | the positions | laid out again |
 | the label edges | drawn as lines |

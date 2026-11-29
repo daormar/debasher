@@ -34,7 +34,7 @@
 debasher::document_process()
 {
     local desc=$1
-    echo $desc
+    echo "$desc"
 }
 
 ########

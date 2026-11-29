@@ -680,6 +680,27 @@ def test_code_methods_specs_and_texts_survive_the_round_trip(tmp_path):
     _assert_model_round_trip(program, tmp_path)
 
 
+def test_a_description_of_several_lines_survives_the_round_trip(tmp_path):
+    # The engine prints the description of the program and of a process as
+    # it was given; that of an option goes on in the lines after its item,
+    # before its flags, which import joins with a blank
+    work = _process(
+        "work",
+        [_option("-x", dataType="int", commandLine=True, mandatory=True, description="first line\nsecond line")],
+        description="first  line *.txt\nsecond line",
+    )
+    program = _program("rt_newlines", [work], [], description="first line\nsecond line")
+
+    reimported = _generate_and_import(program, str(tmp_path))
+
+    assert reimported.description == "first line\nsecond line"
+    [process] = reimported.processes
+    assert process.description == "first  line *.txt\nsecond line"
+    [option] = process.options
+    assert option.description == "first line second line"
+    assert option.commandLine and option.mandatory
+
+
 def test_sequential_processes_survive_the_round_trip(tmp_path):
     caller = _process(
         "caller",

@@ -329,3 +329,17 @@ EOM
     [[ "${output}" == *'`general`'* ]]
     [[ "${output}" != *"Durability"* ]]
 }
+
+@test "the description of a module is printed as it was given" {
+    # As that of a process: a newline, a run of blanks and a word with a
+    # glob character are kept
+    cd "${BATS_TEST_TMPDIR}"
+    touch a.txt b.txt
+
+    run debasher::document_module "Counts the  lines of *.txt
+files"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "Counts the  lines of *.txt
+files" ]
+}

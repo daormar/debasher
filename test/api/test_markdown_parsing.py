@@ -85,3 +85,19 @@ def test_parse_options_takes_a_type_that_the_model_has_not_as_a_string():
     assert fifo.dataType == "string"
     assert fifo.description == "input fifo from count"
     assert flag.dataType == "None"
+
+
+def test_parse_options_keeps_a_description_of_several_lines_and_the_flags_after_it():
+    # The engine prints a newline of the description as it is, inside the
+    # item, so the flags come after the line that continues it
+    from api.markdown_parsing import parse_options
+
+    [option, other] = parse_options([
+        "- `-x` <string> first line",
+        "second line (command-line,mandatory)",
+        "- `-y` <int> one line",
+    ])
+
+    assert option.description == "first line second line"
+    assert option.commandLine and option.mandatory
+    assert other.label == "-y"

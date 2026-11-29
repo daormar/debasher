@@ -292,3 +292,18 @@ EOF2
     [[ "${output}" == *"#### slurm_sigterm_handler"* ]]
     [[ "${output}" == *'- `proc_post`'* ]]
 }
+
+@test "the description of a process is printed as it was given" {
+    # A newline, a run of blanks and a word with a glob character are
+    # kept: printed as separate words, they would become a blank, and
+    # the names of the files of the current directory
+    cd "${BATS_TEST_TMPDIR}"
+    touch a.txt b.txt
+
+    run debasher::document_process "Counts the  lines of *.txt
+files"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "Counts the  lines of *.txt
+files" ]
+}

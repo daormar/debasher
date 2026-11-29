@@ -541,7 +541,7 @@ LINENO|REPLY|EUID|UID|PPID|BASHPID|SHLVL|HISTCMD|OPTIND|OPTARG|IFS) continue ;;
 debasher::document_module()
 {
     local desc=$1
-    echo $desc
+    echo "$desc"
 }
 
 ########

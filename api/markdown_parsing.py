@@ -164,10 +164,28 @@ def split_markdown_sections(markdown: str) -> dict[str, list[str]]:
     return sections
 
 
+def _join_option_items(lines: list[str]) -> list[str]:
+    """
+    Takes the lines of a section of options; returns one line per item of
+    its list, each line that starts no item joined to the item before it
+    with a blank. Lines before the first item and blank lines are left out.
+    """
+    # The engine prints the description of an option as it was given, so a
+    # description with a newline goes on in the lines after its item, before
+    # the flags that end it
+    items: list[str] = []
+    for line in lines:
+        if _OPTION_LINE_RE.match(line):
+            items.append(line)
+        elif items and line.strip():
+            items[-1] = f"{items[-1].rstrip()} {line.strip()}"
+    return items
+
+
 def parse_options(lines: list[str]) -> list[ProcessInfoOption]:
     options = []
 
-    for line in lines:
+    for line in _join_option_items(lines):
         line_match = _OPTION_LINE_RE.match(line)
         if not line_match:
             continue
