@@ -511,13 +511,14 @@ def test_a_sequential_process_without_code_gets_a_stub_for_reading_environment_v
 _INCREMENT = "increment()\n{\n    echo $(( $1 + 1 ))\n}"
 
 
-def test_the_code_of_a_plain_function_that_aliases_run_is_written_once():
+def test_the_code_of_an_alias_is_never_written():
+    # The engine builds the function of an alias from its target, which the
+    # program or its preamble defines (import moves there a plain function
+    # of the module that an alias runs)
     first = SeqProcess(id="a", name="add_one", code=_INCREMENT, additionalSpecs=SeqAdditionalSpecs(alias="increment"))
-    second = SeqProcess(id="b", name="plus_one", code=_INCREMENT, additionalSpecs=SeqAdditionalSpecs(alias="increment"))
-    script = generate_script(_seq_program([first, second]), skip_redundant_check=True)
+    script = generate_script(_seq_program([first]), skip_redundant_check=True)
 
-    assert script.count("increment()") == 1
-    assert script.index("increment()") < script.index("prog_program()")
+    assert "increment()" not in script
 
 
 def test_the_code_of_an_alias_is_not_written_when_the_target_is_a_process_of_the_program():
@@ -1148,20 +1149,17 @@ def test_an_empty_preamble_asks_the_engine_about_no_process(monkeypatch):
 
 def test_the_module_holds_its_parts_in_the_order_of_its_layout():
     # The header, the preamble, the methods of the module, those of each
-    # process, those of each sequential process, the alias targets and the
-    # program function, in this order
+    # process, those of each sequential process and the program function,
+    # in this order
     worker = _bash_process("worker", description="Works")
-    alias = _bash_process("again", code="helper()\n{\n    :\n}",
-                          additionalSpecs=AdditionalSpecs(force=False, alias="helper"))
     step = SeqProcess(id="s", name="step", code="step()\n{\n    :\n}")
-    program = _seq_program([step], [worker, alias], preamble="MY_PREAMBLE=1", sharedDirs=["shd"],
+    program = _seq_program([step], [worker], preamble="MY_PREAMBLE=1", sharedDirs=["shd"],
                            description="Prog")
 
     script = generate_script(program, skip_redundant_check=True)
 
     marks = ["MY_PREAMBLE=1", "prog_document()", "prog_shared_dirs()", "worker_document()",
-             "worker_explain_opts()", "worker_define_opts()", "worker()", "step()", "helper()",
-             "prog_program()"]
+             "worker_explain_opts()", "worker_define_opts()", "worker()", "step()", "prog_program()"]
     positions = [script.index(f"\n{mark}") for mark in marks]
     assert positions == sorted(positions)
     assert script.splitlines()[0] == script_generation.SCRIPT_HEADER
@@ -1248,14 +1246,3 @@ def test_the_code_is_written_when_the_query_fails(tmp_path):
     script = generate_script(_library_program(tmp_path, [shout], mod_dir=str(tmp_path / "nowhere")))
 
     assert "\nshout()" in script
-
-
-@pytest.mark.skipif(_GET_PROC_INFO is None, reason="debasher_get_proc_info not built: run make")
-def test_an_alias_target_that_a_loaded_module_provides_is_left_out(tmp_path):
-    again = _bash_process("again", code="helper()\n{\n    echo helping\n}",
-                          additionalSpecs=AdditionalSpecs(force=False, alias="helper"))
-
-    script = generate_script(_library_program(tmp_path, [again]))
-
-    assert "\nhelper()" not in script
-    assert "alias=helper" in script

@@ -45,7 +45,7 @@ from .models import (
 )
 from .option_handler_import import ConnectionRef, SharedDirRef, get_verbatim_manual_code, recover_options_handler
 from .resident_import import import_resident_processes
-from .script_generation import SCRIPT_HEADER
+from .script_generation import SCRIPT_HEADER, defines_bash_function, is_provided_by_preamble
 
 # A top-level bash function definition header: "name()", "name ()",
 # "name() {", or the same with a leading "function " keyword, anchored
@@ -713,6 +713,39 @@ def read_preamble_processes(
     return read.processes, read.edges
 
 
+def _move_alias_targets_into_preamble(
+    preamble: str, members: list, debasher_mod_dir: str
+) -> str:
+    """
+    Takes the preamble read from a module, its processes and sequential
+    processes, and the DEBASHER_MOD_DIR; returns the preamble with the code
+    of each plain function that an alias runs and that the module itself
+    defines, once. Such an alias is left without code of its own.
+    """
+    # The engine reports, as the code of an alias, that of the function it
+    # runs (see "Code that a loaded module already provides"). For a function that is not a process of
+    # the program, that copy would be the only one in the model, held by
+    # every alias of it; the preamble holds it once, by name
+    own_names = {member.name for member in members}
+    moved: set[str] = set()
+    for member in members:
+        target = member.additionalSpecs.alias
+        if not target or member.additionalSpecs.externalAlias or target in own_names:
+            continue
+        if member.language != "bash" or not defines_bash_function(member.code, target):
+            continue
+        code, member.code = member.code, ""
+        # A function that a module of the preamble defines identically
+        # comes with that module; one that it defines otherwise is written,
+        # since in the module its own definition, loaded later, was the one
+        # that ran
+        if target in moved or is_provided_by_preamble(target, "bash", code, preamble, debasher_mod_dir):
+            continue
+        moved.add(target)
+        preamble = f"{preamble.rstrip()}\n\n{code}" if preamble.strip() else code
+    return preamble
+
+
 def import_program_from_script(script_path: Path, debasher_mod_dir: str = "") -> Program:
     """
     Takes the path of a DeBasher script and the DEBASHER_MOD_DIR to run
@@ -731,6 +764,9 @@ def import_program_from_script(script_path: Path, debasher_mod_dir: str = "") ->
     """
     read = _describe_module(script_path, debasher_mod_dir)
     processes, edges = read.processes, read.edges
+    preamble = _move_alias_targets_into_preamble(
+        _extract_preamble(script_path), [*processes, *read.seq_processes], debasher_mod_dir
+    )
     if read.program_type == "resident":
         # Turns the processes into nodes and removes the Supervisor wiring,
         # or refuses the program (see resident_import.py).
@@ -742,7 +778,7 @@ def import_program_from_script(script_path: Path, debasher_mod_dir: str = "") ->
         programType=read.program_type,
         durability=read.durability,
         description=read.description,
-        preamble=_extract_preamble(script_path),
+        preamble=preamble,
         # Kept so that the program still finds its modules afterwards (when
         # it runs, or when the info of a process is read from its preamble)
         envVars={"DEBASHER_MOD_DIR": debasher_mod_dir} if debasher_mod_dir else {},

@@ -677,3 +677,57 @@ def test_a_shared_directory_that_the_engine_does_not_confirm_is_kept_as_written(
     assert (option.channel, option.value) == ("shared_dir", value)
     script = generate_script(program, skip_redundant_check=True)
     assert f'debasher::define_opt_from_shared_dir "-out-d" "{value}" optlist' in script
+
+
+
+# --- The plain functions that aliases run ---------------------------------
+
+_ALIAS_TARGETS_MODULE = """\
+{preamble}
+helper()
+{{
+    # A comment of the author
+    echo helping
+}}
+
+again_explain_opts()
+{{
+    :
+}}
+
+more_explain_opts()
+{{
+    :
+}}
+
+aliases_program()
+{{
+    add_debasher_process "again" "cpus=1 mem=32 time=00:01:00" "alias=helper"
+    add_debasher_process "more" "cpus=1 mem=32 time=00:01:00" "alias=helper"
+}}
+"""
+
+
+def test_a_plain_function_that_aliases_run_goes_into_the_preamble_once(tmp_path):
+    # So that the model holds it once, by name, and no alias keeps a copy
+    script = tmp_path / "aliases.sh"
+    script.write_text(_ALIAS_TARGETS_MODULE.format(preamble="MY_VAR=1"))
+
+    program = import_program_from_script(script, "")
+
+    assert program.preamble.count("helper()") == 1
+    assert program.preamble.startswith("MY_VAR=1\n\nhelper()\n{\n    # A comment of the author")
+    assert [p.code for p in program.processes] == ["", ""]
+
+
+def test_a_plain_function_that_a_loaded_module_provides_stays_in_that_module(tmp_path):
+    (tmp_path / "libhelp.sh").write_text("helper()\n{\n    echo helping\n}\n")
+    script = tmp_path / "aliases.sh"
+    text = _ALIAS_TARGETS_MODULE.format(preamble='load_debasher_module "libhelp"')
+    # The module loads the function instead of defining it
+    script.write_text(text[: text.index("helper()")] + text[text.index("again_explain_opts"):])
+
+    program = import_program_from_script(script, str(tmp_path))
+
+    assert program.preamble == 'load_debasher_module "libhelp"'
+    assert [p.code for p in program.processes] == ["", ""]

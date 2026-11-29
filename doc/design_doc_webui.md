@@ -183,7 +183,9 @@ refer to it.
   definitions"). A count source option is a count source of the first kind.
 - **preamble**: Bash code that the generated module carries verbatim before its
   own functions, typically the `load_debasher_module` lines of the modules it
-  builds on.
+  builds on, and the plain functions of an imported module that its aliases
+  run, which import moves there (see "Code that a loaded module already
+  provides").
 - **step**: as defined in the design of the engine.
 - **sequential process**: as defined in the design of the engine. In the web UI,
   an element of `Program.seqProcesses` (`SeqProcess`), not a process of the
@@ -1079,7 +1081,8 @@ change into the program is to import the script.
 The generated module holds, in this order:
 
 1. The header line, then the preamble, as it is, which loads the modules that
-   the program builds on, those of its groups included (see "Groups").
+   the program builds on, those of its groups included (see "Groups"), and
+   holds the functions that an alias runs and no process defines.
 2. `<name>_document`, with the program's description, `<name>_shared_dirs`,
    with one `define_shared_dir` per shared directory, and, for a resident
    program, `<name>_program_type` (see "The program model of a resident
@@ -1099,9 +1102,7 @@ The generated module holds, in this order:
      Conda environments and the Docker images, data.
 4. For each sequential process, its `_document` function and its code (see
    "Generating and importing a sequential process").
-5. The code of each function that an alias runs and that nothing else in the
-   program writes (see "Code that a loaded module already provides").
-6. `<name>_program`, with one `add_debasher_process` per process, carrying its
+5. `<name>_program`, with one `add_debasher_process` per process, carrying its
    computational specifications (`cpus=... mem=... time=...`, with the default
    specifications for those of the three that the process does not give, since
    the engine requires them) and its additional specifications
@@ -1280,8 +1281,8 @@ If both exist and are equal, the generated module leaves the code out and relies
 on the loaded module. If either query fails, it writes the code: the check can
 only save a duplicate, never lose code. With an empty preamble, which provides
 nothing, no query is made. Otherwise the check costs one or two runs of
-`debasher_get_proc_info` for each process or sequential process with Bash code
-and each alias target, one after another, on every save, including the one that
+`debasher_get_proc_info` for each process or sequential process with Bash code,
+one after another, on every save, including the one that
 comes before a run, a validation, a check of the program options and a run of
 the business tests: a limit, since one query for all the names would take a
 change of the tool. The query of the environment variables of a program skips
@@ -1289,17 +1290,26 @@ the check (see "Environment variables of a program"). A process with an `alias`
 or an `ext_alias` gets no code of its own, since the engine builds its function
 from the aliased one.
 
-Import keeps, as the code of an `alias` (not an `ext_alias`), the code of the
-function it runs, since that is the implementation that the engine reports for
-it. When that function is a plain function of the imported module, neither a
-process nor a sequential process, this code is the only copy of it in the
-program, and a module without it would leave the alias with nothing to run.
-Script generation therefore writes it, once for each function, when the function
-is not a process or a sequential process of the program, when the code of the
-alias is Bash that defines a function of that name, and when no module of the
-preamble already defines the same function, by the comparison above. The code of
-an alias created in the web UI holds whatever the user left there, which
-normally does not define the function it runs, and so is not written.
+The engine reports, as the code of an `alias` (not an `ext_alias`), the code of
+the function it runs, with the helpers of the same file that it calls (see "What
+the engine reports"). When that function is a plain function of the imported
+module, neither a process nor a sequential process, the model has no process to
+hold it, and every alias of it would hold a copy. Import moves that code, Bash
+that defines a function of the name of the target, into the preamble instead,
+once, with its comments and its helpers, unless a module of the preamble already
+defines the same function, by the comparison above, which costs one or two runs
+of `debasher_get_proc_info` for each such function; the aliases keep no code of
+their own. The preamble is then the one place where the function is written,
+read and edited, as for a function of a library, and the generated module
+defines it before the program function adds the aliases. A function that a
+module of the preamble defines otherwise goes into the preamble too, after the
+loads, since in the imported module its own definition, loaded later, was the
+one that ran.
+
+Since import reads as the preamble the text before the first function, what the
+user writes in the preamble after such a function is not read back when the
+generated module is imported again: a limit, which holds for any function
+written in the preamble.
 
 ## What script generation refuses
 
@@ -1511,7 +1521,9 @@ With the processes read, import assembles the program:
   option names one, and left empty otherwise.
 - **Preamble.** The module documentation has no notion of a preamble, so
   import takes the text of the module before its first function definition,
-  leaving out the header line of a generated script.
+  leaving out the header line of a generated script. It then appends to it,
+  once, each plain function of the module that an alias runs (see "Code that a
+  loaded module already provides").
 - **Specifications.** They come from the module documentation. The engine
   attributes that the model does not hold (`nodes`, `account`, `partition`,
   `throttle`) are dropped.
@@ -1543,10 +1555,11 @@ says:
 
 | What the program holds | After the round trip |
 |------------|----------------|
-| the name, the description, the preamble, the shared directories, the program type and the durability mode | the same |
+| the name, the description, the shared directories, the program type and the durability mode | the same |
+| the preamble | the same, up to its first function definition; a function of the preamble that an alias runs comes back, and the rest of the preamble after a function is lost (see "Code that a loaded module already provides") |
 | the processes, their options with their values, subpaths, option channels and flags, the connections and the modes | the same, in an order of the processes and of their options that follows the module documentation |
 | a function in `manual` mode | the same, or `standard` mode when it fits its grammar, which defines the same options |
-| the code in Bash | the same |
+| the code in Bash | the same, but for an alias, which comes back with no code of its own, or with that of its target when the target is a process of the program |
 | the code in another language | an external alias of its process file, which runs the same, unless the process has an alias of its own or is a node of a resident program, which keeps its code |
 | the additional methods, the languages of the tasks and of the skip method, the Conda environments and Docker images given as data, the specifications, the descriptions (but for the three cases below) and the sequential processes | the same |
 | a newline in the description of an option | one blank for the newline, the blanks around it and the blank lines after it: the engine prints the lines of the description inside the item of the option, and import joins them to it |
@@ -1575,7 +1588,7 @@ back with the same behavior, written the way script generation writes it:
 | the `_program_type` function | the same type and durability mode, written by script generation (see "Script generation and import of a resident program") |
 | code in another language held in a heredoc | the code of the process in its language, which script generation writes as an external alias of its process file (see "The process files"), and import gives back as a script file; the round trip takes it for the same process |
 | the dependency types of `_define_opt_deps` and the termination handler `_slurm_sigterm_handler`, which the module documentation shows | lost |
-| code after the first function of the module that belongs to no process or sequential process, but for a Bash function that an alias runs (see "Code that a loaded module already provides") | lost |
+| code after the first function of the module that belongs to no process or sequential process, but for a Bash function that an alias runs, which import moves into the preamble (see "Code that a loaded module already provides") | lost |
 | an option explained with a type for which the model has no data type, such as `<fifo>` | an option with a value, of data type `string`; an option explained with `explain_flag`, or with a type that is not one word in angle brackets, comes back as a flag |
 | a shared directory named through a variable that the engine resolves to a declared directory | the name of that directory |
 | the specifications that the model does not hold | lost |

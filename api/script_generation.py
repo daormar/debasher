@@ -1342,7 +1342,7 @@ def _refuse_module_method_names(program: Program) -> None:
             )
 
 
-def _defines_bash_function(code: str, name: str) -> bool:
+def defines_bash_function(code: str, name: str) -> bool:
     """Takes Bash code and a function name; returns whether the code defines
     a function of that name, in either form that Bash accepts ("name()" or
     "function name")."""
@@ -1352,41 +1352,9 @@ def _defines_bash_function(code: str, name: str) -> bool:
     return re.search(pattern, code, re.MULTILINE) is not None
 
 
-def _collect_alias_target_codes(program: Program) -> dict[str, str]:
-    """
-    Takes a program; returns, keyed by target name, the code to write for
-    each alias target that is not a process or a sequential process of the
-    program: the Bash code of an alias of it that defines a function of
-    the target's name, one copy per target.
-    """
-    # The engine builds the function of an alias from its target, so no
-    # code is written for the alias itself; but import keeps, as the code
-    # of an alias, that of its target (see "What the engine reports" in
-    # doc/design_doc_webui.md). When the target is a plain function of the
-    # imported module, that code is its only copy, and leaving it out
-    # would leave the alias with nothing to run
-    own_names = {member.name for member in [*program.processes, *program.seqProcesses]}
-    codes: dict[str, str] = {}
-    for member in [*program.processes, *program.seqProcesses]:
-        target = member.additionalSpecs.alias
-        if not target or member.additionalSpecs.externalAlias:
-            continue
-        # A target that the program writes itself needs no copy, and the
-        # first copy of a target is the one kept
-        if target in own_names or target in codes:
-            continue
-        # The code of an alias created in the web UI is whatever the user
-        # left there, which normally defines no function of the target's
-        # name, and is then not written
-        if member.language == "bash" and _defines_bash_function(member.code, target):
-            codes[target] = member.code
-    return codes
-
-
 def _build_script(
     program: Program,
     provided_processes: frozenset[str] = frozenset(),
-    alias_target_codes: dict[str, str] | None = None,
 ) -> str:
     """
     Build the <program.name>.sh contents, omitting the exec function
@@ -1459,12 +1427,6 @@ def _build_script(
             if exec_func_lines:
                 lines.extend(exec_func_lines)
                 lines.extend(["", ""])
-
-    # Add the functions that aliases run and nothing else in the program
-    # writes (see _collect_alias_target_codes)
-    for code in (alias_target_codes or {}).values():
-        lines.append(code)
-        lines.extend(["", ""])
 
     # Add program function
     lines.extend(_add_program_function(program))
@@ -1594,73 +1556,47 @@ def get_all_envvars(program: Program) -> dict[str, str]:
     return parse_all_envvars_markdown(markdown)
 
 
+def is_provided_by_preamble(name: str, language: str, code: str, preamble: str, debasher_mod_dir: str) -> bool:
+    """
+    Takes the name, the language and the code of a function, a preamble
+    and the DEBASHER_MOD_DIR; returns whether a module that the preamble
+    loads, or the preamble itself, already defines that function
+    identically. A check that fails counts as not provided, so that the
+    caller keeps the code: it can only keep a duplicate, never lose code.
+    """
+    # debasher_get_proc_info, unlike debasher_doc_mod, never runs the
+    # "_program" function of the script nor registers anything through
+    # add_debasher_process, so it cannot fail because another process has
+    # no code of its own: it looks only at the name it is asked about (see
+    # run_get_proc_info)
+    try:
+        provided = _get_module_provided_code(name, preamble, debasher_mod_dir)
+        if not provided:
+            return False
+        # Both in the printed form of debasher_get_proc_info, so that the
+        # comments and the layout of the code do not count
+        return provided == _canonicalize_own_code(name, language, code, debasher_mod_dir)
+    except RuntimeError:
+        return False
+
+
 def _find_processes_provided_by_preamble(program: Program) -> frozenset[str]:
     """
     Takes a program; returns the names of its processes and sequential
     processes whose code a module that the preamble loads already
     defines, identically, so that writing it again would only duplicate
-    the same Bash function. A process whose check fails is not in the
-    result.
+    the same Bash function.
     """
     debasher_mod_dir = program.envVars.get("DEBASHER_MOD_DIR", "")
-    redundant: set[str] = set()
-
+    provided: set[str] = set()
     # A sequential process has its code written like that of a process, so
     # a loaded module may provide it too
     for process in [*program.processes, *program.seqProcesses]:
-        # An alias/external alias process embeds no code of its own (see
-        # _add_exec_func), so there's nothing here to compare.
-        if process.additionalSpecs.alias or process.additionalSpecs.externalAlias:
+        # An alias embeds no code of its own (see _add_exec_func)
+        if process.additionalSpecs.alias or process.additionalSpecs.externalAlias or not process.code:
             continue
-        if not process.code:
-            continue
-        # debasher_get_proc_info, unlike debasher_doc_mod, never runs the
-        # "_program" function of the script nor registers anything through
-        # add_debasher_process, so it cannot fail because another process
-        # has no code of its own: it looks only at the name it is asked
-        # about (see run_get_proc_info). Each check is independent, and one
-        # that fails (tool missing, timeout, code that does not source
-        # cleanly) leaves only that process embedded
-        try:
-            module_code = _get_module_provided_code(process.name, program.preamble, debasher_mod_dir)
-            if not module_code:
-                continue
-            own_code = _canonicalize_own_code(process.name, process.language, process.code, debasher_mod_dir)
-        except RuntimeError:
-            continue
-        # Redundant when the same non-empty code is reported for the bare
-        # preamble and for the code of the process alone
-        if module_code == own_code:
-            redundant.add(process.name)
-
-    return frozenset(redundant)
-
-
-def _find_module_provided_alias_targets(program: Program, alias_target_codes: dict[str, str]) -> frozenset[str]:
-    """
-    The alias targets of `alias_target_codes` that a module the preamble
-    loads already defines, identically, whose code script generation
-    leaves out as it leaves out that of a process (see
-    _find_processes_provided_by_preamble). A target that the preamble defines
-    differently is written, since in the imported module its own
-    definition, loaded later, was the one that ran. A check that fails
-    counts as not provided, so that the code is written: it can only save
-    a duplicate, never lose code.
-    """
-    if not alias_target_codes:
-        return frozenset()
-    debasher_mod_dir = program.envVars.get("DEBASHER_MOD_DIR", "")
-    provided: set[str] = set()
-    for target, code in alias_target_codes.items():
-        try:
-            module_code = _get_module_provided_code(target, program.preamble, debasher_mod_dir)
-            if not module_code:
-                continue
-            own_code = _canonicalize_own_code(target, "bash", code, debasher_mod_dir)
-        except RuntimeError:
-            continue
-        if module_code == own_code:
-            provided.add(target)
+        if is_provided_by_preamble(process.name, process.language, process.code, program.preamble, debasher_mod_dir):
+            provided.add(process.name)
     return frozenset(provided)
 
 
@@ -1712,9 +1648,9 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
     """
     Takes a program and whether to skip the check of code that a module of
     the preamble already provides; returns the contents of its
-    <program.name>.sh module. The code of a process, or of an alias
-    target, that a module of the preamble defines identically is left out,
-    unless `skip_redundant_check` is set. Raises ValueError for a program
+    <program.name>.sh module. The code of a process that a module of the
+    preamble defines identically is left out, unless `skip_redundant_check`
+    is set. Raises ValueError for a program
     that the module could not express or that the engine would refuse.
     """
     # Refuse what the engine would not take; each option is checked later,
@@ -1734,12 +1670,4 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
     # and the engine is not asked about each process
     check_provided = not skip_redundant_check and bool(program.preamble.strip())
     provided_processes = _find_processes_provided_by_preamble(program) if check_provided else frozenset()
-    alias_target_codes = _collect_alias_target_codes(program)
-    # Whether a module of the preamble already provides an alias target is
-    # checked apart from the codes found, like the code of a process
-    if check_provided:
-        provided = _find_module_provided_alias_targets(program, alias_target_codes)
-        alias_target_codes = {
-            target: code for target, code in alias_target_codes.items() if target not in provided
-        }
-    return _build_script(program, provided_processes=provided_processes, alias_target_codes=alias_target_codes)
+    return _build_script(program, provided_processes=provided_processes)
