@@ -113,12 +113,16 @@ class SharedDirRef:
 
 
 @dataclass
-class OptionHandlerResult:
-    handler: OptionsHandler
+class _OptionFacts:
+    """
+    What the option definition functions of a process say of its options,
+    whatever the mode of its options handler, by option label.
+    """
+
     # Option label -> literal/expression value text, recovered only for
     # "standard"/"generator" modes (raw, unevaluated, codegen re-embeds
     # it as-is).
-    option_values: dict[str, str] = field(default_factory=dict)
+    values: dict[str, str] = field(default_factory=dict)
     connections: list[ConnectionRef] = field(default_factory=list)
     # Labels defined via define_value_desc_opt/define_fifo_opt[_generator]:
     # program_import.py sets their option's channel ("value_desc"/
@@ -135,18 +139,11 @@ class OptionHandlerResult:
     # `mirror` from this. Recovered the same way as fifo_labels itself
     # (best-effort in "manual" mode, exact otherwise).
     mirrored_fifo_labels: set[str] = field(default_factory=set)
-    # The fifo tag of each fifo whose define_fifo_opt[_generator] call
-    # carried one as its last token ("external" or "control", see
-    # script_generation.py's _get_fifo_tag_flag), by option label: that of a
-    # fanout family for a call in one of its blocks. Scanned from the source
-    # in every mode (see scan_fifo_tags), since a tag says nothing about the
-    # shape of the function.
-    fifo_tags: dict[str, str] = field(default_factory=dict)
     # Labels defined via define_procspec_opt: program_import.py sets
     # their option's fromProcessSpec (not channel, see
     # ProgramOption.fromProcessSpec's own docstring for why) from these.
     # Additive, like shared_dir_refs below: a matched label also keeps
-    # its ordinary option_values[label] entry, holding the spec
+    # its ordinary values[label] entry, holding the spec
     # attribute's name itself (e.g. "cpus") rather than its runtime
     # value, which only the process_spec the engine passes in at
     # schedule time can resolve.
@@ -168,7 +165,7 @@ class OptionHandlerResult:
     fanout_count_processes: dict[str, str] = field(default_factory=dict)
     # Option label -> SharedDirRef, for every define_opt_from_shared_dir
     # call (see the dispatch in _parse_primitive_calls). A matched label
-    # also keeps an ordinary option_values[label] entry, which
+    # also keeps an ordinary values[label] entry, which
     # program_import.py replaces with the directory, or with the reference
     # as written when the engine does not confirm it.
     shared_dir_refs: dict[str, SharedDirRef] = field(default_factory=dict)
@@ -179,6 +176,22 @@ class OptionHandlerResult:
     # define_opt_from_process_outdir call gives with --subdir, as written
     # (a Bash word, carried through unevaluated, like a value).
     subpaths: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class OptionHandlerResult:
+    """The options handler recovered from the option definition functions
+    of a process, with what they say of its options."""
+
+    handler: OptionsHandler
+    facts: _OptionFacts = field(default_factory=_OptionFacts)
+    # The fifo tag of each fifo whose define_fifo_opt[_generator] call
+    # carried one as its last token ("external" or "control", see
+    # script_generation.py's _get_fifo_tag_flag), by option label: that of a
+    # fanout family for a call in one of its blocks. Scanned from the source
+    # in every mode (see scan_fifo_tags), since a tag says nothing about the
+    # shape of the function.
+    fifo_tags: dict[str, str] = field(default_factory=dict)
 
 
 _HEADER_BOILERPLATE_RES = [
@@ -568,39 +581,17 @@ def _try_parse_fanout_block(
 
 
 @dataclass
-class _OptionFacts:
-    """
-    What parsing a function body learns of the options of a process: the
-    part of OptionHandlerResult that does not depend on the mode of the
-    options handler (see _make_handler_result), with the same meaning for each field.
-    """
-
-    values: dict[str, str] = field(default_factory=dict)
-    connections: list[ConnectionRef] = field(default_factory=list)
-    value_descriptor_labels: set[str] = field(default_factory=set)
-    fifo_labels: set[str] = field(default_factory=set)
-    mirrored_fifo_labels: set[str] = field(default_factory=set)
-    procspec_labels: set[str] = field(default_factory=set)
-    fanout_count_source_labels: dict[str, str] = field(default_factory=dict)
-    fanout_count_processes: dict[str, str] = field(default_factory=dict)
-    shared_dir_refs: dict[str, SharedDirRef] = field(default_factory=dict)
-    process_outdir_labels: set[str] = field(default_factory=set)
-    subpaths: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass
 class _ParseState:
     """What _parse_primitive_calls keeps while it goes through a body: the
-    facts it has learned, and the locals it can chase an expression
-    through (see _chase_local_value)."""
+    facts it has learned, the locals it can chase an expression through
+    (see _chase_local_value), and whether a member of a fanout family may
+    be read (a fixed option of the parse, which only _record_connection
+    reads)."""
 
     facts: _OptionFacts
     locals_table: dict[str, str]
     known_local_names: set[str]
     allow_fanout_consumer: bool
-    # The subpath given with --subdir to the call being recorded, if any
-    # (see _strip_trailing_flags)
-    subpath: str | None = None
 
     def chase(self, text: str) -> tuple[str, bool]:
         return _chase_local_value(text, self.locals_table, self.known_local_names)
@@ -646,23 +637,31 @@ def _record_fanout_block(state: _ParseState, fanout_match) -> None:
             state.facts.fifo_labels.add(fanout_label)
 
 
-def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, bool, str | None]:
+@dataclass(frozen=True)
+class _TrailingFlags:
+    """The flags that end a call: "--mirror" of a FIFO, and the subpath given
+    with "--subdir" to a shared or task subdirectory."""
+
+    mirror: bool = False
+    subpath: str | None = None
+
+
+def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, _TrailingFlags]:
     """
-    Takes the name of a call and its tokens; returns (its positional
-    tokens, whether it carries "--mirror", the subpath it gives with
-    "--subdir" or None).
+    Takes the name of a call and its tokens; returns its positional tokens
+    and the flags that end it.
     """
     # A define_opt_from_shared_dir or define_opt_from_process_outdir call
     # may end with "--subdir <subpath>"
     if func in ("define_opt_from_shared_dir", "define_opt_from_process_outdir"):
         if len(tokens) >= 2 and tokens[-2] == ("--subdir", False):
-            return tokens[:-2], False, tokens[-1][0]
-        return tokens, False, None
+            return tokens[:-2], _TrailingFlags(subpath=tokens[-1][0])
+        return tokens, _TrailingFlags()
     # A define_fifo_opt[_generator] call may end with "--mirror" (see
     # script_generation.py's _write_option_definition_lines), or with a fifo tag
     # in the same place (see scan_fifo_tags, which recovers it)
     tokens, mirrored = _strip_trailing_fifo_flags(func, tokens)
-    return tokens, mirrored, None
+    return tokens, _TrailingFlags(mirror=mirrored)
 
 
 def _strip_trailing_fifo_flags(func: str, tokens: list) -> tuple[list, bool]:
@@ -685,7 +684,7 @@ def _strip_trailing_fifo_flags(func: str, tokens: list) -> tuple[list, bool]:
 # outside the grammar after all.
 
 
-def _record_connection(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_connection(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     label, proc, opt = tokens[0], tokens[1], tokens[-2]
     opt_ok = opt[1]
     fanout_consumer_base = None
@@ -715,7 +714,7 @@ def _record_connection(state: _ParseState, func: str, tokens: list, mirrored: bo
     return True
 
 
-def _record_literal(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_literal(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     # define_infile_opt (define_indir_opt) is define_opt for an input file
     # (directory), whose value the engine resolves against the module's
     # directory; script_generation.py writes it for every "file"-typed
@@ -731,7 +730,7 @@ def _record_literal(state: _ParseState, func: str, tokens: list, mirrored: bool)
     return True
 
 
-def _record_shared_dir(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_shared_dir(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     label, shdirname = tokens[0], tokens[1]
     if not label[1]:
         return False
@@ -740,14 +739,14 @@ def _record_shared_dir(state: _ParseState, func: str, tokens: list, mirrored: bo
     # OptionHandlerResult.shared_dir_refs), until program_import.py puts
     # the option on "shared_dir"
     value = f'$(debasher::get_absolute_shdirname "{shdirname[0]}")'
-    if state.subpath:
-        state.facts.subpaths[label[0]] = state.subpath
-        value = f"{value}/{state.subpath}"
+    if flags.subpath:
+        state.facts.subpaths[label[0]] = flags.subpath
+        value = f"{value}/{flags.subpath}"
     state.facts.values[label[0]] = value
     return True
 
 
-def _record_process_outdir(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_process_outdir(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     # The process output directory, or a task subdirectory of it: nothing
     # to capture but the label and the subpath, its option gets channel
     # "process_outdir" (see program_import.py).
@@ -755,12 +754,12 @@ def _record_process_outdir(state: _ParseState, func: str, tokens: list, mirrored
     if not label[1]:
         return False
     state.facts.process_outdir_labels.add(label[0])
-    if state.subpath:
-        state.facts.subpaths[label[0]] = state.subpath
+    if flags.subpath:
+        state.facts.subpaths[label[0]] = flags.subpath
     return True
 
 
-def _record_value_desc(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_value_desc(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     # Its value is an engine-synthesized descriptor for the process's own
     # output, consumed elsewhere via define_opt_from_proc_out: nothing to
     # capture but the label, so its option gets channel "value_desc"
@@ -772,7 +771,7 @@ def _record_value_desc(state: _ParseState, func: str, tokens: list, mirrored: bo
     return True
 
 
-def _record_fifo(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_fifo(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     # Unlike define_value_desc_opt, the fifo name IS a real, user-chosen
     # value (not engine-synthesized), kept the same way as a plain
     # define_opt's value, alongside marking the option's channel as "fifo".
@@ -784,12 +783,12 @@ def _record_fifo(state: _ParseState, func: str, tokens: list, mirrored: bool) ->
         return False
     state.facts.values[label[0]] = value_text
     state.facts.fifo_labels.add(label[0])
-    if mirrored:
+    if flags.mirror:
         state.facts.mirrored_fifo_labels.add(label[0])
     return True
 
 
-def _record_procspec(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_procspec(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     # <process_spec> <label> <specname> <optlist>. specname isn't chased
     # through locals (unlike define_opt/define_fifo_opt's value):
     # script_generation.py always regenerates it as a literal, never a
@@ -802,11 +801,11 @@ def _record_procspec(state: _ParseState, func: str, tokens: list, mirrored: bool
     return True
 
 
-def _record_flag(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_flag(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     return tokens[0][1]
 
 
-def _record_cmdline(state: _ParseState, func: str, tokens: list, mirrored: bool) -> bool:
+def _record_cmdline(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     # The seven define_cmdline_* variants: <cmdline_ref> <label> <optlist>.
     return tokens[1][1]
 
@@ -835,19 +834,18 @@ def _parse_primitive_calls(
     initial_known_local_names: set[str] | None = None,
 ) -> _OptionFacts | None:
     """
-    Takes a function body and what it may hold beyond the flat calls that
-    define options: fanout-family blocks (`allow_fanout_blocks`, see
-    _try_parse_fanout_block), a define_opt_from_proc_out whose option is
-    "<base>${task_idx}", read as a connection to the "<base>-ith" fanout
-    family of a "standard" process (`allow_fanout_consumer`), and the
-    locals declared before the body (`initial_locals`,
-    `initial_known_local_names`). Returns what the body says of the
-    options, or None when it holds something outside the grammar of those
-    calls (control flow, a computed call target, an unsupported call).
+    Takes the lines of a body that defines options and what it may hold
+    besides its calls (fanout blocks, a read of a member of a family, the
+    locals declared before it); returns what the body says of the options,
+    or None when it holds something outside the grammar.
     """
     # One grammar for every body that defines options (a standard
-    # _define_opts, the loop of an array-mode one, a _generate_opts):
-    # they all share the same calls
+    # _define_opts, the loop of an array-mode one, a _generate_opts): one
+    # state for the whole body, filled by the recorder of each call.
+    # allow_fanout_consumer lets a define_opt_from_proc_out of
+    # "<base>${task_idx}" read the member of the "<base>-ith" family of a
+    # "standard" process; the initial locals are those that the code
+    # before an array loop declares
     state = _ParseState(
         facts=_OptionFacts(),
         locals_table=dict(initial_locals) if initial_locals else {},
@@ -859,10 +857,13 @@ def _parse_primitive_calls(
     while i < len(body):
         line = body[i]
 
+        # Blank lines, comments and the fixed header and footer say nothing
         if _is_skipped_line(line):
             i += 1
             continue
 
+        # A fanout family takes several lines (its count and its loop), only
+        # in a "standard" _define_opts
         if allow_fanout_blocks:
             fanout_match = _try_parse_fanout_block(body, i)
             if fanout_match is not None:
@@ -870,27 +871,30 @@ def _parse_primitive_calls(
                 i += fanout_match[0]
                 continue
 
+        # A local is kept for the values of the calls after it
         if _record_local(state, line):
             i += 1
             continue
 
+        # Anything else has to be a call of the grammar: control flow, a
+        # computed call target or another statement sends the body to manual
         call_match = _DEFINE_OPTS_CALL_RE.match(line)
         if not call_match:
-            # Control flow (if/for/while/case/...), a computed call target,
-            # or any other statement outside the known grammar.
             return None
 
+        # The trailing flags are taken apart before the positional arguments
+        # are counted, and the recorder of the call writes what it says, or
+        # refuses it
         func = call_match.group("func")
-        # The trailing flags go before the exact count of positional
-        # arguments is checked
-        tokens, mirrored, state.subpath = _strip_trailing_flags(func, _tokenize(call_match.group("args") or ""))
+        tokens, flags = _strip_trailing_flags(func, _tokenize(call_match.group("args") or ""))
         if len(tokens) != _CALL_TOKEN_COUNTS[func]:
             return None
-        if not _CALL_RECORDERS.get(func, _record_cmdline)(state, func, tokens, mirrored):
+        if not _CALL_RECORDERS.get(func, _record_cmdline)(state, func, tokens, flags):
             return None
 
         i += 1
 
+    # Every line fitted the grammar
     return state.facts
 
 
@@ -1290,23 +1294,10 @@ def recover_options_handler(
 
 
 def _make_handler_result(handler: OptionsHandler, facts: _OptionFacts | None = None) -> OptionHandlerResult:
-    """The result of recovering an options handler, with the facts learned
-    of its options, none for a handler whose options are unknown."""
-    facts = facts or _OptionFacts()
-    return OptionHandlerResult(
-        handler=handler,
-        option_values=facts.values,
-        connections=facts.connections,
-        value_descriptor_labels=facts.value_descriptor_labels,
-        fifo_labels=facts.fifo_labels,
-        mirrored_fifo_labels=facts.mirrored_fifo_labels,
-        procspec_labels=facts.procspec_labels,
-        fanout_count_source_labels=facts.fanout_count_source_labels,
-        fanout_count_processes=facts.fanout_count_processes,
-        shared_dir_refs=facts.shared_dir_refs,
-        process_outdir_labels=facts.process_outdir_labels,
-        subpaths=facts.subpaths,
-    )
+    """Takes an options handler and the facts learned of its options, none
+    for a handler whose options are unknown; returns the result of its
+    recovery."""
+    return OptionHandlerResult(handler=handler, facts=facts or _OptionFacts())
 
 
 def _scan_facts(source: str) -> _OptionFacts:

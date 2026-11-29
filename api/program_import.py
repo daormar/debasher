@@ -564,7 +564,7 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
 
         result = recover_options_handler(info.optionHandler, script_path, debasher_mod_dir)
         for option in options:
-            value = result.option_values.get(option.label)
+            value = result.facts.values.get(option.label)
             if value is not None:
                 option.value = value
             # channel is independent of dataType (see models.py): a
@@ -576,11 +576,11 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
             # than a plain connection (see debasher_cycle_trigger_
             # interactive.sh's worker, whose "-threshold" is an input
             # fifo that something outside the program writes).
-            if option.direction == "output" and option.label in result.value_descriptor_labels:
+            if option.direction == "output" and option.label in result.facts.value_descriptor_labels:
                 option.channel = "value_desc"
-            if option.label in result.fifo_labels:
+            if option.label in result.facts.fifo_labels:
                 option.channel = "fifo"
-            if option.label in result.mirrored_fifo_labels:
+            if option.label in result.facts.mirrored_fifo_labels:
                 option.mirror = True
             # The fifo tag of a resident program ("external" or "control"),
             # written where a general program writes --mirror.
@@ -590,22 +590,22 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
             # process-spec-sourced option is an ordinary literal once
             # resolved, this only flags where the value in `option.value`
             # (the spec attribute's name, e.g. "cpus") came from.
-            if option.label in result.procspec_labels:
+            if option.label in result.facts.procspec_labels:
                 option.fromProcessSpec = True
             # The process output directory is what the process produces
-            if option.direction == "output" and option.label in result.process_outdir_labels:
+            if option.direction == "output" and option.label in result.facts.process_outdir_labels:
                 option.channel = "process_outdir"
                 option.value = ""
             # The subpath of a shared or task subdirectory, which stays on
             # the two channels of a directory (see below)
-            option.subpath = result.subpaths.get(option.label, "")
+            option.subpath = result.facts.subpaths.get(option.label, "")
 
         # Resolve each recovered fanout family's count-source label (see
         # OptionHandlerResult.fanout_count_source_labels) into the
         # actual sibling ProgramOption's id, now that both have real
         # ones: mirrors OptionEditor.tsx's own dropdown, which stores
         # the same kind of same-process option reference.
-        for fanout_label, count_source_label in result.fanout_count_source_labels.items():
+        for fanout_label, count_source_label in result.facts.fanout_count_source_labels.items():
             fanout_option = next((option for option in options if option.label == fanout_label), None)
             count_source_option = next((option for option in options if option.label == count_source_label), None)
             if fanout_option is not None and count_source_option is not None:
@@ -613,11 +613,11 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
 
         pending_count_processes.extend(
             (process_name, fanout_label, count_process)
-            for fanout_label, count_process in result.fanout_count_processes.items()
+            for fanout_label, count_process in result.facts.fanout_count_processes.items()
         )
-        pending_connections.extend((process_name, connection) for connection in result.connections)
+        pending_connections.extend((process_name, connection) for connection in result.facts.connections)
         pending_shared_dir_refs.extend(
-            (process_name, option_label, ref) for option_label, ref in result.shared_dir_refs.items()
+            (process_name, option_label, ref) for option_label, ref in result.facts.shared_dir_refs.items()
         )
 
         processes.append(
