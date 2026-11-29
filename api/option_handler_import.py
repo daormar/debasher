@@ -1328,18 +1328,21 @@ def _scan_facts(source: str) -> _OptionFacts:
 def _recover_generator_handler(
     generate_opts_size: str, generate_opts: str | None, script_path: Path, debasher_mod_dir: str
 ) -> OptionHandlerResult:
+    """
+    Takes the `declare -f` sources of the _generate_opts_size and the
+    _generate_opts of a process (None when it has none), the module path
+    and the DEBASHER_MOD_DIR; returns "generator" mode with the code of the
+    size and the options of each task, or "manual" mode with both
+    functions verbatim.
+    """
     generator_size_code = _extract_generator_size_code(generate_opts_size)
-    # allow_fanout_consumer: like array mode, a generator's per-task body
-    # may connect to a "standard" process's fanout family via
-    # "<base>${task_idx}" (see _FANOUT_CONSUMER_OPT_RE and
-    # script_generation.py's _FANOUT_PARTNER_MODES); generator mode has no
-    # fanout family options of its own, so allow_fanout_blocks stays off.
+    # A task of a generator may read the member of a fanout family of a
+    # "standard" process; a generator has no family of its own
     facts = _parse_function_source(generate_opts, allow_fanout_consumer=True) if generate_opts else None
 
-    # A _generate_opts_size with no _generate_opts alongside it can't
-    # actually retrieve a task's options at run time (the engine always
-    # needs the latter once the former exists): it is treated as an
-    # incomplete generator, with no facts, rather than guessing further.
+    # A generator needs the fixed header of its size, and a _generate_opts
+    # that fits the grammar or none at all, which is an incomplete
+    # generator with no options rather than a guess
     if generator_size_code is not None and (facts is not None or not generate_opts):
         verbatim_size_code = _get_verbatim_header_stripped_body(script_path, generate_opts_size, debasher_mod_dir)
         handler = OptionsHandler(
@@ -1348,18 +1351,22 @@ def _recover_generator_handler(
         )
         return _make_handler_result(handler, facts)
 
-    # generate_opts doesn't fit the primitive-call grammar:
-    # script_generation.py can't reproduce it, so this falls back to manual
-    # with everything kept verbatim.
+    # Anything else could not be written back: manual, with both functions
+    # verbatim
     combined = f"{generate_opts_size}\n\n{generate_opts}" if generate_opts else generate_opts_size
     manual_code = get_verbatim_manual_code([generate_opts_size, generate_opts], script_path, debasher_mod_dir)
     return _make_handler_result(OptionsHandler(mode="manual", manualCode=manual_code), _scan_facts(combined))
 
 
 def _recover_define_opts_handler(define_opts: str, script_path: Path, debasher_mod_dir: str) -> OptionHandlerResult:
-    # allow_fanout_blocks: a "standard" body may contain one or more
-    # fanout-family blocks (see _try_parse_fanout_block) interleaved among
-    # the flat primitive calls.
+    """
+    Takes the `declare -f` source of the _define_opts of a process, the
+    module path and the DEBASHER_MOD_DIR; returns "standard" or "array"
+    mode with what the function says of the options, else "manual" mode
+    with the function verbatim.
+    """
+    # A "standard" body may hold the loops of fanout families among its
+    # calls
     facts = _parse_function_source(define_opts, allow_fanout_blocks=True)
     if facts is not None:
         return _make_handler_result(OptionsHandler(mode="standard"), facts)

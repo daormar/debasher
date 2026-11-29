@@ -137,20 +137,13 @@ def run_get_verbatim_func_source(
     script_path: Path, funcname: str, debasher_mod_dir: str = ""
 ) -> str | None:
     """
-    Takes the path of a script, the exact name of a function (as the
-    header of its `declare -f` dump gives it: no resolution of process
-    methods, aliases or ext_alias, unlike debasher_get_proc_info) and the
-    DEBASHER_MOD_DIR to run with; returns the verbatim source of that
-    function, comments and indentation intact, or None when it cannot be
-    recovered (tool missing, function not found, timeout, or a file that
-    debasher::_get_verbatim_func_source in engine/debasher_lib_utils.sh
-    cannot slice).
-
-    Callers keep the `declare -f` source as the fallback, and as the only
-    source for what needs its one statement per line (the grammar of
-    option_handler_import.py): the verbatim text is for fields stored and
-    written back byte for byte.
+    Takes the path of a script, the exact name of one of its functions and
+    the DEBASHER_MOD_DIR; returns the verbatim source of that function,
+    comments and indentation intact, or None when it cannot be recovered.
     """
+    # The name is the one that the header of its `declare -f` dump gives:
+    # no resolution of process methods or aliases, as debasher_get_proc_info
+    # does
     tool = paths.find_libexec_tool(_GET_VERBATIM_FUNC_SOURCE_TOOL_NAME)
     if tool is None:
         return None
@@ -328,6 +321,8 @@ def parse_module_markdown(
     shared_dirs: list[str] = []
     processes: list[tuple[str, str]] = []
 
+    # The section that the line being read belongs to: a process, or a
+    # section of the module, or the description before them
     current_process_name: str | None = None
     current_process_lines: list[str] = []
     current_module_section: str | None = None
@@ -336,6 +331,7 @@ def parse_module_markdown(
         if current_process_name is not None:
             processes.append((current_process_name, "\n".join(current_process_lines)))
 
+    # The title of the module, "# <name>", is its first line
     lines = markdown.splitlines()
     start = 0
     if lines:
@@ -345,6 +341,9 @@ def parse_module_markdown(
             start = 1
 
     for line in lines[start:]:
+        # A "## " heading ends the section before it: either a section of
+        # the module, or a process, whose lines are kept whole for
+        # parse_proc_info_markdown
         heading_match = _PROCESS_HEADING_RE.match(line)
         if heading_match:
             flush_process()
@@ -358,6 +357,8 @@ def parse_module_markdown(
                 current_process_lines = []
         elif current_process_name is not None:
             current_process_lines.append(line)
+        # Of the sections of the module, only the shared directories are
+        # read here; the lines before any heading are the description
         elif current_module_section == _SHARED_DIRS_TITLE:
             item_match = _SHARED_DIR_ITEM_RE.match(line)
             if item_match:

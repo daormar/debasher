@@ -190,6 +190,8 @@ def parse_options(lines: list[str]) -> list[ProcessInfoOption]:
         if not line_match:
             continue
 
+        # An item is the label, the type between angle brackets, the
+        # description and the flags between parentheses at its end
         label = line_match.group("label").strip()
         rest = line_match.group("rest")
 
@@ -200,6 +202,8 @@ def parse_options(lines: list[str]) -> list[ProcessInfoOption]:
             data_type = declared_type if declared_type in _MODEL_DATA_TYPES else "string"  # type: ignore[assignment]
             rest = type_match.group("rest")
 
+        # The flags say whether the option is a command line option, and a
+        # mandatory one
         flags_match = _OPTION_FLAGS_RE.match(rest)
         if flags_match:
             description = flags_match.group("desc").strip()

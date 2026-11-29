@@ -788,7 +788,7 @@ def test_a_family_without_count_source_counts_the_tasks_of_the_process_at_its_ot
     "family_direction, reason",
     [
         # An input family refuses the connection itself first
-        ("input", r'connected to "partner0", which is not "array"- or "generator"-mode'),
+        ("input", r'connected to "partner0", which is in "manual" mode: a family reads the tasks'),
         ("output", r'"partner0", which is in "manual" mode and has no tasks to count'),
     ],
 )
@@ -810,7 +810,7 @@ def test_a_count_source_option_that_is_not_a_command_line_option_is_refused():
     count_source = program.processes[0].options[1]
     count_source.commandLine, count_source.mandatory = False, False
 
-    with pytest.raises(ValueError, match=r'"-outf-ith" on process "fam" has countSourceOptionId set to "-w"'):
+    with pytest.raises(ValueError, match=r'"-outf-ith" on "fam" counts its members with "-w", which is not a command line option'):
         generate_script(program, skip_redundant_check=True)
 
 
@@ -862,7 +862,7 @@ def _connect_to_the_family(program):
         ("output", lambda p: setattr(_family_option(p), "commandLine", True), "can't itself be command-line"),
         ("output", lambda p: setattr(_family_option(p), "fromProcessSpec", True), "can't be sourced from process spec"),
         ("output", lambda p: setattr(_family_option(p), "channel", "value_desc"), 'must use channel "none" or "fifo"'),
-        ("output", lambda p: setattr(_family_option(p), "mirror", True), "can't be mirrored"),
+        ("output", lambda p: setattr(_family_option(p), "mirror", True), "can't be watched"),
         ("output", _connect_to_the_family, "can't be connected"),
         ("output", lambda p: setattr(_family_option(p), "subpath", "${i}"), "has a subpath"),
         # A connected input takes the channel of its connection, without a
@@ -1053,6 +1053,20 @@ def test_a_refusal_says_what_to_change():
     manual = _bash_process(optionsHandler=OptionsHandler(mode="manual", manualCode=":", language="python"))
     with pytest.raises(ValueError, match="set optionsHandler.language to bash, or use the array or generator mode"):
         generate_script(_seq_program([], [manual]), skip_redundant_check=True)
+
+    with pytest.raises(ValueError, match='put "partner0" in "array" or "generator" mode'):
+        generate_script(_family_program("output", ["standard"], count_source=True), skip_redundant_check=True)
+
+    watched = _family_program("output", ["generator"], count_source=True)
+    watched.processes[0].options[0].channel, watched.processes[0].options[0].mirror = "fifo", True
+    with pytest.raises(ValueError, match='Unmark "Watch FIFO"'):
+        generate_script(watched, skip_redundant_check=True)
+
+    not_cmdline = _family_program("output", ["generator"], count_source=True)
+    not_cmdline.processes[0].options[1].commandLine = False
+    not_cmdline.processes[0].options[1].mandatory = False
+    with pytest.raises(ValueError, match='mark "-w" as command line, or choose another count source'):
+        generate_script(not_cmdline, skip_redundant_check=True)
 
 
 # --- The label of an option -------------------------------------------------

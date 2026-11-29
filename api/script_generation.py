@@ -229,6 +229,8 @@ def _list_task_options(process):
 
 
 def _add_explain_opts_func(process):
+    """Takes a process; returns the lines of its _explain_opts, which
+    explains each option that a task receives, or does nothing."""
     lines = [f"{process.name}{PROCESS_METHOD_EXPLAIN_OPTS_SUFFIX}()", "{"]
     task_options = _list_task_options(process)
     if task_options:
@@ -236,10 +238,9 @@ def _add_explain_opts_func(process):
             if option.dataType == "None":
                 lines.append(f'{INDENT}debasher::explain_flag "{option.label}" "{_quote_text(option.description)}"')
             else:
-                # By convention throughout data/programs, e.g. "<int>",
-                # "<string>", purely the value's type; how it's
-                # delivered (option.channel) isn't encoded here, see
-                # markdown_parsing.py's _OPTION_TYPE_RE.
+                # The data type between angle brackets ("<int>"), as the
+                # modules of data/programs write it; the option channel is
+                # not said here
                 lines.append(f'{INDENT}debasher::explain_opt "{option.label}" "<{option.dataType}>" "{_quote_text(option.description)}"')
     else:
         lines.append(INDENT + ":")
@@ -309,6 +310,8 @@ def _add_identify_cmdline_opts_func(process):
 
 
 def _write_define_opts_func_header():
+    """Returns the fixed lines that open an option definition function: the
+    arguments that the engine calls it with, and the empty option list."""
     lines = []
     lines.append(INDENT + "# Initialize variables")
     lines.append(INDENT + "local cmdline=$1")
@@ -320,14 +323,18 @@ def _write_define_opts_func_header():
 
 
 def _write_generate_opts_func_header():
-    # Same as _write_define_opts_func_header, plus the per-task index the
-    # engine calls _generate_opts with (see debasher_lib_processes.sh).
+    """Returns the fixed lines that open a _generate_opts: those of an
+    option definition function, and the index of the task."""
+    # The engine calls _generate_opts with the index of the task as a fifth
+    # argument (see debasher_lib_processes.sh)
     lines = _write_define_opts_func_header()
     lines.insert(-1, INDENT + f"local {TASK_IDX_VAR}=$5")
     return lines
 
 
 def _write_define_opts_func_foot():
+    """Returns the fixed line that ends an option definition function, which
+    saves the list as the options of its task."""
     lines = []
     lines.append(INDENT + "save_opt_list optlist")
     return lines
@@ -601,11 +608,9 @@ def _find_fanout_count_source_option(process, option):
         )
     if not source.commandLine:
         raise ValueError(
-            f'Fanout option "{option.label}" on process "{process.name}" has '
-            f'countSourceOptionId set to "{source.label}", but that option isn\'t marked '
-            "as command-line. Check that "
-            f'"{process.name}_identify_cmdline_opts" calls opt_is_cmdline (or '
-            f'opt_is_non_mandatory_cmdline) on "{source.label}".'
+            f'Fanout option "{option.label}" on "{process.name}" counts its members with '
+            f'"{source.label}", which is not a command line option: mark "{source.label}" as '
+            "command line, or choose another count source."
         )
     if source.taskShaping:
         raise ValueError(
@@ -684,8 +689,8 @@ def _refuse_bad_fanout_output(process, option, connections: Connections) -> None
         )
     if option.mirror:
         raise ValueError(
-            f'Fanout output "{option.label}" on "{process.name}" can\'t be mirrored, '
-            '"Watch FIFO" only supports a single, non-fanout output fifo for now.'
+            f'Fanout output "{option.label}" on "{process.name}" can\'t be watched: '
+            '"Watch FIFO" watches one FIFO, not a family. Unmark "Watch FIFO".'
         )
     if connections:
         raise ValueError(
@@ -722,8 +727,9 @@ def _refuse_bad_fanout_input(process, option, process_modes, connections: Connec
     if process_modes.get(conn_proc) not in _FANOUT_PARTNER_MODES:
         raise ValueError(
             f'Fanout input "{option.label}" on "{process.name}" is connected to '
-            f'"{conn_proc}", which is not "array"- or "generator"-mode, v1 only '
-            "supports standard <-> array/generator fanout pairings."
+            f'"{conn_proc}", which is in "{process_modes.get(conn_proc)}" mode: a family reads '
+            'the tasks of a process in "array" or "generator" mode. Change the mode of '
+            f'"{conn_proc}", or connect the family to such a process.'
         )
 
 
@@ -857,6 +863,8 @@ def _refuse_conflicting_option_sources(process, option) -> None:
 
 
 def _write_flag_lines(option) -> list[str]:
+    """Takes a flag; returns the line that defines it: given on the command
+    line, or always set."""
     if option.commandLine:
         return [f'debasher::define_cmdline_flag_if_given "${{cmdline}}" "{option.label}" optlist || return 1']
     return [f'debasher::define_flag "{option.label}" optlist || return 1']
@@ -898,9 +906,8 @@ def _get_subdir_flag(option) -> str:
 
 
 def _write_procspec_lines(option) -> list[str]:
-    # Not a channel (see ProgramOption.fromProcessSpec's own docstring): a
-    # process-spec-sourced option's value comes from exactly one
-    # define_procspec_opt call.
+    """Takes an option taken from the process specifications; returns the
+    line that defines it from the specification its value names."""
     return [f'debasher::define_procspec_opt "${{process_spec}}" "{option.label}" "{option.value}" optlist || return 1']
 
 
@@ -913,6 +920,9 @@ _LITERAL_PATH_FUNCS = {"file": "define_infile_opt", "dir": "define_indir_opt"}
 
 
 def _write_cmdline_lines(option) -> list[str]:
+    """Takes a command line option; returns the line that defines it from
+    the command line, checked as a path for a file or a directory, and
+    only when given for an option that is not mandatory."""
     base = _CMDLINE_PATH_FUNCS.get(option.dataType, "define_cmdline_opt")
     if option.mandatory:
         return [f'debasher::{base} "${{cmdline}}" "{option.label}" optlist || return 1']
@@ -938,9 +948,9 @@ def _write_connection_lines(process, option, process_modes, connections: Connect
         if process.optionsHandler.mode not in _FANOUT_PARTNER_MODES:
             raise ValueError(
                 f'Option "{option.label}" on "{process.name}" is connected to fanout '
-                f'family "{conn_opt}" on "{conn_proc}", but "{process.name}" is not '
-                '"array"- or "generator"-mode, v1 only supports standard <-> '
-                "array/generator fanout pairings."
+                f'family "{conn_opt}" on "{conn_proc}", which is read one member per task: '
+                f'put "{process.name}" in "array" or "generator" mode, or connect the option '
+                "to an output that is not a family."
             )
         base_conn_opt = _get_fanout_base_label(conn_opt)
         return [f'debasher::define_opt_from_proc_out "{option.label}" "{conn_proc}" "{base_conn_opt}${{{TASK_IDX_VAR}}}" optlist || return 1']
@@ -971,13 +981,15 @@ def _write_literal_lines(process, option) -> list[str]:
 
 def _write_option_definition_lines(process, option, process_modes, connections_by_option):
     """
-    Returns the _define_opts/_generate_opts lines for `option`: one, or
-    none for a task shaping option. The order of the checks below is the
-    precedence of the sources of a value: a flag, an option channel, the
-    process specifications, the command line, a connection, and a literal
-    value; a connected input already holds the channel of its connection
-    (see _normalize_connected_inputs).
+    Takes a process, one of its options, the modes of the processes by name
+    and the connections by option; returns the lines that define the
+    option, one, or none for a task shaping option. Raises ValueError as
+    _refuse_conflicting_option_sources and _write_connection_lines do.
     """
+    # The order of the checks is the precedence of the sources of a value:
+    # a flag, an option channel, the process specifications, the command
+    # line, a connection, a literal value; a connected input already holds
+    # the channel of its connection (see _normalize_connected_inputs)
     _refuse_conflicting_option_sources(process, option)
     # Only the options handler reads a task shaping option: no task
     # receives it
@@ -1060,12 +1072,11 @@ def _add_array_opts_func(process, process_modes, connections_by_option):
     lines.append(f"{INDENT}local {TASK_IDX_VAR}")
     lines.append(f'{INDENT}for {TASK_IDX_VAR} in "${{!array[@]}}"; do')
     lines.append(f'{INDENT * 2}local optlist=""')
-    if process.options:
-        for option in process.options:
-            lines.extend(
-                INDENT * 2 + line
-                for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
-            )
+    for option in process.options:
+        lines.extend(
+            INDENT * 2 + line
+            for line in _write_option_definition_lines(process, option, process_modes, connections_by_option)
+        )
     lines.append(f'{INDENT * 2}save_opt_list optlist')
     lines.append(f'{INDENT}done')
     lines.append("}")
@@ -1106,14 +1117,18 @@ _UNQUOTABLE_RE = re.compile(r'["$`\\\n]')
 
 
 def _quote_word(text: str, what: str) -> str:
-    """`text` between double quotes, as a word of the module; refused when
-    Bash would read it as something else."""
+    """Takes a text and what it is, for the message; returns the text
+    between double quotes, as a word of the module. Raises ValueError for
+    an empty text or one that Bash would read as something else."""
     if not text or _UNQUOTABLE_RE.search(text):
         raise ValueError(f"{what} {text!r} cannot be written in the module: it is empty or holds a quote, $, `, \\ or a newline.")
     return f'"{text}"'
 
 
 def _quote_func_file_path(process, path: str) -> str:
+    """Takes a process and the path of one of its Python function files;
+    returns the path as a word of the module. Raises ValueError as
+    _quote_word does."""
     return _quote_word(path, f'The path of a Python file of process "{process.name}",')
 
 
@@ -1126,6 +1141,7 @@ def _add_opts_handler(process, process_modes, connections_by_option, readers_by_
     handler is in Python, and as _write_option_definition_lines does.
     """
     handler = process.optionsHandler
+    # One task: a _define_opts with the calls of its options
     if handler.mode == "standard":
         return _add_opts_definition_func(
             process,
@@ -1135,6 +1151,8 @@ def _add_opts_handler(process, process_modes, connections_by_option, readers_by_
             connections_by_option,
             readers_by_option,
         )
+    # A generator: the number of its tasks, then the options of the task of
+    # each index
     if handler.mode == "generator":
         lines = _add_generate_opts_size_func(process)
         lines.extend(["", ""])
@@ -1149,8 +1167,10 @@ def _add_opts_handler(process, process_modes, connections_by_option, readers_by_
             )
         )
         return lines
+    # An array: a _define_opts that builds the array and loops over it
     if handler.mode == "array":
         return _add_array_opts_func(process, process_modes, connections_by_option)
+    # Manual: the function that the user wrote, as it is, Bash only
     if handler.mode == "manual":
         if handler.language == "python":
             raise ValueError(
@@ -1184,6 +1204,9 @@ _HEREDOC_FUNCNAME_SUFFIXES = {
 
 
 def _write_code_definition_lines(process_name: str, language: str, code: str) -> list[str]:
+    """Takes the name of a process, the language of its code and the code;
+    returns the lines that define it in the module: the Bash function as it
+    is, or a heredoc function that prints the code in another language."""
     if language == "bash":
         return [code]
     suffix = _HEREDOC_FUNCNAME_SUFFIXES[language]
@@ -1273,6 +1296,9 @@ def _get_method_bodies(process) -> dict[str, str]:
 
 
 def _add_method_body_func(process_name, suffix, code):
+    """Takes the name of a process, the suffix of one of its additional
+    methods and its body; returns the lines of the method, or none for a
+    method without a body, which the engine does not require."""
     if not code:
         return []
     lines = [f"{process_name}{suffix}()", "{"]
@@ -1334,6 +1360,11 @@ def _add_program_function(program):
             emitted_group_ids.add(group.groupId)
             lines.append(f'{INDENT}add_debasher_program "{group.programName}"')
             continue
+        # The line of a member that no intact group adds carries its
+        # computational and its additional specifications. Only a process
+        # gets the default ones, since the engine requires cpus, mem and
+        # time of a process; a sequential process keeps its own, all
+        # optional
         specs = member.computationalSpecs
         if add_function == "add_debasher_process":
             specs = _fill_default_specs(specs)

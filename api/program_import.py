@@ -194,6 +194,9 @@ def _get_verbatim_code(script_path: Path, code: str, debasher_mod_dir: str) -> s
     # function calls), so each block is upgraded on its own: upgrading
     # the whole of it to the source of the function named on its first
     # line would drop every other function in it
+    # The verbatim source is what a field stored and written back byte for
+    # byte keeps; a function whose source cannot be recovered keeps its
+    # `declare -f` form
     for block in split_function_blocks(code):
         funcname = get_function_header_name(block)
         verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir) if funcname else None
@@ -755,19 +758,11 @@ def _move_alias_targets_into_preamble(
 
 def import_program_from_script(script_path: Path, debasher_mod_dir: str = "") -> Program:
     """
-    Takes the path of a DeBasher script and the DEBASHER_MOD_DIR to run
-    debasher_doc_mod with ("" for none); returns the Program read from the
-    Markdown of debasher_doc_mod: its name, description, type, durability
-    and shared directories, its processes (description, options, code,
-    specifications, additional methods) and sequential processes, and the
-    preamble read from the script itself (see _extract_preamble). The
-    options handler mode, the option values and the connections of each
-    process are recovered as far as option_handler_import.py can parse its
-    handler code; one it cannot verify falls back to "manual" with that
-    code kept, which runs as before but may show fewer connections. The
-    execution and program options are left at their defaults.
-    Raises RuntimeError as run_doc_mod does, and ResidentImportRefused for
-    a resident program that cannot be imported (see resident_import.py).
+    Takes the path of a module and the DEBASHER_MOD_DIR to read it with;
+    returns the program that the engine describes, with the preamble read
+    from the script and the execution options at their defaults. Raises
+    RuntimeError as run_doc_mod does, and ResidentImportRefused for a
+    resident program that cannot be imported.
     """
     read = _describe_module(script_path, debasher_mod_dir)
     processes, edges = read.processes, read.edges
