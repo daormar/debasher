@@ -18,16 +18,13 @@ from .doc_mod import (
     run_doc_mod,
     run_doc_mod_all_shared_dirs,
     run_doc_mod_resolve_vars,
-    run_get_verbatim_func_source,
     split_seq_process_chunks,
 )
 from .additional_methods_import import resolve_additional_methods
 from .function_files_import import recover_function_files
 from .markdown_parsing import (
     ProcessInfoOption,
-    get_function_header_name,
     parse_proc_info_markdown,
-    split_function_blocks,
 )
 from .models import (
     AdditionalSpecs,
@@ -46,6 +43,7 @@ from .models import (
 )
 from .option_handler_import import ConnectionRef, OptionHandlerResult, SharedDirRef, get_verbatim_manual_code, recover_options_handler
 from .resident_import import import_resident_processes
+from .verbatim_source import get_module_source_getter, replace_with_verbatim
 from .script_generation import SCRIPT_HEADER, defines_bash_function, is_provided_by_preamble
 
 # A top-level bash function definition header: "name()", "name ()",
@@ -174,34 +172,6 @@ def _build_additional_specs(raw: dict[str, str]) -> AdditionalSpecs:
         aliasOptMap=_parse_alias_opt_map(raw.get("alias_opt_map")),
         externalAlias=raw.get("ext_alias"),
     )
-
-
-def _get_verbatim_code(script_path: Path, code: str, debasher_mod_dir: str) -> str:
-    """
-    Takes the script being imported, the `declare -f` code of one of its
-    processes (from debasher_doc_mod's Markdown, see
-    parse_proc_info_markdown) and the DEBASHER_MOD_DIR to run with; returns
-    that code with each of its functions replaced by its verbatim source
-    in the script (comments and indentation intact). Never fails: a
-    function whose source cannot be recovered (no header line naming it,
-    the tool missing, the scan failing) keeps its `declare -f` block.
-    """
-    if not code:
-        return code
-    upgraded_blocks = []
-    # `code` may bundle more than one function (debasher::_show_proc_
-    # implem_bash_func adds any helper of the same script that the exec
-    # function calls), so each block is upgraded on its own: upgrading
-    # the whole of it to the source of the function named on its first
-    # line would drop every other function in it
-    # The verbatim source is what a field stored and written back byte for
-    # byte keeps; a function whose source cannot be recovered keeps its
-    # `declare -f` form
-    for block in split_function_blocks(code):
-        funcname = get_function_header_name(block)
-        verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir) if funcname else None
-        upgraded_blocks.append(verbatim if verbatim else block)
-    return "\n\n".join(upgraded_blocks)
 
 
 def _extract_preamble(script_path: Path) -> str:
@@ -518,7 +488,7 @@ def _build_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_di
         name=name,
         description=info.description,
         language=info.language,
-        code=_get_verbatim_code(script_path, info.code, debasher_mod_dir),
+        code=replace_with_verbatim(info.code, get_module_source_getter(script_path, debasher_mod_dir)),
         computationalSpecs=SeqComputationalSpecs(cpus=comp.cpus, mem=comp.mem, time=comp.time),
         additionalSpecs=SeqAdditionalSpecs(
             alias=add.alias,
@@ -604,7 +574,7 @@ def _build_process(name: str, info, result: OptionHandlerResult, script_path: Pa
         options=options,
         optionsHandler=result.handler,
         language=info.language,
-        code=_get_verbatim_code(script_path, info.code, debasher_mod_dir),
+        code=replace_with_verbatim(info.code, get_module_source_getter(script_path, debasher_mod_dir)),
         computationalSpecs=_build_computational_specs(info.computationalSpecs),
         additionalSpecs=_build_additional_specs(info.additionalSpecs),
         additionalMethods=resolve_additional_methods(info.methods, script_path, debasher_mod_dir),

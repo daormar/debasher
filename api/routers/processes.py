@@ -10,13 +10,8 @@ from ..models import NodeCode, NodeKind, OptionsHandler, ProgramOption
 from ..process_names import find_process_name_problem
 from ..program_import import read_preamble_processes
 from ..resident_import import preamble_node_kinds, reuse_node
-from ..markdown_parsing import (
-    ProcessInfo,
-    ProcessInfoOption,
-    get_function_header_name,
-    parse_proc_info_markdown,
-    split_function_blocks,
-)
+from ..markdown_parsing import ProcessInfo, ProcessInfoOption, parse_proc_info_markdown
+from ..verbatim_source import replace_with_verbatim
 
 router = APIRouter(prefix="/api/processes", tags=["processes"])
 
@@ -176,38 +171,18 @@ def _get_proc_info(
 
 
 def _get_verbatim_code(code: str, preamble: str, program_env_vars: dict[str, str]) -> str:
-    """
-    Best-effort upgrade of a process's `declare -f`-derived `code` (see
-    _get_proc_info) to its exact original source -- comments and
-    indentation intact -- via libexec/debasher_get_verbatim_func_source.
-
-    `code` may bundle more than one function -- debasher::_show_proc_
-    implem_bash_func pulls in any same-script helper the exec function
-    calls alongside it (see split_function_blocks) -- so each is
-    resolved and upgraded independently and rejoined the same way,
-    rather than resolving a single function name from `code`'s first
-    line and upgrading the whole blob to just that one function's
-    source (which would silently drop every other function in it).
-    Falls back to a given function's own block unchanged whenever its
-    upgrade isn't available: the tool is missing, the block's own
-    header line doesn't parse as a function name (shouldn't happen for
-    debasher_get_proc_info's own output), or the verbatim source can't
-    be recovered (see debasher::_get_verbatim_func_source's own failure
-    cases).
-    """
+    """Takes the `declare -f` code of a process that a preamble defines, the
+    preamble and the environment variables of the program; returns the
+    code with each of its functions replaced by its verbatim source, or
+    kept when that cannot be recovered."""
     if not code:
         return code
 
-    upgraded_blocks = []
-    for block in split_function_blocks(code):
-        funcname = get_function_header_name(block)
-        verbatim = (
-            _run_preamble_tool(_GET_VERBATIM_FUNC_SOURCE_SCRIPT, preamble, program_env_vars, funcname)
-            if funcname
-            else None
-        )
-        upgraded_blocks.append(verbatim.rstrip("\n") if verbatim else block)
-    return "\n\n".join(upgraded_blocks)
+    def get_source(funcname: str) -> str | None:
+        verbatim = _run_preamble_tool(_GET_VERBATIM_FUNC_SOURCE_SCRIPT, preamble, program_env_vars, funcname)
+        return verbatim.rstrip("\n") if verbatim else None
+
+    return replace_with_verbatim(code, get_source)
 
 
 class GetProcessInfoRequest(BaseModel):

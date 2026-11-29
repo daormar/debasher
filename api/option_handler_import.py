@@ -78,14 +78,9 @@ from .debasher_constants import (
     PROCESS_METHOD_GENERATE_OPTS_SUFFIX,
     TASK_IDX_VAR,
 )
-from .doc_mod import run_get_verbatim_func_source
-from .markdown_parsing import (
-    get_function_body_lines,
-    get_function_header_name,
-    join_verbatim_body_lines,
-    get_verbatim_function_body_lines,
-)
+from .markdown_parsing import get_function_body_lines, join_verbatim_body_lines
 from .models import OptionsHandler
+from .verbatim_source import get_module_source_getter, get_verbatim_body_lines, get_verbatim_or_canonical
 
 
 @dataclass
@@ -1132,25 +1127,6 @@ def _extract_generator_size_code(source: str) -> str | None:
     return "\n".join(body[len(_ARRAY_HEADER_RES):]).strip()
 
 
-def _get_verbatim_whole_function(script_path: Path, code: str, debasher_mod_dir: str) -> str:
-    """
-    Takes the module path, the `declare -f` source of a function and the
-    DeBasher module directory; returns the original source of the whole
-    function, header, comments and indentation included (see
-    doc_mod.run_get_verbatim_func_source), or `code` unchanged when it
-    cannot be recovered.
-    """
-    # The same upgrade as program_import._get_verbatim_code and
-    # routers/processes._get_verbatim_code
-    if not code:
-        return code
-    funcname = get_function_header_name(code)
-    if funcname is None:
-        return code
-    verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
-    return verbatim if verbatim else code
-
-
 def get_verbatim_manual_code(functions: list[str | None], script_path: Path, debasher_mod_dir: str) -> str:
     """
     Takes the `declare -f` sources of the option definition functions of a
@@ -1159,9 +1135,8 @@ def get_verbatim_manual_code(functions: list[str | None], script_path: Path, deb
     original source of each, blank-line separated, or its `declare -f`
     source when it cannot be recovered.
     """
-    return "\n\n".join(
-        _get_verbatim_whole_function(script_path, code, debasher_mod_dir) for code in functions if code
-    )
+    get_source = get_module_source_getter(script_path, debasher_mod_dir)
+    return "\n\n".join(get_verbatim_or_canonical(code, get_source) for code in functions if code)
 
 
 def _skip_verbatim_header(body: list[str]) -> int | None:
@@ -1197,15 +1172,7 @@ def _get_verbatim_header_stripped_body(script_path: Path, code: str, debasher_mo
     source cannot be recovered or does not start with that header; the
     caller then keeps the normalized body.
     """
-    if not code:
-        return None
-    funcname = get_function_header_name(code)
-    if funcname is None:
-        return None
-    verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
-    if not verbatim:
-        return None
-    body = get_verbatim_function_body_lines(verbatim)
+    body = get_verbatim_body_lines(code, get_module_source_getter(script_path, debasher_mod_dir))
     if body is None:
         return None
     # Each header line is matched without its indentation, so the
@@ -1246,15 +1213,7 @@ def _get_verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str
     script_generation.py's _add_array_opts_func re-emits the loop itself
     fresh from the process's parsed options, never from stored text.
     """
-    if not code:
-        return None
-    funcname = get_function_header_name(code)
-    if funcname is None:
-        return None
-    verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
-    if not verbatim:
-        return None
-    body = get_verbatim_function_body_lines(verbatim)
+    body = get_verbatim_body_lines(code, get_module_source_getter(script_path, debasher_mod_dir))
     if body is None:
         return None
     header_end = _skip_verbatim_header(body)
@@ -1388,5 +1347,5 @@ def _recover_define_opts_handler(define_opts: str, script_path: Path, debasher_m
     # generation's "manual" mode returns it as it is, with no wrapping),
     # unlike arrayCode and generatorSizeCode: so the whole function is
     # kept verbatim
-    manual_code = _get_verbatim_whole_function(script_path, define_opts, debasher_mod_dir)
+    manual_code = get_verbatim_or_canonical(define_opts, get_module_source_getter(script_path, debasher_mod_dir))
     return _make_handler_result(OptionsHandler(mode="manual", manualCode=manual_code), _scan_facts(define_opts))

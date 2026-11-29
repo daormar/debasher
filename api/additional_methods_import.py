@@ -24,14 +24,9 @@ from .debasher_constants import (
     PROCESS_METHOD_RESET_OUTFILES_SUFFIX,
     PROCESS_METHOD_SKIP_SUFFIX,
 )
-from .doc_mod import run_get_verbatim_func_source
-from .markdown_parsing import (
-    get_function_body_lines,
-    get_function_header_name,
-    join_verbatim_body_lines,
-    get_verbatim_function_body_lines,
-)
+from .markdown_parsing import get_function_body_lines, join_verbatim_body_lines
 from .models import AdditionalMethods
+from .verbatim_source import get_module_source_getter, get_verbatim_body_lines
 
 # Method label (what debasher::_proc_method_label prints, i.e. the
 # suffix with its leading separator stripped) -> AdditionalMethods field.
@@ -64,13 +59,7 @@ def resolve_additional_methods(
         # since script_generation.py's _add_method_body_func wraps the
         # stored body straight into "<name><suffix>() { ... }" with no
         # header lines of its own: see this module's own docstring.
-        funcname = get_function_header_name(source)
-        if funcname is None:
-            continue
-        verbatim = run_get_verbatim_func_source(script_path, funcname, debasher_mod_dir)
-        if not verbatim:
-            continue
-        verbatim_body = get_verbatim_function_body_lines(verbatim)
+        verbatim_body = get_verbatim_body_lines(source, get_module_source_getter(script_path, debasher_mod_dir))
         if verbatim_body is not None:
             fields[field_name] = join_verbatim_body_lines(verbatim_body)
 
