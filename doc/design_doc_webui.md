@@ -39,10 +39,11 @@ The document is organized as follows. The Glossary defines the terms it uses.
 lives. "The program model" describes the data that the frontend edits and the
 backend receives. The two sections that follow describe the translation between
 the model and a module in each direction, and what survives a round trip.
-"Persistence and the program's directories" describes what the web UI keeps on
-disk, "The artifact: the topology file and the process files" the saved form
-that replaces the program metadata, and "Execution and observation" how it runs
-a program and follows it. "Frontend state and the canvas" describes the
+"The artifact: the topology file and the process files" describes the saved
+form of a program, "Persistence and the program's directories" the program's
+directories, how the web UI saves and loads a program, and the doors that
+write it, and "Execution and observation" how it runs a program and follows
+it. "Frontend state and the canvas" describes the
 frontend's own state and the Help menu of the editor, and "Sequential processes
 in the web UI" describes how a program keeps the sequential processes of its
 module. "Resident programs in the web UI" describes the extension to resident
@@ -203,10 +204,9 @@ refer to it.
 - **output directory**: as defined in the design of the engine
   (`Program.outputDir`).
 - **program metadata**: the program model saved as JSON in
-  `.debasher/program.json` under the home directory, with a save counter
-  (`revision`): the saved form of before the artifact, which loading still
-  reads and the next save replaces (see "The artifact: the topology file and
-  the process files").
+  `.debasher/program.json` under the home directory: the saved form of before
+  the artifact, version 0 of it, which loading still reads and the next save
+  replaces (see "The schema and its versions").
 - **artifact**: the saved form of the program that replaces the program
   metadata: the topology file and the process files, what every door writes
   and what the generated script is built from.
@@ -214,8 +214,10 @@ refer to it.
   the import of a hand-written module and the SDK.
 - **topology file**: `program.yaml` in the home directory, the part of the
   artifact that holds the program, its processes, their options with their
-  connections, and their specifications, with the paths of the process files,
-  and nothing of the machine or of the editor.
+  connections, and their specifications, with the paths of the process files;
+  of the editor it keeps only the positions and the display of the canvas, and
+  of the machine only the paths that the program names (see "The topology
+  file").
 - **process file**: a file beside the topology file that holds the code of one
   process in its own language, named by `code` in the topology file: a Bash
   function, the whole script of another language, or the whole class file of
@@ -238,7 +240,8 @@ refer to it.
   that a write over an artifact that changed since it was loaded is refused
   (see "The digest of the artifact").
 - **local state**: what the editor keeps on this machine for a program and the
-  artifact does not hold: the lock and the output directory, in `.debasher/`.
+  artifact does not hold: the lock (`.debasher/program.lock`) and the output
+  directory (`.debasher/local.json`).
 - **file version**: the modification time and the size of a user file, which a
   write that changes the file changes; the editor of the program files panel
   saves a file only over the version it read (see "Reserved names and user
@@ -1142,10 +1145,11 @@ the first row of this table that applies to it:
 The table is a choice of script generation, not a limit of the engine: the
 engine runs a heredoc function in a general program too, and import reads one
 as the code of the process, in its language, which script generation then
-writes as an external alias of the process file (see "The process files" for
-why). The engine also accepts the older form of a heredoc, a variable
-`<process>_<suffix>`, which import reads, but a Bash variable name cannot
-contain the dot of a namespaced process, so script generation never writes it.
+writes as an external alias of the process file (see "Embedded code and
+external aliases" for why). The engine also accepts the older form of a
+heredoc, a variable `<process>_<suffix>`, which import reads, but a Bash
+variable name cannot contain the dot of a namespaced process, so script
+generation never writes it.
 A tasks file or a skip file in Python is not embedded either: the function
 calls it, so the module needs it beside it at run time, as it needs the process
 files of other languages.
@@ -1595,7 +1599,7 @@ back with the same behavior, written the way script generation writes it:
 | a `_conda_envs` or `_docker_imgs` body made only of `define_conda_env` or `pull_docker_img` calls | those calls, as script generation writes them |
 | a call of a Python tasks file or skip file | that file |
 | the `_program_type` function | the same type and durability mode, written by script generation (see "Script generation and import of a resident program") |
-| code in another language held in a heredoc | the code of the process in its language, which script generation writes as an external alias of its process file (see "The process files"), and import gives back as a script file; the round trip takes it for the same process |
+| code in another language held in a heredoc | the code of the process in its language, which script generation writes as an external alias of its process file (see "Embedded code and external aliases"), and import gives back as a script file; the round trip takes it for the same process |
 | the dependency types of `_define_opt_deps` and the termination handler `_slurm_sigterm_handler`, which the module documentation shows | lost |
 | code after the first function of the module that belongs to no process or sequential process, but for a Bash function that an alias runs, which import moves into the preamble (see "Code that a loaded module already provides") | lost |
 | an option explained with a type for which the model has no data type, such as `<fifo>` | an option with a value, of data type `string`; an option explained with `explain_flag`, or with a type that is not one word in angle brackets, comes back as a flag |
@@ -1615,350 +1619,126 @@ added or changed by going through it once more. The type and the durability mode
 of a resident program are checked apart, on the resident reference modules of
 `test/engine`.
 
-# Persistence and the program's directories
-
-A program uses two directories with different owners. The home directory
-belongs to the program and to the user: the web UI writes the program there,
-and the user keeps there the files the program needs. The output directory
-belongs to the engine: a run writes its results and the engine's own files
-there, and the web UI mostly reads it. The two are kept apart: the save dialog
-and the backend refuse to save into the output directory, and the editor of
-the output directory refuses the home directory. Otherwise a run would mix the
-engine's files with the program, and resetting the output directory would
-delete the program.
-
-## The home directory
-
-The home directory holds the artifact of the program (the topology file
-`program.yaml` and the files it names, see "The artifact: the topology file and
-the process files"), the generated script (`<name>.sh`), the user files, and,
-under `.debasher/`, the local state of the editor. A home directory saved
-before the artifact holds the program metadata instead,
-`.debasher/program.json`, which loading still reads and the next save
-replaces.
-
-**Saving.** The user saves into a directory of their choice, which becomes the
-program's home directory. The backend generates the script first, so that a
-program that script generation refuses leaves the home directory as it was, then
-writes the files of the artifact (each only when its content changed), the
-topology file, the local state when the output directory changed, and the
-generated script, and copies the file of each `ext_alias` given as a relative
-path from the program's `sourceDir` into the home directory, at the same
-relative path: the engine resolves such a path against the directory of the
-module that declares it, so without the copy a program imported and saved
-elsewhere would lose its aliased scripts. A relative path with a `..` in it is
-not copied: its copy could land outside the home directory, over whatever is
-there. The program saved elsewhere then looks for the script at that path from
-its new home directory, and its run stops with an error when no file is there.
-When the program has been renamed since the last save, the backend deletes the
-script with the old name before it writes the topology file, from which it reads
-that name; the process files keep their names, since the topology file names
-them by path.
-
-A save is refused while there is a run in progress on the output directory. The
-engine reads the generated script again each time it starts a process, so
-overwriting it during a run would leave the processes already started on one
-version and the rest on another, with nothing to show it. The frontend checks
-this before sending the save, and the backend checks it again with
-`debasher_status` (`run_guard.py`), whenever it finds that tool, so that a
-request from another tab or another client of the backend is refused too. The
-backend also refuses it while a `debasher_exec` holds the lock of the output
-directory, which the backend tests by taking the lock for an instant, as
-`debasher_status` does. This covers a `debasher_exec` that only validates the
-program, for "Validate program" or for the validation that "Run program" makes
-with the built-in scheduler before it launches: it reads the script and writes
-into the output directory, but `debasher_status` does not count it as a run in
-progress (see "Following a run"), so the frontend lets the save go and the
-backend refuses it. A save is also refused while there is a run in progress in
-the output directory named by the local state already saved in the home
-directory (or by the program metadata, for a program still saved as one): a
-save that changes the output directory still writes the script that a run in
-the old one reads.
-
-Running also saves. "Run program", "Validate program" and "Check program
-options" all save the program into the home directory, as a save does and with
-its digest (see "The digest of the artifact"), before calling
-`debasher_exec` (see "Launching a run"), so that the engine always runs the
-program as it is in the editor. All three are refused while there is a run in
-progress, by the frontend, which disables them, and by the backend, with the
-same check as a save.
-
-**Loading.** Loading reads the artifact of a directory and opens the program
-as it was saved, with `homeDir` the absolute path of the directory it is loaded
-from, and `outputDir` what the local state of that directory holds, nothing
-when it has none. A home directory that was copied or moved is therefore
-saved and run where it now is, and has no output directory until the user sets
-one. The ids of the program come from the names (see "The topology file"), so
-two loads of the same program agree.
-
-**Programs shipped with DeBasher.** `data/webui_programs/` holds programs
-built with the web UI, installed under the package's data directory, one home
-directory each, with its artifact and its generated script. They are loaded,
-never imported, and so keep everything the program model holds. None of them
-has a local state or records a source directory, since a path of the machine
-they were built on means nothing on another. An installed one is
-usually not writable, so the user saves it into a home directory of their
-own before changing it. A shipped program may run another one: the launcher node
-of `webui_batch_launcher` names `webui_batch_greet` by a path relative to its
-own home directory, `../webui_batch_greet/webui_batch_greet.sh`, a path that
-resolves both where the two are installed, side by side, and for a user who
-saves them side by side too; a user who saves them apart edits that path.
-`test/api/test_webui_programs.py` checks that each of them loads from where it
-is and that its generated script is the one that script generation writes from
-its artifact today, and `make installcheck` runs the generated script of each: a
-general program to its end, and a resident one, which does not end on its own,
-launched, fed through its external input until its output read outside the
-program carries the expected message, and stopped in an orderly way, after which
-every node has to be finished.
-
-## The digest of the artifact
-
-Two tabs, a tab and another client of the backend, or a tab and someone who
-edits the files of the artifact by hand or through git, may change the same
-program, and without a guard the last write would overwrite what another
-wrote since the tab loaded the program. The guard is the **digest** of the
-artifact: a hash of the content of the topology file and of every file it
-names, by path (`persistence.artifact_digest`), which loading computes over the
-files it read and returns with the program. The store keeps it, and every
-request that writes the program (saving, and the requests that save before they
-run, such as "Run program") carries it and, when it succeeds, answers with the
-digest it wrote. A program still saved as program metadata has the digest of
-that file.
-
-The backend refuses the write, with a conflict whose detail names the digest it
-holds, when the program goes into its own home directory, the artifact there
-holds another digest, and the write would change a file of the artifact or the
-local state. A write that changes nothing keeps the digest and is never refused,
-since it overwrites nobody's work. The store sends the program with the home
-directory it was loaded from, so the backend tells a save into it from a save
-into another directory, which replaces what is there, as a first save into a
-directory with no program does. The backend makes the comparison and the writes
-under a lock on the home directory, and replaces each file whole, so that two
-writes arriving together cannot both pass the comparison (`persistence.save`).
-A file of the artifact written by hand changes the digest as a save does, and
-a write that leaves the file as the editor loaded it is not a change.
-
-When a write is refused, the editor says that the program changed on disk since
-it was loaded, and shows a banner under the toolbar with two choices. "Load it
-(lose my changes)" replaces the program of the tab with the one on disk, and
-loses what was changed in the tab since it was loaded. "Save mine over it" saves
-the program of the tab naming the digest on disk, and loses what was written
-there since the tab loaded it; if someone wrote again meanwhile, that save is
-refused in turn, and the banner stays, now for the newer digest. Until the user
-chooses, the tab goes on as it is, and its writes into the home directory stay
-refused; a tab with no unsaved changes, which loses nothing, loads the program
-again at the next reading of the digest, as below. The digest is a guard against
-overwriting without knowing, not a merge.
-
-A tab also learns of a digest written elsewhere before it writes. While the
-page is visible and the program has a home directory, the editor reads the
-digest of the artifact there every few seconds (`/digest`, which reads the files
-and builds no program, polled by `store/useDiskDigest.ts`). When it is another
-than the one of the tab, a tab with no unsaved changes loads the program again
-on its own, since it loses nothing, and a tab with unsaved changes shows the
-same banner. Whether the tab holds unsaved changes is decided when the digest
-is read, from the latest program, not from the last render, so that an edit
-made meanwhile is never lost to a load that does not ask. A digest read while a
-write of the tab is in flight, or read before such a write was answered, is set
-aside, since it may be that write's own, which the tab has not taken yet; and a
-reading never starts while the one before has not been answered. A program
-loaded again keeps the selection and the view of the canvas, and the canvas
-takes the positions of its processes from it (see "Keeping the canvas in step
-with the store").
-
-## Reserved names and user files
-
-Inside the home directory, `is_reserved_name()` in `persistence.py` is the one
-source of truth about what belongs to the engine or to the web UI: the program
-metadata, the engine's files (`.conda`, `.sched_opts`, `__exec__`,
-`__fifos__`, `command_line.sh`, ...) if the engine ever writes there, and any
-file the engine adds later under the same conventions. It is a rule rather than
-a list so that it needs no change when the engine grows.
-
-The program files panel (`routers/program_files.py`) shows and manages the
-user files: it lists the tree, shows a text file (up to a fixed number of
-lines, and not a binary one), edits an existing file (and, for "Add test" and
-the MCP server, creates a new one, see "Adding a test"), creates a directory,
-deletes, renames or moves an entry, and uploads files of any type, which is
-also how the script of an `ext_alias` reaches a program that was not imported.
-It keeps four guarantees:
-
-- It never shows, enters or writes a reserved name, at any depth.
-- Every path is resolved inside the home directory, following symbolic links
-  (except the entry that is deleted, renamed or moved, see below), and a path
-  that would leave it is refused. The panel never descends into a directory
-  that is a symbolic link.
-- Deleting, renaming or moving acts on the entry that the path names (with its
-  contents, for a directory), and on nothing else: everything above the entry is
-  resolved and has to stay inside the home directory, but the entry itself is
-  not followed (`resolve_entry_within`). A symbolic link is removed or moved as
-  a link, never the file or directory it points to, so removing a link to a
-  place outside the home directory leaves that place as it was. A path that
-  names no entry, such as `.` or `test/..`, is refused, so the home directory
-  itself is never deleted or moved.
-- The generated script is shown, read-only: the panel never edits, deletes,
-  moves or overwrites it, since the next save would regenerate it anyway.
-
-The panel also follows what someone else, such as an agent through the MCP
-server, writes into the home directory. While it is open and the page is
-visible, it reads the tree again every few seconds, and the file version of the
-file it shows (`/version`, which reads no content); when the version changed, a
-buffer that holds no edit since the file was read is read again in place, and a
-buffer with such edits shows a banner above the file that offers to load the
-file, losing them, or to save the buffer over it (only to load it, when the file
-was deleted). Its saves name the version they read (`expectedVersion` of
-`/write-content`), and a file that holds another version is refused with a
-conflict and the same banner, so that the editor never overwrites what someone
-else wrote since it read the file unless the user chooses to. The version is
-compared just before the write, with no lock, and a write that keeps both the
-size and the modification time of a file goes unseen. "Add test" and the MCP
-server name no version.
-
-## The output directory
-
-The engine owns the output directory: `__exec__/` with each process's files
-(`.stdout`, `.sched_out`, `.opts`, ...), `__fifos__/` with the FIFOs, and its
-own state files. The web UI adds only the run log. It reads the rest (see
-"Execution and observation") and changes it in only one way: "Reset output
-directory" deletes everything inside it, keeping the directory itself. The reset
-does nothing, rather than fail, when the output directory is blank (which would
-otherwise resolve to the server's current directory), does not exist, is the
-root of the file system or the user's home, or is the program's home directory.
-It removes a symbolic link as itself and never follows it. The reset is refused
-while there is a run in progress, whose processes may still use the files, by
-the frontend and by the backend, with the check of a save (see "The home
-directory"). The frontend also refuses to change the output directory while
-there is one: the status, the stop and the inspection actions all name the
-output directory, so changing it would leave the run out of reach of the web UI;
-the backend refuses to save the change (see "The home directory").
-
 # The artifact: the topology file and the process files
 
-The program metadata, the saved form of before the artifact, fuses two
-things into one JSON file: the
-topology of the program (its processes, their options, their connections and
-their specifications) and the code of every process, embedded as strings, with
-the editor's own state beside them (ids, a save counter, the directories of the
-machine). A hand-written module fuses the same two things into one Bash file.
-The artifact stops fusing them: the program is saved as a **topology file**,
-`program.yaml` in the home directory, and one **process file** per process
-beside it, in its own language with its own extension. The topology file is
-small, readable and diffable; each process is a file that is tested, reviewed
-and edited with the tools of its language, by a person or by an agent, as any
-file; and the generated script becomes what a compiled form is, built from the
-artifact and never edited. The artifact is the canonical form of the program:
-what every door writes (the editor, the MCP server, the import of a hand-written
-module, the SDK), what git versions, and what the engine's module is built from.
+A hand-written module holds two things in one Bash file: the topology of the
+program (its processes, their options, their connections and their
+specifications) and the code of every process. The artifact keeps them apart:
+the program is saved as a **topology file**, `program.yaml` in the home
+directory, and one **process file** per process beside it, in its own language
+with its own extension. The topology file is small, readable and diffable; each
+process is a file that is tested, reviewed and edited with the tools of its
+language, by a person or by an agent, as any file; and the generated script
+becomes what a compiled form is, built from the artifact and never edited. The
+artifact is the authoritative form of the program: what every door writes (see
+"The doors and the regeneration tool"), what git versions, and what the
+engine's module is built from. The program metadata, version 0 of the artifact,
+holds the topology, the code and the editor's own state in one JSON file;
+loading still reads it (see "The schema and its versions").
 
 ## The topology file
 
 The topology file is YAML, named `program.yaml`, one per home directory, so that
 a tool given a directory finds it without a search. It holds what the program
-is and how it runs, and nothing of the machine it is on or of the tab that
-edits it:
+is and how it runs. Of the editor it keeps only the positions and the display
+of the canvas, and of the machine only the paths that the program itself names
+(its environment variables, the home directory of a group); nothing of the tab
+that edits it.
 
-- The program: `schema_version` (see "The schema and its versions"), `name`,
-  `type` (`resident`; absent for a general program), `description`, `preamble`
-  as a block of Bash, `env` (the environment variables, `DEBASHER_MOD_DIR`
-  among them), `shared_dirs`, `execution` (the execution options, by the names
-  of the model in snake case: `scheduler`, `rerun_outdated_procs`,
-  `snapshot_every_secs`, ...) and `program_options` (label to value).
-- The processes, a map from name to process, in the order of the module: its
-  `description`; where its code is (`code`, the path of its process file;
-  `script`, the path of its script file; or `alias`, the name of another
-  process; `alias_opt_map` goes with the last two; see "The process files"); its
-  options handler, `mode` (`array`, `generator` or `manual`; absent for the
-  standard mode) and `tasks`, the path of its tasks file; `methods`, a map from
-  the name of an additional method (`skip`, `post`, `reset_outfiles`,
-  `conda_envs`, `docker_imgs`) to the path of its method file; `conda_envs`, a
-  map from the name of a Conda environment to its YAML file, and `docker_imgs`,
-  a list of Docker images, the environments of the process given as data, in
-  place of the method files of the same names, a process that gives both being
-  refused when the program is loaded; `specs`, one map with the names that the
-  engine gives the computational and additional specifications (`cpus`, `mem`,
-  `time`, `processdeps`, `force`, and the limits of a node); `group`, for a
-  process that "Add program" brought in; and, for a node of a resident program,
-  `kind` and `initiator`.
-- The options of a process, a map from label to option, in their order: `type`
-  (the data type, with `flag` for an option that takes no value), `description`,
-  `value`, `channel`, `subpath`, `mirror`, `fifo_tag`, `cmdline`,
-  `mandatory`, `shaping`, `from_spec` and `count_source` (the label of the
-  count source option). A connected input names what it reads with `from`,
-  `<process>.<label>`, or a list of them for a fan-in, as a module and the SDK
-  name it: the connections belong to the inputs, and the file has no list of
-  edges. An input whose connections the canvas draws as label edges says
-  `display: label`; the display is the input's, so a fan-in whose connections
-  are drawn differently is drawn as label edges when saved and loaded again.
-- The sequential processes, `seq_processes`, a map from name to sequential
-  process with its `description`, where its code is (the same keys as a
-  process) and `specs`.
-- Two things of the canvas, optional, that no executor reads: `position` of a
-  process, and `display` of an input. A process without a position is
-  placed as an imported one is (see "Building the program"). They are kept
-  in the topology file, as the Galaxy workflow format keeps them, so that the
-  canvas of a shared program is the one its author saw.
+The keys of the program:
 
-Every key but `name` is optional, with the default of the model, so that an
-option written as `-l: {type: int, description: Length, cmdline: true}` says
-all there is to say about it, and the file holds no default values. A command
-line option is mandatory unless it says `mandatory: false`.
+| Key | What it holds |
+|---|---|
+| `schema_version` | the version of the schema it is written in (see "The schema and its versions"); required |
+| `name` | the name of the program; required |
+| `type` | `resident`; absent for a general program |
+| `durability` | `non-durable` for a resident program in the non-durable mode; absent otherwise |
+| `description` | the description of the program |
+| `preamble` | the preamble, as a block of Bash |
+| `env` | the environment variables, `DEBASHER_MOD_DIR` among them |
+| `shared_dirs` | the shared directories |
+| `execution` | the execution options, by the names of the model in snake case: `scheduler`, `rerun_outdated_procs`, `snapshot_every_secs`, ... |
+| `program_options` | a map from label to value |
+| `processes` | a map from name to process, in the order of the module |
+| `seq_processes` | a map from name to sequential process |
 
-What the program metadata holds and the topology file does not, and why:
+The keys of a process:
 
-- The ids of the program, the processes, the options and the edges: identity
-  inside the model only. Loading assigns them from the names (`uuid5` of the
-  program name, the process name and the label, the rule of `api/topology.py`,
-  which the SDK shares), so that two loads of the same program give the same
-  ids and nothing reads an id as a name.
-- `direction`, which the label gives, and `language`, which the extension of
-  the process file gives, since the engine runs a file by its extension.
-  `language` is written only when the extension does not say it, and loading
-  accepts it only as `bash` for a process file, whose function the module
-  embeds; a process file of another language and a script need the extension
-  of their language, and a `language` that contradicts the extension is
-  refused.
-- The code of a process, of its options handler, of its additional methods and
-  of a node: in the process files. The copy of the text of an external alias:
-  in the script file, which the editor shows and does not write.
-- The save counter (`revision`), `homeDir` and `outputDir`: state of the
-  editor and of the machine (see "Loading, saving and the local state").
-  `sourceDir`: import writes the artifact into a home directory and copies
-  the files there, so no later save needs to know where the module came
-  from.
-- `availableSharedDirs`: derived from the modules the preamble loads, and
-  computed again when the editor needs it.
+| Key | What it holds |
+|---|---|
+| `description` | the description of the process |
+| `code`, `script`, `alias` | where its code is, one of them at most: the path of its process file, the path of its script file, or the name of another process (see "The process files"); with none, the code comes from a module that the preamble loads, or, for the Supervisor, from script generation |
+| `alias_opt_map` | the option map of an alias, with `script` or `alias` only |
+| `language` | `bash`, for a Bash process file whose extension says no language |
+| `mode` | its options handler: `array`, `generator` or `manual`; absent for the standard mode |
+| `tasks` | the path of its tasks file, given with a `mode` and only then |
+| `methods` | a map from the name of an additional method (`skip`, `post`, `reset_outfiles`, `conda_envs`, `docker_imgs`) to the path of its method file |
+| `conda_envs`, `docker_imgs` | the environments of the process given as data, in place of the method files of the same names: a map from the name of a Conda environment to its YAML file, and a list of Docker images |
+| `specs` | one map with the names that the engine gives the computational and additional specifications: `cpus`, `mem`, `time`, `processdeps`, `force`, and the limits of a node |
+| `group` | for a process that "Add program" brought in: `program`, `id`, `size`, and `dir`, the home directory of that program, a path of the machine |
+| `kind`, `initiator` | for a node of a resident program |
+| `position` | its position on the canvas |
+| `options` | a map from label to option, in their order |
+
+The keys of an option are `type` (the data type, with `flag` for an option that
+takes no value), `description`, `value`, `channel`, `subpath`, `mirror`,
+`fifo_tag`, `cmdline`, `mandatory`, `shaping`, `from_spec`, `count_source` (the
+label of the count source option), and, for a connected input, `from` and
+`display`. A connected input names what it reads with `from`,
+`<process>.<label>`, or a list of them for a fan-in, as a module and the SDK
+name it: the connections belong to the inputs, and the file has no list of
+edges. An input whose connections the canvas draws as label edges says
+`display: label`; the display is the input's, so a fan-in whose connections are
+drawn differently is drawn as label edges when saved and loaded again.
+
+A sequential process holds its `description`, where its code is (the same keys
+as a process, `language` included), `specs` (`cpus`, `mem`, `time` and `sched`)
+and `group`.
+
+`position` and `display` are the two keys of the canvas: optional, and read by
+no executor. A process without a position is placed as an imported one is (see
+"Building the program"). They are kept in the topology file, as the Galaxy
+workflow format keeps them, so that the canvas of a shared program is the one
+its author saw.
+
+Every key of the program but `schema_version` and `name` is optional, with the
+default of the model, and so is every key of a process and of an option but the
+`type` of an option; a `group` gives its four keys, and a `position` both of
+its own. The writer leaves out every key that holds its default, so that an
+option written as `-l: {type: int, description: Length, cmdline: true}` says all
+there is to say about it. A command line option that takes a value is mandatory
+unless it says `mandatory: false`; a flag is not, unless it says
+`mandatory: true`.
 
 The topology file of the example `webui_dynamic_fanout_fifos` reads as
 follows, abridged to two of its six processes (the whole file is about a
-hundred and fifty lines where the program metadata is seven hundred):
+hundred and fifty lines):
 
 ```yaml
+# yaml-language-server: $schema=https://debasher.readthedocs.io/en/latest/_static/schema/program-1.json
 schema_version: 1
 name: webui_dynamic_fanout_fifos
 description: >-
-  Example built with the web UI: a generated file is counted and cut into
-  fragments, which a dispatcher streams through FIFOs to a pool of workers,
-  and a last process merges their counts.
-execution:
-  scheduler: BUILTIN
+  Example built with the web UI: a generated file is counted and cut into fragments,
+  which a dispatcher streams through FIFOs to a pool of workers, and a last process
+  merges their counts.
 program_options:
-  -l: "200"
-  -c: "20"
-  -b: "20"
-  -w: "4"
-
+  -l: '200'
+  -c: '20'
+  -b: '20'
+  -w: '4'
 processes:
   dispatch:
     description: Dispatches file blocks to workers.
-    code: dynamic_fanout_dispatcher.py
-    specs: {cpus: 1, mem: 32, time: "00:01:00"}
+    script: ./dynamic_fanout_dispatcher.py
+    specs: {cpus: 1, mem: 32, time: '00:01:00'}
     position: {x: 360, y: 400}
     options:
       -outf-ith:
         type: file
         description: i'th output fifo
-        channel: fifo
         value: dispatch_fifo_${i}
+        channel: fifo
         count_source: -w
       -w:
         type: int
@@ -1970,23 +1750,25 @@ processes:
         from: fragment.-outf
       --log-level:
         type: string
-        description: "Logging verbosity. Choices: DEBUG, INFO, WARNING, ERROR, CRITICAL (default: INFO)."
+        description: >-
+          Logging verbosity. Choices: DEBUG, INFO, WARNING, ERROR, CRITICAL (default:
+          INFO).
         cmdline: true
         mandatory: false
-
   worker:
     description: >-
-      Executes an array of w tasks. Each task takes a list of text files
-      and generates another file for each one.
+      Executes an array of w tasks. Each task takes a list of text files and generates
+      another file for each one.
     code: worker.sh
     mode: array
     tasks: worker_tasks.py
-    specs: {cpus: 1, mem: 32, time: "00:01:00"}
+    specs: {cpus: 1, mem: 32, time: '00:01:00'}
     position: {x: 360, y: 580}
     options:
       -outd:
         type: dir
-        description: directory of the task, below the output directory of the process
+        description: >-
+          directory of the task, below the output directory of the process
         channel: process_outdir
         subpath: ${task_idx}
       -inf:
@@ -2000,85 +1782,118 @@ processes:
         shaping: true
 ```
 
+## What the topology file leaves out
+
+What the program model holds and the topology file does not, and where it is
+instead:
+
+| Field of the model | Where it is |
+|---|---|
+| the ids of the program, the processes, the options and the edges | nowhere: loading assigns them from the names (`uuid5` of the program name, the process name and the label, the rule of `api/topology.py`, which the SDK shares), so that two loads of the same program give the same ids and nothing reads an id as a name |
+| `direction` of an option | its label |
+| `language` of a process | the extension of its file, since the engine runs a file by its extension; `language: bash` only when the extension says none (see "The process files") |
+| the code of a process, of its options handler, of its additional methods and of a node | the process files |
+| the copy of the text of an external alias | the script file, which the editor shows and does not write |
+| `homeDir` | the directory the program is loaded from (see "Loading a program") |
+| `outputDir` | the local state (see "The home directory") |
+| `sourceDir` | nowhere: the first save after import copies the scripts of the program from there into the home directory (see "Saving a program"); a program loaded from its home directory has none, so a save of it into another directory does not take its scripts along |
+| `availableSharedDirs` | nowhere: derived from the modules the preamble loads, and computed again when the editor needs it |
+
+## Why YAML
+
 YAML rather than JSON, for the uses the artifact is for: it is read and
 reviewed by a person, with block scalars for the descriptions and the preamble
 and no quotes around every key; a change is a one-line diff; it takes
 comments; and it is what CWL, the Galaxy workflow format, nf-core and Kubeflow
-chose for the same thing. Its costs are known and bounded. YAML reads `200` as
-a number and `yes` as a boolean: the writer quotes every scalar that YAML would
-not read back as the string it is, and the reader turns the scalars of `value`,
-`program_options` and the other fields that hold Bash words into strings.
-PyYAML, which the backend already depends on, takes the last of two equal keys
-in silence: the reader refuses a duplicate name or label. And the editor writes
-the file whole on a save, so a comment written by hand does not survive a save
-from the editor (keeping comments needs a round-trip library, see "Future
-work"). JSON remains the form in which the program model travels between the
-frontend and the backend, which never see YAML, and the language of the schema.
+chose for the same thing. Its costs are known and bounded:
+
+- YAML reads `200` as a number and `yes` as a boolean: the writer quotes every
+  scalar that YAML would not read back as the string it is, and the reader
+  reads every plain scalar as a string, which the model converts for its typed
+  fields (a count, a flag), so that a value that holds a Bash word stays the
+  string it is.
+- PyYAML, which the backend already depends on, takes the last of two equal
+  keys in silence: the reader refuses any key given twice, a name or a label
+  among them.
+- The editor writes the file whole on a save, so a comment written by hand
+  does not survive a save from the editor (keeping comments needs a
+  round-trip library, see "Comments in the topology file" in "Future work").
+
+JSON remains the form in which the program model travels between the frontend
+and the backend, which never see YAML, and the language of the schema.
 
 ## The process files
 
-The code of a process is in a file named by `code`, a path relative to the
-topology file, normally inside the home directory; a path that leaves it is
-allowed, as an absolute external alias is today, and makes the program as
-portable as that path. The extension says the language, as the engine reads it
-for an external alias: `.sh` Bash, `.py` Python, `.pl` Perl, `.r` or `.R` R,
-`.groovy` Groovy. A Bash process file whose extension says no language carries
-`language: bash` in the topology file; any other file needs the extension of its
-language. A Bash process file holds the function named as the process with its
-helper functions, as the code box of the editor holds it; a file of another
-language holds the whole script; the process file of a node of a resident
-program holds the whole class file, which the editor splits into the parts of a
-node when it loads the program and writes back from them when it saves, with the
-code of import and of script generation for the heredoc of a node. The process
-file of a node edited outside the editor into something the parts cannot hold is
-refused when the program is loaded, with the problems that import reports, each
-with its line.
+The topology file names four kinds of file:
 
-The tasks file (`tasks`) holds the code of the options handler as the editor
-keeps it: the code that builds the array of an `array` process, that prints
-the task count of a `generator` process, or the whole option definition
-function of a `manual` process. A method file holds the body of one additional
-method. Both are Bash bodies, not functions, as the program model keeps them
-and as the SDK takes them; the Conda environments and Docker images given as
-data have no method file. In the program model, a tasks file of an `array` or
-`generator` process and the skip file may instead be Python function files: the
-extension of the file gives the language, `.py` Python and any other Bash, and
-a Python file named as the tasks file of a `manual` process or as another
-method file is refused when the program is loaded.
+| File | Key | Who writes it | What it holds |
+|---|---|---|---|
+| process file | `code` | the editor, from the code of the process, on every save | a Bash function named as the process with its helper functions, as the code box of the editor holds it; the whole script of another language; the whole class file of a node of a resident program |
+| script file | `script` | the user: the editor shows a copy and never writes it | a script that the module runs as it is, the external alias of the engine (`AdditionalSpecs.externalAlias`), in any language, Bash included |
+| tasks file | `tasks` | the editor | the code of the options handler as the editor keeps it: the code that builds the array of an `array` process, that prints the task count of a `generator` process, or the whole option definition function of a `manual` process |
+| method file | under `methods` | the editor | the body of one additional method |
 
-The paths are free: the SDK writes what the Python description gave, and a user
-may name a file as they like. What the editor and import choose when they create
-a file is `<process>.<ext>` for the code, `<process>_tasks.sh` for the tasks
-file and `<process>_<method>.sh` for a method file, with `.py` for a tasks file
-or a skip file in Python, which is also the name a file gets when its language
-changes and the name it was loaded with no longer says it. The name of a process
-file is never that of the generated script, since script generation refuses a
-process named as its program (see "What script generation refuses"). Because a
-user may name a file as they like, saving refuses, before it writes anything,
-two different texts at one path (`topology.split`), which would leave one file
-with the text of another, and a process file, a tasks file, a method file or a
-script at the path of the generated script or of the topology file, or at a
-reserved name (`persistence.check_artifact_path`, see "Reserved names and user
-files"), which the save or the engine would write over; an absolute path, or one
-that leaves the home directory, is not checked against those names.
+**Language.** The extension says the language, as the engine reads it for an
+external alias: `.sh` Bash, `.py` Python, `.pl` Perl, `.r` or `.R` R, `.groovy`
+Groovy. A Bash process file whose extension says no language carries
+`language: bash` in the topology file; any other process file, and every
+script, needs the extension of its language, and a `language` that contradicts
+the extension is refused. A method file and the tasks file of an `array` or
+`generator` process are Bash bodies, not functions, as the program model keeps
+them and as the SDK takes them, and the tasks file of a `manual` process is the
+whole option definition function, in Bash; a tasks file of an `array` or
+`generator` process and the skip file may instead be
+Python function files, `.py` (any other extension says Bash), and a Python file
+named as the tasks file of a `manual` process or as another method file is
+refused. The Conda environments and Docker images given as data have no method
+file.
 
-Two keys say where the code of a process is, by who owns the file. `code`
-names a process file that the editor owns: it writes the file from the code of
-the process on every save, and shows it in the code box. `script` names a
-script file, which the user owns and the module runs as it is, the external
-alias of the engine (`AdditionalSpecs.externalAlias`): the editor shows a copy
-and never writes it, as it does for an imported external alias, and the
-file may be a Bash script, which a process file in Bash, a function, cannot
-be; its path follows the rule of a process file. How the
-module gets the code is not the artifact's to say: script generation decides
-by the language, as the table of "Layout of the generated module" says, and
-for these reasons. A Bash function is embedded, since it relies on the library
-of the engine (`read_opt_value_from_func_args` and the rest), which a script
-run on its own would not have. A process file of another language is run as an
-external alias (`with_process_files_as_aliases` in `script_generation.py`) and not as a
-heredoc: at run time both give the interpreter the code and `"$@"`, but a
-heredoc gives it as text (`python3 -c`) and an external alias as a file
-(`python3 <file>`), and only the file knows where it is:
+**The process file of a node.** The editor splits it into the parts of a node
+when it loads the program, and writes it back from them when it saves, with the
+code of import and of script generation for the heredoc of a node. One edited
+outside the editor into something the parts cannot hold is refused when the
+program is loaded, with the problems that import reports, each with its line.
+
+**Paths.** A path is relative to the topology file, normally inside the home
+directory; a path that leaves it is allowed, as an absolute external alias is,
+and makes the program as portable as that path. The paths are free: the SDK
+writes what the Python description gave, and a user may name a file as they
+like. When the editor and import create a file, they name it as follows, which
+is also the name a file gets when its language changes and the name it was
+loaded with no longer says it:
+
+| File | Name |
+|---|---|
+| process file | `<process>.<ext>` |
+| tasks file | `<process>_tasks.sh`, or `<process>_tasks.py` in Python |
+| method file | `<process>_<method>.sh`, or `<process>_skip.py` for a skip file in Python |
+
+The name of a process file is never that of the generated script, since script
+generation refuses a process named as its program (see "What script generation
+refuses"). Because a user may name a file as they like, saving refuses, before
+it writes anything:
+
+- two different texts at one path (`topology.split`), which would leave one
+  file with the text of another;
+- a process file, a tasks file, a method file or a script at the path of the
+  generated script or of the topology file, or at a reserved name
+  (`persistence.check_artifact_path`, see "Reserved names and user files"),
+  which the save or the engine would write over; an absolute path, or one that
+  leaves the home directory, is not checked against those names.
+
+## Embedded code and external aliases
+
+`code` and `script` say who owns the file, not how the module gets the code:
+script generation decides that by the language, as the table of "Layout of the
+generated module" says, for these reasons. A Bash function is embedded, since
+it relies on the library of the engine (`read_opt_value_from_func_args` and the
+rest), which a script run on its own would not have; a Bash script is a script
+file, which a process file in Bash, a function, cannot be. A process file of
+another language is run as an external alias (`with_process_files_as_aliases`
+in `script_generation.py`) and not as a heredoc: at run time both give the
+interpreter the code and `"$@"`, but a heredoc gives it as text (`python3 -c`)
+and an external alias as a file (`python3 <file>`), and only the file knows
+where it is:
 
 - Python puts the directory of a file first in its module search path, and
   the current directory, where `debasher_exec` runs, for code given with `-c`:
@@ -2099,49 +1914,6 @@ which has to hold the code of the node (see "The directories of a resident
 program"). Running a Bash process as a script too, for uniformity, is a
 matter of the process contract (see "Future work").
 
-The generated script, `<name>.sh`, is still written into the home directory
-under that name, which the engine derives the name of the program from, and
-`debasher_exec` runs it as it runs any module. It is a build product: a save
-of the editor writes it, and so does `debasher_build` given the home directory
-(see "The doors and the regeneration tool"). It need not be versioned, and a
-program can be deleted down to its artifact and built again identically.
-
-## Loading, saving and the local state
-
-Loading reads the topology file and every file it names, and gives the editor
-the program model, with ids from the names. Saving writes the process files
-whose content changed (a file whose content is what the editor loaded is not
-touched, so that its modification time and what git sees stay as they were),
-the topology file, the local state when the output directory changed, and the
-generated script, in that order after script generation has accepted the
-program. Running saves first.
-
-The process files are user files: the program files panel shows and edits
-them, and so does an agent through the MCP server or any editor of the
-machine. A change to one of them is a change to the program. The topology file
-is shown read-only by the panel, since the canvas is its editor, and is
-changed through the MCP tools or by hand outside the web UI.
-
-The artifact is guarded by the digest of its files (see "The digest of the
-artifact") and not by a counter of saves, which would count saves made
-through the backend and never a file that git, a person or an agent wrote; a
-change made by any means is therefore seen: a tab with no unsaved changes
-loads the program again, and a tab with unsaved changes is asked. The rule of
-"Reserved names and user files", that the panel saves a file only over the
-version it read, stays as it is for the panel.
-
-`.debasher/` remains, for what belongs to the editor on this machine and not
-to the program: the lock, and `local.json`, which holds the output directory
-of the program. The output directory is a path of the machine, given to every
-run on its command line, which a program copied, moved or cloned cannot carry
-with it (the programs shipped with DeBasher have none for that reason): a
-program opened in a new place has no output directory until the user sets
-one, which `local.json` then keeps. The execution options and the environment
-variables stay in the
-topology file: they say how the program is run and the SDK and import set
-them, and a value of them that fits another machine badly is changed, not
-broken.
-
 ## The schema and its versions
 
 The topology file has a model of its own, Pydantic as the program model is,
@@ -2156,21 +1928,328 @@ line of every topology file written by the backend, for the editors that
 validate against a schema. The frontend defines nothing of it: the program
 model stays the one form it edits and receives.
 
-`schema_version` is an integer. A reader reads every version up to its own,
-migrating an older one in memory, and refuses a newer one with a message that
-says so. The version is raised when the meaning of a key changes or a key
-goes; a key added with a default does not raise it, since a file without it
-reads the same under the old version and the new one, and a reader older than
-the key refuses the file as it refuses any unknown key.
+`schema_version` is an integer. A reader reads every version up to its own and
+refuses a newer one with a message that says so. Version 1 is the only one so
+far; a reader of a later version migrates an older file in memory. The version
+is raised when the meaning of a key changes or a key goes; a key added with a
+default does not raise it, since a file without it reads the same under the old
+version and the new one, and a reader older than the key refuses the file as it
+refuses any unknown key.
 
 The program metadata is version 0 of the artifact. Loading reads it when the
-home directory has no topology file, and the next save writes the artifact:
-the code of every process, options handler, method and node into its file
-under the default names, the copy of an external alias dropped since the file
-is there, the program metadata removed, so that a home directory never holds
-both forms. The programs of `data/webui_programs/` are kept as artifacts, and
-`test/api/test_webui_programs.py` compares the generated script of each with
-the one built from its artifact.
+home directory has no topology file, and the next save writes the artifact
+(see "Saving a program"): the code of every process, options handler, method
+and node into its file under the default names, the copy of an external alias
+dropped since the file is there.
+
+# Persistence and the program's directories
+
+A program uses two directories with different owners. The home directory
+belongs to the program and to the user: the web UI writes the program there,
+and the user keeps there the files the program needs. The output directory
+belongs to the engine: a run writes its results and the engine's own files
+there, and the web UI mostly reads it. The two are kept apart: the save dialog
+and the backend refuse to save into the output directory, and the editor of
+the output directory refuses the home directory. Otherwise a run would mix the
+engine's files with the program, and resetting the output directory would
+delete the program. Only the directory itself is compared: a home directory
+inside the output directory, or one that holds it, is not refused.
+
+## The home directory
+
+What a home directory holds:
+
+| Path | What it is | Who writes it |
+|---|---|---|
+| `program.yaml` and the files it names | the artifact (see "The artifact: the topology file and the process files") | every save, each file only when its text changed; a script file is the user's, which the first save after import and the SDK copy into it |
+| `<name>.sh` | the generated script, the module that `debasher_exec` runs, from whose name the engine derives the name of the program | every save, and `debasher_build` |
+| any other path without a reserved name | the user files (see "Reserved names and user files") | the user, through the program files panel or any tool |
+| `.debasher/program.lock` | the lock of the home directory | every save |
+| `.debasher/local.json` | the output directory of the program | a save that changes it |
+| `.debasher/program.json` | the program metadata, version 0 of the artifact (see "The schema and its versions") | nothing: loading reads it, and the next save removes it (see "Saving a program") |
+
+The generated script is a build product: it need not be versioned, and a
+program can be deleted down to its artifact and built again identically (see
+"The doors and the regeneration tool").
+
+`.debasher/` holds the local state, what belongs to the editor on this machine
+and not to the program. The output directory is a path of the machine, given
+to every run on its command line, which a program cloned from a repository
+that does not version `.debasher/` does not carry with it (the programs shipped
+with DeBasher have none for that reason): a program opened in a new place has
+no output directory until the user sets one, which `local.json` then keeps. The
+execution options and the environment variables stay in the topology file: they
+say how the program is run and the SDK and import set them, and a value of them
+that fits another machine badly is changed, not broken.
+
+## Saving a program
+
+The user saves into a directory of their choice, which becomes the program's
+home directory. A save (`persistence.save`) takes these steps:
+
+1. It generates the script, takes the program apart into its topology file and
+   its files, and checks their paths (see "The process files"), so that a
+   program refused at any of them leaves the home directory as it was.
+2. Under the lock of the home directory, which it holds to the end of the
+   save, it compares the artifact and the local state there with what it would
+   write. When they differ, and a program is saved in the program's own home
+   directory, it compares the digests (see "The digest of the artifact"); then
+   it deletes the generated
+   script of the old name when the program was renamed since the last save,
+   before the topology file, from which it reads that name (the process files
+   keep their names, since the topology file names them by path); writes the
+   files of the artifact whose text changed, each ending with one newline, so
+   that a file that holds what the editor would write keeps its modification
+   time and what git sees;
+   writes the topology file, and the local state when the output directory
+   changed; and removes the program metadata, so that a home directory never
+   holds both forms. When they are the same, it writes none of them.
+3. It copies the file of each `ext_alias` given as a relative path from the
+   program's `sourceDir` into the home directory, at the same relative path.
+4. It reads the digest of the artifact, which the copied scripts are part of,
+   to answer with it.
+5. It writes the generated script, on every save.
+
+The copy of the third step is needed because the engine resolves a relative
+`ext_alias` against the directory of the module that declares it: without the
+copy, a program imported and saved elsewhere would lose its aliased scripts. A
+relative path with a `..` in it is not copied: its copy could land outside the
+home directory, over whatever is there. The program saved elsewhere then looks
+for the script at that path from its new home directory, and its run stops with
+an error when no file is there. The copy needs `sourceDir`, which only import
+sets: a program loaded from its home directory and saved into another one does
+not take its scripts along, and the user copies them.
+
+A save is refused:
+
+- by script generation, and by the checks of the paths of the artifact (the
+  first step);
+- with a conflict, when the program goes into its own home directory, the
+  artifact there changed since the program was loaded, and the save would
+  change it (see "The digest of the artifact");
+- into the output directory, by the save dialog and by `/save`; the requests
+  that save before they run do not check it, and rely on the editor of the
+  output directory, which refuses the home directory;
+- while there is a run in progress on the output directory. The engine reads
+  the generated script again each time it starts a process, so overwriting it
+  during a run would leave the processes already started on one version and
+  the rest on another, with nothing to show it. The frontend checks this before
+  sending the save, and the backend checks it again with `debasher_status`
+  (`run_guard.py`), whenever it finds that tool, so that a request from another
+  tab or another client of the backend is refused too;
+- while a `debasher_exec` holds the lock of the output directory, which the
+  backend tests by taking the lock for an instant, as `debasher_status` does.
+  This covers a `debasher_exec` that only validates the program, for "Validate
+  program" or for the validation that "Run program" makes with the built-in
+  scheduler before it launches: it reads the script and writes into the output
+  directory, but `debasher_status` does not count it as a run in progress (see
+  "Following a run"), so the frontend lets the save go and the backend refuses
+  it;
+- while there is a run in progress in the output directory named by the local
+  state already saved in the home directory (or by the program metadata, for a
+  program still saved as one): a save that changes the output directory still
+  writes the script that a run in the old one reads.
+
+The last three are refusals of the endpoints of the backend: `debasher_build`
+and the SDK save without them (see "The doors and the regeneration tool").
+
+Running also saves. "Run program", "Validate program", "Check program options"
+and running the business tests (see "Running the tests") all save the program
+into the home directory, as a save does and with its digest, before calling the
+engine (see "Launching a run"), so that the engine always runs the program as
+it is in the editor. All four are refused while there is a run in progress, by
+the frontend, which disables them, and by the backend, with the check of a
+save.
+
+## Loading a program
+
+Loading (`persistence.load_program`) reads the topology file and every file it
+names, and gives the editor the program model, with:
+
+- the ids from the names (see "What the topology file leaves out"), so that two
+  loads of the same program agree;
+- `homeDir`, the absolute path of the directory it is loaded from, whatever was
+  recorded when it was saved;
+- `outputDir`, what the local state of that directory holds, nothing when it
+  has none;
+- the digest of what it read (see "The digest of the artifact").
+
+A home directory that was copied or moved is therefore saved and run where it
+now is. Copied or moved with its artifact alone (a clone of a repository that
+does not version `.debasher/`), it has no output directory until the user sets
+one; copied with `.debasher/`, it keeps the output directory of the original,
+which the user changes before running both. A program still saved as program
+metadata keeps the output directory and the ids that the metadata records.
+
+Loading refuses a topology file, with a message that names the problem:
+
+- that is not YAML, holds no mapping, names no `schema_version` or a version it
+  does not read, or does not fit the schema, an unknown key included (see "The
+  schema and its versions");
+- that gives a name or a label twice (see "Why YAML");
+- that names a process file, a tasks file or a method file that is missing; a
+  missing script only leaves the editor nothing to show;
+- with a process that gives more than one of `code`, `script` and `alias`,
+  `alias_opt_map` with none of them (beside `code` it is dropped), a `mode`
+  without `tasks` or
+  `tasks` without `mode`, or a `code`, `script` or `alias` on the Supervisor,
+  whose code script generation writes;
+- with a file whose extension and `language` disagree, a process file whose
+  extension says no language without `language: bash`, a script whose
+  extension says no language, or a Python file where a Bash body goes (see "The
+  process files");
+- with a process that gives `conda_envs` or `docker_imgs` as data and the
+  method file of the same name;
+- with a connection that is not `<process>.<label>`, or a connection or a
+  count source that names no process or no option;
+- with the process file of a node that the parts of a node cannot hold.
+
+## The digest of the artifact
+
+Two tabs, a tab and another client of the backend, or a tab and someone who
+edits the files of the artifact by hand or through git, may change the same
+program, and without a guard the last write would overwrite what another
+wrote since the tab loaded the program. The guard is the **digest** of the
+artifact, and not a counter of saves, which would count the saves made through
+the backend and never a file that git, a person or an agent wrote.
+
+**What it is.** A hash of the content of the topology file and of every file it
+names, by path (`persistence.artifact_digest`), which loading computes over the
+files it read and returns with the program. A topology file that cannot be read
+has the digest of its text alone, and a program still saved as program metadata
+the digest of that file. The store keeps it, and every request that writes the
+program (saving, and the requests that save before they run, such as "Run
+program") carries it and, when it succeeds, answers with the digest it wrote.
+
+**When a write is refused.** The backend refuses the write, with a conflict
+whose detail names the digest it holds, when the program goes into its own home
+directory, the artifact there holds another digest, and the write would change
+a file of the artifact or the local state. A write that changes nothing keeps
+the digest (but for a script that the copy of the third step of a save brings)
+and is never refused, since it overwrites nobody's work. The store
+sends the program with the home directory it was loaded from, so the backend
+tells a save into it from a save into another directory, which replaces what is
+there, as a first save into a directory with no program does. The comparison
+and the writes happen under the lock of the home directory (see "Saving a
+program"), so that two writes arriving together cannot both pass the
+comparison, and each file of the artifact that the save takes from the program
+is written whole, through a file beside it, so that a reading of the digest
+needs no lock; the copies of the scripts and the generated script are written
+in place. A file of the artifact
+written by hand changes the digest as a save does.
+
+**The banner.** When a write is refused, the editor says that the program
+changed on disk since it was loaded, and shows a banner under the toolbar with
+two choices:
+
+- "Load it (lose my changes)" replaces the program of the tab with the one on
+  disk, and loses what was changed in the tab since it was loaded;
+- "Save mine over it" saves the program of the tab naming the digest on disk,
+  and loses what was written there since the tab loaded it; if someone wrote
+  again meanwhile, that save is refused in turn, and the banner stays, now for
+  the newer digest.
+
+Until the user chooses, the tab goes on as it is, and its writes into the home
+directory stay refused; a tab with no unsaved changes, which loses nothing,
+loads the program again at the next reading of the digest, as below. The digest
+is a guard against overwriting without knowing, not a merge.
+
+**Reading the digest.** A tab also learns of a digest written elsewhere before
+it writes. While the page is visible and the program has a home directory, the
+editor reads the digest of the artifact there every few seconds (`/digest`,
+which reads the files and builds no program, polled by
+`store/useDiskDigest.ts`). When it is another than the one of the tab:
+
+- a tab with no unsaved changes loads the program again on its own, since it
+  loses nothing;
+- a tab with unsaved changes shows the same banner.
+
+`/digest` gives nothing for a directory that holds no program any more, and the
+tab then does nothing. Whether the tab holds unsaved changes is decided when the
+digest is read, from the latest program, not from the last render, so that an
+edit made meanwhile is never lost to a load that does not ask. A digest read
+while a write of the tab is in flight, or read before such a write was answered,
+is set aside, since it may be that write's own, which the tab has not taken yet;
+and a reading never starts while the one before has not been answered. A
+program loaded again keeps the selection and the view of the canvas, and the
+canvas takes the positions of its processes from it (see "Keeping the canvas in
+step with the store").
+
+## Reserved names and user files
+
+Inside the home directory, `is_reserved_name()` in `persistence.py` is the one
+source of truth about what belongs to the engine or to the web UI: the local
+state and the program metadata, the engine's files (`.conda`, `.sched_opts`,
+`__exec__`, `__fifos__`, `command_line.sh`, ...) if the engine ever writes
+there, and any file the engine adds later under the same conventions. It is a
+rule rather than a list so that it needs no change when the engine grows.
+
+The program files panel (`routers/program_files.py`) shows and manages the
+user files: it lists the tree, shows a text file (up to a fixed number of
+lines, and not a binary one), edits an existing file (and, for "Add test" and
+the MCP server, creates a new one, see "Adding a test"), creates a directory,
+deletes, renames or moves an entry, and uploads files of any type, which is
+also how the script of an `ext_alias` reaches a program that was not imported.
+The process files are user files: the panel shows and edits them, and so does
+an agent through the MCP server or any editor of the machine, and a change to
+one of them is a change to the program. The panel keeps four guarantees:
+
+- It never shows, enters or writes a reserved name, at any depth.
+- Every path is resolved inside the home directory, following symbolic links
+  (except the entry that is deleted, renamed or moved, see below), and a path
+  that would leave it is refused. The panel never descends into a directory
+  that is a symbolic link.
+- Deleting, renaming or moving acts on the entry that the path names (with its
+  contents, for a directory), and on nothing else: everything above the entry is
+  resolved and has to stay inside the home directory, but the entry itself is
+  not followed (`resolve_entry_within`). A symbolic link is removed or moved as
+  a link, never the file or directory it points to, so removing a link to a
+  place outside the home directory leaves that place as it was. A path that
+  names no entry, such as `.` or `test/..`, is refused, so the home directory
+  itself is never deleted or moved.
+- The generated script and the topology file are shown, read-only: the panel
+  never edits, deletes, moves or overwrites them, nor does "Add test" or the
+  MCP server through it, since every save writes them again from the program.
+  The canvas is the editor of the topology file, which the MCP tools also
+  change, and so can anyone by hand outside the web UI.
+
+The panel also follows what someone else, such as an agent through the MCP
+server, writes into the home directory. While it is open and the page is
+visible, it reads the tree again every few seconds, and the file version of the
+file it shows (`/version`, which reads no content); when the version changed, a
+buffer that holds no edit since the file was read is read again in place, and a
+buffer with such edits shows a banner above the file that offers to load the
+file, losing them, or to save the buffer over it (only to load it, when the file
+was deleted). Its saves name the version they read (`expectedVersion` of
+`/write-content`), and a file that holds another version is refused with a
+conflict and the same banner, so that the editor never overwrites what someone
+else wrote since it read the file unless the user chooses to. The version is
+compared just before the write, with no lock, and a write that keeps both the
+size and the modification time of a file goes unseen. "Add test", the MCP
+server and an upload, which overwrites a user file of the same name, name no
+version. This rule is the panel's; the program as a whole is guarded by the
+digest (see "The digest of the artifact").
+
+## The output directory
+
+The engine owns the output directory: `__exec__/` with each process's files
+(`.stdout`, `.sched_out`, `.opts`, ...), `__fifos__/` with the FIFOs, and its
+own state files. For a general program, the web UI adds only the run log; a
+resident program has files of its own and its own reset (see "The directories
+of a resident program"). The web UI reads the rest (see "Execution and
+observation") and changes it in only one way: "Reset output directory" deletes
+everything inside it, keeping the directory itself. The reset does nothing,
+rather than fail, when the output directory is blank (which would otherwise
+resolve to the server's current directory), does not exist, is the root of the
+file system or the user's home, or is the program's home directory. It removes
+a symbolic link as itself and never follows it. The reset is refused while
+there is a run in progress, whose processes may still use the files, by the
+frontend and by the backend, with the check of a save on the output directory
+of the program (see "Saving a program"). The frontend also refuses to change
+the output directory while there is one: the status, the stop and the
+inspection actions all name the output directory, so changing it would leave
+the run out of reach of the web UI; the backend refuses to save the change (see
+"Saving a program").
 
 ## The doors and the regeneration tool
 
@@ -2196,17 +2275,54 @@ but the engine:
   another language held in a heredoc comes back as a file that the module
   refers to, with the same behavior and another shape of the module, and
   import stays a fixed point.
-- `debasher_build`, the tool of the SDK, regenerates the script from the
-  artifact: given the Python file of the SDK that describes a program (a Python
-  description, in `doc/design_doc_sdk.md`) it writes the artifact and then the
-  script; given a topology file, a home directory, or nothing in a home
-  directory, it loads the program saved there and saves it back as it is, which
-  writes the script and leaves the artifact as it was (a topology file not in
-  the form the backend writes is written again in that form, see "Comments in
-  the topology file" in "Future work"), so that the artifact is usable without
-  the editor, in a repository and in a pipeline, and a program deleted down to
-  its artifact is built again identically. What script generation refuses it
-  refuses, with the same message.
+
+`debasher_build`, the tool of the SDK, regenerates the script from the
+artifact, so that the artifact is usable without the editor, in a repository
+and in a pipeline, and a program deleted down to its artifact is built again
+identically:
+
+- Given the Python file of the SDK that describes a program (a Python
+  description, in `doc/design_doc_sdk.md`), it writes the artifact and then the
+  script, into the directory of that file or the one that `-o` names.
+- Given a topology file, a home directory, or nothing in a home directory, it
+  loads the program saved there and saves it back as it is, which writes the
+  script and leaves the artifact as it was. A topology file, or a file it
+  names, not in the form the backend writes (a file that does not end with one
+  newline) is written again in that form, and an empty process file or method
+  file is dropped from the topology (see "Comments in the topology file" in
+  "Future work"), and a home directory that holds the program metadata
+  gets its artifact, as at the first save from the editor.
+- It refuses a home directory that holds the Python description of its program
+  (`<name>.py`, not a file of its artifact), since a build from the artifact
+  would ignore a change to the description, and `-o` with anything but a
+  Python description.
+- What script generation refuses it refuses, with the same message. It does not
+  ask whether a run is in progress (see "Saving a program"): writing a program
+  under a run of it is left to the user, as with the SDK.
+
+## Programs shipped with DeBasher
+
+`data/webui_programs/` holds programs built with the web UI, installed under the
+package's data directory, one home directory each, with its artifact and its
+generated script. They are loaded, never imported, and so keep everything the
+program model holds. None of them has a local state or records a source
+directory, since a path of the machine they were built on means nothing on
+another. An installed one is usually not writable, so the user saves it into a
+home directory of their own before changing it.
+
+A shipped program may run another one: the launcher node of
+`webui_batch_launcher` names `webui_batch_greet` by a path relative to its own
+home directory, `../webui_batch_greet/webui_batch_greet.sh`, a path that
+resolves both where the two are installed, side by side, and for a user who
+saves them side by side too; a user who saves them apart edits that path.
+
+`test/api/test_webui_programs.py` checks that each of them loads from where it
+is and that its generated script is the one that script generation writes from
+its artifact, and `make installcheck` runs the generated script of each: a
+general program to its end, and a resident one, which does not end on its own,
+launched, fed through its external input until its output read outside the
+program carries the expected message, and stopped in an orderly way, after which
+every node has to be finished.
 
 # Execution and observation
 
@@ -2220,8 +2336,8 @@ state").
 "Run program" needs a home directory and an output directory. The frontend asks
 for the state of the output directory, and the backend (`/run`) checks it again:
 with a run in progress, or a `debasher_exec` holding the lock of the output
-directory (see "The home directory"), it answers with a conflict and does
-nothing. Otherwise it saves the program (see "The home directory") and builds
+directory (see "Saving a program"), it answers with a conflict and does
+nothing. Otherwise it saves the program (see "Saving a program") and builds
 the command:
 
 - `debasher_exec --pfile <generated script> --outdir <output directory>
@@ -2706,7 +2822,7 @@ module is generated to read its environment variables (see "Environment
 variables of a program"), a sequential process without code gets a function that
 does nothing, like a process. Saving copies the file of a relative
 `externalAlias` of a sequential process into the home directory, under the same
-conditions as that of a process (see "The home directory").
+conditions as that of a process (see "Saving a program").
 
 **The module documentation.** `debasher_doc_mod` has the flag
 `--show-seq-procs`, which import adds to the flags it always gives. With it,
@@ -4041,8 +4157,8 @@ runner: `debasher_test`" in `doc/design_doc_engine.md`). Creating an
 environment for the first time counts in the bounded wait below.
 
 "Run tests" is refused while there is a run in progress, by the frontend, which
-disables it, and by the backend, with the check of a save (see "The home
-directory"). A save is refused during a run, so a test run then could only test
+disables it, and by the backend, with the check of a save (see "Saving a
+program"). A save is refused during a run, so a test run then could only test
 what was saved before, which may not be what the editor shows; and a program
 whose run lasts days is better tested once it is stopped than against a script
 that the run may not be running.
@@ -4647,8 +4763,8 @@ MCP tools. It is a second client of the backend, beside the frontend, and a
 first move towards an assistant in the web UI that helps to design and build a
 program, which would call the same MCP tools (see "Future work"). It relies on
 what the editor relies on too: the distinct option labels (see "Processes and
-options"), the guards of the backend against a run in progress (see "The home
-directory"), the digest of the artifact (see "The digest of the
+options"), the guards of the backend against a run in progress (see "Saving a
+program"), the digest of the artifact (see "The digest of the
 artifact"), the resolution of named edits (see "Programs, processes
 and options by name") and the placement of processes (see "From the store to
 the canvas").
@@ -5650,7 +5766,7 @@ resident program".
   first (see "The digest of the artifact" and "Screens and the store").
 - **A program lives where it is loaded from.** Its home directory is the
   directory it was loaded from, even if it was copied or moved there (see
-  "The home directory").
+  "Loading a program").
 - **User files are the user's.** The program files panel, and the MCP server
   through the same endpoints, never touches a reserved name, never leaves the
   home directory, never deletes or moves anything but the entry that a path
@@ -5664,7 +5780,7 @@ resident program".
   web UI refuses to save, to run, validate or check the options of the program,
   to reset the output directory and to change it. The backend refuses them too,
   whoever sends the request, and also while a `debasher_exec` only validates the
-  program on the output directory (see "The home directory").
+  program on the output directory (see "Saving a program").
 
 **Execution and observation**
 
@@ -5763,10 +5879,10 @@ resident program".
 - **Importing any module faithfully.** Import recognizes a closed grammar, and
   keeps the rest as it is rather than trying to understand it (see "What the
   round trip preserves").
-- **An output directory that follows a moved program.** A program loaded
-  from a new place keeps the output directory it was saved with (see "The
-  home directory"); the artifact makes it local state that a moved program
-  does not carry (see "Loading, saving and the local state").
+- **An output directory that follows a moved program.** The output directory
+  is local state, which a program cloned without `.debasher/` does not carry
+  (see "The home directory"), and which a program copied with it keeps, the
+  output directory of the original included (see "Loading a program").
 - **Checking the code that an AI tool writes.** The web UI treats it as code
   written by hand; validating the program and running its tests check it
   (see "The prompt panel").

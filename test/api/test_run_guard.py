@@ -1,6 +1,6 @@
 """
-The backend refuses to change a program under a run in progress (see "The
-home directory" and "The output directory" in doc/design_doc_webui.md):
+The backend refuses to change a program under a run in progress (see "Saving
+a program" and "The output directory" in doc/design_doc_webui.md):
 saving, which writes the generated script that the processes of a run read
 each time one starts, running, validating or checking the options of a
 program, which save it first, and resetting the output directory, whose

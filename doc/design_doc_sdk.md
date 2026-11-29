@@ -664,8 +664,8 @@ saves, as the web UI builds it when it loads an artifact: it writes, with
 `to_topology()`, the topology file that the editor would save for the program, a
 `Topology` of `api/topology.py`, and the texts of the files it names, by their
 paths in the artifact (see "Writing the program"), and gives both to
-`topology.join`, the code with which the web UI loads a program (see "Loading,
-saving and the local state" in `doc/design_doc_webui.md`). The rules of the
+`topology.join`, the code with which the web UI loads a program (see "Loading
+a program" in `doc/design_doc_webui.md`). The rules of the
 translation are therefore those of loading, and a program of the SDK and the
 same program loaded from its artifact are the same program model:
 
@@ -674,8 +674,9 @@ same program loaded from its artifact are the same program model:
   and the label), so that building the same Python description twice gives the
   same artifact, and a Python description kept in a repository with its built
   program gives no spurious diff. The editor draws the id of a process it
-  creates at random, and loading assigns them from the names (see "The topology
-  file" in `doc/design_doc_webui.md`); nothing reads an id as a name.
+  creates at random, and loading assigns them from the names (see "What the
+  topology file leaves out" in `doc/design_doc_webui.md`); nothing reads an id
+  as a name.
 - **Code.** The process file, the script, the tasks file and the method
   files of a process are read at this moment, and a file that cannot be
   read is refused. A process with no code has an empty one, which script

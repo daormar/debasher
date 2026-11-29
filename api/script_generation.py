@@ -816,10 +816,11 @@ def with_process_files_as_aliases(program: Program) -> Program:
     # beside it, and runs it as it is, instead of embedding the code in a
     # heredoc function: only a file knows where it is, so that it imports
     # the files beside it, finds its data and names itself in its errors
-    # (see "The process files" in doc/design_doc_webui.md). A Bash function stays
-    # embedded, since it relies on the library of the engine. A node of a
-    # resident program keeps its heredoc, since the launch record compares
-    # the generated script, which has to hold its code
+    # (see "Embedded code and external aliases" in doc/design_doc_webui.md).
+    # A Bash function stays embedded, since it relies on the library of the
+    # engine. A node of a resident program keeps its heredoc, since the
+    # launch record compares the generated script, which has to hold its
+    # code
     if not any(_refers_to_code_file(process) for process in [*program.processes, *program.seqProcesses]):
         return program
 

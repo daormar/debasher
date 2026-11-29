@@ -1,5 +1,5 @@
 """
-The digest of the artifact (see "Loading, saving and the local state" in
+The digest of the artifact (see "The digest of the artifact" in
 doc/design_doc_webui.md): loading gives the program the digest of the files
 it read, a save into the program's own home directory is refused when the
 artifact there holds another digest than the one the program names, so

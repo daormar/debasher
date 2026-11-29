@@ -1,6 +1,6 @@
 """
 The branches of saving that decide not to delete or not to copy (see
-"Loading, saving and the local state" in doc/design_doc_webui.md): a
+"Saving a program" in doc/design_doc_webui.md): a
 program renamed loses the module of its old name, whether the old name
 comes from the topology file or from the program metadata of before the
 artifact, and nothing is deleted when the old name cannot be read; the
