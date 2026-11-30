@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Depth of the modules of the engine, in the sense of Ousterhout.
+"""Depth of the modules of the engine and the API, in the sense of Ousterhout.
 
 A deep module hides a lot of implementation behind a small interface; a
 shallow one is almost all interface. For every module (a file) this weighs
@@ -32,18 +32,27 @@ functions without the namespace, through one line wrappers that the
 library defines (`f() { debasher::f "$@"; }`): a call to the wrapper counts
 as one to the function.
 
+When the modules declare HTTP endpoints (FastAPI routes, as the API does),
+the facade is instead the HTTP facade: every endpoint, with what a client
+passes it (a parameter of the path or the query, the fields of a request
+model received as body; another model, such as the program, counts as
+one), and the endpoint also counts in the interface of its router file.
+The endpoints that no HTTP client (the frontend and the MCP server) names
+are listed as not called.
+
 The measure is a heuristic, as Ousterhout's own notion is: lines of code
 stand for functionality, and the informal part of an interface (the order
 of calls, files expected on disk) is not seen. It ranks modules to look at,
 it does not grade them.
 
-Usage: module_depth.py [--clients DIR ...] [--authors DIR ...] [-v]
-           [PATH ...]
+Usage: module_depth.py [--clients DIR ...] [--authors DIR ...]
+           [--http-clients DIR ...] [-v] [PATH ...]
 
-PATH is a .sh or .py file, or a directory whose files are all taken
-(default: the Bash library of the engine, engine/debasher_lib_*.sh, and the
-Python runtime library, engine/debasher_runtime_*.py). Bash and Python
-modules are reported apart.
+PATH is a .sh or .py file, or a directory whose files are all taken, and
+its Bash and Python modules are reported apart. Without PATH, three
+libraries are reported: the Bash library of the engine
+(engine/debasher_lib_*.sh), its Python runtime library
+(engine/debasher_runtime_*.py) and the API (api/*.py, api/routers/*.py).
 """
 
 import argparse
@@ -58,9 +67,18 @@ import tokenize
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bash_complexity as bc  # noqa: E402
 
-DEFAULT_PATHS = ["engine/debasher_lib_*.sh", "engine/debasher_runtime_*.py"]
+DEFAULT_LIBRARIES = [
+    ("Bash library of the engine", ["engine/debasher_lib_*.sh"]),
+    ("Python runtime library", ["engine/debasher_runtime_*.py"]),
+    ("API", ["api/*.py", "api/routers/*.py"]),
+]
 DEFAULT_CLIENTS = ["engine", "api", "data", "sdk"]
 DEFAULT_AUTHORS = ["data"]
+DEFAULT_HTTP_CLIENTS = ["frontend/src", "frontend/mcp/src"]
+HTTP_CLIENT_SUFFIXES = (".ts", ".tsx", ".js", ".mjs")
+HTTP_METHODS = {"get", "post", "put", "delete", "patch", "websocket"}
+# Parameters of an endpoint that FastAPI fills, not the client
+INJECTED_TYPES = {"Request", "Response", "BackgroundTasks", "WebSocket"}
 SKIPPED_DIRS = {"test", "tests", "__pycache__", "node_modules", "share", "lib"}
 
 BASH_WORD = re.compile(r"[A-Za-z_][\w:.\-]*")
@@ -122,15 +140,17 @@ def expand_paths(paths, suffix):
 
 
 def find_client_files(dirs, suffix, modules):
-    """The files with the suffix under the client directories, tests,
-    installed copies and the modules themselves left out."""
+    """The files with the suffix (or one of a tuple of suffixes) under the
+    client directories, tests, installed copies and the modules themselves
+    left out."""
     found = []
     for top in dirs:
         for dirpath, dirnames, filenames in os.walk(top):
             dirnames[:] = sorted(d for d in dirnames if not d.startswith(".")
                                  and d not in SKIPPED_DIRS)
             found += [os.path.normpath(os.path.join(dirpath, n))
-                      for n in sorted(filenames) if n.endswith(suffix)]
+                      for n in sorted(filenames)
+                      if n.endswith(suffix) and ".test." not in n]
     return [p for p in found if p not in modules]
 
 
@@ -390,16 +410,23 @@ def get_python_reexports(tree):
 
 
 def get_python_uses(tree):
-    """The names a file takes from other modules: module -> set of names."""
+    """Takes the tree of a file; returns the names it takes from other
+    modules, as module name (the last component of its dotted name) -> set
+    of names."""
     uses = {}
     aliases = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module:
-            uses.setdefault(node.module, set()).update(
-                a.name for a in node.names)
-        elif isinstance(node, ast.Import):
+        if isinstance(node, ast.ImportFrom):
+            # `from . import models` or `from api import models` imports a
+            # module, read later through its attributes
             for a in node.names:
                 aliases[a.asname or a.name] = a.name
+            if node.module:
+                uses.setdefault(node.module.split(".")[-1], set()).update(
+                    a.name for a in node.names)
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                aliases[a.asname or a.name] = a.name.split(".")[-1]
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) \
                 and isinstance(node.value, ast.Name) \
@@ -444,9 +471,101 @@ def get_python_all(tree):
     return None
 
 
-def measure_python(modules, clients, authors):
-    """One Module per Python file of modules, and the facade for
-    authors."""
+def get_router_prefixes(tree):
+    """Takes the tree of a module; returns its routers (`r = APIRouter(
+    prefix=...)`) as variable name -> prefix of their paths."""
+    prefixes = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) \
+                and getattr(node.value.func, "id", None) == "APIRouter":
+            prefix = next((k.value.value for k in node.value.keywords
+                           if k.arg == "prefix"
+                           and isinstance(k.value, ast.Constant)), "")
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    prefixes[t.id] = prefix
+    return prefixes
+
+
+def get_model_fields(tree):
+    """Takes the tree of a module; returns, for each of its classes, the
+    number of fields it annotates (the fields of a Pydantic model)."""
+    fields = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            fields[node.name] = sum(
+                1 for b in node.body if isinstance(b, ast.AnnAssign)
+                and isinstance(b.target, ast.Name)
+                and not b.target.id.startswith("_"))
+    return fields
+
+
+def get_argument_defaults(args):
+    """Takes the arguments of a function; returns (argument, default or
+    None) for each one that a caller may pass."""
+    positional = args.posonlyargs + args.args
+    defaults = [None] * (len(positional) - len(args.defaults)) \
+        + list(args.defaults)
+    return list(zip(positional, defaults)) \
+        + list(zip(args.kwonlyargs, args.kw_defaults))
+
+
+def count_endpoint_params(fn, models):
+    """Takes the function of an endpoint and the fields of the models;
+    returns what a client passes it: one per path, query or form
+    parameter, and the fields of a request model (`...Request`) received as
+    body. Parameters that FastAPI injects (Depends, the request itself) are
+    not counted."""
+    count = 0
+    for arg, default in get_argument_defaults(fn.args):
+        if isinstance(default, ast.Call) \
+                and getattr(default.func, "id", None) == "Depends":
+            continue
+        names = {n.id for n in ast.walk(arg.annotation)
+                 if isinstance(n, ast.Name)} if arg.annotation else set()
+        if names & INJECTED_TYPES:
+            continue
+        # A request model is built by the client field by field; any other
+        # model (the program) is an object the client holds and sends whole
+        request = next((n for n in names
+                        if n in models and n.endswith("Request")), None)
+        count += models[request] if request else 1
+    return count
+
+
+def find_endpoints(tree, models):
+    """Takes the tree of a module and the fields of the models; returns its
+    HTTP endpoints as ("METHOD /path", parameters)."""
+    prefixes = get_router_prefixes(tree)
+    endpoints = []
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for d in node.decorator_list:
+            if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) \
+                    and d.func.attr in HTTP_METHODS \
+                    and isinstance(d.func.value, ast.Name) and d.args \
+                    and isinstance(d.args[0], ast.Constant):
+                path = prefixes.get(d.func.value.id, "") + d.args[0].value
+                endpoints.append((f"{d.func.attr.upper()} {path}",
+                                  count_endpoint_params(node, models)))
+    return endpoints
+
+
+def is_endpoint_called(endpoint, texts):
+    """Takes an endpoint ("METHOD /path") and the texts of the HTTP
+    clients; returns whether some text writes its path, a `{param}` of the
+    path standing for anything."""
+    path = endpoint.split(" ", 1)[1]
+    pattern = re.compile(
+        re.sub(r"\\\{[^}]*\\\}", "[^\"'`]*", re.escape(path))
+        + r"[\"'`?$]")
+    return any(pattern.search(t) for t in texts)
+
+
+def measure_python(modules, clients, authors, http_clients=()):
+    """One Module per Python file of modules, and the facade: the HTTP
+    facade when the modules declare endpoints, else the one for authors."""
     parsed = {p: parse_python(p) for p in set(modules + clients + authors)}
     parsed = {p: v for p, v in parsed.items() if v[1] is not None}
     module_name = {p: os.path.splitext(os.path.basename(p))[0]
@@ -456,6 +575,15 @@ def measure_python(modules, clients, authors):
     reexports = {module_name[p]: get_python_reexports(parsed[p][1])
                  for p in modules if p in parsed}
     uses = {p: get_python_uses(parsed[p][1]) for p in parsed}
+    models = {}
+    for p in modules:
+        if p in parsed:
+            models.update(get_model_fields(parsed[p][1]))
+    endpoints = {p: find_endpoints(parsed[p][1], models)
+                 for p in modules if p in parsed}
+    if any(endpoints.values()):
+        return measure_http(modules, parsed, module_name, defs, reexports,
+                            uses, endpoints, http_clients)
 
     whole = Module("facade for authors")
     # The declared facade: the __all__ of the modules, or their public
@@ -501,6 +629,39 @@ def measure_python(modules, clients, authors):
     return report, whole
 
 
+def measure_http(modules, parsed, module_name, defs, reexports, uses,
+                 endpoints, http_clients):
+    """For modules that declare HTTP endpoints: one Module per file, whose
+    interface adds its endpoints to the names other files import, and the
+    HTTP facade, the endpoints of all of them. An endpoint that no HTTP
+    client writes is listed as unused."""
+    texts = []
+    for path in http_clients:
+        with open(path, errors="replace") as f:
+            texts.append(f.read())
+    whole = Module("HTTP facade")
+    report = []
+    for path in modules:
+        if path not in parsed:
+            continue
+        name = module_name[path]
+        mod = Module(path)
+        mod.code = count_python_code_lines(*parsed[path])
+        used = set().union(*(u.get(name, set())
+                             for p, u in uses.items() if p != path))
+        for n in sorted(used):
+            entry = resolve_python_name(n, name, defs, reexports)
+            if entry:
+                add_python_name(mod, n, entry)
+        mod.names += endpoints[path]
+        whole.names += endpoints[path]
+        whole.unused += [e for e, _ in endpoints[path]
+                         if not is_endpoint_called(e, texts)]
+        whole.code += mod.code
+        report.append(mod)
+    return report, whole
+
+
 # ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
@@ -524,8 +685,10 @@ def print_report(title, report, whole, verbose):
                 print(f"{'':42}name  {n} ({p})")
             for n in mod.state:
                 print(f"{'':42}state {n}")
+            unused = "not called" if mod.path == "HTTP facade" \
+                else "unused by authors"
             for n in mod.unused:
-                print(f"{'':42}unused by authors {n}")
+                print(f"{'':42}{unused} {n}")
             for n in mod.leaked:
                 print(f"{'':42}private used by authors {n}")
     print()
@@ -544,22 +707,29 @@ Columns:
   const   shared variables that no function writes; shown, not counted
   I       cost of the interface: names + params + state
   depth   code / I; low means a shallow module, almost all interface,
-          and "-" one that no client uses (tests are not clients)
-Rows are ordered from the shallowest module. The last row, the facade for
-authors, takes all the modules as one, whose interface is what an author of
-programs sees: the functions it declares public (Bash: no leading _ after
-the namespace; Python: an __all__) and any other name that author code (the
---authors directories) uses. With -v it lists the public names that no
-author code uses, and the private ones that some author code does."""
+          and "-" one whose interface costs nothing: no client uses it
+          (tests are not clients), or only its constants
+Rows are ordered from the shallowest module. The last row takes all the
+modules as one:
+- the facade for authors: what an author of programs sees, the functions
+  declared public (Bash: no leading _ after the namespace; Python: an
+  __all__) and any other name that author code (--authors) uses. With -v it
+  lists the public names that no author code uses, and the private ones
+  that some author code does;
+- the HTTP facade, for modules with HTTP endpoints (the API): every
+  endpoint, with the parameters of its path and query and the fields of
+  its request model. An endpoint also counts in its router file. With -v
+  it lists the endpoints that no HTTP client (--http-clients) names."""
 
 
 def main():
     parser = argparse.ArgumentParser(
         description="Depth of the modules of the engine: lines of code "
         "against the cost of their interface.")
-    parser.add_argument("paths", nargs="*", default=DEFAULT_PATHS,
+    parser.add_argument("paths", nargs="*",
                         help=".sh or .py files, directories or glob patterns "
-                        "(default: " + " ".join(DEFAULT_PATHS) + ")")
+                        "(default: the Bash and Python libraries of the "
+                        "engine and the API, each reported apart)")
     parser.add_argument("--clients", nargs="+", default=DEFAULT_CLIENTS,
                         help="directories of the files that use the modules, "
                         "tests excluded (default: "
@@ -568,23 +738,44 @@ def main():
                         help="directories of the programs written by authors, "
                         "for the facade (default: "
                         + " ".join(DEFAULT_AUTHORS) + ")")
+    parser.add_argument("--http-clients", nargs="+",
+                        default=DEFAULT_HTTP_CLIENTS,
+                        help="directories of the clients of the HTTP "
+                        "endpoints, tests excluded (default: "
+                        + " ".join(DEFAULT_HTTP_CLIENTS) + ")")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="list the names and the state of each module")
     args = parser.parse_args()
 
-    for suffix, measure, language in ((".sh", measure_bash, "Bash"),
-                                      (".py", measure_python, "Python")):
-        modules = expand_paths(args.paths, suffix)
+    libraries = [(None, args.paths)] if args.paths else DEFAULT_LIBRARIES
+    http_clients = find_client_files(args.http_clients,
+                                     HTTP_CLIENT_SUFFIXES, set())
+    for title, paths in libraries:
+        report_library(title, paths, args, http_clients)
+    print(LEGEND)
+
+
+def report_library(title, paths, args, http_clients):
+    """Takes a title (None to name each report after its language), the
+    paths of a library, the parsed arguments and the files of the HTTP
+    clients; prints one report per language the library has."""
+    for suffix, language in ((".sh", "Bash"), (".py", "Python")):
+        modules = expand_paths(paths, suffix)
         if not modules:
             continue
         clients = find_client_files(args.clients, suffix, set(modules))
         authors = find_client_files(args.authors, suffix, set(modules))
-        report, whole = measure(modules, clients, authors)
-        print_report(f"Depth of the {language} modules "
-                     f"(clients: {' '.join(args.clients)}; "
-                     f"authors: {' '.join(args.authors)})",
+        if suffix == ".sh":
+            report, whole = measure_bash(modules, clients, authors)
+        else:
+            report, whole = measure_python(modules, clients, authors,
+                                           http_clients)
+        users = (f"HTTP clients: {' '.join(args.http_clients)}"
+                 if whole.path == "HTTP facade"
+                 else f"authors: {' '.join(args.authors)}")
+        print_report(f"Depth of the {title or language + ' modules'} "
+                     f"(clients: {' '.join(args.clients)}; {users})",
                      report, whole, args.verbose)
-    print(LEGEND)
 
 
 if __name__ == "__main__":

@@ -98,11 +98,14 @@ widens an interface without need:
   same arguments.
 
 `python3 test/utils/module_depth.py -v` lists, for every file of the Bash
-and Python runtime libraries, the names other files use, their parameters
-and the shared variables, with a last row for the facade that authors of
-programs see. Use it to check the files the change touches (the change
-added a name to a list, or moved a file down the ranking); the measure is
-a heuristic, and the judgement is yours.
+and Python libraries of the engine and of the API, the names other files
+use, their parameters and the shared variables, with a last row for the
+facade of each library: what authors of programs see of the engine, and
+the HTTP endpoints of the API. In the API, a new endpoint, or a new field
+of a request model, widens that facade like a new public function. Use
+it to check the files the change touches (the change added a name to a
+list, or moved a file down the ranking); the measure is a heuristic, and
+the judgement is yours.
 
 ### Overcomplication
 

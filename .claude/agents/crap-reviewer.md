@@ -48,14 +48,17 @@ write.
   `cross` (different parts). It ends with the sum of coupling of each file,
   how many other files its commits changed too. It says which changes
   spread beyond one place.
-- **Depth of the modules** (the Bash library `engine/debasher_lib_*.sh`
-  and the Python runtime library `engine/debasher_runtime_*.py`), in the
+- **Depth of the modules** (the Bash library `engine/debasher_lib_*.sh`,
+  the Python runtime library `engine/debasher_runtime_*.py` and the API,
+  `api/*.py` and `api/routers/*.py`, each in a report of its own), in the
   sense of Ousterhout's deep modules: for every file, its lines of code
   against the cost of its interface (the functions other files use, their
   parameters, and the shared variables some function writes), and a last
-  row, the facade for authors, with what an author of programs has to know
-  of the whole library. A low depth is a shallow module, almost all
-  interface. It says where the boundaries between files leak.
+  row for the whole library: for the engine, the facade for authors, with
+  what an author of programs has to know; for the API, the HTTP facade,
+  its endpoints with what a client passes each one. A low depth is a
+  shallow module, almost all interface. It says where the boundaries
+  between files leak.
 - **Duplication** (`engine/`, `api/`, `frontend/src/`, `frontend/mcp/src/`
   and `sdk/`): clones, fragments of at least 60 tokens that are the same
   code in two places, either `exact` or `renamed` (identifiers mapped one
@@ -245,6 +248,9 @@ functions to account for one by one. Account for:
   propose a leading `_`; real API that no example shows: say so and leave
   it), and every private name that author code uses (propose to make it
   public with its wrapper, or to give the authors what they need instead).
+- in the API, every endpoint of the HTTP facade that no HTTP client calls
+  (propose to remove it, or say who calls it), and every endpoint whose
+  request takes many fields that most clients send with the same value.
 
 A shallow file among the ten first hotspots, or strongly coupled to the
 files that call it, goes up the ranking: its callers change with it.
@@ -338,9 +344,10 @@ First line: what was analysed and, per part, the totals from the reports
 (functions, how many flagged; for Bash, how many above 10 and above 20).
 Second: the five first hotspots, as file and commits. Third: the five
 first coupled pairs of span `cross` or `part`, as the two files and the
-degree. Fourth: the depth of the facade for authors of each language and
-the three shallowest files. Fifth: the lines in clones of each part, as a
-percentage, and the three files with most of them. Sixth: one or two
+degree. Fourth: the depth of the facade of each library (for authors, or
+HTTP for the API) and its three shallowest files. Fifth: the lines in
+clones of each part, as a percentage, and the three files with most of
+them. Sixth: one or two
 sentences with your overall judgement (where the risk concentrates).
 
 Then the proposals, numbered C1, C2, ... in order of value (most worth doing

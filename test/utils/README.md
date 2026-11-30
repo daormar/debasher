@@ -107,10 +107,12 @@ a hotspot also spreads its changes.
 A deep module, in the sense of John Ousterhout (*A Philosophy of Software
 Design*), hides a lot of implementation behind a small interface; a shallow
 one is almost all interface, and its callers pay for what it saves them.
-`module_depth.py` weighs the two for every file of the Bash library of the
-engine (`engine/debasher_lib_*.sh`) and of its Python runtime library
-(`engine/debasher_runtime_*.py`), or of the files it is given. Bash and
-Python modules are reported apart, from the shallowest one:
+`module_depth.py` weighs the two for every file of three libraries, each in
+a report of its own: the Bash library of the engine
+(`engine/debasher_lib_*.sh`), its Python runtime library
+(`engine/debasher_runtime_*.py`) and the API (`api/*.py`,
+`api/routers/*.py`). Given files or directories instead, it reports their
+Bash and Python modules apart. Rows go from the shallowest module:
 
 - **code**: the lines of code of the module, without blank lines, comments
   or docstrings. It stands for what the module implements.
@@ -131,13 +133,16 @@ Python modules are reported apart, from the shallowest one:
 - **const**: the shared variables that no function writes. They are shown,
   but not counted: a constant costs its reader little.
 - **I**: the cost of the interface, names + params + state.
-- **depth**: code / I. A low depth is a shallow module. A module that no
-  other file uses shows `-`.
+- **depth**: code / I. A low depth is a shallow module. A module whose
+  interface costs nothing (no other file uses it, or only its constants)
+  shows `-`.
 
 Who uses a module are the other modules of the report and the clients: the
 Bash or Python files under `engine`, `api`, `data` and `sdk` (`--clients`
 for others). Tests are not clients, nor are the installed copies under
-`share` and `lib`. These rows measure the design inside the engine, as its
+`share` and `lib`. Python imports are followed whatever their form
+(`from .models import Program`, `from . import models`, `import
+api.models`). These rows measure the design inside the library, as its
 maintainers see it.
 
 The last row, the **facade for authors**, measures the library as its
@@ -157,6 +162,19 @@ public names that no author code uses (a function public by name but used
 only inside the engine, or a part of the facade that no example shows),
 and the names with a leading `_` that author code uses (a function that is
 public in fact).
+
+The API is used over HTTP rather than imported, so its last row is the
+**HTTP facade** instead: every endpoint (a FastAPI route, `@router.post(...)`,
+with the prefix of its router), and as its parameters what a client passes
+it: one per parameter of the path or the query, and the fields of a request
+model (a model named `...Request`) received as body. Any other model, such
+as the program, counts as one: the client sends whole an object it already
+holds. Parameters that FastAPI fills (`Depends`, the request itself) are
+not counted. Each endpoint also counts in the interface of its router file,
+so that a router is not taken for a module nobody uses. `-v` lists the
+endpoints whose path no file of the HTTP clients names: the frontend and the
+MCP server, `frontend/src` and `frontend/mcp/src` (`--http-clients` for
+others), tests left out.
 
 The measure is a heuristic, as Ousterhout's own notion is: lines of code
 stand for functionality, and the informal part of an interface (the order
