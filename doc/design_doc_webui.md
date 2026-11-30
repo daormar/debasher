@@ -1801,23 +1801,24 @@ instead:
 
 ## Why YAML
 
-YAML rather than JSON, for the uses the artifact is for: it is read and
-reviewed by a person, with block scalars for the descriptions and the preamble
-and no quotes around every key; a change is a one-line diff; it takes
-comments; and it is what CWL, the Galaxy workflow format, nf-core and Kubeflow
-chose for the same thing. Its costs are known and bounded:
+The topology file is read, reviewed and versioned by people, beside the code
+of the processes, and edited by hand or by an agent as well as by the editor.
+Those uses decided its format, YAML rather than JSON:
 
-- YAML reads `200` as a number and `yes` as a boolean: the writer quotes every
-  scalar that YAML would not read back as the string it is, and the reader
-  reads every plain scalar as a string, which the model converts for its typed
-  fields (a count, a flag), so that a value that holds a Bash word stays the
-  string it is.
-- PyYAML, which the backend already depends on, takes the last of two equal
-  keys in silence: the reader refuses any key given twice, a name or a label
-  among them.
-- The editor writes the file whole on a save, so a comment written by hand
-  does not survive a save from the editor (keeping comments needs a
-  round-trip library, see "Comments in the topology file" in "Future work").
+- A person reads it without quotes around every key, and with the
+  descriptions and the preamble as blocks of text.
+- A change to one field is a change to one line, which reads well in a diff.
+- It takes comments.
+- It is what CWL, the Galaxy workflow format, nf-core and Kubeflow chose for
+  the same thing.
+
+YAML brings three problems; two have an answer, and the third is a limit:
+
+| Problem | Answer |
+|---|---|
+| YAML reads a plain `200` as a number and `yes` or `no` as a boolean, while a value or a description is a Bash word or a text | The writer quotes every scalar that YAML would not read back as the string it is, and the reader reads every plain scalar as a string, which the model converts only for its typed fields (a count, a flag). |
+| PyYAML, which the backend already depends on, keeps the last of two equal keys in silence | The reader refuses any key given twice, with its line. |
+| PyYAML drops the comments when it reads the file, and a save from the editor, or `debasher_build`, writes the file again from the program model | None: a comment written by hand is lost at the next save or build. Keeping it needs a library that reads and writes the file keeping its comments and its order (see "Comments in the topology file" in "Future work"). |
 
 JSON remains the form in which the program model travels between the frontend
 and the backend, which never see YAML, and the language of the schema.
