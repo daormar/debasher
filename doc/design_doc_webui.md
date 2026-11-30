@@ -1803,7 +1803,10 @@ instead:
 
 The topology file is read, reviewed and versioned by people, beside the code
 of the processes, and edited by hand or by an agent as well as by the editor.
-Those uses decided its format, YAML rather than JSON:
+Those uses decided its format, YAML, rather than JSON, the candidate that the
+web UI already had: the program model travels as JSON between the frontend and
+the backend (see "program model" in the Glossary), and the program metadata
+holds it as one JSON file. YAML is the better fit for those uses:
 
 - A person reads it without quotes around every key, and with the
   descriptions and the preamble as blocks of text.
@@ -1820,8 +1823,9 @@ YAML brings three problems; two have an answer, and the third is a limit:
 | PyYAML, which the backend already depends on, keeps the last of two equal keys in silence | The reader refuses any key given twice, with its line. |
 | PyYAML drops the comments when it reads the file, and a save from the editor, or `debasher_build`, writes the file again from the program model | None: a comment written by hand is lost at the next save or build. Keeping it needs a library that reads and writes the file keeping its comments and its order (see "Comments in the topology file" in "Future work"). |
 
-JSON remains the form in which the program model travels between the frontend
-and the backend, which never see YAML, and the language of the schema.
+JSON stays where it was: the frontend and the backend exchange the program
+model in it and never see YAML, and the schema of the topology file is written
+in it (see "The schema and its versions").
 
 ## The process files
 
