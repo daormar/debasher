@@ -12,7 +12,7 @@ the project with its `make` target, or directly with the options its
 | `make bash-complexity` | `bash_complexity.py` | complexity of the Bash functions of the engine | Python 3 |
 | `make hotspots` | `hotspots.py` | files both complex and often changed, in every language | Python 3, git |
 | `make coupling` | `coupling.py` | files that change together in the same commits | Python 3, git |
-| `make module-depth` | `module_depth.py` | depth of the modules: code against the cost of their interface | Python 3 |
+| `make module-depth` | `module_depth.py`, `frontend/scripts/module_depth.mjs` | depth of the modules: code against the cost of their interface | Python 3, and npm for the frontend |
 | `make duplication` | `duplication.py` | fragments and functions written twice, in every language | Python 3, git |
 
 ## CRAP score
@@ -112,7 +112,9 @@ a report of its own: the Bash library of the engine
 (`engine/debasher_lib_*.sh`), its Python runtime library
 (`engine/debasher_runtime_*.py`) and the API (`api/*.py`,
 `api/routers/*.py`). Given files or directories instead, it reports their
-Bash and Python modules apart. Rows go from the shallowest module:
+Bash and Python modules apart. The frontend has a report of its own,
+`frontend/scripts/module_depth.mjs` (see "The frontend" below), which
+`make module-depth` runs next. Rows go from the shallowest module:
 
 - **code**: the lines of code of the module, without blank lines, comments
   or docstrings. It stands for what the module implements.
@@ -181,6 +183,39 @@ stand for functionality, and the informal part of an interface (the order
 of the calls, the files expected on disk) is not seen. Its parsers are line
 based for Bash (the one of the complexity report) and use `ast` for Python.
 It ranks modules to look at; it does not grade them.
+
+### The frontend
+
+`frontend/scripts/module_depth.mjs` (`npm run module-depth` in `frontend/`)
+gives the same columns for every source file of the web UI (`src/`) and of
+the MCP server (`mcp/src/`), tests left out. It reads them with the
+TypeScript checker, so the interface of a file is exactly the exports that
+another file imports, a namespace import or a re-export included. What a
+name costs follows the Python report:
+
+- a function counts its parameters;
+- a React component (a function in PascalCase of a `.tsx` file) counts its
+  props instead, those the frontend declares: props declared by a library,
+  such as the edge props of React Flow, are passed by the library and count
+  as one;
+- a hook (a function named `use...`) adds the properties of the object it
+  returns, which is what its callers have to know of it: the hook of the
+  store is the widest interface of the web UI;
+- a class counts its constructor and, for each public method, one plus its
+  parameters;
+- a type (an interface, a type alias, an enum) is one name with no
+  parameters, as a data class is in Python: a module of types is all
+  interface by nature, and counting its fields would only rank the models
+  first;
+- a `let` exported is state, any other exported value a constant.
+
+The facade of the web UI is a table of its layers, the directories of
+`src/` (`adapters`, `api`, `components`, `models`, `storage`, `store`,
+`utils`, and the files at its top): each layer taken as one module, whose
+interface is what the other layers and the MCP server import of it. It says
+whether a layer hides its work from the others, as the store should from
+the components. The facade of the MCP server is its MCP tools, each with
+the properties of its input, which is what an agent has to know.
 
 ## Duplication
 

@@ -102,7 +102,11 @@ and Python libraries of the engine and of the API, the names other files
 use, their parameters and the shared variables, with a last row for the
 facade of each library: what authors of programs see of the engine, and
 the HTTP endpoints of the API. In the API, a new endpoint, or a new field
-of a request model, widens that facade like a new public function. Use
+of a request model, widens that facade like a new public function. For
+the frontend, `npm run --silent module-depth -- -v` in `frontend/` does the
+same for the web UI and the MCP server: a new property in what the store
+hook returns, a new prop of a component or a new export that another
+layer imports widens an interface just the same. Use
 it to check the files the change touches (the change added a name to a
 list, or moved a file down the ranking); the measure is a heuristic, and
 the judgement is yours.

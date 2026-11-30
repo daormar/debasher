@@ -94,6 +94,19 @@ crap:
 	@echo "npm not found: skipping the CRAP report of the frontend"
 endif
 
+# Depth of the modules of the frontend (scripts/module_depth.mjs), called by
+# the `module-depth` target of the root Makefile after the reports of the
+# engine and the API.
+.PHONY: module-depth
+if BUILD_FRONTEND
+module-depth:
+	test -d node_modules || $(NPM_ENV) $(NPM) ci
+	$(NPM_ENV) $(NPM) run --silent module-depth
+else
+module-depth:
+	@echo "npm not found: skipping the module depth report of the frontend"
+endif
+
 # "make dist" always ships pure sources (no dist/), matching autotools
 # convention: a tarball you still need npm to build. "make dist-vendored"
 # (see the root Makefile.am) sets DEBASHER_VENDOR_FRONTEND=yes to also

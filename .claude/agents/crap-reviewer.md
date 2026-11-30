@@ -49,14 +49,17 @@ write.
   how many other files its commits changed too. It says which changes
   spread beyond one place.
 - **Depth of the modules** (the Bash library `engine/debasher_lib_*.sh`,
-  the Python runtime library `engine/debasher_runtime_*.py` and the API,
-  `api/*.py` and `api/routers/*.py`, each in a report of its own), in the
+  the Python runtime library `engine/debasher_runtime_*.py`, the API,
+  `api/*.py` and `api/routers/*.py`, and in the frontend the web UI and
+  the MCP server, each in a report of its own), in the
   sense of Ousterhout's deep modules: for every file, its lines of code
   against the cost of its interface (the functions other files use, their
   parameters, and the shared variables some function writes), and a last
   row for the whole library: for the engine, the facade for authors, with
   what an author of programs has to know; for the API, the HTTP facade,
-  its endpoints with what a client passes each one. A low depth is a
+  its endpoints with what a client passes each one; for the web UI, its
+  layers (the directories of `src/`), each with what the other layers
+  import of it; for the MCP server, its tools. A low depth is a
   shallow module, almost all interface. It says where the boundaries
   between files leak.
 - **Duplication** (`engine/`, `api/`, `frontend/src/`, `frontend/mcp/src/`
@@ -86,6 +89,7 @@ to read it then:
     python3 test/utils/coupling.py --top 30
     python3 test/utils/coupling.py --span cross --span part --top 30
     python3 test/utils/module_depth.py -v
+    (cd frontend && npm run --silent module-depth -- -v)
     python3 test/utils/duplication.py --top 40
     python3 test/utils/duplication.py --span cross --span part --top 20
 
@@ -251,6 +255,10 @@ functions to account for one by one. Account for:
 - in the API, every endpoint of the HTTP facade that no HTTP client calls
   (propose to remove it, or say who calls it), and every endpoint whose
   request takes many fields that most clients send with the same value.
+- in the web UI, the layers whose interface is wide for what they hide
+  (a store whose hook returns dozens of properties, so that every
+  component knows its shape), and the hooks and components whose props or
+  returned object have grown past what their callers use.
 
 A shallow file among the ten first hotspots, or strongly coupled to the
 files that call it, goes up the ranking: its callers change with it.

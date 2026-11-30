@@ -44,3 +44,16 @@ complexity is above 10: in a view, a high complexity points to logic that
 belongs in `adapters/` or `store/`. See `scripts/crap_report.mjs` for the
 details, and `make crap` at the top of the project for the report of the
 Python code too.
+
+## Depth of the modules
+
+```bash
+npm run module-depth
+```
+
+weighs, for every source file of `src/` and of `mcp/src/`, its lines of code
+against the cost of its interface (the exports that other files import,
+with their parameters, or the props of a component), and ends with the
+layers of the web UI and the tools of the MCP server. See "Depth of the
+modules" in `test/utils/README.md`, and `make module-depth` at the top of
+the project for the reports of the engine and the API too.

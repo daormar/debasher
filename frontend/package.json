@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "crap": "node scripts/crap_report.mjs"
+    "crap": "node scripts/crap_report.mjs",
+    "module-depth": "node scripts/module_depth.mjs"
   },
   "dependencies": {
     "@codemirror/lang-python": "^6.2.1",

@@ -21,11 +21,18 @@ crap:
 	$(MAKE) -C frontend crap
 
 # Complexity of the Bash functions of the engine, hotspots of the code, its
-# change coupling, the depth of its modules and its duplication, see
-# test/Makefile.am.
-.PHONY: bash-complexity hotspots coupling module-depth duplication
-bash-complexity hotspots coupling module-depth duplication:
+# change coupling and its duplication, see test/Makefile.am.
+.PHONY: bash-complexity hotspots coupling duplication
+bash-complexity hotspots coupling duplication:
 	$(MAKE) -C test $@
+
+# Depth of the modules of the engine and the API (see test/Makefile.am),
+# then of the frontend (see frontend/Makefile.am).
+.PHONY: module-depth
+module-depth:
+	$(MAKE) -C test module-depth
+	@echo
+	$(MAKE) -C frontend module-depth
 
 # List of the targets worth calling by hand, with what each one does: the
 # standard ones of Automake and those defined above.
@@ -53,5 +60,5 @@ help:
 	@echo "  bash-complexity  complexity of the Bash functions of the engine"
 	@echo "  hotspots         files both complex and often changed"
 	@echo "  coupling         files that change together in the same commits"
-	@echo "  module-depth     depth of the modules against their interface"
+	@echo "  module-depth     depth of the modules (engine, API, frontend)"
 	@echo "  duplication      fragments and functions written twice"
