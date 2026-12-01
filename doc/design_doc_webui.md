@@ -1914,9 +1914,23 @@ process in one of three forms:
 Script generation chooses the form by the language, as the table of "Layout
 of the generated module" says: a Bash process is a function, a process of
 another language an external alias of its process file, and a node of a
-resident program a heredoc. The keys `code` and `script` of the topology file
-do not choose the form: they say only who owns the file, the editor or the
-user. The reasons for each choice follow.
+resident program a heredoc.
+
+The artifact and the module hold the code differently. In the artifact, every
+process with code has a file of its own, whatever the form; the module either
+copies that code, and then the file is the source and the copy is rebuilt from
+it at every save, or only names the file:
+
+| The process | In the artifact | In the module |
+|---|---|---|
+| Bash | `code`: its process file, which the editor writes | the function, copied |
+| another language | `code`: its process file, which the editor writes | `ext_alias=` naming the process file |
+| a node of a resident program | `code`: its whole class file, which the editor writes from the parts of the node | a heredoc, the class file copied |
+| a script of the user | `script`: the script file, which the editor never writes | `ext_alias=` naming the script file |
+| an alias of another process | `alias`: the name of that process, no file | `alias=` naming that process |
+
+The keys `code` and `script` say only who owns the file, the editor or the
+user; the form follows from the language. The reasons for each choice follow.
 
 **A Bash process is embedded.** Its process file holds a function that relies on
 the library of the engine (`read_opt_value_from_func_args` and the rest), which
