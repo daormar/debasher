@@ -1902,15 +1902,21 @@ it writes anything:
 ## Embedded code and external aliases
 
 The module that script generation writes gives the engine the code of every
-process, in one of two ways: written into the module itself, as a Bash function
-or, for another language, as a heredoc, the code of a heredoc process of the
-engine (a function `<process>_heredoc_py`, or of another language, that prints
-the code, which the engine hands to the interpreter as text); or as the name of
-a file that the engine runs, an external alias (`ext_alias`). The keys `code`
-and `script` of the topology file do not choose between the two: they say only
-who owns the file, the editor or the user. Script generation chooses by the
-language, as the table of "Layout of the generated module" says, for the reasons
-below.
+process in one of three forms:
+
+- a Bash function, written into the module;
+- a heredoc, also written into the module: the code of a heredoc process of
+  the engine, a function (`<process>_heredoc_py`, or of another language)
+  that prints the code, which the engine hands to the interpreter as text;
+- an external alias (`ext_alias`): the name of a file that the engine runs
+  with the interpreter of its extension.
+
+Script generation chooses the form by the language, as the table of "Layout
+of the generated module" says: a Bash process is a function, a process of
+another language an external alias of its process file, and a node of a
+resident program a heredoc. The keys `code` and `script` of the topology file
+do not choose the form: they say only who owns the file, the editor or the
+user. The reasons for each choice follow.
 
 **A Bash process is embedded.** Its process file holds a function that relies on
 the library of the engine (`read_opt_value_from_func_args` and the rest), which
