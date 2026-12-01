@@ -226,8 +226,9 @@ refer to it.
   file, that the module runs as it is (the external alias of the engine); the
   editor shows it and never writes it.
 - **tasks file**: a file that holds the code of the options handler of an
-  `array`, `generator` or `manual` process, named by `tasks`: a Bash body, or,
-  for an `array` or `generator` process, a Python function file that defines
+  `array`, `generator` or `manual` process, named by `tasks`: a Bash body (the
+  whole option definition function, for a `manual` process), or, for an
+  `array` or `generator` process, a Python function file that defines
   `tasks(run)`, which is then a tasks file in the sense of the engine too (see
   "Python function files" in `doc/design_doc_engine.md`).
 - **method file**: a file that holds the body of one additional method of a
@@ -1838,20 +1839,32 @@ The topology file names four kinds of file:
 | tasks file | `tasks` | the editor | the code of the options handler as the editor keeps it: the code that builds the array of an `array` process, that prints the task count of a `generator` process, or the whole option definition function of a `manual` process |
 | method file | under `methods` | the editor | the body of one additional method |
 
-**Language.** The extension says the language, as the engine reads it for an
-external alias: `.sh` Bash, `.py` Python, `.pl` Perl, `.r` or `.R` R, `.groovy`
-Groovy. A Bash process file whose extension says no language carries
-`language: bash` in the topology file; any other process file, and every
-script, needs the extension of its language, and a `language` that contradicts
-the extension is refused. A method file and the tasks file of an `array` or
-`generator` process are Bash bodies, not functions, as the program model keeps
-them and as the SDK takes them, and the tasks file of a `manual` process is the
-whole option definition function, in Bash; a tasks file of an `array` or
-`generator` process and the skip file may instead be
-Python function files, `.py` (any other extension says Bash), and a Python file
-named as the tasks file of a `manual` process or as another method file is
-refused. The Conda environments and Docker images given as data have no method
-file.
+**Language of a process file and of a script.** The extension says the
+language, as the engine reads it for an external alias: `.sh` Bash, `.py`
+Python, `.pl` Perl, `.r` or `.R` R, `.groovy` Groovy. A `language` that
+contradicts the extension is refused. A process file whose extension says no
+language is a Bash function, and carries `language: bash` in the topology
+file; any other process file, and every script, needs the extension of its
+language.
+
+**Language of a tasks file and of a method file.** Each is Bash or Python, by
+its extension (`.py` Python, any other Bash), but only the tasks file of an
+`array` or `generator` process and the skip file may be Python. In Bash it
+holds a body, not a function, as the program model keeps it and as the SDK
+takes it; in Python it is a Python function file of the engine (see "Python
+function files" in `doc/design_doc_engine.md`):
+
+| File | In Bash | In Python |
+|---|---|---|
+| tasks file of an `array` process | the body that builds the array of the tasks | a Python function file whose `tasks(run)` returns the elements of the array |
+| tasks file of a `generator` process | the body that prints the task count | a Python function file whose `tasks(run)` returns the task count |
+| tasks file of a `manual` process | the whole option definition function, the one exception to the body | refused |
+| skip file | the body of the method | a Python function file whose `skip(task)` says whether a task is skipped |
+| any other method file (`post`, `reset_outfiles`, `conda_envs`, `docker_imgs`) | the body of the method | refused |
+
+The Conda environments and Docker images given as data (the `conda_envs` and
+`docker_imgs` keys of the process in the topology file, not entries of
+`methods`) have no method file.
 
 **The process file of a node.** The editor splits it into the parts of a node
 when it loads the program, and writes it back from them when it saves, with the
