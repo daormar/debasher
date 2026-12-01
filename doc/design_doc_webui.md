@@ -1901,36 +1901,55 @@ it writes anything:
 
 ## Embedded code and external aliases
 
-`code` and `script` say who owns the file, not how the module gets the code:
-script generation decides that by the language, as the table of "Layout of the
-generated module" says, for these reasons. A Bash function is embedded, since
-it relies on the library of the engine (`read_opt_value_from_func_args` and the
-rest), which a script run on its own would not have; a Bash script is a script
-file, which a process file in Bash, a function, cannot be. A process file of
-another language is run as an external alias (`with_process_files_as_aliases`
-in `script_generation.py`) and not as a heredoc: at run time both give the
-interpreter the code and `"$@"`, but a heredoc gives it as text (`python3 -c`)
-and an external alias as a file (`python3 <file>`), and only the file knows
-where it is:
+The module that script generation writes gives the engine the code of every
+process, in one of two ways: written into the module itself, as a Bash function
+or, for another language, as a heredoc, the code of a heredoc process of the
+engine (a function `<process>_heredoc_py`, or of another language, that prints
+the code, which the engine hands to the interpreter as text); or as the name of
+a file that the engine runs, an external alias (`ext_alias`). The keys `code`
+and `script` of the topology file do not choose between the two: they say only
+who owns the file, the editor or the user. Script generation chooses by the
+language, as the table of "Layout of the generated module" says, for the reasons
+below.
 
-- Python puts the directory of a file first in its module search path, and
-  the current directory, where `debasher_exec` runs, for code given with `-c`:
-  only the file can import a user file beside it in the home directory.
-- Only the file has a path of its own (`__file__` in Python, `$0` in Perl),
-  with which it finds the data beside it, and its errors name the file and the
-  line, not `<string>`.
-- Only the file can be run by hand, as any script, without the module.
+**A Bash process is embedded.** Its process file holds a function that relies on
+the library of the engine (`read_opt_value_from_func_args` and the rest), which
+the module has loaded and a file run on its own would not have. A Bash program
+meant to run on its own is a script file (`script`), not a process file.
 
-A Python heredoc, on the other hand, gets ahead of its code a line that adds
-the Python directory of the engine to the module search path, which an external
-alias does not get: only a heredoc can import `debasher_runtime_lib`.
+**A process of another language is an external alias of its process file**
+(`with_process_files_as_aliases` in `script_generation.py`), not a heredoc. At
+run time both give the interpreter the code and the arguments, `"$@"`, but a
+heredoc gives the code as text (`python3 -c "<code>"`) and an external alias as
+a file (`python3 <file>`), and only a file knows where it is:
 
-For such a file, `code` and `script` differ only in who writes it. A node of a
-resident program keeps its heredoc, for two reasons: its code imports
-`debasher_runtime_lib`, and the launch record compares the generated script,
-which has to hold the code of the node (see "The directories of a resident
-program"). Running a Bash process as a script too, for uniformity, is a
-matter of the process contract (see "Future work").
+- Imports. Python looks first for the modules that the code imports in one
+  directory: that of the file, for a file; the current directory, for code given
+  with `-c`, which is the directory where `debasher_exec` runs, not the home
+  directory. Only the file can import a user file kept beside it.
+- Data and errors. Only the file has a path of its own (`__file__` in Python,
+  `$0` in Perl), with which it finds the data beside it, and its errors name the
+  file and the line, not `<string>`.
+- Running by hand. Only the file can be run as any script, without the module.
+
+**A node of a resident program keeps its heredoc**, for two reasons:
+
+- Its code imports `debasher_runtime_lib`, the runtime library of the engine,
+  which is in the Python directory of the engine. The engine adds that directory
+  to the module search path of a Python heredoc, with a line put ahead of its
+  code, and adds nothing for a file run as an external alias.
+- The web UI tells whether a resident program changed since its last launch by
+  its generated script: the launch record keeps the generated script of the last
+  launch, descriptions left out, and the next launch compares the script of the
+  program with it (see "The directories of a resident program"). A change of the
+  code of a node is seen only when that code is in the script; with an external
+  alias the script would name the same file before and after the change.
+
+**Bash as a file, later.** Running Bash process files as external aliases too
+would treat every language alike, but such a file, run on its own, lacks the
+library of the engine that its function relies on: it would have to load the
+library itself, as a process that keeps to the process contract of the engine
+does (see "A Bash process as a script" in "Future work").
 
 ## The schema and its versions
 
