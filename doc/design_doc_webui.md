@@ -2030,15 +2030,21 @@ The generated script is a build product: it need not be versioned, and a
 program can be deleted down to its artifact and built again identically (see
 "The doors and the regeneration tool").
 
-`.debasher/` holds the local state, what belongs to the editor on this machine
-and not to the program. The output directory is a path of the machine, given
-to every run on its command line, which a program cloned from a repository
-that does not version `.debasher/` does not carry with it (the programs shipped
-with DeBasher have none for that reason): a program opened in a new place has
-no output directory until the user sets one, which `local.json` then keeps. The
-execution options and the environment variables stay in the topology file: they
-say how the program is run and the SDK and import set them, and a value of them
-that fits another machine badly is changed, not broken.
+`.debasher/` holds the local state: what belongs to the editor on this machine
+and not to the program. The output directory is part of the local state
+because the output directory is a path of this machine, given to every run on
+the command line of `debasher_exec`. A program cloned from a repository that
+does not version `.debasher/` therefore has no output directory, and neither
+do the programs shipped with DeBasher: the user sets the output directory, and
+`local.json` keeps it from then on.
+
+The execution options (the scheduler, the limits of the built-in scheduler,
+...) and the environment variables also depend on the machine, but they stay in
+the topology file, since they say how the program is run, and the SDK and
+import set them. An execution option or an environment variable that does not
+suit another machine, such as the Slurm scheduler where there is no Slurm, or a
+`DEBASHER_MOD_DIR` that does not exist there, does not stop the program from
+loading: the user changes that value before running the program.
 
 ## Saving a program
 
