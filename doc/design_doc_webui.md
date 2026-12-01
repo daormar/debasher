@@ -2001,16 +2001,17 @@ dropped since the file is there.
 
 # Persistence and the program's directories
 
-A program uses two directories with different owners. The home directory
-belongs to the program and to the user: the web UI writes the program there,
-and the user keeps there the files the program needs. The output directory
-belongs to the engine: a run writes its results and the engine's own files
-there, and the web UI mostly reads it. The two are kept apart: the save dialog
-and the backend refuse to save into the output directory, and the editor of
-the output directory refuses the home directory. Otherwise a run would mix the
-engine's files with the program, and resetting the output directory would
-delete the program. Only the directory itself is compared: a home directory
-inside the output directory, or one that holds it, is not refused.
+A program uses two directories with different owners. The home directory belongs
+to the program and to the user: the web UI writes the program there, and the
+user keeps there the files the program needs. The output directory belongs to
+the engine: a run writes its results and the engine's own files there, and the
+web UI mostly reads it. The two are kept apart: the dialog of the "Save" button
+of the toolbar, and the backend, refuse to save into the output directory, and
+the dialog of "Set output directory" in the Run menu refuses the home directory.
+Otherwise a run would mix the engine's files with the program, and resetting the
+output directory would delete the program. Only the directory itself is
+compared: a home directory inside the output directory, or one that holds it, is
+not refused.
 
 ## The home directory
 
@@ -2022,7 +2023,7 @@ What a home directory holds:
 | `<name>.sh` | the generated script, the module that `debasher_exec` runs, from whose name the engine derives the name of the program | every save, and `debasher_build` |
 | any other path without a reserved name | the user files (see "Reserved names and user files") | the user, through the program files panel or any tool |
 | `.debasher/program.lock` | the lock of the home directory | every save |
-| `.debasher/local.json` | the output directory of the program | a save that changes it |
+| `.debasher/local.json` | the local state: the path of the output directory that the user set for the program on this machine (`{"outputDir": "<path>"}`) | a save that changes it |
 | `.debasher/program.json` | the program metadata, version 0 of the artifact (see "The schema and its versions") | nothing: loading reads it, and the next save removes it (see "Saving a program") |
 
 The generated script is a build product: it need not be versioned, and a
