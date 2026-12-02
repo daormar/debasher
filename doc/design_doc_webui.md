@@ -2314,9 +2314,11 @@ The panel also follows what someone else, such as an agent through the MCP
 server, writes into the home directory, by the file version of a file: its
 modification time and its size, which the backend reads without reading the
 file (`read_file_version` of `api/routers/program_files.py`), and which any
-write that changes the file changes. While it is open and the page is
-visible, it reads the tree again every few seconds, and the file version of the
-file it shows (`/version`, which reads no content); when the version changed, a
+write that changes the file changes. The panel shows one file at a time, the
+one selected in its tree, and follows the file version of that file only. While
+the panel is open and the page is visible, it reads the tree again every few
+seconds, and the file version of the file it shows (`/version`, which reads no
+content); when the version changed, a
 buffer that holds no edit since the file was read is read again in place, and a
 buffer with such edits shows a banner above the file that offers to load the
 file, losing them, or to save the buffer over it (only to load it, when the file
