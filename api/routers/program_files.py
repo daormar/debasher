@@ -18,12 +18,10 @@ FILE_VERSION_CONFLICT = "file-version"
 
 
 def read_file_version(path: Path) -> str | None:
-    """
-    The version of the file at `path`: its modification time and its size,
-    which a write that changes the file changes, or None when there is no
-    file there. A write that keeps both the size and the modification time,
-    on a file system whose clock is coarse, goes unseen.
-    """
+    """Takes a path; returns the version of the file there, its modification
+    time and its size, or None when there is no file there."""
+    # A write that changes the file changes one of the two; one that keeps
+    # both, on a file system whose clock is coarse, goes unseen
     try:
         status = path.stat()
     except OSError:
@@ -34,15 +32,10 @@ def read_file_version(path: Path) -> str | None:
 
 
 def resolve_within(home_dir: str, rel_path: str) -> Path:
-    """
-    Resolves `rel_path` against `home_dir`, refusing anything that
-    would escape it (including through a symlink, since `resolve()`
-    follows them) or that touches a DeBasher-reserved name anywhere
-    along the way. An empty `rel_path` resolves to `home_dir` itself.
-
-    Raises ValueError (turned into a 400 by every caller below) on any
-    violation: never returns a path outside `home_dir`.
-    """
+    """Takes a home directory and a relative path; returns the path resolved
+    inside the home directory, following symbolic links, the home
+    directory itself for an empty path. Raises ValueError for a path that
+    leaves the home directory or touches a reserved name."""
     if not home_dir.strip():
         raise ValueError("homeDir must not be empty")
 
@@ -54,6 +47,8 @@ def resolve_within(home_dir: str, rel_path: str) -> Path:
     if Path(rel_path).is_absolute():
         raise ValueError(f"{rel_path!r} must be a relative path")
 
+    # resolve() follows the symbolic links, so a link that leads out of the
+    # home directory is refused below
     candidate = (resolved_home / rel_path).resolve()
 
     try:
@@ -94,24 +89,24 @@ def resolve_entry_within(home_dir: str, rel_path: str) -> Path:
 
 
 def _entry_exists(path: Path) -> bool:
-    """Whether `path` exists, a symbolic link counting even when it points
-    nowhere."""
+    """Takes a path; returns True when an entry is there, a symbolic link
+    counting even when it points nowhere."""
     return path.exists() or path.is_symlink()
 
 
 def _get_owned_names(program_name: str) -> set[str]:
-    """The files of the home directory that the web UI writes and the
-    panel shows read-only: the generated script and the topology file."""
+    """Takes the program name; returns the names of the files that the web UI
+    writes at the top of the home directory, the generated script and the
+    topology file."""
     return {f"{program_name}.sh", persistence.TOPOLOGY_FILENAME}
 
 
 def _is_protected_script(target: Path, home: Path, program_name: str) -> bool:
-    """
-    True for the program's own generated `<programName>.sh` and for its
-    topology file, at the top level of `home`: the entries the panel
-    shows but must never let the user edit, delete, move, or overwrite,
-    since the editor writes them from the program.
-    """
+    """Takes a resolved path, the home directory and the program name;
+    returns True when the path is the generated script or the topology
+    file at the top of the home directory."""
+    # The editor writes both from the program, so the panel shows them and
+    # never lets the user change them
     try:
         parts = target.relative_to(home).parts
     except ValueError:
@@ -246,11 +241,9 @@ class FileVersionResponse(BaseModel):
 
 @router.post("/version", response_model=FileVersionResponse)
 def get_file_version(request: FileContentRequest) -> FileVersionResponse:
-    """
-    The version of one file (see read_file_version), without reading it:
-    what the panel polls to learn that someone else wrote the file it
-    shows.
-    """
+    """Takes a home directory and a relative path; returns the version of
+    the file there (see read_file_version), without reading it. Answers
+    400 for a path that resolve_within refuses."""
     try:
         resolved = resolve_within(request.homeDir, request.path)
     except ValueError as err:

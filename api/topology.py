@@ -281,7 +281,8 @@ class Topology(_Strict):
 
 
 def get_json_schema() -> dict:
-    """The JSON Schema of the topology file, from its model."""
+    """Takes nothing; returns the JSON Schema of the topology file, derived
+    from its model, as a dict."""
     schema = Topology.model_json_schema(by_alias=True)
     schema["title"] = "DeBasher program"
     schema["description"] = f"The topology file of a DeBasher program, schema version {SCHEMA_VERSION}."
@@ -323,15 +324,17 @@ class _Dumper(yaml.SafeDumper):
 
 
 def _represent_text(dumper: yaml.SafeDumper, text: str):
-    """A text with several lines as a literal block, a long one folded,
-    the rest as the dumper writes a string: quoted when YAML would read it
-    as something else."""
+    """Takes the YAML dumper and a text; returns the node that writes it: a
+    literal block for a text of several lines, a folded one for a long
+    text, else a string that the dumper quotes when YAML would read it as
+    something else."""
     style = "|" if "\n" in text else ">" if len(text) > 60 else None
     return dumper.represent_scalar("tag:yaml.org,2002:str", text, style=style)
 
 
 def _represent_number(dumper: yaml.SafeDumper, number: float):
-    """A whole number without its decimal part (`cpus: 1`)."""
+    """Takes the YAML dumper and a number; returns the node that writes it,
+    without its decimal part when it is whole (`cpus: 1`)."""
     if number == int(number):
         return dumper.represent_scalar("tag:yaml.org,2002:int", str(int(number)))
     return dumper.represent_float(number)
@@ -355,10 +358,8 @@ def _format_validation_message(error: ValidationError) -> str:
 
 
 def loads(text: str) -> Topology:
-    """
-    The topology of a topology file, read from its text. Raises
-    TopologyError for what cannot be read (see the class).
-    """
+    """Takes the text of a topology file; returns its topology. Raises
+    TopologyError for what cannot be read (see the class)."""
     try:
         data = yaml.load(text, Loader=_StringLoader)
     except yaml.YAMLError as error:
@@ -384,8 +385,8 @@ def loads(text: str) -> Topology:
 
 
 def _prepare_for_dump(data):
-    """The data of a topology as the dumper writes it: `position` and
-    `specs` in flow style, the rest in block style."""
+    """Takes the data of a topology, as dicts and lists; returns it as the
+    dumper writes it, with `position` and `specs` in flow style."""
     if isinstance(data, dict):
         out = {}
         for key, value in data.items():
@@ -400,11 +401,9 @@ def _prepare_for_dump(data):
 
 
 def dumps(topology: Topology) -> str:
-    """
-    The text of a topology file: its schema named on the first line, then
-    the topology with every key that holds its default left out, the
-    processes and their options in their order.
-    """
+    """Takes a topology; returns the text of its topology file: its schema
+    named on the first line, then the keys that do not hold their default,
+    the processes and their options in their order."""
     data = topology.model_dump(by_alias=True, exclude_defaults=True, exclude_none=True)
     data = {"schema_version": topology.schema_version, "name": topology.name} | data
     body = yaml.dump(
@@ -417,12 +416,12 @@ def dumps(topology: Topology) -> str:
 
 
 def add_file(files: dict[str, str], owners: dict[str, str], path: str, text: str, what: str) -> None:
-    """
-    Puts the file `path` with `text` among the files of an artifact, and
-    `what`, which names it, among their `owners`, refusing a path that
-    already holds another text: two files of a program written at one path
-    would leave one of them with the text of the other.
-    """
+    """Takes the files and the owners of an artifact being built, a path, a
+    text and what names the file; adds the text at the path and what
+    names it to the owners. Returns nothing. Raises TopologyError when the
+    path already holds another text."""
+    # Two files of a program written at one path would leave one of them
+    # with the text of the other
     if path in files and files[path] != text:
         raise TopologyError(
             f"{what} is written at {path}, where {owners[path][0].lower()}{owners[path][1:]} already is: rename "
@@ -447,15 +446,18 @@ class SplitProgram:
 
 
 def _make_file_text(code: str) -> str:
-    """The text of a file that holds `code`: the code ends with no newline
-    in the program model, and the file ends with one."""
+    """Takes a code; returns the text of the file that holds it, ending with
+    one newline ("" for no code)."""
+    # The code ends with no newline in the program model
     return code + "\n" if code else ""
 
 
 def _get_default_code_path(program_name: str, process_name: str, language: str) -> str:
-    """The name of the process file that saving chooses: the process name
-    with the extension of its language. It is never the generated script,
-    since script generation refuses a process named as its program."""
+    """Takes the program name, the name of a process and its language;
+    returns the name of the process file that saving chooses, the process
+    name with the extension of the language."""
+    # Never the generated script, since script generation refuses a
+    # process named as its program
     return f"{process_name}.{EXTENSION_BY_LANGUAGE[language]}"
 
 
@@ -474,48 +476,50 @@ def get_code_file_path(program_name: str, process) -> str:
 
 
 def _get_extension_language(path: str) -> str | None:
-    """The language that the extension of `path` says, or None."""
+    """Takes a path; returns the language that its extension says, or None."""
     name = path.rsplit("/", 1)[-1]
     return LANGUAGE_BY_EXTENSION.get(name.rsplit(".", 1)[-1]) if "." in name else None
 
 
 def _get_func_language(path: str) -> FuncLanguage:
-    """The language of a tasks file or a skip file by its extension: Python
-    for `.py`, Bash for any other."""
+    """Takes the path of a tasks file or a skip file; returns its language,
+    Python for `.py` and Bash for any other."""
     return "python" if path.endswith(".py") else "bash"
 
 
 def _get_func_file_path(path: str, language: str, default_stem: str) -> str:
-    """The path of a tasks file or a method file: the one it was loaded
-    with, while its extension still says its language, or else the default
-    name with the extension of the language."""
+    """Takes the path a tasks file or a method file was loaded with, its
+    language and the stem of its default name; returns its path in the
+    artifact: the one it was loaded with, while its extension says its
+    language, or else the default name."""
     if path and _get_func_language(path) == language:
         return path
     return f"{default_stem}.{FUNC_EXTENSION_BY_LANGUAGE[language]}"
 
 
 def get_tasks_language(process) -> str:
-    """The language of the tasks file of a process: that of its options
-    handler in the array and generator modes, Bash in the manual mode."""
+    """Takes a process; returns the language of its tasks file: that of its
+    options handler in the array and generator modes, Bash in the manual
+    mode."""
     handler = process.optionsHandler
     return handler.language if handler.mode in ("array", "generator") else "bash"
 
 
 def get_tasks_file_path(process) -> str:
-    """The path of the tasks file of a process in the artifact, which the
-    module refers to when the file is in Python."""
+    """Takes a process; returns the path of its tasks file in the artifact."""
     return _get_func_file_path(process.files.tasks, get_tasks_language(process), f"{process.name}_tasks")
 
 
 def get_method_file_path(process, method: str) -> str:
-    """The path of the method file of a process in the artifact, which the
-    module refers to when it is the skip file in Python."""
+    """Takes a process and the name of one of its additional methods;
+    returns the path of its method file in the artifact."""
     language = process.additionalMethods.skipLanguage if method == "skip" else "bash"
     return _get_func_file_path(process.files.methods.get(method, ""), language, f"{process.name}_{method}")
 
 
 def _is_inside(path: str) -> bool:
-    """Whether a relative path stays below the directory it is relative to."""
+    """Takes a relative path; returns True when it stays below the directory
+    it is relative to."""
     return not Path(path).is_absolute() and ".." not in Path(path).parts
 
 
@@ -552,15 +556,19 @@ def _join_group(group: TopologyGroup | None) -> GroupSource | None:
 
 
 def _get_language_key(path: str, language: str) -> dict:
-    """`language` for a process file, only when the extension of `path`
-    does not give it, which get_code_file_path leaves to a Bash file."""
+    """Takes the path of a process file and the language of its process;
+    returns the key `language` of the topology file, {} when the extension
+    says the language."""
+    # get_code_file_path gives a path whose extension says no language to a
+    # Bash process file only
     return {} if _get_extension_language(path) == language else {"language": language}
 
 
 def _split_code(split: SplitProgram, program_name: str, process) -> dict:
-    """The keys of a process or a sequential process that say where its
-    code is, adding the text of its process file to `split` when the editor
-    writes it."""
+    """Takes the artifact being built, the program name and a process or a
+    sequential process; returns the keys that say where its code is
+    (`code`, `script` or `alias`), and adds the text of its process file
+    to the artifact when the editor writes it."""
     specs = process.additionalSpecs
     if specs.alias:
         return {"alias": specs.alias, "alias_opt_map": _build_alias_opt_map_dict(specs.aliasOptMap)}
@@ -739,9 +747,10 @@ _SOURCE_RE = re.compile(r"^(?P<process>.+?)\.(?P<label>-.+)$")
 
 
 def _read_file(files: Mapping[str, str], path: str, what: str) -> str:
-    """The code held in the file at `path`: its text without the newlines
-    that end it. A file that `files` does not hold is an error that names
-    it."""
+    """Takes the texts of the files of an artifact, a path and what names the
+    process for the error; returns the code in the file at the path, its
+    text without the newlines that end it. Raises TopologyError when the
+    file is missing."""
     if path not in files:
         raise TopologyError(f"{what} names the file {path}, which is missing: put the file back, or name another in the topology file")
     return files[path].rstrip("\n")
@@ -781,8 +790,13 @@ def _get_file_language(path: str, language: str | None, what: str, script: bool)
 
 
 def _join_code(files: Mapping[str, str], process_name: str, topology_process, is_node: bool) -> tuple[dict, dict]:
-    """The fields of a process or a sequential process that hold its code,
-    and the additional specifications that say where it comes from."""
+    """Takes the texts of the files of an artifact, the name of a process,
+    the process or sequential process of the topology file and whether it
+    is a node; returns the fields of the program model that hold its code
+    and the additional specifications that say where the code comes from.
+    Raises TopologyError for keys that do not go together, a missing file,
+    a language that the extension contradicts, or a node file that the
+    parts of a node cannot hold."""
     what = f'process "{process_name}"'
     given = [key for key in ("code", "script", "alias") if getattr(topology_process, key)]
     if len(given) > 1:
@@ -854,7 +868,10 @@ def _join_option(program_name: str, process_name: str, label: str, option: Topol
 
 
 def _join_edges(topology: Topology) -> list[ProgramEdge]:
-    """The connections of every input that names what it reads."""
+    """Takes a topology; returns the edges of the program model, one per
+    source named by the `from` of an input, with their ids from the names.
+    Raises TopologyError for a source that is not `<process>.<label>` or
+    that names no process or no option."""
     edges = []
     for target_name, process in topology.processes.items():
         for target_label, option in process.options.items():
@@ -981,8 +998,9 @@ def _join_execution(execution: TopologyExecution) -> ExecutionOptions:
 
 
 def _place(program: Program, unplaced_names: set[str]) -> None:
-    """Gives the processes without a position one, as the editor places the
-    processes of an imported program; the others keep theirs."""
+    """Takes a program and the names of its processes that have no position;
+    gives each of them one, as the editor places the processes of an
+    imported program. Returns nothing."""
     unplaced = [process for process in program.processes if process.name in unplaced_names]
     if not unplaced:
         return

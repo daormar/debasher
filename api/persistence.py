@@ -62,13 +62,12 @@ _WAY_OUT = "rename the process, or give the file another path"
 
 
 def check_artifact_path(program_name: str, path: str, what: str) -> None:
-    """
-    Refuses a path of a file of the artifact (a process file, a tasks file,
-    a method file, a script copied beside the module) that saving writes
-    something else at: the generated module `<program>.sh`, the topology
-    file, or a name that DeBasher manages (see is_reserved_name). `what`
-    names the file for the error. Raises ValueError.
-    """
+    """Takes the program name, the path of a file of the artifact (a process
+    file, a tasks file, a method file or a script copied beside the module)
+    and what names the file for the error; returns nothing. Raises
+    ValueError for a path where saving writes something else: the
+    generated module `<program>.sh`, the topology file, or a reserved name
+    (see is_reserved_name)."""
     normalized = Path(os.path.normpath(path))
     if normalized.is_absolute() or normalized.parts[0] == "..":
         # Outside the home directory, where saving writes nothing else
@@ -96,11 +95,11 @@ def _expand_home_dir(home_dir: str) -> Path:
 
 
 def read_raw_metadata(home_dir: str) -> dict | None:
-    """
-    The program metadata of before the artifact in `home_dir` as plain
-    JSON, so that metadata the program model would refuse can still be
-    read, or None when it is absent or is not a JSON object.
-    """
+    """Takes a home directory; returns its program metadata of before the
+    artifact as plain JSON, a dict that the program model has not
+    validated, or None when the file is absent or holds no JSON object."""
+    # Plain JSON, so that metadata the program model would refuse can still
+    # be read
     metadata_path = _expand_home_dir(home_dir) / METADATA_DIRNAME / PROGRAM_FILENAME
     try:
         metadata = json.loads(metadata_path.read_text())
@@ -110,8 +109,8 @@ def read_raw_metadata(home_dir: str) -> dict | None:
 
 
 def is_program_saved(home_dir: str) -> bool:
-    """Whether `home_dir` holds a saved program: its topology file, or
-    the program metadata of before the artifact."""
+    """Takes a home directory; returns True when it holds a saved program,
+    its topology file or the program metadata of before the artifact."""
     home = _expand_home_dir(home_dir)
     return (home / TOPOLOGY_FILENAME).is_file() or (
         home / METADATA_DIRNAME / PROGRAM_FILENAME
@@ -119,8 +118,9 @@ def is_program_saved(home_dir: str) -> bool:
 
 
 def read_local_state(home_dir: str) -> dict:
-    """The local state of the editor for the program in `home_dir`, {} when
-    there is none or it cannot be read."""
+    """Takes a home directory; returns the local state of the editor there,
+    the dict of `.debasher/local.json`, or {} when there is none or it
+    cannot be read."""
     try:
         state = json.loads((_expand_home_dir(home_dir) / METADATA_DIRNAME / LOCAL_FILENAME).read_text())
     except (OSError, ValueError):
@@ -152,8 +152,9 @@ class Artifact:
 
 
 def list_named_files(topology: Topology) -> list[str]:
-    """The paths of every file a topology names: the process files, the
-    scripts, the tasks files and the method files, in their order."""
+    """Takes a topology; returns the paths of every file it names, the
+    process files, the scripts, the tasks files and the method files, in
+    their order."""
     paths = []
     for process in [*topology.processes.values(), *topology.seq_processes.values()]:
         for path in (process.code, process.script, getattr(process, "tasks", None)):
@@ -164,18 +165,18 @@ def list_named_files(topology: Topology) -> list[str]:
 
 
 def read_artifact(home_dir: str) -> Artifact | None:
-    """
-    The artifact in `home_dir`, or None when the directory has no topology
-    file. Raises TopologyError when the topology file cannot be read. A
-    file the topology names and that does not exist is left out, for
-    join to report when it matters.
-    """
+    """Takes a home directory; returns its artifact (the text of the
+    topology file, the topology, and the text of every file it names that
+    exists, by path), or None when the directory has no topology file.
+    Raises TopologyError when the topology file cannot be read."""
     home = _expand_home_dir(home_dir)
     topology_path = home / TOPOLOGY_FILENAME
     if not topology_path.is_file():
         return None
     text = topology_path.read_text()
     loaded = topology.loads(text)
+    # A missing file is left out: join refuses a missing process file, and
+    # a missing script only leaves the editor nothing to show
     files = {}
     for path in list_named_files(loaded):
         file_path = home / path
@@ -185,8 +186,8 @@ def read_artifact(home_dir: str) -> Artifact | None:
 
 
 def compute_artifact_digest(topology_text: str, files: dict[str, str]) -> str:
-    """The digest of an artifact: of the text of the topology file and of
-    every file it names, by path."""
+    """Takes the text of a topology file and the texts of the files it
+    names, by path; returns their digest, a SHA-256 in hexadecimal."""
     digest = hashlib.sha256()
     for path, text in [(TOPOLOGY_FILENAME, topology_text), *sorted(files.items())]:
         digest.update(path.encode())
@@ -197,12 +198,10 @@ def compute_artifact_digest(topology_text: str, files: dict[str, str]) -> str:
 
 
 def read_saved_digest(home_dir: str) -> str | None:
-    """
-    The digest of the artifact in `home_dir` (see
+    """Takes a home directory; returns the digest of the artifact there (see
     compute_artifact_digest), of the text of the topology file alone when
-    it cannot be read, or of the program metadata of before the artifact
-    when that is what the directory holds; None when it holds neither.
-    """
+    it cannot be read, or of the program metadata of before the artifact;
+    None when the directory holds neither."""
     home = _expand_home_dir(home_dir)
     topology_path = home / TOPOLOGY_FILENAME
     if topology_path.is_file():
@@ -375,7 +374,8 @@ def _holds_text(path: Path, text: str) -> bool:
 
 
 def _write_text(path: Path, text: str) -> None:
-    """Writes `text` whole: into a file beside `path` first, moved over it."""
+    """Takes a path and a text; writes the text there whole, into a file
+    beside the path first, moved over it. Returns nothing."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = path.with_name(path.name + ".tmp")
     temp_path.write_text(text)
@@ -383,8 +383,10 @@ def _write_text(path: Path, text: str) -> None:
 
 
 def _holds_artifact(home: Path, topology_text: str, files: dict[str, str], output_dir: str) -> bool:
-    """Whether the artifact in `home` already holds what a save would write,
-    and its local state the output directory."""
+    """Takes a home directory, the text of a topology file, the texts of the
+    files it names and an output directory; returns True when the home
+    directory already holds all of them, the output directory in its local
+    state."""
     if not _holds_text(home / TOPOLOGY_FILENAME, topology_text):
         return False
     if any(not _holds_text(home / path, text) for path, text in files.items()):
@@ -411,12 +413,11 @@ def _check_paths(program: Program, files: dict[str, str], owners: dict[str, str]
 
 
 def _write_artifact(home: Path, program: Program, topology_text: str, files: dict[str, str]) -> None:
-    """
-    Writes the artifact into `home`: the files that changed, the topology
-    file, and the local state when the output directory changed; removes
-    the module of an old name and the program metadata of before the
-    artifact.
-    """
+    """Takes a home directory, a program, the text of its topology file and
+    the texts of its files; writes the files that changed, the topology
+    file and the local state when the output directory changed, and
+    removes the module of an old name and the program metadata of before
+    the artifact. Returns nothing."""
     # Before the topology file is replaced, since it is the only record of
     # the old name
     delete_stale_script(str(home), program.name)
