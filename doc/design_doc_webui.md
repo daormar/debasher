@@ -2379,11 +2379,11 @@ Every door writes the artifact, and nothing else reads the generated script
 but the engine:
 
 - The editor loads and saves as above.
-- The MCP server and the plugin operate on the program model through the
-  backend: an agent edits a process file as a file, or through
-  `update_process`, which writes the same file, and edits the topology
-  through the tools, which keep the canvas in step, or by hand, which the
-  digest catches.
+- The MCP server operates on the program model through the backend, for an
+  agent such as Claude Code, which the plugin of DeBasher tells how to use
+  it: an agent edits a process file as a file, or through `update_process`,
+  which writes the same file, and edits the topology through the tools,
+  which keep the canvas in step, or by hand, which the digest catches.
 - The SDK writes `program.yaml` and refers to the process files, the tasks
   files and the method files where they are, instead of embedding their text,
   copying them only when it writes the program into another directory (see
