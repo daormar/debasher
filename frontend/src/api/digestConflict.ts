@@ -15,7 +15,9 @@ export class DigestConflict extends Error {
 // api/saving.py).
 const DIGEST_CONFLICT_CODE = "digest";
 
-// Throws a DigestConflict when `response` is one.
+// Takes an answer of the backend; returns nothing, and throws a
+// DigestConflict, with the message and the digest on disk, when the answer
+// is the conflict (409) of a write refused for the digest.
 export async function throwIfDigestConflict(response: Response): Promise<void> {
   if (response.status !== 409) {
     return;

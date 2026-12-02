@@ -15,7 +15,10 @@ export class FileVersionConflict extends Error {
 // api/routers/program_files.py).
 const FILE_VERSION_CONFLICT_CODE = "file-version";
 
-// Throws a FileVersionConflict when `response` is one.
+// Takes an answer of the backend; returns nothing, and throws a
+// FileVersionConflict, with the message and the file version on disk (null
+// when the file is gone), when the answer is the conflict (409) of a write
+// refused for the file version.
 export async function throwIfFileVersionConflict(response: Response): Promise<void> {
   if (response.status !== 409) {
     return;
