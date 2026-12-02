@@ -225,7 +225,7 @@ def load_program(input_dir: str) -> Program:
     TopologyError when the artifact cannot be read.
     """
     # The home directory is where the program is loaded from, whatever was
-    # recorded at the save, so that a copied, moved or shipped program is
+    # recorded at the save, so that a copied, moved or example program is
     # saved and run where it now is
     home_dir = _expand_home_dir(input_dir).resolve()
     artifact = read_artifact(str(home_dir))

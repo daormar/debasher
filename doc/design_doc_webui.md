@@ -2044,8 +2044,8 @@ and not to the program. The output directory is part of the local state
 because the output directory is a path of this machine, given to every run on
 the command line of `debasher_exec`. A program cloned from a repository that
 does not version `.debasher/` therefore has no output directory, and neither
-do the programs shipped with DeBasher: the user sets the output directory, and
-`local.json` keeps it from then on.
+do the example programs built with the web UI: the user sets the output
+directory, and `local.json` keeps it from then on.
 
 The execution options (the scheduler, the limits of the built-in scheduler,
 ...) and the environment variables also depend on the machine, but they stay in
@@ -2427,17 +2427,19 @@ identically:
   ask whether a run is in progress (see "Saving a program"): writing a program
   under a run of it is left to the user, as with the SDK.
 
-## Programs shipped with DeBasher
+## Example programs built with the web UI
 
-`data/webui_programs/` holds programs built with the web UI, installed under the
-package's data directory, one home directory each, with its artifact and its
-generated script. They are loaded, never imported, and so keep everything the
-program model holds. None of them has a local state or records a source
-directory, since a path of the machine they were built on means nothing on
-another. An installed one is usually not writable, so the user saves it into a
-home directory of their own before changing it.
+DeBasher installs a set of example programs built with the web UI, which a
+user loads to see how a feature works or starts a program of their own from:
+`data/webui_programs/` in the repository, installed under the data directory
+of the package. Each is a home directory with its artifact and its generated
+script. They are loaded, never imported, and so keep everything the program
+model holds. None of them has a local state or records a source directory,
+since a path of the machine they were built on means nothing on another. An
+installed one is usually not writable, so the user saves it into a home
+directory of their own before changing it.
 
-A shipped program may run another one: the launcher node of
+An example program may run another one: the launcher node of
 `webui_batch_launcher` names `webui_batch_greet` by a path relative to its own
 home directory, `../webui_batch_greet/webui_batch_greet.sh`, a path that
 resolves both where the two are installed, side by side, and for a user who

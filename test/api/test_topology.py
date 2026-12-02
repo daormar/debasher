@@ -204,7 +204,7 @@ def test_two_joins_of_the_same_topology_give_the_same_ids():
     second = _round_trip(program)
 
     assert first.model_dump() == second.model_dump()
-    assert first.id == program.id  # a shipped program is loaded from its topology file, with the same ids
+    assert first.id == program.id  # an example program is loaded from its topology file, with the same ids
 
 
 def test_the_code_goes_to_files_named_after_the_processes():
