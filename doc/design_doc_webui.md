@@ -2407,18 +2407,23 @@ identically:
   description, in `doc/design_doc_sdk.md`), it writes the artifact and then the
   script, into the directory of that file or the one that `-o` names.
 - Given a topology file, a home directory, or nothing in a home directory, it
-  loads the program saved there and saves it back as it is, which writes the
-  script and leaves the artifact as it was. A topology file, or a file it
-  names, not in the form the backend writes (a file that does not end with one
-  newline) is written again in that form, and an empty process file or method
-  file is dropped from the topology (see "Comments in the topology file" in
-  "Future work"), and a home directory that holds the program metadata
-  gets its artifact, as at the first save from the editor.
+  writes the generated script again from the artifact there: the step that a
+  program kept in a repository needs after its artifact changed outside the
+  editor (a clone, a pull, a process file edited by hand), and the one that a
+  pipeline runs to get the script without the editor. It does so by loading
+  the program and saving it back, the path that a save from the editor takes,
+  so that the script is the one the editor would write. The artifact stays as
+  it was, but for its form: a topology file, or a file it names, not in the
+  form the backend writes (a file that does not end with one newline) is
+  written again in that form, an empty process file or method file is dropped
+  from the topology (see "Comments in the topology file" in "Future work"),
+  and a home directory that holds the program metadata gets its artifact, as
+  at the first save from the editor.
 - It refuses a home directory that holds the Python description of its program
   (`<name>.py`, not a file of its artifact), since a build from the artifact
   would ignore a change to the description, and `-o` with anything but a
   Python description.
-- What script generation refuses it refuses, with the same message. It does not
+- It refuses what script generation refuses, with the same message. It does not
   ask whether a run is in progress (see "Saving a program"): writing a program
   under a run of it is left to the user, as with the SDK.
 
