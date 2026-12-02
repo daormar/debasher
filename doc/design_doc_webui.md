@@ -2187,38 +2187,50 @@ Loading refuses a topology file, with a message that names the problem:
 
 ## The digest of the artifact
 
-Two tabs, a tab and another client of the backend, or a tab and someone who
-edits the files of the artifact by hand or through git, may change the same
-program, and without a guard the last write would overwrite what another
-wrote since the tab loaded the program. The guard is the **digest** of the
-artifact, and not a counter of saves, which would count the saves made through
-the backend and never a file that git, a person or an agent wrote.
+Several writers may change the same program at once: two browser tabs with the
+web UI open (each a tab, in the terms of the Glossary), a tab and another client
+of the backend such as the MCP server, or a tab and someone who edits the files
+of the artifact by hand or through git. Each tab holds a copy of the program,
+loaded at some moment; without a guard, a save from a tab would overwrite
+whatever another writer wrote since that tab loaded the program. The guard is
+the **digest** of the artifact. A counter of saves would not do: the backend
+would count the saves made through the backend, and never a file that git, a
+person or an agent wrote.
 
-**What it is.** A hash of the content of the topology file and of every file it
-names, by path (computed by `compute_artifact_digest` of
-`api/persistence.py`), which loading computes over the files it read and
-returns with the program. A topology file that
-cannot be read has the digest of its text alone, and a program still saved as
-program metadata the digest of that file. The store keeps it, and every request that writes the
-program (saving, and the requests that save before they run, such as "Run
-program") carries it and, when it succeeds, answers with the digest it wrote.
+**What it is.** The digest is a hash of the content of the topology file and of
+every file it names, by path (computed by `compute_artifact_digest` of
+`api/persistence.py`). Loading computes the digest over the files it read and
+returns the digest with the program. A topology file that cannot be read has the
+digest of its text alone, and a program still saved as program metadata has the
+digest of that file. The store of the tab keeps the digest, and every request
+that writes the program (saving, and the requests that save before they run,
+such as "Run program") carries the digest and, when the request succeeds,
+answers with the new digest.
 
-**When a write is refused.** The backend refuses the write, with a conflict
-whose detail names the digest it holds, when the program goes into its own home
-directory, the artifact there holds another digest, and the write would change
-a file of the artifact or the local state. A write that changes nothing keeps
-the digest (but for a script that the copy of the third step of a save brings)
-and is never refused, since it overwrites nobody's work. The store
-sends the program with the home directory it was loaded from, so the backend
-tells a save into it from a save into another directory, which replaces what is
-there, as a first save into a directory with no program does. The comparison
-and the writes happen under the lock of the home directory (see "Saving a
-program"), so that two writes arriving together cannot both pass the
-comparison, and each file of the artifact that the save takes from the program
-is written whole, through a file beside it, so that a reading of the digest
-needs no lock; the copies of the scripts and the generated script are written
-in place. A file of the artifact
-written by hand changes the digest as a save does.
+**When a write is refused.** The backend refuses a write when three things hold
+together:
+
+- the write goes into the program's own home directory, the one the tab loaded
+  the program from;
+- the artifact there holds another digest than the one the write carries:
+  someone else wrote the program since the tab loaded it;
+- the write would change a file of the artifact or the local state.
+
+The refusal is a conflict (HTTP 409) whose detail gives the digest on disk. A
+write that changes nothing is never refused, since it overwrites nobody's work,
+and keeps the digest (unless the save copies a script that the artifact lacked,
+see "Saving a program"). A write into another directory is not compared either:
+a save there replaces what the directory holds, as does a save into a directory
+that holds no program yet. The backend tells the two cases apart because the tab
+sends the program with the home directory it was loaded from.
+
+The comparison and the writes happen under the lock of the home directory (see
+"Saving a program"), so that two writes arriving together cannot both pass the
+comparison. Each file of the artifact that the save takes from the program is
+written whole, through a file beside it, so that a reading of the digest needs
+no lock; the copies of the scripts and the generated script are written in
+place. A file of the artifact written by hand changes the digest exactly as a
+save does.
 
 **The banner.** When a write is refused, the editor says that the program
 changed on disk since it was loaded, and shows a banner under the toolbar with
