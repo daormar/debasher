@@ -2126,9 +2126,11 @@ Running also saves. "Run program", "Validate program", "Check program options"
 and running the business tests (see "Running the tests") all save the program
 into the home directory, as a save does and with its digest, before calling the
 engine (see "Launching a run"), so that the engine always runs the program as
-it is in the editor. All four are refused while there is a run in progress, by
-the frontend, which disables them, and by the backend, with the check of a
-save.
+it is in the editor. All four are refused while there is a run in progress:
+the frontend disables them, and the backend refuses them with the same guard
+as a save, the one of `api/run_guard.py` (a run in progress, or a
+`debasher_exec` that holds the lock, in the output directory of the program or
+in the one last saved in the home directory).
 
 ## Loading a program
 
@@ -2314,9 +2316,10 @@ rather than fail, when the output directory is blank (which would otherwise
 resolve to the server's current directory), does not exist, is the root of the
 file system or the user's home, or is the program's home directory. It removes
 a symbolic link as itself and never follows it. The reset is refused while
-there is a run in progress, whose processes may still use the files, by the
-frontend and by the backend, with the check of a save on the output directory
-of the program (see "Saving a program"). The frontend also refuses to change
+there is a run in progress, whose processes may still use the files. The
+frontend disables the reset, and the backend refuses it with the guard of a
+save (see "Saving a program"), asked of the output directory of the program
+only, since the reset writes no script. The frontend also refuses to change
 the output directory while there is one: the status, the stop and the
 inspection actions all name the output directory, so changing it would leave
 the run out of reach of the web UI; the backend refuses to save the change (see
@@ -4227,8 +4230,8 @@ environments and Docker images before the tests, as a run would (see "The test
 runner: `debasher_test`" in `doc/design_doc_engine.md`). Creating an
 environment for the first time counts in the bounded wait below.
 
-"Run tests" is refused while there is a run in progress, by the frontend, which
-disables it, and by the backend, with the check of a save (see "Saving a
+"Run tests" is refused while there is a run in progress: the frontend disables
+it, and the backend refuses it with the same guard as a save (see "Saving a
 program"). A save is refused during a run, so a test run then could only test
 what was saved before, which may not be what the editor shows; and a program
 whose run lasts days is better tested once it is stopped than against a script
