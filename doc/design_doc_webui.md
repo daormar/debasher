@@ -1891,13 +1891,15 @@ generation refuses a process named as its program (see "What script generation
 refuses"). Because a user may name a file as they like, saving refuses, before
 it writes anything:
 
-- two different texts at one path (`topology.split`), which would leave one
-  file with the text of another;
+- two different texts at one path, which would leave one file with the text
+  of another (checked by `split` of `api/topology.py`, the function that
+  takes the program apart into its topology file and its files);
 - a process file, a tasks file, a method file or a script at the path of the
-  generated script or of the topology file, or at a reserved name
-  (`persistence.check_artifact_path`, see "Reserved names and user files"),
-  which the save or the engine would write over; an absolute path, or one that
-  leaves the home directory, is not checked against those names.
+  generated script or of the topology file, or at a reserved name (see
+  "Reserved names and user files"), which the save or the engine would write
+  over (checked by `check_artifact_path` of `api/persistence.py`); an
+  absolute path, or one that leaves the home directory, is not checked
+  against those names.
 
 ## Embedded code and external aliases
 
@@ -2049,7 +2051,9 @@ loading: the user changes that value before running the program.
 ## Saving a program
 
 The user saves into a directory of their choice, which becomes the program's
-home directory. A save (`persistence.save`) takes these steps:
+home directory. Every save goes through one function, `save` of
+`api/persistence.py`, whether it comes from the editor, the MCP server, the
+SDK or `debasher_build`, and takes these steps:
 
 1. It generates the script, takes the program apart into its topology file and
    its files, and checks their paths (see "The process files"), so that a
@@ -2098,9 +2102,10 @@ A save is refused:
   the generated script again each time it starts a process, so overwriting it
   during a run would leave the processes already started on one version and
   the rest on another, with nothing to show it. The frontend checks this before
-  sending the save, and the backend checks it again with `debasher_status`
-  (`run_guard.py`), whenever it finds that tool, so that a request from another
-  tab or another client of the backend is refused too;
+  sending the save, and the backend checks it again with `debasher_status`,
+  whenever it finds that tool, so that a request from another tab or another
+  client of the backend is refused too (the guard of `api/run_guard.py`,
+  which every endpoint that writes the program calls);
 - while a `debasher_exec` holds the lock of the output directory, which the
   backend tests by taking the lock for an instant, as `debasher_status` does.
   This covers a `debasher_exec` that only validates the program, for "Validate
@@ -2127,8 +2132,9 @@ save.
 
 ## Loading a program
 
-Loading (`persistence.load_program`) reads the topology file and every file it
-names, and gives the editor the program model, with:
+Loading, the function `load_program` of `api/persistence.py`, reads the
+topology file and every file it names, and gives the editor the program model,
+with:
 
 - the ids from the names (see "What the topology file leaves out"), so that two
   loads of the same program agree;
@@ -2178,8 +2184,9 @@ artifact, and not a counter of saves, which would count the saves made through
 the backend and never a file that git, a person or an agent wrote.
 
 **What it is.** A hash of the content of the topology file and of every file it
-names, by path (`persistence.compute_artifact_digest`), which loading computes
-over the files it read and returns with the program. A topology file that
+names, by path (computed by `compute_artifact_digest` of
+`api/persistence.py`), which loading computes over the files it read and
+returns with the program. A topology file that
 cannot be read has the digest of its text alone, and a program still saved as
 program metadata the digest of that file. The store keeps it, and every request that writes the
 program (saving, and the requests that save before they run, such as "Run
