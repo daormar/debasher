@@ -2334,25 +2334,44 @@ digest (see "The digest of the artifact").
 
 ## The output directory
 
-The engine owns the output directory: `__exec__/` with each process's files
-(`.stdout`, `.sched_out`, `.opts`, ...), `__fifos__/` with the FIFOs, and its
-own state files. For a general program, the web UI adds only the run log; a
-resident program has files of its own and its own reset (see "The directories
-of a resident program"). The web UI reads the rest (see "Execution and
-observation") and changes it in only one way: "Reset output directory" deletes
-everything inside it, keeping the directory itself. The reset does nothing,
-rather than fail, when the output directory is blank (which would otherwise
-resolve to the server's current directory), does not exist, is the root of the
-file system or the user's home, or is the program's home directory. It removes
-a symbolic link as itself and never follows it. The reset is refused while
-there is a run in progress, whose processes may still use the files. The
-frontend disables the reset, and the backend refuses it with the guard of a
-save (see "Saving a program"), asked of the output directory of the program
-only, since the reset writes no script. The frontend also refuses to change
-the output directory while there is one: the status, the stop and the
-inspection actions all name the output directory, so changing it would leave
-the run out of reach of the web UI; the backend refuses to save the change (see
-"Saving a program").
+The output directory holds what a run writes, and has three owners (see "The
+output directory" in `doc/design_doc_engine.md`, which lists the files):
+
+| Owner | What it writes there |
+|---|---|
+| the engine | its own files at the top: `__exec__/` with the files of each process, `__fifos__/` with the FIFOs, its lock and its state files |
+| the processes | their results: the process output directory of each process, named after it, and the shared directories |
+| the web UI | the run log of a general program; a resident program has files of its own and its own reset (see "The directories of a resident program") |
+
+The web UI reads the rest (see "Execution and observation") and changes the
+output directory in one way only: "Reset output directory" deletes everything
+inside it, and keeps the directory itself.
+
+**What the reset leaves alone.** The reset does nothing, rather than fail, when
+the output directory:
+
+- is blank, which would otherwise resolve to the current directory of the
+  server;
+- does not exist;
+- is the root of the file system, or the home of the user;
+- is the program's home directory.
+
+Inside the output directory, the reset removes a symbolic link as itself and
+never follows it.
+
+**When the reset is refused.** While there is a run in progress, whose
+processes may still use the files:
+
+- the frontend disables the reset;
+- the backend refuses it with the guard of a save (see "Saving a program"),
+  asked of the output directory of the program only, since the reset writes
+  no script.
+
+**Changing the output directory.** The frontend refuses to change the output
+directory while there is a run in progress, and the backend refuses to save the
+change (see "Saving a program"): the status, the stop and the inspection actions
+all name the output directory, so a change would leave the run out of reach of
+the web UI.
 
 ## The doors and the regeneration tool
 
