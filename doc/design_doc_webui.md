@@ -1866,11 +1866,18 @@ The Conda environments and Docker images given as data (the `conda_envs` and
 `docker_imgs` keys of the process in the topology file, not entries of
 `methods`) have no method file.
 
-**The process file of a node.** The editor splits it into the parts of a node
-when it loads the program, and writes it back from them when it saves, with the
-code of import and of script generation for the heredoc of a node. One edited
-outside the editor into something the parts cannot hold is refused when the
-program is loaded, with the problems that import reports, each with its line.
+**The process file of a node.** The process file of a node of a resident
+program holds its whole class file, while the editor edits a node in parts:
+the node preamble before the class, the class body, and one body for each
+hook (see "The program model of a resident program"). The editor splits the
+file into those parts when it loads the program, and writes the file again
+from them when it saves, with the code of import and of script generation for
+the heredoc of a node; the class declaration and the last line, which runs the
+node, are written from the kind of the node and its name. A file edited
+outside the editor into something the parts cannot hold (two classes of the
+runtime library, a decorator on the class, code after the class, a Supervisor
+with code of its own) is refused when the program is loaded, with one message
+for each problem and its line.
 
 **Paths.** A path is relative to the topology file, normally inside the home
 directory; a path that leaves it is allowed, as an absolute external alias is,
@@ -2174,7 +2181,9 @@ Loading refuses a topology file, with a message that names the problem:
   method file of the same name;
 - with a connection that is not `<process>.<label>`, or a connection or a
   count source that names no process or no option;
-- with the process file of a node that the parts of a node cannot hold.
+- with the process file of a node that does not split into the parts of a
+  node (see "The process files"), such as a file with two classes of the
+  runtime library or with code after the class.
 
 ## The digest of the artifact
 
