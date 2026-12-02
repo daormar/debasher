@@ -2252,14 +2252,17 @@ is a guard against overwriting without knowing, not a merge.
 it writes. While the page is visible and the program has a home directory, the
 editor reads the digest of the artifact there every few seconds (`/digest`,
 which reads the files and builds no program, polled by
-`store/useDiskDigest.ts`). When it is another than the one of the tab:
+`store/useDiskDigest.ts`). What the editor does with the digest read is
+decided by `decideDiskDigestAction` of `frontend/src/models/externalChanges.ts`:
 
-- a tab with no unsaved changes loads the program again on its own, since it
-  loses nothing;
-- a tab with unsaved changes shows the same banner.
+| The digest read | What the editor does |
+|---|---|
+| none: the directory holds no program any more | nothing |
+| the one the tab holds | closes the banner, if it is open: the tab has caught up with the disk, as after "Save mine over it", or another writer put back what the tab holds |
+| another, and the tab holds no unsaved changes | loads the program again on its own, since the tab loses nothing |
+| another, and the tab holds unsaved changes | opens the banner, for that digest |
 
-`/digest` gives nothing for a directory that holds no program any more, and the
-tab then does nothing. Whether the tab holds unsaved changes is decided when the
+Whether the tab holds unsaved changes is decided when the
 digest is read, from the latest program, not from the last render, so that an
 edit made meanwhile is never lost to a load that does not ask. A digest read
 while a write of the tab is in flight, or read before such a write was answered,
@@ -2308,7 +2311,10 @@ one of them is a change to the program. The panel keeps four guarantees:
   change, and so can anyone by hand outside the web UI.
 
 The panel also follows what someone else, such as an agent through the MCP
-server, writes into the home directory. While it is open and the page is
+server, writes into the home directory, by the file version of a file: its
+modification time and its size, which the backend reads without reading the
+file (`read_file_version` of `api/routers/program_files.py`), and which any
+write that changes the file changes. While it is open and the page is
 visible, it reads the tree again every few seconds, and the file version of the
 file it shows (`/version`, which reads no content); when the version changed, a
 buffer that holds no edit since the file was read is read again in place, and a
