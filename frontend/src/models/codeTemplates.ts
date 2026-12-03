@@ -55,9 +55,8 @@ function argumentTypeOf(program: Program, process: ProgramProcess): ArgumentType
 
 // What a template cannot name a variable after: the reserved words of Python, R
 // and Groovy that a label may hold (none is a problem in Bash or Perl), and the
-// names that the templates themselves use. Not `i`, a common label, which only
-// the Bash template uses, in the loop that reads a fanout family: a process
-// with both needs another label.
+// names that the templates themselves use, but for those with two underscores
+// in the middle, which no label gives (see toIdentifier).
 const RESERVED_IDENTIFIERS = new Set([
   // Python
   "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except",
@@ -75,7 +74,9 @@ const RESERVED_IDENTIFIERS = new Set([
 ]);
 
 // Takes the label of an option; returns the name of its variable in a
-// template, the same in every language.
+// template, the same in every language. It never has two underscores in a row
+// between letters or digits, so a variable of the templates with them, such as
+// fanout__idx, is never that of an option.
 function toIdentifier(label: string): string {
   const stripped = label.replace(/^-+/, "").replace(/[^a-zA-Z0-9]+/g, "_");
   return stripped === "" || /^[0-9]/.test(stripped) || RESERVED_IDENTIFIERS.has(stripped) ? `opt_${stripped}` : stripped;
@@ -128,9 +129,9 @@ function fanoutReads(process: ProgramProcess): FanoutRead[] {
 }
 
 // The identifier of the number of options of a family that a template
-// counts among its arguments.
+// counts among its arguments, which no option has (see toIdentifier).
 function argsCountId(read: FanoutRead): string {
-  return `${read.id}_count`;
+  return `${read.id}__count`;
 }
 
 // Bash template lines for one fanout family option (see isFanoutOption):
@@ -138,7 +139,7 @@ function argsCountId(read: FanoutRead): string {
 // (already declared earlier in the template, fanout blocks are always
 // emitted after all plain option reads, see generateBashTemplate), or by
 // the number of options of the family found among the arguments, reading
-// "<base-label>$i" for each i into an array.
+// "<base-label><idx>" for each index into an array.
 function fanoutReadLines(read: FanoutRead): string[] {
   const lines: string[] = [];
   let countId = read.countId;
@@ -153,8 +154,9 @@ function fanoutReadLines(read: FanoutRead): string[] {
   }
   lines.push(
     `    local ${read.id}=()`,
-    `    for ((i=0; i<${countId}; i++)); do`,
-    `        ${read.id}+=($(debasher::read_opt_value_from_func_args "${read.baseLabel}\${i}" "$@"))`,
+    `    local fanout__idx`,
+    `    for ((fanout__idx=0; fanout__idx<${countId}; fanout__idx++)); do`,
+    `        ${read.id}+=($(debasher::read_opt_value_from_func_args "${read.baseLabel}\${fanout__idx}" "$@"))`,
     `    done`,
   );
   return lines;

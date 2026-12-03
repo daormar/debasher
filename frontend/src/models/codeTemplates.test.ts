@@ -28,8 +28,8 @@ describe("generateCodeTemplate with a fanout family", () => {
   const reads: Record<ProcessLanguage, string[]> = {
     bash: [
       "local outf=()",
-      "for ((i=0; i<w; i++)); do",
-      'outf+=($(debasher::read_opt_value_from_func_args "-outf${i}" "$@"))',
+      "for ((fanout__idx=0; fanout__idx<w; fanout__idx++)); do",
+      'outf+=($(debasher::read_opt_value_from_func_args "-outf${fanout__idx}" "$@"))',
     ],
     python: [
       "args, _ = parser.parse_known_args()",
@@ -78,20 +78,20 @@ describe("generateCodeTemplate with a fanout family counted by the tasks of anot
 
   const reads: Record<ProcessLanguage, string[]> = {
     bash: [
-      "local ind_count=0",
-      'while [ "$(debasher::read_opt_value_from_func_args "-ind${ind_count}" "$@")" != "${DEBASHER_OPT_NOT_FOUND}" ]; do',
-      "ind_count=$((ind_count + 1))",
-      "for ((i=0; i<ind_count; i++)); do",
+      "local ind__count=0",
+      'while [ "$(debasher::read_opt_value_from_func_args "-ind${ind__count}" "$@")" != "${DEBASHER_OPT_NOT_FOUND}" ]; do',
+      "ind__count=$((ind__count + 1))",
+      "for ((fanout__idx=0; fanout__idx<ind__count; fanout__idx++)); do",
     ],
     python: [
       "args, unknown = parser.parse_known_args()",
-      "ind_count = sum(1 for arg in unknown if arg.startswith('-ind') and arg[4:].isdigit())",
-      "for i in range(ind_count):",
-      "ind = [getattr(args, f'ind{i}') for i in range(ind_count)]",
+      "ind__count = sum(1 for arg in unknown if arg.startswith('-ind') and arg[4:].isdigit())",
+      "for i in range(ind__count):",
+      "ind = [getattr(args, f'ind{i}') for i in range(ind__count)]",
     ],
     perl: [
-      "my $ind_count = grep { /^--?\\Qind\\E[0-9]+$/ } @ARGV;",
-      'GetOptions((map { my $i = $_; ("ind$i=s" => \\$ind[$i]) } 0 .. $ind_count - 1))',
+      "my $ind__count = grep { /^--?\\Qind\\E[0-9]+$/ } @ARGV;",
+      'GetOptions((map { my $i = $_; ("ind$i=s" => \\$ind[$i]) } 0 .. $ind__count - 1))',
     ],
     r: [
       'if (startsWith(args[i], "-ind") && grepl("^[0-9]+$", substring(args[i], 5))) {',
