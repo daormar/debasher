@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import script_generation, topology
 from .models import Program
-from .topology import TOPOLOGY_FILENAME, Topology, TopologyError
+from .topology import TOPOLOGY_FILENAME, Topology, TopologyError, is_outside_home
 
 # Directory (inside the home directory) of what belongs to the editor on
 # this machine and not to the program: the lock and the local state. Hidden,
@@ -68,10 +68,10 @@ def check_artifact_path(program_name: str, path: str, what: str) -> None:
     ValueError for a path where saving writes something else: the
     generated module `<program>.sh`, the topology file, or a reserved name
     (see is_reserved_name)."""
-    normalized = Path(os.path.normpath(path))
-    if normalized.is_absolute() or normalized.parts[0] == "..":
-        # Outside the home directory, where saving writes nothing else
+    if is_outside_home(path):
+        # Where saving writes nothing else
         return
+    normalized = Path(os.path.normpath(path))
     if normalized.as_posix() == f"{program_name}.sh":
         raise ValueError(f"{what} is written at {path}, which is the generated module of the program: {_WAY_OUT}")
     if normalized.as_posix() == TOPOLOGY_FILENAME:
@@ -419,9 +419,18 @@ class SavedProgram:
 
 def _check_paths(program: Program, files: dict[str, str], owners: dict[str, str]) -> None:
     """Takes a program, the files it is taken apart into and their owners;
-    raises ValueError for one of those paths, or of its external aliases,
-    that check_artifact_path refuses."""
+    raises ValueError for one of those files without a relative path inside
+    the home directory, and for one of their paths, or of its external
+    aliases, that check_artifact_path refuses."""
     for path in files:
+        # A save writes these, over whatever is there; a script, which it only
+        # names, may be anywhere
+        if is_outside_home(path):
+            raise ValueError(
+                f"{owners[path]} is written at {path}, which is not a relative path inside the home directory "
+                "of the program, and a save writes this file: move it inside, and give its relative path in "
+                f"{TOPOLOGY_FILENAME}"
+            )
         check_artifact_path(program.name, path, owners[path])
     for member in [*program.processes, *program.seqProcesses]:
         if member.additionalSpecs.externalAlias:

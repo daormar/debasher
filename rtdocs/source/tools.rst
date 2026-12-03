@@ -43,8 +43,9 @@ file does), is refused with status 1, since a build from
 the error names the command that builds it; a file of a process that has
 that name is not taken for a Python description. It refuses, before
 writing anything, a program with two different files of its processes at
-one path, or a file at the path of the module, of ``program.yaml``, or
-of a name that DeBasher manages (see the :ref:`program-yaml` Section).
+one path, a file of a process outside the home directory, or a file at
+the path of the module, of ``program.yaml``, or of a name that DeBasher
+manages (see the :ref:`program-yaml` Section).
 ``--schema`` prints the JSON Schema of ``program.yaml`` (see the
 :ref:`program-yaml` Section), which editors use to check the file as it
 is written. The tool runs with the Python that ``DEBASHER_WEBUI_PYTHON``

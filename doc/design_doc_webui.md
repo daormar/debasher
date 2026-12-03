@@ -1491,10 +1491,12 @@ their indentation, blank lines and comment lines are left out
 | the skip method that is the call of `skip_from_file` for the process itself, on a path | the skip method in Python, the text of the file, with its path as that of the skip file |
 | `_conda_envs` or `_docker_imgs` made only of `define_conda_env` or `pull_docker_img` calls with literal arguments | the environments or the images, as data |
 
-The path in the first three rows, a literal word, has to name a `.py` file that
-can be read as UTF-8 text, taken relative to the directory of the module when
-it is not absolute. Any other body stays Bash, which runs the same: a call of a
-Python file that cannot be read is still a Bash body that makes it.
+The path in the first three rows, a literal word, has to be a relative path
+inside the directory of the module that names a `.py` file that can be read as
+UTF-8 text. Any other body stays Bash, which runs the same: a call of a Python
+file that cannot be read, or that is outside that directory, is still a Bash
+body that makes it. A save would refuse to write a file outside the home
+directory (see "The process files").
 
 ## Building the program
 
@@ -1880,13 +1882,18 @@ runtime library, a decorator on the class, code after the class, a Supervisor
 with code of its own) is refused when the program is loaded, with one message
 for each problem and its line.
 
-**Paths.** A path is relative to the topology file, normally inside the home
-directory; a path that leaves it is allowed, as an absolute external alias is,
-and makes the program as portable as that path. The paths are free: the SDK
-writes what the Python description gave, and a user may name a file as they
-like. When the editor and import create a file, they name it as follows, which
-is also the name a file gets when its language changes and the name it was
-loaded with no longer says it:
+**Paths.** A path is relative to the topology file. The files that the editor
+writes (the process files, the tasks files and the method files) have a
+relative path inside the home directory. A save writes the path of each of them
+normalized (`./post.sh` as `post.sh`), so that two spellings of one path count
+as one path. A script, which the editor never writes, may be anywhere, and its
+path is kept as it was given; a path that leaves the home directory makes the
+program as portable as that path. Within the home directory the paths are free:
+the SDK keeps the paths of the Python description (see "Writing the program" in
+`doc/design_doc_sdk.md`), and a user may name a file as they like. When the
+editor and import create a file, they name it as follows, which is also the
+name a file gets when its language changes and the name it was loaded with no
+longer says it:
 
 | File | Name |
 |---|---|
@@ -1902,11 +1909,16 @@ it writes anything:
 - two different texts at one path, which would leave one file with the text
   of another (checked by `split` of `api/topology.py`, the function that
   takes the program apart into its topology file and its files);
+- a process file, a tasks file or a method file at an absolute path, even one
+  inside the home directory, or at a relative path that leaves the home
+  directory, where the save would write over whatever is there (checked by
+  `_check_paths` of `api/persistence.py` on the text of the path, with no
+  symbolic link resolved);
 - a process file, a tasks file, a method file or a script at the path of the
   generated script or of the topology file, or at a reserved name (see
   "Reserved names and user files"), which the save or the engine would write
-  over (checked by `check_artifact_path` of `api/persistence.py`); an
-  absolute path, or one that leaves the home directory, is not checked
+  over (checked by `check_artifact_path` of `api/persistence.py`); the path
+  of a script that is absolute, or leaves the home directory, is not checked
   against those names.
 
 ## Embedded code and external aliases
@@ -2176,8 +2188,7 @@ Loading refuses a topology file, with a message that names the problem:
 - that names a process file, a tasks file or a method file that is missing; a
   missing script only leaves the editor nothing to show;
 - with a process that gives more than one of `code`, `script` and `alias`,
-  `alias_opt_map` with none of them (beside `code` it is dropped), a `mode`
-  without `tasks` or
+  `alias_opt_map` without `script` or `alias`, a `mode` without `tasks` or
   `tasks` without `mode`, or a `code`, `script` or `alias` on the Supervisor,
   whose code script generation writes;
 - with a file whose extension and `language` disagree, a process file whose
@@ -2191,6 +2202,10 @@ Loading refuses a topology file, with a message that names the problem:
 - with the process file of a node that does not split into the parts of a
   node (see "The process files"), such as a file with two classes of the
   runtime library or with code after the class.
+
+Loading does not check where the files are: a program with a process file, a
+tasks file or a method file outside the home directory is loaded and shown, and
+refused when it is saved or run (see "The process files").
 
 ## The digest of the artifact
 
@@ -2417,15 +2432,15 @@ identically:
   writes the generated script again from the artifact there: the step that a
   program kept in a repository needs after its artifact changed outside the
   editor (a clone, a pull, a process file edited by hand), and the one that a
-  pipeline runs to get the script without the editor. It does so by loading
-  the program and saving it back, the path that a save from the editor takes,
-  so that the script is the one the editor would write. The artifact stays as
-  it was, but for its form: a topology file, or a file it names, not in the
-  form the backend writes (a file that does not end with one newline) is
-  written again in that form, an empty process file or method file is dropped
-  from the topology (see "Comments in the topology file" in "Future work"),
-  and a home directory that holds the program metadata gets its artifact, as
-  at the first save from the editor.
+  pipeline runs to get the script without the editor. It does so by loading the
+  program and saving it back, the path that a save from the editor takes, so
+  that the script is the one the editor would write. The artifact stays as it
+  was, but for its form: a topology file, or a file it names, not in the form
+  the backend writes (a file that does not end with one newline, a path written
+  `./post.sh`) is written again in that form, an empty process file or method
+  file is dropped from the topology (see "Comments in the topology file" in
+  "Future work"), and a home directory that holds the program metadata gets its
+  artifact, as at the first save from the editor.
 - It refuses a home directory that holds the Python description of its program
   (`<name>.py`, not a file of its artifact), since a build from the artifact
   would ignore a change to the description, and `-o` with anything but a

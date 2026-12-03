@@ -561,6 +561,11 @@ def test_a_topology_file_that_cannot_be_read_is_refused(text, message):
         ("schema_version: 1\nname: prg\nprocesses:\n  b:\n    code: b.txt\n", {"b.txt": ""}, "says no language"),
         ("schema_version: 1\nname: prg\nprocesses:\n  b:\n    code: b.sh\n    alias: a\n", {"b.sh": ""}, "give one of them"),
         ("schema_version: 1\nname: prg\nprocesses:\n  b:\n    alias_opt_map: {-a: -b}\n", {}, "without an alias"),
+        (
+            "schema_version: 1\nname: prg\nprocesses:\n  b:\n    code: b.sh\n    alias_opt_map: {-a: -b}\n",
+            {"b.sh": ""},
+            "without an alias",
+        ),
         ("schema_version: 1\nname: prg\ntype: resident\nprocesses:\n  s:\n    kind: Supervisor\n    code: s.py\n", {"s.py": ""}, "Supervisor"),
         (
             "schema_version: 1\nname: prg\ntype: resident\nprocesses:\n  n:\n    kind: FBPProcess\n    code: n.py\n",
@@ -705,6 +710,19 @@ def test_two_texts_at_one_path_of_the_artifact_are_refused():
         split(_program("prg", [first, second]))
 
 
+def test_two_texts_at_one_path_written_in_two_ways_are_refused():
+    first = _process("a", additionalMethods=AdditionalMethods(postCode="echo a"))
+    second = _process("b", additionalMethods=AdditionalMethods(postCode="echo b"))
+    first.files.methods = {"post": "shared.sh"}
+    second.files.methods = {"post": "./shared.sh"}
+    code = _process("c")
+    code.files.code = "src/../shared.sh"
+
+    for processes in ([first, second], [first, code]):
+        with pytest.raises(TopologyError, match="is written at shared.sh, where"):
+            split(_program("prg", processes))
+
+
 def test_a_process_given_the_old_name_of_a_renamed_one_is_refused_its_file():
     # A renamed process keeps its file, which a new process of the old
     # name would be given too
@@ -753,7 +771,38 @@ def test_a_script_at_the_path_of_the_module_is_refused(tmp_path):
         persistence.save(str(tmp_path / "home"), _program("prg", [process]))
 
 
-def test_a_file_outside_the_home_directory_is_not_checked_against_its_names():
+@pytest.mark.parametrize(
+    "field, path",
+    [
+        ("code", "../outside/work.sh"),
+        ("code", "src/../../work.sh"),
+        ("code", "/tmp/work.sh"),
+        ("tasks", "../work_tasks.sh"),
+        ("methods", {"post": "../post.sh"}),
+    ],
+)
+def test_a_file_that_the_editor_writes_outside_the_home_directory_is_refused(tmp_path, field, path):
+    process = _process(
+        "work",
+        optionsHandler=OptionsHandler(mode="array", arrayCode="array=(1 2)"),
+        additionalMethods=AdditionalMethods(postCode="echo done"),
+    )
+    setattr(process.files, field, path)
+
+    with pytest.raises(ValueError, match='of process "work" is written at .*, which is not a relative path inside'):
+        persistence.save(str(tmp_path / "home"), _program("prg", [process]))
+    assert not (tmp_path / "home").exists()
+
+
+def test_a_script_outside_the_home_directory_is_allowed(tmp_path):
+    process = _process("tool", code="", additionalSpecs=AdditionalSpecs(force=False, externalAlias="/opt/tools/prg.sh"))
+
+    persistence.save(str(tmp_path), _program("prg", [process]))
+
+    assert "script: /opt/tools/prg.sh" in (tmp_path / "program.yaml").read_text()
+
+
+def test_a_path_outside_the_home_directory_is_not_checked_against_its_names():
     persistence.check_artifact_path("prg", "../shared/.tools/work.sh", "A file")
     persistence.check_artifact_path("prg", "/opt/tools/prg.sh", "A file")
 

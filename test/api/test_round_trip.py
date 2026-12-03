@@ -472,6 +472,32 @@ def test_a_call_of_a_python_file_that_is_not_utf8_is_imported_as_bash(tmp_path):
     assert "tasks_from_file array" in handler.arrayCode
 
 
+@pytest.mark.parametrize("absolute", [False, True], ids=["relative", "absolute"])
+def test_a_call_of_a_python_file_outside_the_module_directory_is_imported_as_bash_and_saved(tmp_path, absolute):
+    # A save refuses to write a file outside the home directory, so as a
+    # Python file the imported program could not be saved
+    process = _process(
+        "arrayproc",
+        [_option("-id", value="${array[$task_idx]}")],
+        optionsHandler=OptionsHandler(mode="array", arrayCode="def tasks(run):\n    return ['a']", language="python"),
+    )
+    module_dir = tmp_path / "module"
+    module_dir.mkdir()
+    _write_script(str(module_dir), _program("rt_outside", [process], []))
+    outside = tmp_path / "arrayproc_tasks.py"
+    (module_dir / "arrayproc_tasks.py").rename(outside)
+    module = module_dir / "rt_outside.sh"
+    path = str(outside) if absolute else "../arrayproc_tasks.py"
+    module.write_text(module.read_text().replace("arrayproc_tasks.py", path))
+
+    imported = import_program_from_script(module, str(tmp_path))
+
+    handler = imported.processes[0].optionsHandler
+    assert (handler.mode, handler.language) == ("array", "bash")
+    assert path in handler.arrayCode
+    persistence.save(str(tmp_path / "home"), imported)
+
+
 def test_hand_written_conda_and_docker_methods_are_imported_as_data():
     imported = {
         name: import_program_from_script(_PROGRAMS_DIR / f"debasher_{name}_example.sh", str(_PROGRAMS_DIR))

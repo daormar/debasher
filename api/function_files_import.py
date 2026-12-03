@@ -22,6 +22,7 @@ import re
 from pathlib import Path
 
 from .models import CondaEnv, ProgramProcess
+from .topology import is_outside_home
 
 # A word between double quotes, or a bare one, with nothing that Bash would
 # expand: the literal arguments that script generation writes
@@ -54,10 +55,12 @@ def _split_statements(code: str | None) -> list[str]:
 
 
 def _read_python_file_text(module_dir: Path, path: str) -> str | None:
-    """The code in the Python file `path` of the module, without the
-    newlines that end it, or None when the path is not that of a Python
-    file beside the module that can be read as UTF-8 text."""
-    if not path.endswith(".py"):
+    """Takes the directory of a module and a path that it names; returns the
+    code in that file, without the newlines that end it, or None when the
+    path is not a relative one, inside that directory, of a Python file
+    that can be read as UTF-8 text."""
+    # A save refuses to write a file outside the home directory
+    if not path.endswith(".py") or is_outside_home(path):
         return None
     # A file that cannot be read as text is treated as one that is not
     # there: the body stays the Bash that calls it

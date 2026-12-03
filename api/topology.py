@@ -23,6 +23,7 @@ This module has three parts:
 Nothing here touches the disk: persistence.py reads and writes the files.
 """
 
+import os
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -464,14 +465,17 @@ def _get_default_code_path(program_name: str, process_name: str, language: str) 
 def get_code_file_path(program_name: str, process) -> str:
     """Takes the program name and a process or a sequential process;
     returns the path of its process file in the artifact: the one it was
-    loaded with, or else the default name (see _get_default_code_path)."""
+    loaded with, normalized, or else the default name (see
+    _get_default_code_path)."""
     path = process.files.code
     # The name loaded is kept while its extension says the language of the
     # process, or none for Bash: the engine runs a file by its extension,
     # so a process whose language changed gets the default name
     says = _get_extension_language(path) if path else None
     if path and (says == process.language or (says is None and process.language == "bash")):
-        return path
+        # One spelling for one file, so that two texts at it are seen (see
+        # add_file)
+        return os.path.normpath(path)
     return _get_default_code_path(program_name, process.name, process.language)
 
 
@@ -490,10 +494,11 @@ def _get_func_language(path: str) -> FuncLanguage:
 def _get_func_file_path(path: str, language: str, default_stem: str) -> str:
     """Takes the path a tasks file or a method file was loaded with, its
     language and the stem of its default name; returns its path in the
-    artifact: the one it was loaded with, while its extension says its
-    language, or else the default name."""
+    artifact: the one it was loaded with, normalized, while its extension
+    says its language, or else the default name."""
     if path and _get_func_language(path) == language:
-        return path
+        # One spelling for one file, as in get_code_file_path
+        return os.path.normpath(path)
     return f"{default_stem}.{FUNC_EXTENSION_BY_LANGUAGE[language]}"
 
 
@@ -517,10 +522,12 @@ def get_method_file_path(process, method: str) -> str:
     return _get_func_file_path(process.files.methods.get(method, ""), language, f"{process.name}_{method}")
 
 
-def _is_inside(path: str) -> bool:
-    """Takes a relative path; returns True when it stays below the directory
-    it is relative to."""
-    return not Path(path).is_absolute() and ".." not in Path(path).parts
+def is_outside_home(path: str) -> bool:
+    """Takes the path of a file of the artifact, relative to the home
+    directory or absolute; returns True when it is absolute or leaves the
+    home directory."""
+    normalized = Path(os.path.normpath(path))
+    return normalized.is_absolute() or normalized.parts[:1] == ("..",)
 
 
 def write_code_files(program: Program, directory: str | Path) -> None:
@@ -528,7 +535,7 @@ def write_code_files(program: Program, directory: str | Path) -> None:
     tasks files and method files of its artifact (see split), at their
     paths, skipping a path that leaves the directory. Returns nothing."""
     for path, text in split(program).files.items():
-        if not _is_inside(path):
+        if is_outside_home(path):
             continue
         file_path = Path(directory) / path
         file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -801,6 +808,13 @@ def _join_code(files: Mapping[str, str], process_name: str, topology_process, is
     given = [key for key in ("code", "script", "alias") if getattr(topology_process, key)]
     if len(given) > 1:
         raise TopologyError(f"{what} gives {' and '.join(given)}: give one of them")
+    # It renames the options of the code of another, so it goes with no code
+    # of its own
+    if topology_process.alias_opt_map and not (topology_process.alias or topology_process.script):
+        raise TopologyError(
+            f"{what} gives alias_opt_map without an alias or a script: remove it, or give the alias or the script "
+            "whose options it renames"
+        )
     if getattr(topology_process, "kind", None) == "Supervisor" and given:
         raise TopologyError(f"{what} is the Supervisor, whose code script generation writes: it takes no {given[0]}")
     fields: dict = {"language": "bash", "code": "", "files": ProcessFiles()}
@@ -819,8 +833,6 @@ def _join_code(files: Mapping[str, str], process_name: str, topology_process, is
             "code": _read_file(files, path, what),
             "files": ProcessFiles(code=path),
         }
-    elif topology_process.alias_opt_map:
-        raise TopologyError(f"{what} gives alias_opt_map without an alias or a script")
     if is_node and fields["code"]:
         decomposed = decompose_heredoc(fields["code"])
         if decomposed.misfits:

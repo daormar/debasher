@@ -93,9 +93,11 @@ A program built with the web interface uses two directories:
   want the same file (an array ``worker`` and a process named
   ``worker_tasks`` both want ``worker_tasks.sh``); "Save" then refuses
   the program, naming the file, until one of them is renamed. It also
-  refuses a file of a process at the path of the generated script, of
-  ``program.yaml``, or of a name that DeBasher manages (a name that
-  starts with a dot, a ``__dunder__`` directory, ``command_line.sh``).
+  refuses a file of a process outside the home directory, where only
+  the script of an external alias may be, or at the path of the
+  generated script, of ``program.yaml``, or of a name that DeBasher
+  manages (a name that starts with a dot, a ``__dunder__`` directory,
+  ``command_line.sh``).
   The "Program files" panel shows and edits these files as any user file,
   and a change to one is a change to the program. The panel also
   manages the other files that the program needs.

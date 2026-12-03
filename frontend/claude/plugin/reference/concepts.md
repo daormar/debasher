@@ -62,12 +62,17 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   refuses, and writes nothing, two different texts at one path (a renamed
   process keeps its file, so a new process given its old name would get the
   same file; so would a Bash process `a_tasks` beside the tasks file of a
-  process `a`), and a file at the path of the generated script `<name>.sh`,
-  of `program.yaml`, or of a name that DeBasher manages (a name starting
-  with `.`, a `__dunder__` directory, `command_line.sh`); a path outside the
-  home directory is not checked against those names. Give the new process
-  another name, or change the path in `program.yaml` and move the file with
-  it. A file that two processes share in `program.yaml` is changed with
+  process `a`), a file that the save writes (`code`, `tasks`, `methods`)
+  whose path is absolute or leaves the home directory (move the file inside
+  and give its relative path; only a `script`, a standalone program that the
+  engine runs as it is, may be anywhere), and a file at the path of the
+  generated script `<name>.sh`, of `program.yaml`, or of a name that DeBasher
+  manages (a name starting with `.`, a `__dunder__` directory,
+  `command_line.sh`); the path of a script outside the home directory is not
+  checked against those names. For two texts at one path, give the new
+  process another name; for any of them, change the path in `program.yaml`
+  and move the file with it. A file that two processes share in
+  `program.yaml` is changed with
   `write_program_file`, which changes it for both: `update_process` on one
   of them makes the two texts differ, and the save refuses them.
 - **The generated script is never edited by hand.** Every save writes it again
@@ -277,15 +282,17 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   stops at a list joined by `?` in a process with more than one attempt,
   that is, with several comma-separated values in `mem` or `time`), and
   aliases (`alias`, `externalAlias`, `aliasOptMap`), which take the code of
-  the process from another one. The script of an `externalAlias` with a
-  relative path is a user file of the home directory: change it with
-  `write_program_file`, not `update_process`. No save of the program into that
-  directory overwrites it. The
-  target of `alias` needs a process function when the alias is added: a
-  Bash process (of the program or of a module of the preamble) always has
-  one, but a process in another language, or another alias, has one only
-  once it is added, so such a target has to come before the alias in the
-  program (every process comes before the sequential processes).
+  the process from another one. `aliasOptMap` (`alias_opt_map` in
+  `program.yaml`) goes only with one of the other two: with `code`, a
+  `program.yaml` that has it does not load, and the tools drop it. The script
+  of an `externalAlias` with a relative path is a user file of the home
+  directory: change it with `write_program_file`, not `update_process`. No save
+  of the program into that directory overwrites it. The target of `alias`
+  needs a process function when the alias is added: a Bash process (of the
+  program or of a module of the preamble) always has one, but a process in
+  another language, or another alias, has one only once it is added, so such a
+  target has to come before the alias in the program (every process comes
+  before the sequential processes).
 - **Additional methods** (general programs only), bodies of optional functions:
   `skipCode` (return 0 to skip a task, 1 to run it, any other status fails it;
   never on a process at either end of a FIFO), `condaEnvsCode`,
