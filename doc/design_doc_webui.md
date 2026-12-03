@@ -265,7 +265,8 @@ refer to it.
 - **user file**: a file or directory of the home directory whose path has no
   reserved name, which the user manages through the program files panel.
 - **run log**: `.debasher_webui_run.log` in the output directory, where the web
-  UI sends everything that `debasher_exec` prints during a run it launched.
+  UI sends everything that `debasher_exec` prints when the web UI launches a run
+  with it, the validation before the run included.
 - **snapshot log**: `.debasher_webui_snapshots.log` in the output directory of a
   resident program, where the web UI sends everything that the
   `debasher_snapshot_resident --every` it starts prints.
@@ -2553,133 +2554,166 @@ are missing.
 # Execution and observation
 
 The web UI runs a program, follows it and inspects it only through the
-engine's tools and files on the output directory. It keeps no record of its
-own: whatever it shows, it asks the engine again (see "The backend keeps no
-state").
+engine's tools and files on the output directory, and keeps no record of its
+own (see "The backend keeps no state"). This section says how a general program
+is launched, followed, inspected and stopped; what changes for a resident
+program is in "Running a resident program" and "Observing and talking to a live
+program".
 
 ## Launching a run
 
-"Run program" needs a home directory and an output directory. The frontend asks
-for the state of the output directory, and the backend (`/run`) checks it again:
-with a run in progress, or a `debasher_exec` holding the lock of the output
-directory (see "Saving a program"), it answers with a conflict and does
-nothing. Otherwise it saves the program (see "Saving a program") and builds
-the command:
+"Run program" needs a home directory and an output directory. The frontend first
+asks for the state of the output directory, and refuses the launch during a run
+in progress. The backend (`/run`) then takes three steps:
 
-- `debasher_exec --pfile <generated script> --outdir <output directory>
-  --sched <scheduler>`;
-- the flags of `executionOptions` that are set (`--builtinsched-cpus`,
-  `--builtinsched-mem`, `--dflt-nodes`, `--dflt-throttle`,
-  `--rerun-outdated-procs`, `--conda-support`, `--docker-support`);
-- the program options, each label followed by its value, except a flag, which
-  is given alone when its value is not empty and left out otherwise.
+1. It checks that nothing runs, with the guard of a save, and saves the program
+   (see "Saving a program").
+2. It builds the command (below).
+3. It launches the run, as the scheduler requires (below).
 
-The command runs with `DEBASHER_MOD_DIR` taken from the program's `envVars`, in
-a session of its own, with its output in the run log (see "A run that outlives
-the tab"). What `/run` does next depends on the scheduler:
+**The command.** It runs with `DEBASHER_MOD_DIR` taken from the program's
+`envVars`, and holds, in this order:
 
-- With the built-in scheduler, `debasher_exec` is the scheduler of the run: it
-  launches each process once those it depends on have finished, and lives as
-  long as the run, so it cannot be waited for. `/run` first validates the
-  program with `debasher_exec --validate` within the request, and answers with
-  its exit code and what it printed when the validation fails; otherwise it
-  starts the run detached and answers at once. A program that the engine refuses
-  is therefore reported by `/run` itself and never reaches the run phase, which
-  would take the output directory, left as it was, for the end of a run. What
-  the validation cannot see, a first round of the scheduler that can choose no
-  task, comes after the scheduler has reset the completion markers of the
-  processes it runs again, and so shows in the run phase as `unfinished`, and in
-  the run log.
-- With Slurm, `debasher_exec` ends once it has submitted a job for each process,
-  with its dependencies, and the run goes on in Slurm. `/run` waits for it and
-  answers with its exit code and what it printed, which the frontend shows when
-  the launch fails.
+| Part | Where it comes from |
+|---|---|
+| `--pfile`, `--outdir` | the generated script and the output directory |
+| `--sched`, `--builtinsched-cpus`, `--builtinsched-mem`, `--dflt-nodes`, `--dflt-throttle`, `--rerun-outdated-procs`, `--conda-support`, `--docker-support` | `executionOptions`; but for `--sched`, only those that are set |
+| `--validate` or `--check-proc-opts` | an action that only checks the program, or the validation before a run |
+| the program options | each label followed by its value, or alone for a flag; an option whose value is empty is left out |
 
 `--wait` is never given: with the built-in scheduler it changes nothing, and
 with Slurm it would keep `debasher_exec` alive for the whole run, only to wait.
+
+**The launch.** `debasher_exec` runs in a session of its own, with its output in
+the run log (see "A run that outlives the tab"). Whether `/run` waits for it
+depends on how long it lives:
+
+| Scheduler | `debasher_exec` ends | `/run` |
+|---|---|---|
+| built-in | with the run, whose scheduler it is | validates the program with `debasher_exec --validate` and waits for it; then starts the run detached and answers at once |
+| Slurm | once it has submitted a job for each process, with its dependencies | waits for it |
+
+When the command that `/run` waits for fails, `/run` answers with its exit code
+and what it printed, and the frontend shows them. So a program that the engine
+refuses is reported at once, with either scheduler. Without the validation, a
+program refused under the built-in scheduler would leave the output directory as
+it was, which the run phase would take for the end of a run.
+
+- **What the validation costs.** With conda or docker support in the execution
+  options, it prepares the conda environments and the docker images of the
+  program, so the request may last as long as that takes. It writes into the run
+  log too, which the run then overwrites.
+- **What the validation cannot see.** A first round of the scheduler that can
+  choose no task comes after `debasher_exec` has reset the completion markers
+  of the processes it runs again, and so shows in the run phase as
+  `unfinished`, and in the run log.
+
 Beyond a failed launch, nothing in the web UI shows the run log; it is there
 for diagnosis by hand.
 
-"Validate program" runs `debasher_exec --validate`, which does everything but
-launch the processes, and, with the built-in scheduler, checks the CPUs and
-memory of each process against the budget of the scheduler; "Check program
-options" runs `debasher_exec --check-proc-opts`. Both run to the end within the
-request, and the frontend shows what they print.
+**Checking without running.** "Validate program" and "Check program options"
+save the program as a launch does, run to the end within the request, and show
+what the engine prints:
+
+| Action | Command | What it checks |
+|---|---|---|
+| "Validate program" | `debasher_exec --validate` | everything that a run does before it launches its processes; with the built-in scheduler, also the CPUs and memory of each process against the budget of the scheduler |
+| "Check program options" | `debasher_exec --check-proc-opts` | the options of each process |
 
 ## Following a run
 
-The frontend follows a run by reading `debasher_status` on the output directory
-every five seconds, whenever the program has an output directory, whoever
-launched the run. Polling is deliberate: the backend has nothing that could push
-a change, and the engine records state in files.
+The frontend reads `debasher_status` on the output directory every five seconds,
+whenever the program has an output directory, whoever launched the run. Polling
+is deliberate: the backend has nothing that could push a change, and the engine
+records state in files. "Get program status" shows what `debasher_status` prints
+at that moment.
 
-**The process statuses** come from each reading. The backend parses the
-per-process lines of `debasher_status` (`PROCESS: <name> ; STATUS: <status>`)
-and the canvas colors each canvas node by its process's status: `FINISHED`,
-`IN-PROGRESS`, `UNFINISHED`, `UNFINISHED_BUT_RUNNABLE` or `TO-DO`, and no color
-when there is nothing to report. With them comes whether `debasher_status`
-reports a run in progress, which it does from before any process is in progress,
-while `debasher_exec` prepares the run and every process may still show its
-status from the run before, or `TO-DO`, and not while a `debasher_exec` only
-validates the program. A run in progress is defined from that reading, not from
-the run phase, so the guards that depend on it (saving, resetting and changing
-the output directory) also hold for a run launched from another tab or from the
-command line.
+A reading gives three things:
 
-**The run phase** is derived from the same readings, and from the requests of
-the tab not answered yet:
+- **The process statuses.** The backend parses the line of each process
+  (`PROCESS: <name> ; STATUS: <status>`), and the canvas colors each canvas node
+  by the status of its process: `FINISHED`, `IN-PROGRESS`, `UNFINISHED`,
+  `UNFINISHED_BUT_RUNNABLE` or `TO-DO`, and no color when there is nothing to
+  report.
+- **Whether there is a run in progress**, from the exit code. It is true from
+  before any process is in progress, while `debasher_exec` prepares the run and
+  every process may still show its status from the run before, or `TO-DO`. It
+  is false while a `debasher_exec` only validates the program. The guards of the
+  frontend (on a save, a launch, a reset of the output directory or a change of
+  it) read this and not the run phase, so they also hold for a run launched from
+  another tab or from the command line.
+- **The output** of `debasher_status`, shown when a run did not finish.
 
-- `idle`: no process has a status to report, since the output directory holds no
-  run.
-- `running`: the reading reports a run in progress.
-- `finished`: every process has finished.
-- `unfinished`: no run is in progress and not every process has finished, in
-  two readings in a row: a single reading of that kind may also come in the
-  short gap between one process ending and the next starting, when no
-  `debasher_exec` holds the lock, as under Slurm. After a stop of the tab, one
-  reading is enough, since no next process is about to start.
-- `launching`: from a launch of the tab until the first reading that reports a
-  run in progress, or two readings that do not, when the run ended or failed
-  at once.
-- `stopping`: while a request of the tab to stop the program has not been
-  answered.
+**The run phase** is derived from the readings and from the requests of the tab
+not answered yet. A request not answered yet decides the phase, whatever the
+readings say:
 
-The tab shows the run phase in an indicator on the canvas, whose Hide button
-hides it until the run phase changes and stops nothing. It shows `launching`,
-`running` and `stopping`, and `finished` and `unfinished` only when the tab saw
-the run end, going there from `launching` or `running`: a program opened with
-the results of an old run shows no indicator. With `unfinished` it shows the
-output of `debasher_status` of the last reading, to show why the run did not
-finish. While a request of the tab to launch or stop the program has not been
-answered, the Run menu offers no other action on it.
+| Run phase | When |
+|---|---|
+| `idle` | no run is in progress, and no process has a status to report: the output directory holds no run, or could not be read |
+| `launching` | a request of the tab to launch the program has not been answered; then, if the run started, until the first reading that reports a run in progress, or two readings that do not, when the run ended or failed at once |
+| `running` | the reading reports a run in progress |
+| `stopping` | a request of the tab to stop the program has not been answered |
+| `finished` | no run is in progress, and every process has finished |
+| `unfinished` | no run is in progress and not every process has finished, in two readings in a row |
+
+A single reading is not enough for `unfinished`: it may come in the short gap
+between one process ending and the next starting, when no `debasher_exec` holds
+the lock, as under Slurm. After a stop of the tab one reading is enough, since
+no next process is about to start.
+
+**What the tab shows.** An indicator on the canvas shows the run phase:
+
+- `launching`, `running` and `stopping` always;
+- `finished` and `unfinished` only when the tab saw the run end, going there
+  from `launching` or `running`, so that a program opened with the results of an
+  old run shows no indicator; `unfinished` comes with the output of the last
+  reading, to show why the run did not finish.
+
+The "Hide" button of the indicator hides it until the run phase changes, and
+stops nothing. While the run phase is `launching` or `stopping`, the Run menu
+offers no other action that acts on the program.
 
 ## Inspecting a process
 
-The context menu of a canvas node inspects what its process left in the
-output directory:
+The context menu of a canvas node inspects what its process left in the output
+directory:
 
-- "Show stdout" and "Show scheduler output" run `debasher_get_stdout` and
-  `debasher_get_sched_out`.
-- "Show options" shows the process's `.opts` file, the options it was given,
-  one per line.
-- "Show inputs and outputs" parses that same file into the resolved value of
-  each option, which for a FIFO, a shared directory, a process output directory
-  or a value descriptor is the path the engine chose, not the model's `value`. A
-  value that names a file or a directory can be opened, anywhere the server's
-  user can read: a file shows its content and a directory its listing. A value
-  descriptor is a file, whatever the data type of the value it holds. A FIFO
-  cannot be opened, whether the option defines it or is an input connected to
-  it, since reading it would take its data from its reader.
+| Action | What it shows | Where it comes from |
+|---|---|---|
+| "Show options" | the options that the process was given, one per line | its `.opts` file |
+| "Show stdout" | its standard output | `debasher_get_stdout` |
+| "Show scheduler output" | the log of its task: its standard error and the messages of the engine | `debasher_get_sched_out` |
+| "Show inputs and outputs" | the value of each option, resolved | its `.opts` file, parsed |
+| "Watch FIFO" | what it writes into a FIFO (see "FIFOs") | the mirror log |
 
-A process that ran as several tasks has one set of files per task. The backend
-lists the task indices from the names of the files in the process's directory
-under `__exec__`, which stays cheap for thousands of tasks, and the user picks
-one. Every output is cut at a fixed number of lines (10,000), with a warning.
+**Several tasks.** A process that ran as several tasks has one set of files per
+task, and the user picks one. The backend lists the task indices from the names
+of the files in the process's directory under `__exec__`, which stays cheap for
+thousands of tasks.
 
-Some of these actions read the engine's files directly instead of through a
-tool: the `.opts` files, the task indices and, below, the FIFOs. They follow the
-names that the engine gives to its files in the output directory, and would
-have to change with them.
+**Inputs and outputs.** The value shown is the one the engine resolved. For a
+FIFO, a shared directory, a process output directory or a value descriptor it is
+the path that the engine chose, not the `value` of the model. The `value` of the
+model is shown only for an option that the `.opts` file does not hold: every
+option before the process has run, and later an option that the task was not
+given. The specifications of the process and its task shaping options are left
+out. A fanout family shows an option for each index, or, when it is large, one
+index at a time. A value that names a file or a directory can be opened,
+anywhere the server's user can read:
+
+- a file shows its content, unless it looks binary, and a directory its listing;
+- a value descriptor is a file, whatever the data type of the value it holds;
+- a FIFO cannot be opened, whether the option defines it or is an input
+  connected to it, since reading it would take its data from its reader.
+
+**Long outputs.** Each output, each file opened and each directory listing shows
+its first 10,000 lines, with a warning when there are more.
+
+**The engine's files.** The `.opts` files, the task indices and the FIFOs of
+"Talk to FIFOs" are opened directly, not through a tool. They follow the names
+that the engine gives to its files in the output directory, and would have to
+change with them.
 
 ## FIFOs
 
@@ -2688,79 +2722,89 @@ have to change with them.
 seconds, and so never takes anything from the FIFO's real reader.
 
 **Talk to FIFOs** lets a person act as the other end of the unconnected FIFOs of
-a running program: write a line into an input, and read from an output the line
-that answers it, the two paired, one line read for each line written. It is
-only offered while there is a run in progress, and only for unconnected FIFOs,
-since reading a FIFO that another process also reads would steal its data.
-The backend finds the FIFO by the engine's convention,
-`__fifos__/<process>/<fifo name>`, and bounds each attempt to eight seconds,
-because opening a FIFO blocks until the other end is open: a write that times
-out means that no process is reading; a read that times out only means that
-nothing has been written yet, and the frontend tries again.
+a running program. The user picks an input to write into and an output to read
+from, and the two are paired: for each line written, one line is read, and the
+next one is written only then.
+
+- **What is offered.** The dialog is offered only while there is a run in
+  progress, and only for unconnected FIFOs, since reading a FIFO that another
+  process also reads would steal its data. It is the frontend that keeps both
+  rules: the backend opens the FIFO it is asked for.
+- **Finding the FIFO.** The backend follows the convention of the engine,
+  `__fifos__/<process>/<fifo name>`.
+- **Bounded waits.** Opening a FIFO blocks until the other end is open, so the
+  backend bounds each attempt to eight seconds. A write that times out means
+  that no process is reading. A read that times out only means that nothing has
+  been written yet, and the frontend tries again.
 
 ## Stopping
 
-"Stop program" runs `debasher_stop` on the output directory, and "Stop process",
-in the context menu of a canvas node, runs it for that one process. Both run in
-a session of their own, with their output in a temporary file (see "A run that
-outlives the tab"), and the run phase is `stopping` until "Stop program" is
-answered.
+Two actions stop a run or a part of it, both with `debasher_stop` on the output
+directory:
+
+| Action | Where | Command | What it stops |
+|---|---|---|---|
+| "Stop program" | Run menu | `debasher_stop` | the `debasher_exec` of the run, if it still runs, so that it launches nothing more, and then every process |
+| "Stop process" | context menu of a canvas node | `debasher_stop -p` | every task of that process; the rest of the run goes on |
+
+Both run in a session of their own, with their output in a temporary file (see
+"A run that outlives the tab"), and the frontend shows what they print. The run
+phase is `stopping` until "Stop program" is answered.
 
 ## A run that outlives the tab
 
 A run of a general program may last days, and a resident program is meant to
-live until it is stopped. A run therefore lives in its output directory, not in
-the tab that launched it, and once it is launched it depends on the backend for
-nothing. This subsection says what happens to a run when the tab or the backend
-goes away and comes back.
+live until it is stopped. A run lives in its output directory (see "Where the
+state lives"), and once it is launched it depends on neither the tab nor the
+backend. This section says what happens to it when either of them goes away
+and comes back.
 
 **The tab.** Nothing that happens to a tab stops a run: closing or reloading it,
 leaving the editor, or hiding the indicator of the run. Only "Stop program"
 stops it, and "Stop process" one of its processes, besides the actions that stop
-a resident program (see "Running a resident program"). The tab asks nothing
-about the run when it is closed (it asks only when the program holds unsaved
-changes, see "Screens and the store"): the browser shows only a generic warning,
-which could not say that the run goes on, and would show it every time.
+a resident program (see "Running a resident program").
 
-Leaving the editor while there is a run in progress shows a short message, which
-blocks nothing (apart from the question about unsaved changes): the run goes on
-in its output directory, and is followed or stopped by opening its program
-again. This is the only moment at which the web UI can say where the run lives.
-The backend keeps no record of it, and the home screen cannot list the runs in
-progress, since it does not know which output directories exist. A run is found
-again by loading its program from its home directory: its local state (or its
-program metadata, for a program still saved as one) holds its output directory,
-and its run phase comes from the process statuses of that directory.
+- **Closing the tab** asks nothing about the run (what it does ask about is in
+  "Screens and the store"): the browser shows only a generic warning, which
+  could not say that the run goes on, and would show it every time.
+- **Leaving the editor** while there is a run in progress shows a short message,
+  which blocks nothing: the run goes on in its output directory, and is followed
+  or stopped by opening its program again. This is the only moment at which the
+  web UI can say where the run lives.
+- **Finding the run again** means loading its program from its home directory.
+  The local state there (or the program metadata, for a program still saved as
+  one) names the output directory, whose process statuses give the run phase.
+- **A request still pending**, to launch or to stop a run, goes on in the
+  backend to its end. The tab loses the answer, and whichever tab opens the
+  program next sees the result in the process statuses.
 
-A request of the tab that is still pending when the tab goes away, to launch or
-to stop a run, goes on in the backend to its end. The tab loses the answer, and
-whichever tab opens the program next sees the result in the process statuses.
+**The backend.** What launches or stops a run must not die with the backend, nor
+in the middle of what it was doing. Two rules ensure it:
 
-**The backend.** What the backend has to ensure is that nothing it starts dies
-with it, or in the middle of what it was doing. Two things could make it so.
-Without a session of its own, what the backend starts would belong to the
-session of the server, even if the built-in scheduler puts each process in a
-process group of its own, and a signal that stops the server, from its terminal
-for example, would reach it: a `debasher_exec` of the built-in scheduler killed
-that way would leave every process that it had not launched yet unlaunched, and
-the run cut in the middle. And a tool whose output goes into a pipe read by the
-backend dies of `SIGPIPE` at its next line once the backend is gone.
+| Rule | What would happen without it |
+|---|---|
+| The tool runs in a session of its own. | It would belong to the session of the server, and a signal that stops the server, from its terminal for example, would reach it. A `debasher_exec` of the built-in scheduler killed that way would never launch the processes that were still waiting. |
+| The tool writes into a file, never into a pipe. | A tool whose output goes into a pipe read by the backend dies of `SIGPIPE` at its next line once the backend is gone. |
 
-So every tool that launches or stops a run runs in a session of its own and
-writes into a file, never into a pipe: `debasher_exec` into the run log, and
-`debasher_stop` into a temporary file of its own, which the backend reads when
-the tool ends and then deletes (two tabs may run it at the same time). With the
-built-in scheduler, whatever the run launches inherits the session of
-`debasher_exec`, away from the server; with Slurm, the jobs run in Slurm. The
-tools of a resident program follow the same rule (see "A program that outlives
-the tab").
+`debasher_exec` writes into the run log, and `debasher_stop` into a temporary
+file of its own, since two tabs may run it at the same time; the backend reads
+that file when the tool ends, and deletes it. With the built-in scheduler,
+whatever the run launches inherits the session of `debasher_exec`, away from the
+server; with Slurm, the jobs run in Slurm. The tools of a resident program
+follow the same rules (see "A program that outlives the tab").
 
-A request that the backend does not finish, because it went away in the middle,
-still reaches its end in the tool; only its answer is lost. A launch goes on, a
-stop ends with the run stopped, and a temporary file that the backend did not
-delete stays in the temporary directory of the system, with no other effect.
-When the backend comes back there is nothing to recover, since it keeps no
-state: the next reading of the process statuses shows the run as it is.
+A tool whose request the backend does not finish, because it went away in the
+middle, still reaches its end:
+
+- A stop ends with the run stopped. Its temporary file stays in the temporary
+  directory of the system, with no other effect.
+- A launch with Slurm goes on.
+- A launch with the built-in scheduler goes on if the run had started. If the
+  backend went away during the validation, the validation ends and the run is
+  not started.
+
+When the backend comes back there is nothing to recover: the next reading of the
+process statuses shows the run as it is.
 
 **What is not guaranteed.**
 
@@ -2770,9 +2814,8 @@ state: the next reading of the process statuses shows the run as it is.
 - **Being told that a run ended.** A run that ends while no tab follows it is
   reported to no one; the next tab that opens its program sees it in the process
   statuses.
-- **A list of the runs in progress.** A run is found by loading its program from
-  its home directory; the web UI keeps no record of the runs it launched, since
-  the backend keeps no state.
+- **A list of the runs in progress.** The home screen cannot show one, since the
+  backend does not know which output directories exist.
 
 # Frontend state and the canvas
 
