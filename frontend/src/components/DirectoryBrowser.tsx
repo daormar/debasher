@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DialogError } from "./Dialog";
 import { listDirs } from "../api/fsApi";
 import type { FsEntry } from "../api/fsApi";
 
@@ -54,7 +55,7 @@ export const DIRECTORY_DIALOG_SIZE = { width: "60%", maxWidth: 560, height: "70%
 // The bare navigation widget (path field, Up button, entry list), with
 // no modal chrome of its own, so a caller can either embed it directly
 // inside its own single dialog (see LoadProgramDialog) or wrap it in a
-// standalone picker (see DirectoryBrowserModal / FileBrowserModal).
+// standalone picker (see FileBrowserModal).
 export default function DirectoryBrowser({
   initialPath,
   mode = "directories",
@@ -253,11 +254,7 @@ export default function DirectoryBrowser({
 
       </div>
 
-      {error && (
-        <div style={{ color: "#b00020", fontSize: 14 }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       {missingNote && (
         <div style={{ color: "#8a6d00", fontSize: 14 }}>

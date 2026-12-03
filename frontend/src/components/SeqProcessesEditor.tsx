@@ -13,7 +13,7 @@ import {
   seqProcessesProblem,
   withSeqProcessChanges,
 } from "../models/seqProcess";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 interface Props {
   onClose: () => void;
@@ -355,11 +355,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
 
       </div>
 
-      {error && (
-        <p role="alert" style={{ margin: 0, color: "#b00020" }}>
-          {error}
-        </p>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

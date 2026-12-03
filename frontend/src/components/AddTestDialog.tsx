@@ -11,7 +11,7 @@ import {
   testSkeleton,
   testSkeletonSummary,
 } from "../models/testSkeleton";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 interface Props {
   program: Program;
@@ -96,11 +96,7 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
         />
       </label>
 
-      {problem && (
-        <div style={{ color: "#b00020" }}>
-          {problem}
-        </div>
-      )}
+      <DialogError message={problem} />
 
       {exists ? (
         <div>
@@ -112,11 +108,7 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
         </div>
       )}
 
-      {error && (
-        <div style={{ color: "#b00020" }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

@@ -63,6 +63,27 @@ export type ProgramType = "general" | "resident";
 // program has one; the engine refuses to change it over the state of a run.
 export type Durability = "durable" | "non-durable";
 
+// The durability modes as the user chooses them: for a new program, and later
+// in "Set execution options", over a clean output directory.
+export const DURABILITY_MODES: { value: Durability; label: string; description: string }[] = [
+  {
+    value: "durable",
+    label: "Durable",
+    description:
+      "Every node keeps an input log and checkpoints: it comes back from a " +
+      "crash or a stop with the state it had. Its process_data has to be " +
+      "deterministic, and the program takes snapshots regularly.",
+  },
+  {
+    value: "non-durable",
+    label: "Non-durable",
+    description:
+      "No input log, checkpoints or rounds: a node that crashes or stops " +
+      "starts again with its initial state. For nodes whose state is not " +
+      "worth keeping, or cannot be captured.",
+  },
+];
+
 export interface Program {
 
   id: string;

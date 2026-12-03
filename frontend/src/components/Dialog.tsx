@@ -72,3 +72,28 @@ export function DialogButtons({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+// Takes a message, or null; shows it as the error of a dialog, line by line,
+// and nothing for null.
+export function DialogError({ message }: { message: string | null }) {
+  if (!message) {
+    return null;
+  }
+  return (
+    <div
+      role="alert"
+      style={{
+        color: "#b00020",
+        fontSize: 14,
+        // An error may have a line for each thing that is wrong, and then it
+        // scrolls within its height, which the other contents do not take
+        whiteSpace: "pre-wrap",
+        maxHeight: 240,
+        overflowY: "auto",
+        flexShrink: 0,
+      }}
+    >
+      {message}
+    </div>
+  );
+}

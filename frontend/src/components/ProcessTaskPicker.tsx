@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 // Above this many tasks, rendering one button per index stops being
 // cheap (a large array/generator process can leave many thousands of
@@ -137,11 +137,7 @@ export default function ProcessTaskPicker({
 
       />
 
-      {error && (
-        <div style={{ color: "#b00020", fontSize: 13 }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

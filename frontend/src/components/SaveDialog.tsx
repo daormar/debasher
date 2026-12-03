@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 import DirectoryBrowser, { DIRECTORY_DIALOG_SIZE } from "./DirectoryBrowser";
 
 interface Props {
@@ -59,11 +59,7 @@ export default function SaveDialog({ onClose }: Props) {
         </div>
       )}
 
-      {error && (
-        <div style={{ color: "#b00020", fontSize: 14 }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

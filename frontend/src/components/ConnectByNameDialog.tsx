@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 
 import type { ConnectionCandidate } from "../models/connections";
 import type { EdgeDisplay } from "../models/edge";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 interface Props {
   // "<process> <option>" of the input being connected.
@@ -106,11 +106,7 @@ export default function ConnectByNameDialog({ targetText, candidates, onConnect,
 
       </label>
 
-      {error && (
-        <div style={{ color: "#b00020", fontSize: 14 }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

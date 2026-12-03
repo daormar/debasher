@@ -1,4 +1,5 @@
-import Dialog, { DialogButtons } from "./Dialog";
+import ConfirmDialog from "./ConfirmDialog";
+import { DialogError } from "./Dialog";
 
 interface Props {
   outputDir: string;
@@ -18,9 +19,15 @@ export default function ResetOutputDirConfirm({
 
   return (
 
-    <Dialog title={<span style={{ color: "#b00020" }}>Reset output directory?</span>} style={{ width: "60%", maxWidth: 480 }}>
+    <ConfirmDialog
+      title="Reset output directory?"
+      confirmLabel={isPending ? "Resetting..." : "Reset"}
+      isPending={isPending}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
 
-      <p style={{ margin: 0, fontSize: 14 }}>
+      <p style={{ margin: 0 }}>
         This will permanently delete everything inside:
       </p>
 
@@ -36,40 +43,13 @@ export default function ResetOutputDirConfirm({
         {outputDir}
       </code>
 
-      <p style={{ margin: 0, fontSize: 14 }}>
+      <p style={{ margin: 0 }}>
         This cannot be undone.
       </p>
 
-      {error && (
-        <div style={{ color: "#b00020", fontSize: 13 }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
-      <DialogButtons>
-
-        <button onClick={onCancel} disabled={isPending}>
-          Cancel
-        </button>
-
-        <button
-          onClick={onConfirm}
-          disabled={isPending}
-          style={{
-            background: "#b00020",
-            color: "#fff",
-            border: "none",
-            borderRadius: 4,
-            padding: "6px 12px",
-            cursor: isPending ? "default" : "pointer",
-          }}
-        >
-          {isPending ? "Resetting..." : "Reset"}
-        </button>
-
-      </DialogButtons>
-
-    </Dialog>
+    </ConfirmDialog>
 
   );
 

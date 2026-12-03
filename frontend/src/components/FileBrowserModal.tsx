@@ -14,7 +14,6 @@ interface Props {
 
 // Standalone "pick a file" dialog: a modal wrapper around
 // DirectoryBrowser in "files" mode, with its own Select/Cancel step.
-// See DirectoryBrowserModal for the directory-picking equivalent.
 export default function FileBrowserModal({
   initialPath,
   fileExtensions,

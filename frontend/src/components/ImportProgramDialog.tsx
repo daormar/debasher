@@ -2,7 +2,7 @@ import { useState } from "react";
 import { modDirFromLines } from "../models/modDir";
 import type { Program } from "../models/program";
 import { importProgram } from "../storage/programStorage";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 import FileBrowserModal from "./FileBrowserModal";
 import ModDirField from "./ModDirField";
 
@@ -124,21 +124,7 @@ export default function ImportProgramDialog({ onImport, onClose }: Props) {
         />
       )}
 
-      {error && (
-        // An import that is refused explains itself line by line, one
-        // line for each place of the module that does not fit.
-        <div
-          style={{
-            color: "#b00020",
-            fontSize: 14,
-            whiteSpace: "pre-wrap",
-            maxHeight: 240,
-            overflowY: "auto",
-          }}
-        >
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

@@ -1,29 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { listSchedulers } from "../api/executionApi";
-import type { Durability } from "../models/program";
+import { DURABILITY_MODES, type Durability } from "../models/program";
 import { useProgram } from "../store/ProgramContext";
-import Dialog, { DialogButtons } from "./Dialog";
-
-// The durability mode of a resident program (see "The non-durable mode" in
-// doc/design_doc_resident.md), as the dialog offers it.
-const DURABILITY_MODES: { value: Durability; label: string; description: string }[] = [
-  {
-    value: "durable",
-    label: "Durable",
-    description:
-      "Every node keeps an input log and checkpoints, and comes back from a " +
-      "crash or a stop with the state it had. Its process_data has to be " +
-      "deterministic, and the program takes snapshots regularly.",
-  },
-  {
-    value: "non-durable",
-    label: "Non-durable",
-    description:
-      "No input log, checkpoints or rounds: a node that crashes or stops " +
-      "starts again with its initial state, and nothing is replayed.",
-  },
-];
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
+import RadioChoices from "./RadioChoices";
 
 interface Props {
   onClose: () => void;
@@ -234,11 +215,7 @@ export default function ExecutionOptionsEditor({ onClose }: Props) {
 
           </select>
 
-          {error && (
-            <div style={{ color: "#b00020", fontSize: 14 }}>
-              {error}
-            </div>
-          )}
+          <DialogError message={error} />
 
         </>
 
@@ -280,26 +257,7 @@ export default function ExecutionOptionsEditor({ onClose }: Props) {
             Durability mode
           </label>
 
-          {DURABILITY_MODES.map(({ value, label, description }) => (
-            <label
-              key={value}
-              style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
-            >
-              <input
-                type="radio"
-                name="durability"
-                value={value}
-                checked={durability === value}
-                onChange={() => setDurabilityChoice(value)}
-              />
-              <span>
-                {label}
-                <span style={{ display: "block", color: "#666", fontSize: 12 }}>
-                  {description}
-                </span>
-              </span>
-            </label>
-          ))}
+          <RadioChoices name="durability" choices={DURABILITY_MODES} value={durability} onChange={setDurabilityChoice} />
 
           <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
             The mode is declared in the generated script. A program does
@@ -325,11 +283,7 @@ export default function ExecutionOptionsEditor({ onClose }: Props) {
             style={{ width: "100%" }}
           />
 
-          {!isSnapshotPeriodValid && (
-            <div style={{ color: "#b00020", fontSize: 13 }}>
-              The period must be a positive number of seconds.
-            </div>
-          )}
+          {!isSnapshotPeriodValid && <DialogError message="The period must be a positive number of seconds." />}
 
           <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
             The nodes write checkpoints and prune their input logs only when

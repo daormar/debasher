@@ -12,7 +12,7 @@ import { findProcessNameProblem } from "../models/process";
 import type { ProgramType } from "../models/program";
 import type { NodeInfo, NodeKind, SuggestedNode } from "../models/node";
 import { NODE_KINDS } from "../models/node";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 interface Props {
   title: string;
@@ -259,11 +259,7 @@ export default function ProcessNameDialog({
         ))}
       </datalist>
 
-      {error && (
-        <div style={{ color: "#b00020", fontSize: 14, whiteSpace: "pre-wrap", maxHeight: 240, overflowY: "auto" }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

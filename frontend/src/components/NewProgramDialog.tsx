@@ -1,34 +1,13 @@
 import { useState } from "react";
 
-import type { Durability, ProgramType } from "../models/program";
-import Dialog, { DialogButtons } from "./Dialog";
+import { DURABILITY_MODES, type Durability, type ProgramType } from "../models/program";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
+import RadioChoices from "./RadioChoices";
 
 interface Props {
   onCreate: (name: string, programType: ProgramType, durability: Durability) => void;
   onClose: () => void;
 }
-
-// The durability mode of a resident program (see "The non-durable mode" in
-// doc/design_doc_resident.md), chosen here and changed later in "Set
-// execution options", over a clean output directory.
-const DURABILITY_MODES: { value: Durability; label: string; description: string }[] = [
-  {
-    value: "durable",
-    label: "Durable",
-    description:
-      "Every node keeps an input log and checkpoints: it comes back from a " +
-      "crash or a stop with the state it had. Its process_data has to be " +
-      "deterministic, and the program takes snapshots regularly.",
-  },
-  {
-    value: "non-durable",
-    label: "Non-durable",
-    description:
-      "No input log, checkpoints or rounds: a node that crashes or stops " +
-      "starts again with its initial state. For nodes whose state is not " +
-      "worth keeping, or cannot be captured.",
-  },
-];
 
 // The type of a program is chosen here, once: it never changes
 // afterwards, since the two types accept different processes and
@@ -111,26 +90,7 @@ export default function NewProgramDialog({ onCreate, onClose }: Props) {
         Program type
       </label>
 
-      {PROGRAM_TYPES.map(({ value, label, description }) => (
-        <label
-          key={value}
-          style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
-        >
-          <input
-            type="radio"
-            name="program-type"
-            value={value}
-            checked={programType === value}
-            onChange={() => setProgramType(value)}
-          />
-          <span>
-            {label}
-            <span style={{ display: "block", color: "#666", fontSize: 12 }}>
-              {description}
-            </span>
-          </span>
-        </label>
-      ))}
+      <RadioChoices name="program-type" choices={PROGRAM_TYPES} value={programType} onChange={setProgramType} />
 
       {programType === "resident" && (
         <>
@@ -138,34 +98,11 @@ export default function NewProgramDialog({ onCreate, onClose }: Props) {
             Durability mode
           </label>
 
-          {DURABILITY_MODES.map(({ value, label, description }) => (
-            <label
-              key={value}
-              style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
-            >
-              <input
-                type="radio"
-                name="durability"
-                value={value}
-                checked={durability === value}
-                onChange={() => setDurability(value)}
-              />
-              <span>
-                {label}
-                <span style={{ display: "block", color: "#666", fontSize: 12 }}>
-                  {description}
-                </span>
-              </span>
-            </label>
-          ))}
+          <RadioChoices name="durability" choices={DURABILITY_MODES} value={durability} onChange={setDurability} />
         </>
       )}
 
-      {error && (
-        <div style={{ color: "#b00020", fontSize: 14 }}>
-          {error}
-        </div>
-      )}
+      <DialogError message={error} />
 
       <DialogButtons>
 

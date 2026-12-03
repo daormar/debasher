@@ -20,7 +20,7 @@ import {
   listConnectedSources,
   type OptionDraft,
 } from "../models/optionForm";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 import {
   ChannelField,
   CountSourceField,
@@ -125,11 +125,7 @@ export default function OptionEditor({ processId, option, manualMode, programTyp
         style={{ width: "100%" }}
       />
 
-      {labelProblem && label && (
-        <div style={{ color: "#b00020", fontSize: 13 }}>
-          {labelProblem}
-        </div>
-      )}
+      <DialogError message={label ? labelProblem : null} />
 
       {isFanout && (
         <CountSourceField
