@@ -103,6 +103,11 @@ complexity weighed against test coverage) is above 30, then does the same
 for the frontend (see `frontend/README.md`). It is not part of
 `make check`; see `test/utils/README.md` for the details.
 
+`make mutation` puts faults in a copy of the code of the API and of the
+engine, one at a time, and lists those that no test notices. It is not part
+of `make check` either; see the "Mutation" section of
+`test/utils/README.md`.
+
 ## Production
 
 `make install` installs this server and the built frontend as plain

@@ -49,24 +49,28 @@ COMMAND_PREFIXES = {"then", "do", "else", "elif", "if", "while", "until", "!",
 
 
 class LineScanner:
-    """Removes quoted text and comments from lines of Bash, keeping the
-    state of a quote left open at the end of a line for the next one."""
+    """Blanks quoted text and comments in lines of Bash, keeping the state
+    of a quote left open at the end of a line for the next one."""
 
     def __init__(self):
         self.quote = None
 
     def code(self, line):
+        """Takes a line; returns its code, with a space for each character
+        of quoted text, so that what is left keeps its columns, and without
+        the comment at its end."""
         out = []
         i = 0
         while i < len(line):
             c = line[i]
             if self.quote:
                 if c == "\\" and self.quote == '"':
+                    out.append("  ")
                     i += 2
                     continue
                 if c == self.quote:
                     self.quote = None
-                    out.append(" ")
+                out.append(" ")
                 i += 1
                 continue
             if c == "\\":

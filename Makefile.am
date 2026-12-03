@@ -21,9 +21,10 @@ crap:
 	$(MAKE) -C frontend crap
 
 # Complexity of the Bash functions of the engine, hotspots of the code, its
-# change coupling and its duplication, see test/Makefile.am.
-.PHONY: bash-complexity hotspots coupling duplication
-bash-complexity hotspots coupling duplication:
+# change coupling, its duplication and the faults that its tests would not
+# notice, see test/Makefile.am.
+.PHONY: bash-complexity hotspots coupling duplication mutation
+bash-complexity hotspots coupling duplication mutation:
 	$(MAKE) -C test $@
 
 # Depth of the modules of the engine and the API (see test/Makefile.am),
@@ -62,3 +63,5 @@ help:
 	@echo "  coupling         files that change together in the same commits"
 	@echo "  module-depth     depth of the modules (engine, API, frontend)"
 	@echo "  duplication      fragments and functions written twice"
+	@echo "  mutation         faults that the tests would not notice (takes"
+	@echo "                   options in MUTATION_ARGS)"

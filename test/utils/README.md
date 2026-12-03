@@ -14,6 +14,7 @@ the project with its `make` target, or directly with the options its
 | `make coupling` | `coupling.py` | files that change together in the same commits | Python 3, git |
 | `make module-depth` | `module_depth.py`, `frontend/scripts/module_depth.mjs` | depth of the modules: code against the cost of their interface | Python 3, and npm for the frontend |
 | `make duplication` | `duplication.py` | fragments and functions written twice, in every language | Python 3, git |
+| `make mutation` | `mutation.py` | the faults that the tests of the API and the engine would not notice | the virtual environment of the API with `api/requirements-dev.txt`, bats, a built engine, Linux 6.12 |
 
 ## CRAP score
 
@@ -255,3 +256,133 @@ Python, with the parser of the complexity report in Bash, and in
 TypeScript as function declarations, functions assigned to a variable and
 methods. A copy written in other words, the same logic with other code, is
 not seen: that one is left to a reading of the code.
+
+## Mutation
+
+The coverage says which code the tests execute, not whether they would
+notice that it is wrong. `mutation.py` asks that: it puts one fault at a time
+in a copy of the code, runs the tests that reach it, and lists the faults
+that no test fails on. It measures the Bash and Python code of `engine/` and
+the Python code of `api/`; the frontend has no such report.
+
+### Terms
+
+- **mutant**: a copy of the code with a single fault put in it on purpose.
+  There are two kinds:
+  - **function mutant** (the default): the body of a function is emptied. It
+    asks whether any test notices that the function does nothing. There is
+    one for each function. The literature calls this extreme mutation.
+  - **point mutant** (`--point`): one condition, call or exit is changed. It
+    asks whether any test notices that this detail is wrong. There are many
+    for each function.
+- **operator**: the rule that makes a mutant (see "Operators").
+- **tier**: a group of tests by what they cost, `fast`, `slow` or `real`
+  (see "Tiers").
+- **status** of a mutant, one of:
+  - **killed**: some test fails with it. In the table, each tier has the
+    number of mutants that it killed.
+  - **timeout**: the tests did not end in time, typically for a loop without
+    end. It counts as killed, and is listed apart.
+  - **survived**: the tests chosen for it all pass.
+  - **uncovered**: no test of the tiers run executes its lines. It is a lack
+    of coverage, not a weak test. Only Python has this status, since nothing
+    measures the coverage of Bash.
+  - **untried**: no test was chosen for it. In Bash, a source file without a
+    bats file of its own, whose function no bats file names.
+- **rate**: the mutants killed, timeouts included, over all of them.
+- **check**: a run of the tests on the code as it is, before any mutant. The
+  report stops when a test fails there, since it would then kill every
+  mutant.
+
+What a **survivor** means takes reading the code. It is one of:
+
+- **gap**: a test is missing, or does not check enough.
+- **equivalent**: the mutant behaves as the original does, so no test can
+  tell them apart.
+- **dead code**: the mutant survives because the code has no effect.
+- **irrelevant**: what changes is not worth a test.
+
+Equivalent and irrelevant mutants keep the rate under 100%, which is not a
+goal. The list of survivors is the result; the rate only compares a file with
+itself over time.
+
+The fault that a new test has to be seen to fail on is a mutant too, chosen
+by who writes the test. The report does not replace it: no operator moves a
+step after another one, or breaks a protocol between two processes.
+
+### Operators
+
+| Operator | What it does | Languages |
+|---|---|---|
+| `empty` | empties the body of a function: `return None` in Python (nothing to iterate in a generator), `return 0` as the first command in Bash | both |
+| `negate` | negates the condition of an `if`, in Python also of a `while` or a conditional expression | both |
+| `boolop` | `and` for `or`, `&&` for <code>&#124;&#124;</code>, and the other way round | both |
+| `compare` | `==` for `!=`, `is` for `is not`, `in` for `not in`, `-z` for `-n`, `-eq` for `-ne`, and the other way round | both |
+| `bound` | `<` for `<=`, `-gt` for `-ge`, and the other way round | both |
+| `return` | `True` for `False`, or a status of 0 for another, and the other way round | both |
+| `del-call` | removes a call whose result is not used: in Python, unless it prints or logs; in Bash, a line that calls a `debasher::` function | both |
+| `del-jump` | removes a `continue` or a `break` | both |
+| `del-raise` | removes a `raise` | Python |
+| `filter` | removes the condition of a comprehension | Python |
+
+Only the code inside functions is mutated. In Bash, the code within quotes
+is not, which leaves out a command substitution within double quotes.
+
+### Tiers
+
+| Tier | Python | Bash |
+|---|---|---|
+| `fast` | the tests that execute the lines of the mutant, but those of the slow files | the bats file of the source file, and those that name the function |
+| `slow` | the same, of the slow files (`SLOW_TEST_FILES` in the script) | every other bats file |
+| `real` | in the engine, runs of the installed `debasher_exec` | the same |
+
+`--max-tier` gives the last tier to run (default: `fast`), and only the
+mutants that a tier does not kill go to the next one. So the column of each
+tier says what only that tier protects: a function that only the `real` tier
+kills is one that `make check` does not protect, since it skips the real
+runs.
+
+In Bash the `fast` tier chooses the tests by name, so a function that is only
+called by others, as most of `debasher_lib_args.sh` is, tends to survive
+it: run its file with `--max-tier slow` before reading the survivors.
+
+In Python, the check runs the tests of the tier under coverage, which tells
+the tests that execute each line, in the Python processes that they start
+too when those have coverage installed. A test that reaches a line through a
+Bash tool of the engine is not seen, so an `uncovered` mutant may have one.
+
+The `real` tier takes `test/engine/test_exec_run.py` by default
+(`--real-tests` for another file) and runs it whole for every mutant left,
+which takes minutes each time: name a few source files and give a `-k`
+expression with `--real-filter`. It tries the installation, so it needs
+`make install` with the top of the project as prefix. The tests whose name
+has `slurm` are left out, since a job runs out of the sandbox.
+
+### Sandbox
+
+A mutant is broken code that is run, and the engine removes directories and
+signals processes. So each job works on a copy of the project under the
+temporary directory, and `mutation_sandbox.py` runs its tests with Landlock:
+they can write only in that copy and in `/dev`, and signal only their own
+processes. The network and reading are not limited. Landlock takes no
+privileges, and Linux 6.12 or later to limit signals. Without it, the report
+refuses to start unless `--no-sandbox` is given, which only a disposable
+machine should do.
+
+### Use
+
+    make mutation                           # what is not committed yet
+    make mutation MUTATION_ARGS="--since HEAD~3 --point"
+    .venv/bin/python test/utils/mutation.py --point api/topology.py
+    .venv/bin/python test/utils/mutation.py --max-tier real \
+        --real-filter "fifo" engine/debasher_lib_procdeps.sh
+
+`--since COMMIT` mutates only the functions, or with `--point` the lines,
+that the working tree has changed since a commit. Without files to mutate it
+is `--since HEAD`: the quick way to look at a change before committing it.
+The whole code has to be asked for (`mutation.py api engine`), since the
+function mutants alone take about an hour, most of it for the Bash code. `--json FILE` writes every result, with the
+test that killed each mutant. The tests run several at once (`--jobs`), so
+one that depends on the time may fail for the load of the machine and kill a
+mutant that deserved to survive: run the file again with `--jobs 1` when a
+result surprises.

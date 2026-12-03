@@ -2,7 +2,8 @@ SUBDIRS = engine api sdk
 
 EXTRA_DIST = utils/README.md utils/crap_report.py utils/bash_complexity.py \
 utils/hotspots.py utils/coupling.py utils/module_depth.py \
-utils/duplication.py
+utils/duplication.py utils/mutation.py utils/mutants.py \
+utils/mutation_sandbox.py utils/mutation_pytest_plugin.py
 
 # CRAP report (utils/crap_report.py) of the Python code of the API and of
 # the engine. It is not part of `make check`: it is a report rather than a
@@ -42,3 +43,18 @@ module-depth:
 
 duplication:
 	cd $(top_srcdir) && $(PYTHON) test/utils/duplication.py
+
+# Mutation report (utils/mutation.py) of the API and of the engine: the
+# faults that the tests would not notice. It runs with the Python next to
+# PYTEST, as the CRAP report does. MUTATION_ARGS passes it options and files:
+# make mutation MUTATION_ARGS="--point api/topology.py"
+.PHONY: mutation
+if HAVE_PYTEST
+mutation:
+	py=`dirname "$(PYTEST)"`/python; \
+	test -x "$$py" || py="$(PYTHON)"; \
+	cd $(top_srcdir) && "$$py" test/utils/mutation.py $(MUTATION_ARGS)
+else
+mutation:
+	@echo "pytest not found: skipping the mutation report"
+endif
