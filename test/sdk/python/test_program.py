@@ -540,7 +540,7 @@ def test_a_missing_code_file_is_reported_when_the_program_is_written(tmp_path):
     prg = Program("prg")
     prg.add(Process("work", code=tmp_path / "missing.sh"))
 
-    with pytest.raises(DefinitionError, match="cannot read its code file"):
+    with pytest.raises(DefinitionError, match="cannot read its process file"):
         prg.write(tmp_path / "home")
 
 

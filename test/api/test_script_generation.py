@@ -344,7 +344,7 @@ def test_a_sequential_process_is_written_after_the_processes_and_added_with_its_
     assert script.index("count_document()") < script.index("step_document()")
     assert 'debasher::document_process "Adds two."' in script
     # A sequential process in Python is run from its process file, as a
-    # process is (see with_process_files_as_aliases)
+    # process is (see refer_to_process_files)
     assert "step_heredoc_py()" not in script
     assert script.index('debasher::add_debasher_process "count"') < script.index(
         'debasher::add_debasher_seq_process "step" "cpus=1 mem=32 time=00:01:00" "ext_alias=step.py"'

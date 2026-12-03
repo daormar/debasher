@@ -126,7 +126,7 @@ def _canonicalize_program(program: Program) -> dict:
     # A process of another language with code of its own is taken as the
     # module writes it, an external alias of its process file, which is how
     # import gives it back
-    program = script_generation.with_process_files_as_aliases(program)
+    program = script_generation.refer_to_process_files(program)
     # The value of a connected input, its connection sentinel, is derived
     # from the edges (see _list_option_exclusions)
     connected = {(edge.targetProcessId, edge.targetOptionId) for edge in program.edges}

@@ -367,7 +367,7 @@ class Program:
             keys |= {"script": path, "alias_opt_map": dict(process.alias_opt_map)}
         elif process.code_path is not None:
             path = self._file_relative(process, process.code_path)
-            what = "node file" if isinstance(process, Node) else "code file"
+            what = "node file" if isinstance(process, Node) else "process file"
             self._add_file(artifact, path, self._read(process, process.code_path, what), process, what)
             keys["code"] = path
             kind = self._node_kind(process, artifact.files[path])

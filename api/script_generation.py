@@ -819,47 +819,39 @@ def _find_processes_provided_by_preamble(program: Program) -> frozenset[str]:
     return frozenset(provided)
 
 
-def _refers_to_code_file(process) -> bool:
-    """Whether the module refers to the process file of `process` instead
-    of embedding its code: a process, or a sequential process, of a
-    language other than Bash that has code of its own and no alias."""
+def _refers_to_process_file(process) -> bool:
+    """Takes a process or a sequential process; returns True when the module
+    refers to its process file instead of embedding its code: a process of
+    a language other than Bash with code of its own and no alias."""
     return (
+        # A Bash function stays embedded: it relies on the library of the engine
         process.language != "bash"
         and bool(process.code)
         and not process.additionalSpecs.alias
         and not process.additionalSpecs.externalAlias
+        # So does the code of a node: the launch record compares the generated
+        # script, which has to hold it
         and getattr(process, "nodeKind", None) is None
     )
 
 
-def with_process_files_as_aliases(program: Program) -> Program:
-    """
-    Takes a program; returns a copy in which every process and sequential
-    process that _refers_to_code_file selects is an external alias of its
-    process file, or the program itself when there is none.
-    """
-    # The module refers to the process file, which the artifact holds
-    # beside it, and runs it as it is, instead of embedding the code in a
-    # heredoc function: only a file knows where it is, so that it imports
-    # the files beside it, finds its data and names itself in its errors
-    # (see "Embedded code and external aliases" in doc/design_doc_webui.md).
-    # A Bash function stays embedded, since it relies on the library of the
-    # engine. A node of a resident program keeps its heredoc, since the
-    # launch record compares the generated script, which has to hold its
-    # code
-    if not any(_refers_to_code_file(process) for process in [*program.processes, *program.seqProcesses]):
-        return program
-
-    def referenced(process):
-        if not _refers_to_code_file(process):
+def refer_to_process_files(program: Program) -> Program:
+    """Takes a program; returns a copy in which every process and sequential
+    process that _refers_to_process_file selects is an external alias of its
+    process file."""
+    # Only a file knows where it is, so that its code imports the files
+    # beside it and names itself in its errors (see "Embedded code and
+    # external aliases" in doc/design_doc_webui.md)
+    def refer_to_file(process):
+        if not _refers_to_process_file(process):
             return process
         specs = process.additionalSpecs.model_copy(update={"externalAlias": get_code_file_path(program.name, process)})
         return process.model_copy(update={"additionalSpecs": specs})
 
     return program.model_copy(
         update={
-            "processes": [referenced(process) for process in program.processes],
-            "seqProcesses": [referenced(process) for process in program.seqProcesses],
+            "processes": [refer_to_file(process) for process in program.processes],
+            "seqProcesses": [refer_to_file(process) for process in program.seqProcesses],
         }
     )
 
@@ -884,7 +876,7 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
         # redundant to leave out.
         return _build_script(resident_program_for_generation(program))
     # Code in another language runs from its process file
-    program = with_process_files_as_aliases(program)
+    program = refer_to_process_files(program)
     # Leave out the code that the preamble already provides. An empty
     # preamble loads no module and defines nothing, so it provides no code,
     # and the engine is not asked about each process

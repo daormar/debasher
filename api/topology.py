@@ -222,7 +222,7 @@ class TopologyProcess(_Strict):
     script: Optional[str] = None
     alias: Optional[str] = None
     alias_opt_map: dict[str, str] = {}
-    # Only `bash`, for a code file whose extension says no language: the
+    # Only `bash`, for a process file whose extension says no language: the
     # engine runs any other file by its extension (see _get_file_language).
     language: Optional[Language] = None
     # The options handler: absent for the standard mode.

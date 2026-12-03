@@ -2017,7 +2017,7 @@ the module has loaded and a file run on its own would not have. A Bash program
 meant to run on its own is a script file (`script`), not a process file.
 
 **A process of another language is an external alias of its process file**
-(`with_process_files_as_aliases` in `script_generation.py`), not a heredoc. At
+(`refer_to_process_files` in `script_generation.py`), not a heredoc. At
 run time both give the interpreter the code and the arguments, `"$@"`, but a
 heredoc gives the code as text (`python3 -c "<code>"`) and an external alias as
 a file (`python3 <file>`), and only a file knows where it is:
