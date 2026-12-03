@@ -48,10 +48,14 @@ def is_test(path):
 
 
 def source_files(root, paths, include_tests):
-    """Tracked source files under paths, relative to the root."""
+    """Takes the root of the repository, paths under it and whether to
+    include the tests; returns the tracked source files under the paths,
+    relative to the root. A file deleted from the working tree is left out,
+    though git lists it until the deletion is staged."""
     files = git(root, "ls-files", "--", *paths).splitlines()
     return [f for f in files if f.endswith(EXTENSIONS)
-            and (include_tests or not is_test(f))]
+            and (include_tests or not is_test(f))
+            and os.path.exists(os.path.join(root, f))]
 
 
 def commits_by_file(root, since):
