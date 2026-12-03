@@ -315,7 +315,7 @@ describe("saving a program", () => {
       await result.current.save("/elsewhere").catch(() => {});
     });
 
-    expect(requests[0].body).toMatchObject({ outputDir: "/elsewhere", program: { homeDir: "/home/p", digest: "2" } });
+    expect(requests[0].body).toMatchObject({ homeDir: "/elsewhere", program: { homeDir: "/home/p", digest: "2" } });
   });
 
   it("asks the user about the digest that refused a save, keeping the tab's program meanwhile", async () => {

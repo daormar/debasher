@@ -50,7 +50,7 @@ interface ProgramContextType {
 
   selectProcess: (processId: string | null) => void;
 
-  save: (outputDir: string) => Promise<void>;
+  save: (homeDir: string) => Promise<void>;
 
   // Whether the program holds changes that it did not hold when it was last
   // loaded or saved: what leaving the editor would lose.
@@ -374,8 +374,8 @@ export function ProgramProvider({
   const [diskLoads, setDiskLoads] =
     useState(0);
 
-  async function save(outputDir: string) {
-    await saveInto(outputDir, program);
+  async function save(homeDir: string) {
+    await saveInto(homeDir, program);
   }
 
   // Saves the tab over the digest that someone else saved, which loses
@@ -389,7 +389,7 @@ export function ProgramProvider({
     askAbout(null);
   }
 
-  async function saveInto(outputDir: string, toSave: Program) {
+  async function saveInto(homeDir: string, toSave: Program) {
 
     // Saving regenerates the .sh script in homeDir (see
     // persistence.save), but engine/debasher_exec_process
@@ -412,11 +412,11 @@ export function ProgramProvider({
     // The program goes with the home directory it was loaded from, which
     // tells the backend a save into it, checked against the digest of the
     // artifact there, from a save into another directory.
-    await writeProgram(toSave, written => saveProgram(written, outputDir));
+    await writeProgram(toSave, written => saveProgram(written, homeDir));
     // Only homeDir and the digest are taken from the save: the user may
     // have kept editing while the request was in flight, and putting the
     // saved copy back whole would silently drop those edits.
-    setProgram(current => ({ ...current, homeDir: outputDir }));
+    setProgram(current => ({ ...current, homeDir }));
   }
 
   // Replaces the program of the tab with the one saved in its home

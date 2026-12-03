@@ -10,7 +10,9 @@ router = APIRouter(prefix="/api/programs", tags=["programs"])
 
 
 class SaveProgramRequest(BaseModel):
-    outputDir: str
+    # The directory to save the program into, which becomes its home directory;
+    # program.homeDir is the one that the program was loaded from.
+    homeDir: str
     program: Program
 
 
@@ -22,7 +24,7 @@ class SaveProgramResponse(BaseModel):
 
 
 class LoadProgramRequest(BaseModel):
-    inputDir: str
+    homeDir: str
 
 
 class ProgramDigestRequest(BaseModel):
@@ -59,18 +61,18 @@ class GetAllEnvVarsResponse(BaseModel):
 @router.post("/save", response_model=SaveProgramResponse)
 def save_program_to_dir(request: SaveProgramRequest) -> SaveProgramResponse:
     """
-    Takes the program and the directory to save it into, `outputDir`;
+    Takes the program and the directory to save it into, `homeDir`;
     saves it there (see persistence.save) and returns the paths of its
     topology file and of its generated script with the digest written.
     Answers 400 for a blank directory, 409 while a run is in progress (see
     run_guard), and what saving.save_or_refuse refuses.
     """
-    if not request.outputDir.strip():
-        raise HTTPException(status_code=400, detail="outputDir must not be empty")
+    if not request.homeDir.strip():
+        raise HTTPException(status_code=400, detail="homeDir must not be empty")
 
-    run_guard.refuse_while_running(request.program, "save the program", request.outputDir)
+    run_guard.refuse_while_running(request.program, "save the program", request.homeDir)
 
-    saved = saving.save_or_refuse(request.outputDir, request.program)
+    saved = saving.save_or_refuse(request.homeDir, request.program)
 
     return SaveProgramResponse(
         path=str(saved.program_path), scriptPath=str(saved.script_path), digest=saved.digest
@@ -92,21 +94,21 @@ def get_program_digest(request: ProgramDigestRequest) -> ProgramDigestResponse:
 
 @router.post("/load", response_model=Program)
 def load_program_from_dir(request: LoadProgramRequest) -> Program:
-    """Takes a home directory, `inputDir`; returns the program saved there
+    """Takes a home directory, `homeDir`; returns the program saved there
     (see persistence.load_program). Answers 400 for a blank directory or an
     artifact that cannot be read, and 404 when it holds no program."""
-    if not request.inputDir.strip():
-        raise HTTPException(status_code=400, detail="inputDir must not be empty")
+    if not request.homeDir.strip():
+        raise HTTPException(status_code=400, detail="homeDir must not be empty")
 
     try:
-        return persistence.load_program(request.inputDir)
+        return persistence.load_program(request.homeDir)
     except FileNotFoundError as err:
         raise HTTPException(status_code=404, detail=str(err))
     except TopologyError as err:
-        raise HTTPException(status_code=400, detail=f"Cannot load the program in {request.inputDir!r}: {err}")
+        raise HTTPException(status_code=400, detail=f"Cannot load the program in {request.homeDir!r}: {err}")
     except pydantic.ValidationError as err:
         raise HTTPException(
-            status_code=400, detail=f"Invalid program data in {request.inputDir!r}: {err}"
+            status_code=400, detail=f"Invalid program data in {request.homeDir!r}: {err}"
         )
 
 

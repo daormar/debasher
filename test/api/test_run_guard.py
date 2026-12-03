@@ -94,7 +94,7 @@ def running_in(tmp_path, monkeypatch):
 
 
 def _save(program: Program):
-    return programs.save_program_to_dir(programs.SaveProgramRequest(outputDir=program.homeDir, program=program))
+    return programs.save_program_to_dir(programs.SaveProgramRequest(homeDir=program.homeDir, program=program))
 
 
 def _refused(call):

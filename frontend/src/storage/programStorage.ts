@@ -29,17 +29,17 @@ async function errorMessage(response: Response): Promise<string> {
   return body;
 }
 
-// Saves the program into `outputDir` and returns the digest of the program
+// Saves the program into `homeDir` and returns the digest of the program
 // metadata written there, or throws a DigestConflict when someone else
 // saved the program since it was loaded.
 export async function saveProgram(
   program: Program,
-  outputDir: string
+  homeDir: string
 ): Promise<{ digest: string }> {
   const response = await apiFetch("/api/programs/save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ outputDir, program }),
+    body: JSON.stringify({ homeDir, program }),
   });
 
   await throwIfDigestConflict(response);
@@ -72,11 +72,11 @@ export async function getProgramDigest(homeDir: string): Promise<string | null> 
 // The directory holds no program to load.
 export class NoProgramMetadata extends Error {}
 
-export async function loadProgram(inputDir: string): Promise<Program> {
+export async function loadProgram(homeDir: string): Promise<Program> {
   const response = await apiFetch("/api/programs/load", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ inputDir }),
+    body: JSON.stringify({ homeDir }),
   });
 
   if (response.status === 404) {

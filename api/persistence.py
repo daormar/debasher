@@ -221,7 +221,7 @@ def read_saved_digest(home_dir: str) -> str | None:
     return None
 
 
-def load_program(input_dir: str) -> Program:
+def load_program(home_dir: str) -> Program:
     """
     Takes a home directory; returns the program saved there, from its
     artifact or else from its program metadata, with `homeDir` the
@@ -232,28 +232,28 @@ def load_program(input_dir: str) -> Program:
     # The home directory is where the program is loaded from, whatever was
     # recorded at the save, so that a copied, moved or example program is
     # saved and run where it now is
-    home_dir = _expand_home_dir(input_dir).resolve()
-    saved = read_artifact(str(home_dir))
+    home = _expand_home_dir(home_dir).resolve()
+    saved = read_artifact(str(home))
     if saved is not None:
         topology_text, artifact = saved
         program = topology.make_program(artifact)
-        program.homeDir = str(home_dir)
+        program.homeDir = str(home)
         # From the local state, which the artifact does not carry
-        program.outputDir = str(read_local_state(str(home_dir)).get("outputDir") or "")
+        program.outputDir = str(read_local_state(str(home)).get("outputDir") or "")
         # For the next write to name
         program.digest = compute_artifact_digest(topology_text, artifact.files)
         return program
 
-    program_path = home_dir / METADATA_DIRNAME / PROGRAM_FILENAME
+    program_path = home / METADATA_DIRNAME / PROGRAM_FILENAME
     if not program_path.is_file():
         raise FileNotFoundError(
-            f"No program found at {home_dir} "
+            f"No program found at {home} "
             f"(expected a {TOPOLOGY_FILENAME} file, or a {METADATA_DIRNAME}/{PROGRAM_FILENAME} "
             "file, in the given directory)"
         )
     text = program_path.read_text()
     program = Program.model_validate_json(text)
-    program.homeDir = str(home_dir)
+    program.homeDir = str(home)
     program.digest = hashlib.sha256(text.encode()).hexdigest()
     return program
 
@@ -272,14 +272,14 @@ def resolve_script_path(script_path: str) -> Path:
 # --- saving --------------------------------------------------------------------
 
 
-def delete_stale_script(output_dir: str, new_name: str) -> None:
+def delete_stale_script(home_dir: str, new_name: str) -> None:
     """
     Takes a home directory and the name the program is saved under; when
     the program saved there has another name, deletes the generated
     script of that name, so that a renamed program leaves no stale
     script beside the new one. Returns nothing and raises nothing.
     """
-    home = _expand_home_dir(output_dir)
+    home = _expand_home_dir(home_dir)
     # The old name is read from the topology file, or from the program
     # metadata; one that cannot be read means nothing to delete
     old_name = None
@@ -290,7 +290,7 @@ def delete_stale_script(output_dir: str, new_name: str) -> None:
         except (OSError, TopologyError):
             old_name = None
     else:
-        old_name = (read_raw_metadata(output_dir) or {}).get("name")
+        old_name = (read_raw_metadata(home_dir) or {}).get("name")
 
     if not old_name or old_name == new_name:
         return
@@ -300,7 +300,7 @@ def delete_stale_script(output_dir: str, new_name: str) -> None:
         stale_script_path.unlink()
 
 
-def copy_ext_alias_files(program: Program, output_dir: str) -> None:
+def copy_ext_alias_files(program: Program, dest_dir: str) -> None:
     """
     Takes a program and the directory it is written into; copies there the
     script of each relative external alias of its processes and sequential
@@ -319,7 +319,7 @@ def copy_ext_alias_files(program: Program, output_dir: str) -> None:
         return
 
     source_root = Path(source_dir).expanduser()
-    resolved_output_dir = Path(output_dir).expanduser()
+    dest_root = Path(dest_dir).expanduser()
 
     # A sequential process may have an external alias too
     for process in [*program.processes, *program.seqProcesses]:
@@ -330,7 +330,7 @@ def copy_ext_alias_files(program: Program, output_dir: str) -> None:
             continue
 
         source_file = source_root / external_alias
-        dest_file = resolved_output_dir / external_alias
+        dest_file = dest_root / external_alias
 
         # A save never fails for a script it cannot copy; one saved back
         # into its own directory is already there

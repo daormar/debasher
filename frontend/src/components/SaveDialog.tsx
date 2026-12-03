@@ -11,7 +11,7 @@ export default function SaveDialog({ onClose }: Props) {
 
   const { program, save, isRunInProgress } = useProgram();
 
-  const [outputDir, setOutputDir] =
+  const [homeDir, setHomeDir] =
     useState(program.homeDir);
 
   const [isSaving, setSaving] =
@@ -22,8 +22,8 @@ export default function SaveDialog({ onClose }: Props) {
 
   async function handleSave() {
 
-    if (!outputDir.trim()) {
-      setError("Please enter an output directory.");
+    if (!homeDir.trim()) {
+      setError("Please enter a directory to save the program into.");
       return;
     }
 
@@ -31,7 +31,7 @@ export default function SaveDialog({ onClose }: Props) {
     setError(null);
 
     try {
-      await save(outputDir.trim());
+      await save(homeDir.trim());
       onClose();
     } catch (err) {
       setError(
@@ -76,7 +76,7 @@ export default function SaveDialog({ onClose }: Props) {
           Save program
         </h3>
 
-        <DirectoryBrowser initialPath={outputDir} onPathChange={setOutputDir} allowMissing />
+        <DirectoryBrowser initialPath={homeDir} onPathChange={setHomeDir} allowMissing />
 
         {isRunInProgress && (
           <div style={{ color: "#8a6d00", fontSize: 14 }}>
@@ -108,7 +108,7 @@ export default function SaveDialog({ onClose }: Props) {
           <button
             onClick={handleSave}
             disabled={
-              isSaving || isRunInProgress || !outputDir.trim()
+              isSaving || isRunInProgress || !homeDir.trim()
             }
           >
             {isSaving ? "Saving..." : "Save"}

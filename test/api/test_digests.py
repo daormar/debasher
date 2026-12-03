@@ -77,7 +77,7 @@ def _program(tmp_path: Path, name: str = "rev", home: str = "home") -> Program:
 
 def _save(program: Program, into: str | None = None):
     return programs.save_program_to_dir(
-        programs.SaveProgramRequest(outputDir=into or program.homeDir, program=program)
+        programs.SaveProgramRequest(homeDir=into or program.homeDir, program=program)
     )
 
 
@@ -321,7 +321,7 @@ def test_a_topology_file_that_cannot_be_read_still_has_a_digest_and_is_refused_o
 
     assert _digest(program.homeDir)
     with pytest.raises(programs.HTTPException) as refused:
-        programs.load_program_from_dir(programs.LoadProgramRequest(inputDir=program.homeDir))
+        programs.load_program_from_dir(programs.LoadProgramRequest(homeDir=program.homeDir))
     assert refused.value.status_code == 400
     assert "given twice" in refused.value.detail
 
