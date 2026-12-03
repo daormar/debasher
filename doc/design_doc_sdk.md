@@ -824,12 +824,13 @@ status 1.
 **Building a Python description.** The tool loads it, finds the program it
 defines and writes it:
 
-- s own's own Python process, as an import would (`exec_module`), not as
-  `python <name>.py` would run it: the file is loaded under its own name as the
-  name of the module, so its `__name__` is not `"__main__"` and a block guarded
-  by it does not run, and what the tool needs are the objects it leaves among
-  its global names. While it runs, its directory is first on `sys.path`, so that
-  it can import files beside it.
+- The tool executes the description inside the tool's own Python process, as an
+  import would (`exec_module`), not as `python <name>.py` would run it: the file
+  is loaded under its own name as the name of the Python module, so its
+  `__name__` is not `"__main__"` and a block guarded by it does not run, and
+  what the tool needs are the objects it leaves among its global names. While
+  the description runs, its directory is first on `sys.path`, so that the
+  description can import files beside it.
 - Among its global names there has to be exactly one `Program`; none or several
   is an error.
 - The Python description is named after its program, as a module is named after

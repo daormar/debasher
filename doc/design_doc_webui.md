@@ -258,8 +258,8 @@ refer to it.
   new process and shows for one that a process does not give, and that script
   generation writes for a process (not a sequential one) that does not give
   them (`DEFAULT_PROCESS_CPUS` and the others in `api/debasher_constants.py`).
-- **reserved name**: a file or directory name that the engine or the web UI
-  manages, by a rule rather than a list (`is_reserved_name()`): a name that
+- **reserved name**: a file or directory name set aside for the engine or the
+  web UI, by a rule rather than a list (`is_reserved_name()`): a name that
   starts with a dot, a name wrapped in double underscores (`__exec__`,
   `__fifos__`, ...), and `command_line.sh`.
 - **user file**: a file or directory of the home directory whose path has no
@@ -2306,10 +2306,12 @@ sends the program with the home directory it was loaded from.
 The comparison and the writes happen under the lock of the home directory (see
 "Saving a program"), so that two writes arriving together cannot both pass the
 comparison. Each file of the artifact that the save takes from the program is
-written whole, through a file beside it, so that a reading of the digest needs
-no lock; the copies of the scripts and the generated script are written in
-place. A file of the artifact written by hand changes the digest exactly as a
-save does.
+written whole, through a file beside it; the copies of the scripts and the
+generated script are written in place. The reading of the digest by a tab
+(`/digest`) takes no lock. Such a reading during a save may therefore give a
+digest that matches no saved version, since the save replaces the files one by
+one; the first reading after the save corrects it. A file of the artifact
+written by hand changes the digest exactly as a save does.
 
 **The banner.** When a write is refused, the editor says that the program
 changed on disk since it was loaded, and shows a banner under the toolbar with
@@ -2358,7 +2360,10 @@ source of truth about what belongs to the engine or to the web UI: the local
 state and the program metadata, the engine's files (`.conda`, `.sched_opts`,
 `__exec__`, `__fifos__`, `command_line.sh`, ...) if the engine ever writes
 there, and any file the engine adds later under the same conventions. It is a
-rule rather than a list so that it needs no change when the engine grows.
+rule rather than a list so that it needs no change when the engine grows. The
+rule also covers the dotfiles that the user writes, which are therefore not user
+files: the user manages a `.gitignore` or a `.env` of the home directory outside
+the panel and the MCP server, which neither show nor write them.
 
 The program files panel (`routers/program_files.py`) shows and manages the user
 files: it lists the tree, shows a text file (up to a fixed number of lines, and
@@ -2528,11 +2533,22 @@ saves them side by side too; a user who saves them apart edits that path.
 
 `test/api/test_webui_programs.py` checks that each of them loads from where it
 is and that its generated script is the one that script generation writes from
-its artifact, and `make installcheck` runs the generated script of each: a
-general program to its end, and a resident one, which does not end on its own,
-launched, fed through its external input until its output read outside the
+its artifact, and `make installcheck` runs the generated script of all of them
+but three. A general program is run to its end. A resident program, which does
+not end on its own, is launched, fed through its external input or the directory
+it watches (`webui_readfish` through both) until its output read outside the
 program carries the expected message, and stopped in an orderly way, after which
 every node has to be finished.
+
+The other three are run in another way: `webui_read_lengths` as the batch run of
+`webui_readfish`, and `webui_skip_py` and `webui_conda_envs` through the
+examples of the SDK that reproduce them, `sdk_skip_py` and `sdk_conda_envs`. The
+tests of the SDK write each of these examples under the name of the program it
+reproduces, and check that the generated script is the same (see "The examples"
+in `doc/design_doc_sdk.md`). The checks that need conda (`webui_readfish`, and
+so `webui_read_lengths`, `webui_conda_example` and `sdk_conda_envs`) are skipped
+where conda is not usable, and those of the SDK where its Python dependencies
+are missing.
 
 # Execution and observation
 
