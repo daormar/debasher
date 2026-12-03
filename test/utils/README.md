@@ -1,4 +1,11 @@
-# Code analysis tools
+---
+title: Code analysis tools
+fontsize: 11pt
+geometry: margin=2cm
+numbersections: true
+toc: true
+toc-depth: 2
+---
 
 Reports that point to where the code most needs tests or a refactoring.
 None of them is part of `make check`: they are reports, not tests, and
@@ -7,16 +14,16 @@ the project with its `make` target, or directly with the options its
 `--help` describes.
 
 | Target | Script | Measures | Needs |
-|---|---|---|---|
-| `make crap` | `crap_report.py`, `frontend/scripts/crap_report.mjs` | CRAP score of the Python code and of the frontend | the virtual environment of the API with `api/requirements-dev.txt`, and npm |
+|------------------------|------------------------|------------------------------|------------------------------|
+| `make crap` | `crap_report.py`, and `crap_report.mjs` in `frontend/scripts/` | CRAP score of the Python code and of the frontend | the virtual environment of the API with its `requirements-dev.txt`, and npm |
 | `make bash-complexity` | `bash_complexity.py` | complexity of the Bash functions of the engine | Python 3 |
 | `make hotspots` | `hotspots.py` | files both complex and often changed, in every language | Python 3, git |
 | `make coupling` | `coupling.py` | files that change together in the same commits | Python 3, git |
-| `make module-depth` | `module_depth.py`, `frontend/scripts/module_depth.mjs` | depth of the modules: code against the cost of their interface | Python 3, and npm for the frontend |
+| `make module-depth` | `module_depth.py`, and `module_depth.mjs` in `frontend/scripts/` | depth of the modules: code against the cost of their interface | Python 3, and npm for the frontend |
 | `make duplication` | `duplication.py` | fragments and functions written twice, in every language | Python 3, git |
-| `make mutation` | `mutation.py` | the faults that the tests of the API and the engine would not notice | the virtual environment of the API with `api/requirements-dev.txt`, bats, a built engine, Linux 6.12 |
+| `make mutation` | `mutation.py` | the faults that the tests of the API and the engine would not notice | the virtual environment of the API with its `requirements-dev.txt`, bats, a built engine, Linux 6.12 |
 
-## CRAP score
+# CRAP score
 
 The CRAP score (Change Risk Anti-Patterns) of a function weighs its
 cyclomatic complexity against its test coverage:
@@ -34,7 +41,7 @@ of the engine. The frontend has a report of its own, `npm run crap` (see
 `frontend/README.md`), which `make crap` runs next. The engine tests that run
 the real `debasher_exec` are only measured with `DEBASHER_RUN_CHAOS_TEST=1`.
 
-## Complexity of the Bash functions
+# Complexity of the Bash functions
 
 Bash has no CRAP score here, since nothing measures its coverage, but the
 complexity of a function says on its own when it is worth splitting.
@@ -52,7 +59,7 @@ Its parser follows the style of the engine (`name()`, a function ending at
 the `}` with the indentation of its start) rather than the whole Bash
 grammar: enough to rank functions, not to measure them exactly.
 
-## Hotspots
+# Hotspots
 
 A complex file that nobody touches is a latent risk; a complex file that
 changes all the time is where bugs concentrate and where a refactoring pays
@@ -66,7 +73,7 @@ the language. Tests are left out unless `--include-tests` is given.
 It works at the level of files. For the functions of a hotspot, look at the
 other two reports.
 
-## Change coupling
+# Change coupling
 
 Two files that keep changing in the same commits depend on each other,
 whether or not the code says so. `coupling.py` counts, for every pair of
@@ -103,7 +110,7 @@ that changed it, how many other files the commit also changed. A file with a
 high sum drags changes elsewhere; crossed with the hotspots, it tells whether
 a hotspot also spreads its changes.
 
-## Depth of the modules
+# Depth of the modules
 
 A deep module, in the sense of John Ousterhout (*A Philosophy of Software
 Design*), hides a lot of implementation behind a small interface; a shallow
@@ -185,7 +192,7 @@ of the calls, the files expected on disk) is not seen. Its parsers are line
 based for Bash (the one of the complexity report) and use `ast` for Python.
 It ranks modules to look at; it does not grade them.
 
-### The frontend
+## The frontend
 
 `frontend/scripts/module_depth.mjs` (`npm run module-depth` in `frontend/`)
 gives the same columns for every source file of the web UI (`src/`) and of
@@ -218,7 +225,7 @@ whether a layer hides its work from the others, as the store should from
 the components. The facade of the MCP server is its MCP tools, each with
 the properties of its input, which is what an agent has to know.
 
-## Duplication
+# Duplication
 
 Code copied and then adapted is a fix that has to be made twice, and the
 second copy is the one that gets forgotten. `duplication.py` looks for it in
@@ -257,7 +264,7 @@ TypeScript as function declarations, functions assigned to a variable and
 methods. A copy written in other words, the same logic with other code, is
 not seen: that one is left to a reading of the code.
 
-## Mutation
+# Mutation
 
 The coverage says which code the tests execute, not whether they would
 notice that it is wrong. `mutation.py` asks that: it puts one fault at a time
@@ -265,7 +272,7 @@ in a copy of the code, runs the tests that reach it, and lists the faults
 that no test fails on. It measures the Bash and Python code of `engine/` and
 the Python code of `api/`; the frontend has no such report.
 
-### Terms
+## Terms
 
 - **mutant**: a copy of the code with a single fault put in it on purpose.
   There are two kinds:
@@ -310,10 +317,10 @@ The fault that a new test has to be seen to fail on is a mutant too, chosen
 by who writes the test. The report does not replace it: no operator moves a
 step after another one, or breaks a protocol between two processes.
 
-### Operators
+## Operators
 
 | Operator | What it does | Languages |
-|---|---|---|
+|------------|--------------------------------------------------------------------------|--------------|
 | `empty` | empties the body of a function: `return None` in Python (nothing to iterate in a generator), `return 0` as the first command in Bash | both |
 | `negate` | negates the condition of an `if`, in Python also of a `while` or a conditional expression | both |
 | `boolop` | `and` for `or`, `&&` for <code>&#124;&#124;</code>, and the other way round | both |
@@ -328,10 +335,10 @@ step after another one, or breaks a protocol between two processes.
 Only the code inside functions is mutated. In Bash, the code within quotes
 is not, which leaves out a command substitution within double quotes.
 
-### Tiers
+## Tiers
 
 | Tier | Python | Bash |
-|---|---|---|
+|--------|----------------------------------------------|----------------------------------------------|
 | `fast` | the tests that execute the lines of the mutant, but those of the slow files | the bats file of the source file, and those that name the function |
 | `slow` | the same, of the slow files (`SLOW_TEST_FILES` in the script) | every other bats file |
 | `real` | in the engine, runs of the installed `debasher_exec` | the same |
@@ -358,7 +365,7 @@ expression with `--real-filter`. It tries the installation, so it needs
 `make install` with the top of the project as prefix. The tests whose name
 has `slurm` are left out, since a job runs out of the sandbox.
 
-### Sandbox
+## Sandbox
 
 A mutant is broken code that is run, and the engine removes directories and
 signals processes. So each job works on a copy of the project under the
@@ -369,7 +376,7 @@ privileges, and Linux 6.12 or later to limit signals. Without it, the report
 refuses to start unless `--no-sandbox` is given, which only a disposable
 machine should do.
 
-### Use
+## Use
 
     make mutation                           # what is not committed yet
     make mutation MUTATION_ARGS="--since HEAD~3 --point"
@@ -377,12 +384,12 @@ machine should do.
     .venv/bin/python test/utils/mutation.py --max-tier real \
         --real-filter "fifo" engine/debasher_lib_procdeps.sh
 
-`--since COMMIT` mutates only the functions, or with `--point` the lines,
-that the working tree has changed since a commit. Without files to mutate it
-is `--since HEAD`: the quick way to look at a change before committing it.
-The whole code has to be asked for (`mutation.py api engine`), since the
-function mutants alone take about an hour, most of it for the Bash code. `--json FILE` writes every result, with the
-test that killed each mutant. The tests run several at once (`--jobs`), so
-one that depends on the time may fail for the load of the machine and kill a
-mutant that deserved to survive: run the file again with `--jobs 1` when a
-result surprises.
+`--since COMMIT` mutates only the functions, or with `--point` the lines, that
+the working tree has changed since a commit. Without files to mutate it is
+`--since HEAD`: the quick way to look at a change before committing it. The
+whole code has to be asked for (`mutation.py api engine`), since the function
+mutants alone take about an hour, most of it for the Bash code. `--json FILE`
+writes every result, with the test that killed each mutant. The tests run
+several at once (`--jobs`), so one that depends on the time may fail for the
+load of the machine and kill a mutant that deserved to survive: run the file
+again with `--jobs 1` when a result surprises.
