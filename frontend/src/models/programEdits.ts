@@ -1,6 +1,6 @@
 import { getConnectedInputChannel, normalizeConnectedInputChannels, normalizeDataTypes } from "./dataTypes";
 import type { EdgeDisplay, ProgramEdge } from "./edge";
-import { buildConnectionSentinel } from "./edge";
+import { buildConnectionSentinel, findEdgeEnds } from "./edge";
 import { MOD_DIR_SEP, splitModDir } from "./modDir";
 import { hasSupervisor } from "./node";
 import type { ProgramOption } from "./option";
@@ -337,21 +337,7 @@ function doesEdgeTouchOption(edge: ProgramEdge, processId: string, optionId: str
  */
 export function connect(program: Program, edge: ProgramEdge): Program {
 
-  const sourceProcess = program.processes.find(
-    process => process.id === edge.sourceProcessId
-  );
-
-  const sourceOption = sourceProcess?.options.find(
-    o => o.id === edge.sourceOptionId
-  );
-
-  const targetProcess = program.processes.find(
-    process => process.id === edge.targetProcessId
-  );
-
-  const targetOption = targetProcess?.options.find(
-    o => o.id === edge.targetOptionId
-  );
+  const { sourceProcess, sourceOption, targetProcess, targetOption } = findEdgeEnds(program, edge);
 
   // A target of a shared directory names that directory too: a second
   // writer of the same directory may then connect to it (see isValidEdge),

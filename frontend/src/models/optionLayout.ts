@@ -1,4 +1,5 @@
 import type { ProgramEdge } from "./edge";
+import { findEdgeEnds } from "./edge";
 import type { ProgramOption } from "./option";
 import type { Program } from "./program";
 import { isFanoutEndpoint } from "./connections";
@@ -26,10 +27,7 @@ export function computeFlippedOptionIds(program: Program): Set<string> {
 
   for (const edge of program.edges) {
 
-    const sourceProcess = program.processes.find(process => process.id === edge.sourceProcessId);
-    const targetProcess = program.processes.find(process => process.id === edge.targetProcessId);
-    const sourceOption = sourceProcess?.options.find(option => option.id === edge.sourceOptionId);
-    const targetOption = targetProcess?.options.find(option => option.id === edge.targetOptionId);
+    const { sourceProcess, sourceOption, targetProcess, targetOption } = findEdgeEnds(program, edge);
 
     if (!sourceProcess || !targetProcess || sourceOption?.channel !== "fifo") {
       continue;

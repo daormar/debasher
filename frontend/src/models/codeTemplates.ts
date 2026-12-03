@@ -58,22 +58,22 @@ function toIdentifier(label: string): string {
   return stripped === "" || /^[0-9]/.test(stripped) ? `opt_${stripped}` : stripped;
 }
 
-function withIdentifiers(options: ProgramOption[]): [ProgramOption, string][] {
-  return options.map(option => [option, toIdentifier(option.label)]);
-}
-
-// The options that a task of the process receives: all but its task
-// shaping options, which only its options handler reads.
-function taskOptionsOf(process: ProgramProcess): ProgramOption[] {
-  return process.options.filter(o => !o.taskShaping);
-}
-
 // This process's fanout family options (see isFanoutOption): only
 // meaningful on a "standard"-mode process.
 function fanoutOptionsOf(process: ProgramProcess): ProgramOption[] {
   return process.optionsHandler.mode === "standard"
     ? process.options.filter(o => isFanoutOption(o.label))
     : [];
+}
+
+// Takes a process; returns the options that a task receives one by one, each
+// with its identifier in a template: all but its task shaping options, which
+// only its options handler reads, and its fanout families (see fanoutReads).
+function listPlainOptions(process: ProgramProcess): [ProgramOption, string][] {
+  const fanoutOptions = fanoutOptionsOf(process);
+  return process.options
+    .filter(option => !option.taskShaping && !fanoutOptions.includes(option))
+    .map(option => [option, toIdentifier(option.label)]);
 }
 
 // A fanout family as a template reads it: the engine passes "<base>0",
@@ -140,9 +140,7 @@ function fanoutReadLines(read: FanoutRead): string[] {
 function generateBashTemplate(process: ProgramProcess): string {
   const lines: string[] = [`${process.name}()`, "{"];
 
-  const fanoutOptions = fanoutOptionsOf(process);
-  const plainOptions = taskOptionsOf(process).filter(o => !fanoutOptions.includes(o));
-  const optionsWithIds = withIdentifiers(plainOptions);
+  const optionsWithIds = listPlainOptions(process);
   const reads = fanoutReads(process);
 
   if (optionsWithIds.length > 0 || reads.length > 0) {
@@ -202,9 +200,7 @@ function pythonDest(label: string): string {
 }
 
 function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentType): string {
-  const fanoutOptions = fanoutOptionsOf(process);
-  const plainOptions = taskOptionsOf(process).filter(o => !fanoutOptions.includes(o));
-  const optionsWithIds = withIdentifiers(plainOptions);
+  const optionsWithIds = listPlainOptions(process);
 
   const lines: string[] = [
     "import argparse",
@@ -296,9 +292,7 @@ function perlDefaultLiteral(dataType: OptionDataType): string {
 }
 
 function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentType): string {
-  const fanoutOptions = fanoutOptionsOf(process);
-  const plainOptions = taskOptionsOf(process).filter(o => !fanoutOptions.includes(o));
-  const optionsWithIds = withIdentifiers(plainOptions);
+  const optionsWithIds = listPlainOptions(process);
 
   const lines: string[] = [
     "use strict;",
@@ -359,9 +353,7 @@ function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentTyp
 }
 
 function generateRTemplate(process: ProgramProcess): string {
-  const fanoutOptions = fanoutOptionsOf(process);
-  const plainOptions = taskOptionsOf(process).filter(o => !fanoutOptions.includes(o));
-  const optionsWithIds = withIdentifiers(plainOptions);
+  const optionsWithIds = listPlainOptions(process);
 
   const lines: string[] = ["args <- commandArgs(trailingOnly = TRUE)"];
 
@@ -415,9 +407,7 @@ function generateRTemplate(process: ProgramProcess): string {
 }
 
 function generateGroovyTemplate(process: ProgramProcess): string {
-  const fanoutOptions = fanoutOptionsOf(process);
-  const plainOptions = taskOptionsOf(process).filter(o => !fanoutOptions.includes(o));
-  const optionsWithIds = withIdentifiers(plainOptions);
+  const optionsWithIds = listPlainOptions(process);
 
   const lines: string[] = [];
 

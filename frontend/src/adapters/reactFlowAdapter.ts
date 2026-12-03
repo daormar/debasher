@@ -7,7 +7,7 @@ import type {
 import type { Program } from "../models/program";
 import type { ProgramProcess } from "../models/process";
 import type { ProgramEdge } from "../models/edge";
-import { edgeEndText, isLabelEdge } from "../models/edge";
+import { edgeEndText, findEdgeEnds, isLabelEdge } from "../models/edge";
 import type { Position } from "../models/position";
 import type { ProgramOption } from "../models/option";
 import { getOptionValueSource } from "../models/option";
@@ -382,21 +382,7 @@ export function programToReactFlowEdges(
       };
     }
 
-    const sourceProcess = program.processes.find(
-      process => process.id === edge.sourceProcessId
-    );
-
-    const sourceOption = sourceProcess?.options.find(
-      option => option.id === edge.sourceOptionId
-    );
-
-    const targetProcess = program.processes.find(
-      process => process.id === edge.targetProcessId
-    );
-
-    const targetOption = targetProcess?.options.find(
-      option => option.id === edge.targetOptionId
-    );
+    const { sourceProcess, sourceOption, targetProcess, targetOption } = findEdgeEnds(program, edge);
 
     const sourceIsFanout = isFanoutEndpoint(sourceProcess, sourceOption);
     const targetIsFanout = isFanoutEndpoint(targetProcess, targetOption);
