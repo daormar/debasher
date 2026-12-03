@@ -1,20 +1,6 @@
-import { throwIfFileVersionConflict } from "./fileVersionConflict";
 import { apiFetch } from "./apiFetch";
-
-// FastAPI's default error body is `{"detail": "..."}`. Prefer that
-// message when present, otherwise fall back to a generic one.
-async function errorDetail(response: Response, fallback: string): Promise<string> {
-  try {
-    const body = await response.json();
-    if (typeof body?.detail === "string") {
-      return body.detail;
-    }
-  } catch {
-    // Not JSON, fall through to the fallback message.
-  }
-
-  return fallback;
-}
+import { postJson, throwIfFailed } from "./backendRequests";
+import { throwIfFileVersionConflict } from "./fileVersionConflict";
 
 export interface FileEntry {
   name: string;
@@ -35,32 +21,23 @@ export type FileContent =
   | { kind: "binary"; version: string }
   | { kind: "missing" };
 
-export async function getFileTree(homeDir: string, programName: string): Promise<FileEntry[]> {
-  const response = await apiFetch("/api/program-files/tree", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir, programName }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, "Failed to list program files."));
-  }
-
+// Takes the path of a request that answers with the tree of the home
+// directory, its body, and the message of an error without a reason; returns
+// the entries of the tree.
+async function postForTree(path: string, body: unknown, message: string): Promise<FileEntry[]> {
+  const response = await postJson(path, body);
+  await throwIfFailed(response, message);
   const { entries }: FileTreeResponse = await response.json();
   return entries;
 }
 
+export async function getFileTree(homeDir: string, programName: string): Promise<FileEntry[]> {
+  return postForTree("/api/program-files/tree", { homeDir, programName }, "Failed to list program files.");
+}
+
 export async function getFileContent(homeDir: string, path: string): Promise<FileContent> {
-  const response = await apiFetch("/api/program-files/content", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir, path }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to read ${path}.`));
-  }
-
+  const response = await postJson("/api/program-files/content", { homeDir, path });
+  await throwIfFailed(response, `Failed to read ${path}.`);
   return response.json();
 }
 
@@ -69,32 +46,13 @@ export async function createFolder(
   programName: string,
   path: string
 ): Promise<FileEntry[]> {
-  const response = await apiFetch("/api/program-files/mkdir", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir, programName, path }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to create folder ${path}.`));
-  }
-
-  const { entries }: FileTreeResponse = await response.json();
-  return entries;
+  return postForTree("/api/program-files/mkdir", { homeDir, programName, path }, `Failed to create folder ${path}.`);
 }
 
 // The version of a file, without reading it; null when there is no file.
 export async function getFileVersion(homeDir: string, path: string): Promise<string | null> {
-  const response = await apiFetch("/api/program-files/version", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir, path }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to read the version of ${path}.`));
-  }
-
+  const response = await postJson("/api/program-files/version", { homeDir, path });
+  await throwIfFailed(response, `Failed to read the version of ${path}.`);
   const { version } = await response.json();
   return version;
 }
@@ -109,18 +67,9 @@ interface WriteContentRequest {
 }
 
 async function postWriteContent(request: WriteContentRequest): Promise<{ entries: FileEntry[]; version: string | null }> {
-  const response = await apiFetch("/api/program-files/write-content", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-  });
-
+  const response = await postJson("/api/program-files/write-content", request);
   await throwIfFileVersionConflict(response);
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to save ${request.path}.`));
-  }
-
+  await throwIfFailed(response, `Failed to save ${request.path}.`);
   const { entries, version } = await response.json();
   return { entries, version: version ?? null };
 }
@@ -158,18 +107,7 @@ export async function deleteEntry(
   programName: string,
   path: string
 ): Promise<FileEntry[]> {
-  const response = await apiFetch("/api/program-files/delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir, programName, path }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to delete ${path}.`));
-  }
-
-  const { entries }: FileTreeResponse = await response.json();
-  return entries;
+  return postForTree("/api/program-files/delete", { homeDir, programName, path }, `Failed to delete ${path}.`);
 }
 
 export async function moveEntry(
@@ -178,18 +116,7 @@ export async function moveEntry(
   srcPath: string,
   dstPath: string
 ): Promise<FileEntry[]> {
-  const response = await apiFetch("/api/program-files/move", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir, programName, srcPath, dstPath }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to move ${srcPath}.`));
-  }
-
-  const { entries }: FileTreeResponse = await response.json();
-  return entries;
+  return postForTree("/api/program-files/move", { homeDir, programName, srcPath, dstPath }, `Failed to move ${srcPath}.`);
 }
 
 export async function uploadFiles(
@@ -210,11 +137,7 @@ export async function uploadFiles(
     method: "POST",
     body: formData,
   });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, "Failed to upload file(s)."));
-  }
-
+  await throwIfFailed(response, "Failed to upload file(s).");
   const { entries }: FileTreeResponse = await response.json();
   return entries;
 }

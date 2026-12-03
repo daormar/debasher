@@ -1,18 +1,10 @@
 import type { ProcessInfo } from "../models/process";
 import type { NodeHookPart, NodeInfo, SuggestedNode } from "../models/node";
-import { apiFetch } from "./apiFetch";
+import { postJson, throwIfFailed } from "./backendRequests";
 
 export async function validateProcessName(name: string): Promise<boolean> {
-  const response = await apiFetch("/api/processes/validate-name", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to validate process name (${response.status})`);
-  }
-
+  const response = await postJson("/api/processes/validate-name", { name });
+  await throwIfFailed(response, `Failed to validate process name (${response.status})`);
   const { valid } = await response.json();
   return valid;
 }
@@ -21,16 +13,8 @@ export async function suggestProcessNames(
   preamble: string,
   envVars: Record<string, string>
 ): Promise<string[]> {
-  const response = await apiFetch("/api/processes/suggest-names", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ preamble, envVars }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to suggest process names (${response.status})`);
-  }
-
+  const response = await postJson("/api/processes/suggest-names", { preamble, envVars });
+  await throwIfFailed(response, `Failed to suggest process names (${response.status})`);
   const { names } = await response.json();
   return names;
 }
@@ -40,47 +24,18 @@ export async function getProcessInfo(
   envVars: Record<string, string>,
   name: string
 ): Promise<ProcessInfo | null> {
-  const response = await apiFetch("/api/processes/get-info", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ preamble, envVars, name }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to get process info (${response.status})`);
-  }
-
+  const response = await postJson("/api/processes/get-info", { preamble, envVars, name });
+  await throwIfFailed(response, `Failed to get process info (${response.status})`);
   const { info } = await response.json();
   return info;
-}
-
-// FastAPI's error body is `{"detail": "..."}`: the reason, when there is one.
-async function errorDetail(response: Response): Promise<string> {
-  try {
-    const body = await response.json();
-    if (typeof body?.detail === "string") {
-      return body.detail;
-    }
-  } catch {
-    // Not JSON: no reason to give.
-  }
-  return `status ${response.status}`;
 }
 
 export async function suggestNodes(
   preamble: string,
   envVars: Record<string, string>
 ): Promise<SuggestedNode[]> {
-  const response = await apiFetch("/api/processes/suggest-nodes", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ preamble, envVars }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to suggest nodes (${response.status})`);
-  }
-
+  const response = await postJson("/api/processes/suggest-nodes", { preamble, envVars });
+  await throwIfFailed(response, `Failed to suggest nodes (${response.status})`);
   const { nodes } = await response.json();
   return nodes;
 }
@@ -94,16 +49,8 @@ export async function getNodeInfo(
   envVars: Record<string, string>,
   name: string
 ): Promise<NodeInfo> {
-  const response = await apiFetch("/api/processes/get-node-info", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ preamble, envVars, name }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response));
-  }
-
+  const response = await postJson("/api/processes/get-node-info", { preamble, envVars, name });
+  await throwIfFailed(response, `status ${response.status}`);
   const { info } = await response.json();
   return info;
 }
@@ -115,16 +62,8 @@ export async function getNodeInfo(
 export async function getInheritedHooks(
   kind: string
 ): Promise<{ hooks: Partial<Record<NodeHookPart, string>>; error: string | null }> {
-  const response = await apiFetch("/api/processes/inherited-hooks", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response));
-  }
-
+  const response = await postJson("/api/processes/inherited-hooks", { kind });
+  await throwIfFailed(response, `status ${response.status}`);
   return response.json();
 }
 
@@ -133,15 +72,7 @@ export async function getInheritedHooks(
 export async function getNodeReference(
   kind: string
 ): Promise<{ reference: string; error: string | null }> {
-  const response = await apiFetch("/api/processes/node-reference", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response));
-  }
-
+  const response = await postJson("/api/processes/node-reference", { kind });
+  await throwIfFailed(response, `status ${response.status}`);
   return response.json();
 }

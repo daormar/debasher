@@ -1,31 +1,13 @@
 import type { InspectNodeCommand, NodeNotice } from "../models/nodeState";
 import type { Program } from "../models/program";
 import type { ResidentFifoRead, TalkMode } from "../models/residentTalk";
-import { throwIfDigestConflict } from "./digestConflict";
 import { apiFetch } from "./apiFetch";
-
-// FastAPI's default error body is `{"detail": "..."}`. Prefer that
-// message when present, otherwise fall back to a generic one.
-async function errorDetail(response: Response, fallback: string): Promise<string> {
-  try {
-    const body = await response.json();
-    if (typeof body?.detail === "string") {
-      return body.detail;
-    }
-  } catch {
-    // Not JSON: fall through to the fallback message.
-  }
-
-  return fallback;
-}
+import { postJson, readConflictDetail, readErrorDetail, throwIfFailed } from "./backendRequests";
+import { throwIfDigestConflict } from "./digestConflict";
 
 export async function listSchedulers(): Promise<string[]> {
   const response = await apiFetch("/api/execution/schedulers");
-
-  if (!response.ok) {
-    throw new Error(`Failed to list schedulers (${response.status})`);
-  }
-
+  await throwIfFailed(response, `Failed to list schedulers (${response.status})`);
   const { schedulers } = await response.json();
   return schedulers;
 }
@@ -62,6 +44,10 @@ export class LaunchRecordConflict extends Error {
   }
 }
 
+// The code of the conflict in the detail of the backend's answer (see
+// api/routers/execution.py).
+const LAUNCH_RECORD_CONFLICT_CODE = "launch-record";
+
 // Launches the run of a general program in the background and returns as
 // soon as it's started: it does not wait for the program to finish. Poll
 // getProgramState() to find out when it's done. The launch of a resident
@@ -74,27 +60,15 @@ export async function runProgram(
   resumeChangedProgram = false
 ): Promise<RunProgramResult> {
   const query = resumeChangedProgram ? "?resumeChangedProgram=true" : "";
-  const response = await apiFetch(`/api/execution/run${query}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
+  const response = await postJson(`/api/execution/run${query}`, program);
 
-  if (response.status === 409) {
-    const body = await response.clone().json().catch(() => null);
-    if (body?.detail?.code === "launch-record") {
-      throw new LaunchRecordConflict(Boolean(body.detail.hasLaunchRecord));
-    }
+  const conflict = await readConflictDetail(response, LAUNCH_RECORD_CONFLICT_CODE);
+  if (conflict !== null) {
+    throw new LaunchRecordConflict(Boolean(conflict.hasLaunchRecord));
   }
 
   await throwIfDigestConflict(response);
-
-  if (!response.ok) {
-    throw new Error(
-      await errorDetail(response, `Failed to run program (${response.status})`)
-    );
-  }
-
+  await throwIfFailed(response, `Failed to run program (${response.status})`);
   const { started, exitCode, output, digest } = await response.json();
   return { started, exitCode: exitCode ?? null, output: output ?? null, digest: digest ?? null };
 }
@@ -111,16 +85,8 @@ export interface LaunchCheckResult {
 }
 
 export async function checkLaunch(program: Program): Promise<LaunchCheckResult> {
-  const response = await apiFetch("/api/execution/launch-check", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to check the launch (${response.status})`));
-  }
-
+  const response = await postJson("/api/execution/launch-check", program);
+  await throwIfFailed(response, `Failed to check the launch (${response.status})`);
   return response.json();
 }
 
@@ -148,40 +114,30 @@ export interface TestRun {
 // "Run tests": the business tests of the program, in its home directory,
 // after saving it. Refused while there is a run in progress.
 export async function runTests(program: Program): Promise<TestRun> {
-  const response = await apiFetch("/api/execution/run-tests", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
+  const response = await postJson("/api/execution/run-tests", program);
   await throwIfDigestConflict(response);
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to run the tests (${response.status})`));
-  }
-
+  await throwIfFailed(response, `Failed to run the tests (${response.status})`);
   const { outcome, output, digest } = await response.json();
   return { outcome, output, digest };
+}
+
+// Takes the path of a request that saves the program before debasher_exec
+// runs, the program and what failed, for the message of an error; returns what
+// the request answers. Throws a DigestConflict when someone else saved the
+// program since it was loaded.
+async function postForSavedOutput(path: string, program: Program, failure: string): Promise<SavedOutput> {
+  const response = await postJson(path, program);
+  await throwIfDigestConflict(response);
+  await throwIfFailed(response, `${failure} (${response.status})`);
+  const { output, digest } = await response.json();
+  return { output, digest };
 }
 
 // "Validate program" (debasher_exec --validate): everything but launching
 // the processes, and, with the built-in scheduler, the resources of each
 // process against its limits.
 export async function validateProgram(program: Program): Promise<SavedOutput> {
-  const response = await apiFetch("/api/execution/validate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  await throwIfDigestConflict(response);
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to validate the program (${response.status})`));
-  }
-
-  const { output, digest } = await response.json();
-  return { output, digest };
+  return postForSavedOutput("/api/execution/validate", program, "Failed to validate the program");
 }
 
 export type ProgramState = "finished" | "in-progress" | "unfinished";
@@ -196,16 +152,8 @@ export interface ProgramStatusResult {
 // state and the debasher_status output from one call, to show the
 // latter alongside an "unfinished" run-finished notice.
 export async function fetchProgramStatus(program: Program): Promise<ProgramStatusResult> {
-  const response = await apiFetch("/api/execution/status", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to get program status (${response.status})`);
-  }
-
+  const response = await postJson("/api/execution/status", program);
+  await throwIfFailed(response, `Failed to get program status (${response.status})`);
   return response.json();
 }
 
@@ -245,16 +193,8 @@ export interface ProcessStatusesResult {
 // and ProcessNode's use of it, and to derive the run phase of a resident
 // program.
 export async function getProcessStatuses(program: Program): Promise<ProcessStatusesResult> {
-  const response = await apiFetch("/api/execution/process-statuses", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to get process statuses (${response.status})`);
-  }
-
+  const response = await postJson("/api/execution/process-statuses", program);
+  await throwIfFailed(response, `Failed to get process statuses (${response.status})`);
   const { statuses, runInProgress, hasProgramState, output, notices } = await response.json();
   return {
     statuses,
@@ -273,16 +213,8 @@ async function fetchProcessOutput(
   fallback: string,
   extra: Record<string, unknown> = {}
 ): Promise<string> {
-  const response = await apiFetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName, taskIndex, ...extra }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, fallback));
-  }
-
+  const response = await postJson(endpoint, { program, processName, taskIndex, ...extra });
+  await throwIfFailed(response, fallback);
   const { output } = await response.json();
   return output;
 }
@@ -372,14 +304,10 @@ export async function writeFifo(
   fifoName: string,
   text: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const response = await apiFetch("/api/execution/fifo-write", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName, fifoName, text }),
-  });
+  const response = await postJson("/api/execution/fifo-write", { program, processName, fifoName, text });
 
   if (!response.ok) {
-    return { ok: false, error: await errorDetail(response, `Failed to write to ${fifoName}.`) };
+    return { ok: false, error: await readErrorDetail(response, `Failed to write to ${fifoName}.`) };
   }
 
   return response.json();
@@ -398,15 +326,10 @@ export async function readFifo(
   fifoName: string,
   signal?: AbortSignal
 ): Promise<{ line?: string; timedOut?: boolean; error?: string }> {
-  const response = await apiFetch("/api/execution/fifo-read", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName, fifoName }),
-    signal,
-  });
+  const response = await postJson("/api/execution/fifo-read", { program, processName, fifoName }, signal);
 
   if (!response.ok) {
-    return { error: await errorDetail(response, `Failed to read from ${fifoName}.`) };
+    return { error: await readErrorDetail(response, `Failed to read from ${fifoName}.`) };
   }
 
   return response.json();
@@ -423,14 +346,10 @@ export async function writeResidentFifo(
   text: string,
   mode: TalkMode
 ): Promise<{ ok: boolean; error?: string }> {
-  const response = await apiFetch("/api/execution/resident-fifo-write", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName, fifoName, text, mode }),
-  });
+  const response = await postJson("/api/execution/resident-fifo-write", { program, processName, fifoName, text, mode });
 
   if (!response.ok) {
-    return { ok: false, error: await errorDetail(response, `Failed to write to ${fifoName}.`) };
+    return { ok: false, error: await readErrorDetail(response, `Failed to write to ${fifoName}.`) };
   }
 
   return response.json();
@@ -445,14 +364,10 @@ export async function readResidentFifo(
   processName: string,
   fifoName: string
 ): Promise<ResidentFifoRead> {
-  const response = await apiFetch("/api/execution/resident-fifo-read", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName, fifoName }),
-  });
+  const response = await postJson("/api/execution/resident-fifo-read", { program, processName, fifoName });
 
   if (!response.ok) {
-    return { error: await errorDetail(response, `Failed to read from ${fifoName}.`) };
+    return { error: await readErrorDetail(response, `Failed to read from ${fifoName}.`) };
   }
 
   return response.json();
@@ -467,18 +382,8 @@ export async function getProcessResolvedOptions(
   processName: string,
   taskIndex?: number
 ): Promise<Record<string, string>> {
-  const response = await apiFetch("/api/execution/process-resolved-options", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName, taskIndex }),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      await errorDetail(response, `Failed to get resolved options for ${processName}.`)
-    );
-  }
-
+  const response = await postJson("/api/execution/process-resolved-options", { program, processName, taskIndex });
+  await throwIfFailed(response, `Failed to get resolved options for ${processName}.`);
   const { values } = await response.json();
   return values;
 }
@@ -494,34 +399,16 @@ export async function inspectNode<T>(
   taskIndex: number | undefined,
   command: InspectNodeCommand
 ): Promise<{ result: T | null; error: string | null }> {
-  const response = await apiFetch("/api/execution/inspect-node", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName, taskIndex, ...command }),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      await errorDetail(response, `Failed to inspect node ${processName}.`)
-    );
-  }
-
+  const response = await postJson("/api/execution/inspect-node", { program, processName, taskIndex, ...command });
+  await throwIfFailed(response, `Failed to inspect node ${processName}.`);
   return response.json();
 }
 
 // What debasher_status says of the run directory of a batch run of a
 // launcher node that is a whole general program, for "Show batch runs".
 export async function getBatchRunStatus(program: Program, runDir: string): Promise<string> {
-  const response = await apiFetch("/api/execution/batch-run-status", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, runDir }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to get the status of ${runDir}.`));
-  }
-
+  const response = await postJson("/api/execution/batch-run-status", { program, runDir });
+  await throwIfFailed(response, `Failed to get the status of ${runDir}.`);
   const { output } = await response.json();
   return output;
 }
@@ -536,16 +423,8 @@ export type PathInspection =
 // content, or a directory's listing) for the "Show inputs and
 // outputs" modal's per-option "View" button.
 export async function inspectPath(path: string): Promise<PathInspection> {
-  const response = await apiFetch("/api/execution/inspect-path", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to inspect ${path}.`));
-  }
-
+  const response = await postJson("/api/execution/inspect-path", { path });
+  await throwIfFailed(response, `Failed to inspect ${path}.`);
   return response.json();
 }
 
@@ -572,37 +451,14 @@ export async function getProcessTasks(
   program: Program,
   processName: string
 ): Promise<number[]> {
-  const response = await apiFetch("/api/execution/process-tasks", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName }),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      await errorDetail(response, `Failed to list tasks for ${processName}.`)
-    );
-  }
-
+  const response = await postJson("/api/execution/process-tasks", { program, processName });
+  await throwIfFailed(response, `Failed to list tasks for ${processName}.`);
   const { taskIndices } = await response.json();
   return taskIndices;
 }
 
 export async function checkProgramOptions(program: Program): Promise<SavedOutput> {
-  const response = await apiFetch("/api/execution/check-program-options", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  await throwIfDigestConflict(response);
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to check program options (${response.status})`));
-  }
-
-  const { output, digest } = await response.json();
-  return { output, digest };
+  return postForSavedOutput("/api/execution/check-program-options", program, "Failed to check program options");
 }
 
 // Deletes everything inside program.outputDir. Resolves to false
@@ -610,18 +466,8 @@ export async function checkProgramOptions(program: Program): Promise<SavedOutput
 // no-op (e.g. outputDir is blank, or holds the home directory), so the
 // caller can tell the user that nothing was deleted.
 export async function resetOutputDir(program: Program): Promise<boolean> {
-  const response = await apiFetch("/api/execution/reset-output-dir", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      await errorDetail(response, `Failed to reset output directory (${response.status})`)
-    );
-  }
-
+  const response = await postJson("/api/execution/reset-output-dir", program);
+  await throwIfFailed(response, `Failed to reset output directory (${response.status})`);
   const { cleared } = await response.json();
   return cleared;
 }
@@ -638,21 +484,10 @@ export async function resetProgramState(
   program: Program,
   deleteState: boolean
 ): Promise<ResetProgramStateResult> {
-  const response = await apiFetch("/api/execution/reset-program-state", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, delete: deleteState }),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      await errorDetail(response, `Failed to reset the program state (${response.status})`)
-    );
-  }
-
+  const response = await postJson("/api/execution/reset-program-state", { program, delete: deleteState });
+  await throwIfFailed(response, `Failed to reset the program state (${response.status})`);
   return response.json();
 }
-
 
 export interface StopResult {
   output: string;
@@ -660,16 +495,8 @@ export interface StopResult {
 }
 
 async function postStop(endpoint: string, program: Program, fallback: string): Promise<StopResult> {
-  const response = await apiFetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `${fallback} (${response.status})`));
-  }
-
+  const response = await postJson(endpoint, program);
+  await throwIfFailed(response, `${fallback} (${response.status})`);
   const { output, exitCode } = await response.json();
   return { output, exitCode: exitCode ?? null };
 }
@@ -701,16 +528,8 @@ async function postNodeAction(
   processName: string,
   fallback: string
 ): Promise<RelaunchResult> {
-  const response = await apiFetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `${fallback} (${response.status})`));
-  }
-
+  const response = await postJson(endpoint, { program, processName });
+  await throwIfFailed(response, `${fallback} (${response.status})`);
   const { output, exitCode, relaunched } = await response.json();
   return { output, exitCode, relaunched: relaunched ?? [] };
 }
@@ -741,16 +560,8 @@ export interface SnapshotResult {
 // "Take snapshot" (debasher_snapshot_resident): starts one round and
 // resolves once it has closed at every node, or its timeout has passed.
 export async function takeSnapshot(program: Program): Promise<SnapshotResult> {
-  const response = await apiFetch("/api/execution/snapshot", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to take a snapshot (${response.status})`));
-  }
-
+  const response = await postJson("/api/execution/snapshot", program);
+  await throwIfFailed(response, `Failed to take a snapshot (${response.status})`);
   const { output, exitCode, epoch, pendingNodes } = await response.json();
   return { output, exitCode, epoch: epoch ?? null, pendingNodes: pendingNodes ?? [] };
 }
@@ -758,16 +569,8 @@ export async function takeSnapshot(program: Program): Promise<SnapshotResult> {
 // Whether the Supervisor of the live program was launched with
 // -no-hold-fifos, as the options it was given say.
 export async function launchedWithNoHoldFifos(program: Program): Promise<boolean> {
-  const response = await apiFetch("/api/execution/launched-with-no-hold-fifos", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(program),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to read the launch options (${response.status})`);
-  }
-
+  const response = await postJson("/api/execution/launched-with-no-hold-fifos", program);
+  await throwIfFailed(response, `Failed to read the launch options (${response.status})`);
   const { launchedWithNoHoldFifos } = await response.json();
   return launchedWithNoHoldFifos;
 }
@@ -775,16 +578,8 @@ export async function launchedWithNoHoldFifos(program: Program): Promise<boolean
 // Stop a single process (the canvas's right-click "Stop process"
 // action), see api/routers/execution.py's /stop-process.
 export async function stopProcess(program: Program, processName: string): Promise<string> {
-  const response = await apiFetch("/api/execution/stop-process", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program, processName }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, `Failed to stop process ${processName}.`));
-  }
-
+  const response = await postJson("/api/execution/stop-process", { program, processName });
+  await throwIfFailed(response, `Failed to stop process ${processName}.`);
   const { output } = await response.json();
   return output;
 }

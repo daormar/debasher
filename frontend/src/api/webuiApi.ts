@@ -1,4 +1,5 @@
 import { apiFetch, clearTokenRefused } from "./apiFetch";
+import { throwIfFailed } from "./backendRequests";
 
 // What the web UI offers that depends on where the backend runs.
 export interface WebuiInfo {
@@ -35,11 +36,7 @@ export const DEFAULT_WEBUI_INFO: WebuiInfo = {
 
 export async function getWebuiInfo(): Promise<WebuiInfo> {
   const response = await apiFetch("/api/webui/info");
-
-  if (!response.ok) {
-    throw new Error(`Failed to get what the web UI offers (${response.status})`);
-  }
-
+  await throwIfFailed(response, `Failed to get what the web UI offers (${response.status})`);
   return response.json();
 }
 

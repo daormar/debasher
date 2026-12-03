@@ -1,3 +1,5 @@
+import { readConflictDetail } from "./backendRequests";
+
 // A save of a user file was refused because the file holds another file
 // version than the one the save names: someone else wrote the file since it
 // was read (see "Reserved names and user files" in doc/design_doc_webui.md).
@@ -20,11 +22,8 @@ const FILE_VERSION_CONFLICT_CODE = "file-version";
 // when the file is gone), when the answer is the conflict (409) of a write
 // refused for the file version.
 export async function throwIfFileVersionConflict(response: Response): Promise<void> {
-  if (response.status !== 409) {
-    return;
-  }
-  const body = await response.clone().json().catch(() => null);
-  if (body?.detail?.code === FILE_VERSION_CONFLICT_CODE) {
-    throw new FileVersionConflict(String(body.detail.message), body.detail.version ?? null);
+  const conflict = await readConflictDetail(response, FILE_VERSION_CONFLICT_CODE);
+  if (conflict !== null) {
+    throw new FileVersionConflict(String(conflict.message), conflict.version as string | null);
   }
 }

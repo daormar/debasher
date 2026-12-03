@@ -1,33 +1,8 @@
 import type { Durability, Program, ProgramType } from "../models/program";
 import { DEFAULT_SCHEDULER } from "../models/program";
 import { layoutProcesses } from "../models/programLayout";
+import { postJson, readErrorDetail } from "../api/backendRequests";
 import { throwIfDigestConflict } from "../api/digestConflict";
-import { apiFetch } from "../api/apiFetch";
-
-// ---------------------------------------------------------------
-// FAKE IMPLEMENTATION: replace the body of each function below
-// with real `fetch` calls to your backend when it's ready. The
-// function signatures (name, params, return type) are the actual
-// contract the rest of the app depends on: as long as they stay
-// the same, nothing outside this file needs to change.
-// ---------------------------------------------------------------
-
-// FastAPI's default error body is `{"detail": "..."}`. Prefer that
-// message when present, otherwise fall back to the raw response body.
-async function errorMessage(response: Response): Promise<string> {
-  const body = await response.text();
-
-  try {
-    const parsed = JSON.parse(body);
-    if (typeof parsed?.detail === "string") {
-      return parsed.detail;
-    }
-  } catch {
-    // Not JSON: fall through and use the raw body.
-  }
-
-  return body;
-}
 
 // Takes a program and the directory to save it into; saves it there and
 // returns the digest of the artifact written. Throws a DigestConflict when
@@ -36,16 +11,12 @@ export async function saveProgram(
   program: Program,
   homeDir: string
 ): Promise<{ digest: string }> {
-  const response = await apiFetch("/api/programs/save", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir, program }),
-  });
+  const response = await postJson("/api/programs/save", { homeDir, program });
 
   await throwIfDigestConflict(response);
 
   if (!response.ok) {
-    throw new Error(`Failed to save program: ${await errorMessage(response)}`);
+    throw new Error(`Failed to save program: ${await readErrorDetail(response)}`);
   }
 
   const { digest } = await response.json();
@@ -55,14 +26,10 @@ export async function saveProgram(
 // The digest of the artifact in `homeDir`, null when there is
 // none, without loading the program.
 export async function getProgramDigest(homeDir: string): Promise<string | null> {
-  const response = await apiFetch("/api/programs/digest", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir }),
-  });
+  const response = await postJson("/api/programs/digest", { homeDir });
 
   if (!response.ok) {
-    throw new Error(`Failed to read the digest of the program: ${await errorMessage(response)}`);
+    throw new Error(`Failed to read the digest of the program: ${await readErrorDetail(response)}`);
   }
 
   const { digest } = await response.json();
@@ -74,18 +41,14 @@ export async function getProgramDigest(homeDir: string): Promise<string | null> 
 export class NoSavedProgram extends Error {}
 
 export async function loadProgram(homeDir: string): Promise<Program> {
-  const response = await apiFetch("/api/programs/load", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ homeDir }),
-  });
+  const response = await postJson("/api/programs/load", { homeDir });
 
   if (response.status === 404) {
-    throw new NoSavedProgram(`Failed to load program: ${await errorMessage(response)}`);
+    throw new NoSavedProgram(`Failed to load program: ${await readErrorDetail(response)}`);
   }
 
   if (!response.ok) {
-    throw new Error(`Failed to load program: ${await errorMessage(response)}`);
+    throw new Error(`Failed to load program: ${await readErrorDetail(response)}`);
   }
 
   return response.json();
@@ -98,14 +61,10 @@ export async function importProgram(
   scriptPath: string,
   debasherModDir: string
 ): Promise<Program> {
-  const response = await apiFetch("/api/programs/import", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ scriptPath, debasherModDir }),
-  });
+  const response = await postJson("/api/programs/import", { scriptPath, debasherModDir });
 
   if (!response.ok) {
-    throw new Error(`Failed to import program: ${await errorMessage(response)}`);
+    throw new Error(`Failed to import program: ${await readErrorDetail(response)}`);
   }
 
   return layoutProcesses(await response.json());
@@ -117,14 +76,10 @@ export async function importProgram(
 export async function getReachableSharedDirs(
   program: Program
 ): Promise<string[]> {
-  const response = await apiFetch("/api/programs/reachable-shared-dirs", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program }),
-  });
+  const response = await postJson("/api/programs/reachable-shared-dirs", { program });
 
   if (!response.ok) {
-    throw new Error(`Failed to get the shared directories: ${await errorMessage(response)}`);
+    throw new Error(`Failed to get the shared directories: ${await readErrorDetail(response)}`);
   }
 
   const { sharedDirs } = await response.json();
@@ -134,14 +89,10 @@ export async function getReachableSharedDirs(
 export async function getAllEnvVars(
   program: Program
 ): Promise<Record<string, string>> {
-  const response = await apiFetch("/api/programs/all-envvars", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ program }),
-  });
+  const response = await postJson("/api/programs/all-envvars", { program });
 
   if (!response.ok) {
-    throw new Error(`Failed to get all env vars: ${await errorMessage(response)}`);
+    throw new Error(`Failed to get all env vars: ${await readErrorDetail(response)}`);
   }
 
   const { envVars } = await response.json();

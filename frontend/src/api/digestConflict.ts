@@ -1,3 +1,5 @@
+import { readConflictDetail } from "./backendRequests";
+
 // A request that writes the program was refused because the artifact in
 // the home directory holds another digest than the one the program names:
 // someone else wrote the program since it was loaded (see "The digest of the
@@ -19,11 +21,8 @@ const DIGEST_CONFLICT_CODE = "digest";
 // DigestConflict, with the message and the digest on disk, when the answer
 // is the conflict (409) of a write refused for the digest.
 export async function throwIfDigestConflict(response: Response): Promise<void> {
-  if (response.status !== 409) {
-    return;
-  }
-  const body = await response.clone().json().catch(() => null);
-  if (body?.detail?.code === DIGEST_CONFLICT_CODE) {
-    throw new DigestConflict(String(body.detail.message), String(body.detail.digest));
+  const conflict = await readConflictDetail(response, DIGEST_CONFLICT_CODE);
+  if (conflict !== null) {
+    throw new DigestConflict(String(conflict.message), String(conflict.digest));
   }
 }

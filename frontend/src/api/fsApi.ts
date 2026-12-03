@@ -1,19 +1,4 @@
-import { apiFetch } from "./apiFetch";
-
-// FastAPI's default error body is `{"detail": "..."}`. Prefer that
-// message when present, otherwise fall back to a generic one.
-async function errorDetail(response: Response, fallback: string): Promise<string> {
-  try {
-    const body = await response.json();
-    if (typeof body?.detail === "string") {
-      return body.detail;
-    }
-  } catch {
-    // Not JSON, fall through to the fallback message.
-  }
-
-  return fallback;
-}
+import { postJson, throwIfFailed } from "./backendRequests";
 
 export interface FsEntry {
   name: string;
@@ -42,19 +27,11 @@ export async function listDirs(
   path: string,
   options: ListDirsOptions = {}
 ): Promise<ListDirsResult> {
-  const response = await apiFetch("/api/fs/list-dirs", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      path,
-      includeFiles: options.includeFiles ?? false,
-      extensions: options.extensions ?? null,
-    }),
+  const response = await postJson("/api/fs/list-dirs", {
+    path,
+    includeFiles: options.includeFiles ?? false,
+    extensions: options.extensions ?? null,
   });
-
-  if (!response.ok) {
-    throw new Error(await errorDetail(response, "Failed to list directories."));
-  }
-
+  await throwIfFailed(response, "Failed to list directories.");
   return response.json();
 }

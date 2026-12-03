@@ -1,4 +1,4 @@
-import { apiFetch } from "./apiFetch";
+import { postJson } from "./backendRequests";
 import type { ClaudeConversation } from "../models/claudeCommand";
 
 // A session of Claude Code in the page (see "Opening a session in the page"
@@ -21,11 +21,7 @@ export type SessionAnswer =
   | { status: number; detail: string };
 
 export async function requestClaudeSession(request: SessionRequest): Promise<SessionAnswer> {
-  const response = await apiFetch("/api/claude/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-  });
+  const response = await postJson("/api/claude/session", request);
 
   const body = await response.json().catch(() => null);
   if (response.ok) {
