@@ -220,6 +220,25 @@ def test_two_loads_of_the_same_topology_give_the_same_ids():
     assert first.id == program.id  # an example program is loaded from its topology file, with the same ids
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        " a blank first " + "word " * 12 + "end",
+        "\ta tab first " + "word " * 12 + "end",
+        "two  blanks inside, and one at the end " + "word " * 12,
+        "# a comment? " + "word " * 12 + "end",
+        "several lines\n  " + "word " * 12 + "\n\n and a blank",
+        " " * 70,
+    ],
+)
+def test_a_text_comes_back_as_it_was(text):
+    program = _program("prg", [_process("p", description=text)], description=text)
+
+    back = _round_trip(program)
+
+    assert (back.description, back.processes[0].description) == (text, text)
+
+
 def test_a_group_and_the_sequential_processes_survive_the_round_trip():
     # No example program has either
     group = GroupSource(programName="other", groupId="g1", groupSize=2, sourceDir="/progs/other")
@@ -799,6 +818,15 @@ def test_a_file_that_the_editor_writes_outside_the_home_directory_is_refused(tmp
     setattr(process.files, field, path)
 
     with pytest.raises(ValueError, match='of process "work" is written at .*, which is not a relative path inside'):
+        persistence.save(str(tmp_path / "home"), _program("prg", [process]))
+    assert not (tmp_path / "home").exists()
+
+
+@pytest.mark.parametrize("path", ["./tool", "tool.txt"])
+def test_a_script_that_loading_would_refuse_is_not_saved(tmp_path, path):
+    process = _process("tool", code="", additionalSpecs=AdditionalSpecs(force=False, externalAlias=path))
+
+    with pytest.raises(ValueError, match='process "tool": the extension of .* says no language'):
         persistence.save(str(tmp_path / "home"), _program("prg", [process]))
     assert not (tmp_path / "home").exists()
 

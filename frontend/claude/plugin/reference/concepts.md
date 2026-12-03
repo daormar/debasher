@@ -196,7 +196,8 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   extension: a save writes a process whose language changed under a file of
   the new extension, `program.yaml` gives `language` only as `bash`, for a
   Bash process file whose extension says no language, and a load refuses a
-  `language` that contradicts the extension, or a script without one.
+  `language` that contradicts the extension, or a script without one (a save
+  refuses that script too).
 - **Code.** In Bash, the whole function `name() { ... }`, called with the option
   list of its task: read a value with
   `local x=$(debasher::read_opt_value_from_func_args "-label" "$@")`, a flag

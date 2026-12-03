@@ -1939,6 +1939,8 @@ it writes anything:
   directory, where the save would write over whatever is there (checked by
   `_check_paths` of `api/persistence.py` on the text of the path, with no
   symbolic link resolved);
+- a script whose extension says no language, which loading would refuse, and the
+  engine too (checked by `make_artifact`);
 - a process file, a tasks file, a method file or a script at the path of the
   generated script or of the topology file, or at a reserved name (see
   "Reserved names and user files"), which the save or the engine would write

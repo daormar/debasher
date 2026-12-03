@@ -330,7 +330,10 @@ def _represent_text(dumper: yaml.SafeDumper, text: str):
     literal block for a text of several lines, a folded one for a long
     text, else a string that the dumper quotes when YAML would read it as
     something else."""
-    style = "|" if "\n" in text else ">" if len(text) > 60 else None
+    # YAML does not fold a line that starts with a blank: read again, the
+    # text would have a newline more
+    folded = len(text) > 60 and not text[0].isspace()
+    style = "|" if "\n" in text else ">" if folded else None
     return dumper.represent_scalar("tag:yaml.org,2002:str", text, style=style)
 
 
@@ -580,12 +583,15 @@ def _make_code_keys(artifact: Artifact, program_name: str, process) -> dict:
     """Takes the artifact being built, the program name and a process or a
     sequential process; returns the keys that say where its code is
     (`code`, `script` or `alias`), and adds the text of its process file
-    to the artifact when the editor writes it."""
+    to the artifact when the editor writes it. Raises TopologyError for a
+    script whose extension says no language, which loading refuses."""
     specs = process.additionalSpecs
     if specs.alias:
         return {"alias": specs.alias, "alias_opt_map": _build_alias_opt_map_dict(specs.aliasOptMap)}
     if specs.externalAlias:
-        # The extension of a script says its language, which loading reads
+        # The extension of a script says its language, which loading reads;
+        # refused here, so that no program is saved that cannot be opened
+        _get_file_language(specs.externalAlias, None, f'process "{process.name}"', script=True)
         return {"script": specs.externalAlias, "alias_opt_map": _build_alias_opt_map_dict(specs.aliasOptMap)}
     if getattr(process, "nodeKind", None) == "Supervisor":
         return {}
