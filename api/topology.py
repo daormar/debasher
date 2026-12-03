@@ -11,14 +11,15 @@ This module has three parts:
   (`get_json_schema`). It is not the program model of `models.py`: it has no
   ids, names processes by name and options by label, and keeps the
   connections on the inputs that read them.
-- Reading and writing the file (`loads`, `dumps`): YAML, with every scalar
-  read as a string, since the values of the file are Bash words and names,
-  and with a duplicate name or label refused.
+- Reading and writing the text of the file (`parse_topology_text`,
+  `format_topology_text`): YAML, with every scalar read as a string, since
+  the values of the file are Bash words and names, and with a duplicate
+  name or label refused.
 - The conversion between the program model and the artifact in both
-  directions: `split` takes the program model apart into the topology and
-  the text of every file it names, and `join` builds the program model
-  from a topology and the text of its files, with ids derived from the
-  names, so that two loads of the same program give the same ids.
+  directions: `make_artifact` takes the program model apart into the
+  topology and the text of every file it names, and `make_program` builds
+  the program model from an artifact, with ids derived from the names, so
+  that two loads of the same program give the same ids.
 
 Nothing here touches the disk: persistence.py reads and writes the files.
 """
@@ -358,7 +359,7 @@ def _format_validation_message(error: ValidationError) -> str:
     return "; ".join(problems)
 
 
-def loads(text: str) -> Topology:
+def parse_topology_text(text: str) -> Topology:
     """Takes the text of a topology file; returns its topology. Raises
     TopologyError for what cannot be read (see the class)."""
     try:
@@ -367,6 +368,8 @@ def loads(text: str) -> Topology:
         raise TopologyError(f"not a topology file: {error}") from error
     if not isinstance(data, dict):
         raise TopologyError("not a topology file: it does not hold a mapping")
+    # Before the schema, so that a newer file says that it is newer, in place
+    # of naming keys that this version does not know
     version = data.get("schema_version")
     try:
         version = int(version)
@@ -380,6 +383,8 @@ def loads(text: str) -> Topology:
     if version < 1:
         raise TopologyError(f"schema version {version} is not a version of the topology file")
     try:
+        # The Topology built from the data, its types converted and its
+        # defaults filled
         return Topology.model_validate(data)
     except ValidationError as error:
         raise TopologyError(f"the topology file does not fit its schema: {_format_validation_message(error)}") from error
@@ -401,7 +406,7 @@ def _prepare_for_dump(data):
     return data
 
 
-def dumps(topology: Topology) -> str:
+def format_topology_text(topology: Topology) -> str:
     """Takes a topology; returns the text of its topology file: its schema
     named on the first line, then the keys that do not hold their default,
     the processes and their options in their order."""
@@ -532,9 +537,9 @@ def is_outside_home(path: str) -> bool:
 
 def write_code_files(program: Program, directory: str | Path) -> None:
     """Takes a program and a directory; writes there the process files,
-    tasks files and method files of its artifact (see split), at their
+    tasks files and method files of its artifact (see make_artifact), at their
     paths, skipping a path that leaves the directory. Returns nothing."""
-    for path, text in split(program).files.items():
+    for path, text in make_artifact(program).files.items():
         if is_outside_home(path):
             continue
         file_path = Path(directory) / path
@@ -550,13 +555,13 @@ def _build_alias_opt_map_list(mapping: dict[str, str]) -> list[AliasOptMapping]:
     return [AliasOptMapping(fromLabel=from_label, toLabel=to_label) for from_label, to_label in mapping.items()]
 
 
-def _split_group(group: GroupSource | None) -> TopologyGroup | None:
+def _make_topology_group(group: GroupSource | None) -> TopologyGroup | None:
     if group is None:
         return None
     return TopologyGroup(program=group.programName, id=group.groupId, size=group.groupSize, dir=group.sourceDir)
 
 
-def _join_group(group: TopologyGroup | None) -> GroupSource | None:
+def _make_program_group(group: TopologyGroup | None) -> GroupSource | None:
     if group is None:
         return None
     return GroupSource(programName=group.program, groupId=group.id, groupSize=group.size, sourceDir=group.dir)
@@ -571,7 +576,7 @@ def _get_language_key(path: str, language: str) -> dict:
     return {} if _get_extension_language(path) == language else {"language": language}
 
 
-def _split_code(artifact: Artifact, program_name: str, process) -> dict:
+def _make_code_keys(artifact: Artifact, program_name: str, process) -> dict:
     """Takes the artifact being built, the program name and a process or a
     sequential process; returns the keys that say where its code is
     (`code`, `script` or `alias`), and adds the text of its process file
@@ -595,7 +600,7 @@ def _split_code(artifact: Artifact, program_name: str, process) -> dict:
     return {"code": path, **_get_language_key(path, process.language)}
 
 
-def _split_specs(specs: ComputationalSpecs, additional: AdditionalSpecs) -> TopologySpecs:
+def _make_topology_specs(specs: ComputationalSpecs, additional: AdditionalSpecs) -> TopologySpecs:
     return TopologySpecs(
         **specs.model_dump(exclude_none=True),
         processdeps=additional.processdeps,
@@ -603,7 +608,7 @@ def _split_specs(specs: ComputationalSpecs, additional: AdditionalSpecs) -> Topo
     )
 
 
-def _split_option(option: ProgramOption, process: ProgramProcess, sources: list[str], label_edges: bool) -> TopologyOption:
+def _make_topology_option(option: ProgramOption, process: ProgramProcess, sources: list[str], label_edges: bool) -> TopologyOption:
     """Takes an option, its process, the sources it reads
     (`<process>.<label>`) and whether its connections are drawn as label
     edges; returns the option of the topology file, with None in every key
@@ -633,7 +638,7 @@ def _split_option(option: ProgramOption, process: ProgramProcess, sources: list[
     )
 
 
-def _split_process(artifact: Artifact, program: Program, process: ProgramProcess) -> TopologyProcess:
+def _make_topology_process(artifact: Artifact, program: Program, process: ProgramProcess) -> TopologyProcess:
     """Takes the artifact being built, the program and one of its
     processes; returns the process of the topology file, adding its
     process file, tasks file and method files to the artifact. Raises
@@ -651,7 +656,7 @@ def _split_process(artifact: Artifact, program: Program, process: ProgramProcess
         if edge.display == "label":
             label_edges.add(edge.targetOptionId)
 
-    keys = {"description": process.description, **_split_code(artifact, program.name, process)}
+    keys = {"description": process.description, **_make_code_keys(artifact, program.name, process)}
 
     handler = process.optionsHandler
     tasks = None
@@ -680,34 +685,34 @@ def _split_process(artifact: Artifact, program: Program, process: ProgramProcess
         methods=methods,
         conda_envs={env.name: env.file for env in process.additionalMethods.condaEnvs},
         docker_imgs=list(process.additionalMethods.dockerImgs),
-        specs=_split_specs(process.computationalSpecs, process.additionalSpecs),
-        group=_split_group(process.groupSource),
+        specs=_make_topology_specs(process.computationalSpecs, process.additionalSpecs),
+        group=_make_topology_group(process.groupSource),
         kind=process.nodeKind,
         initiator=process.initiator,
         position=TopologyPosition(x=process.position.x, y=process.position.y),
         options={
-            option.label: _split_option(option, process, sources.get(option.id, []), option.id in label_edges)
+            option.label: _make_topology_option(option, process, sources.get(option.id, []), option.id in label_edges)
             for option in process.options
         },
     )
 
 
-def _split_seq_process(artifact: Artifact, program: Program, seq_process: SeqProcess) -> TopologySeqProcess:
+def _make_topology_seq_process(artifact: Artifact, program: Program, seq_process: SeqProcess) -> TopologySeqProcess:
     """Takes the artifact being built, the program and one of its
     sequential processes; returns the sequential process of the topology
     file, adding its process file to the artifact."""
     return TopologySeqProcess(
         description=seq_process.description,
-        **_split_code(artifact, program.name, seq_process),
+        **_make_code_keys(artifact, program.name, seq_process),
         specs=TopologySeqSpecs(
             **seq_process.computationalSpecs.model_dump(exclude_none=True),
             sched=seq_process.additionalSpecs.sched,
         ),
-        group=_split_group(seq_process.groupSource),
+        group=_make_topology_group(seq_process.groupSource),
     )
 
 
-def _split_execution(options: ExecutionOptions) -> TopologyExecution:
+def _make_topology_execution(options: ExecutionOptions) -> TopologyExecution:
     return TopologyExecution(
         scheduler=options.scheduler,
         builtin_sched_cpus=options.builtinSchedCpus,
@@ -721,7 +726,7 @@ def _split_execution(options: ExecutionOptions) -> TopologyExecution:
     )
 
 
-def split(program: Program) -> Artifact:
+def make_artifact(program: Program) -> Artifact:
     """Takes a program; returns its artifact: the topology, and the text of
     every file it names that the editor writes, by path, with what writes
     each. Raises TopologyError for two texts at one path."""
@@ -737,11 +742,11 @@ def split(program: Program) -> Artifact:
         preamble=program.preamble,
         env=dict(program.envVars),
         shared_dirs=list(program.sharedDirs),
-        execution=_split_execution(program.executionOptions),
+        execution=_make_topology_execution(program.executionOptions),
         program_options=dict(program.programOptions),
-        processes={process.name: _split_process(result, program, process) for process in program.processes},
+        processes={process.name: _make_topology_process(result, program, process) for process in program.processes},
         seq_processes={
-            seq_process.name: _split_seq_process(result, program, seq_process) for seq_process in program.seqProcesses
+            seq_process.name: _make_topology_seq_process(result, program, seq_process) for seq_process in program.seqProcesses
         },
     )
     return result
@@ -796,7 +801,7 @@ def _get_file_language(path: str, language: str | None, what: str, script: bool)
     return language
 
 
-def _join_code(files: Mapping[str, str], process_name: str, topology_process, is_node: bool) -> tuple[dict, dict]:
+def _read_code_fields(files: Mapping[str, str], process_name: str, topology_process, is_node: bool) -> tuple[dict, dict]:
     """Takes the texts of the files of an artifact, the name of a process,
     the process or sequential process of the topology file and whether it
     is a node; returns the fields of the program model that hold its code
@@ -845,7 +850,7 @@ def _join_code(files: Mapping[str, str], process_name: str, topology_process, is
     return fields, specs
 
 
-def _join_option(program_name: str, process_name: str, label: str, option: TopologyOption, labels: set[str]) -> ProgramOption:
+def _make_program_option(program_name: str, process_name: str, label: str, option: TopologyOption, labels: set[str]) -> ProgramOption:
     """Takes the program and process names, the label and the option of
     the topology file, and the labels of its process; returns the option of
     the program model, with its id and its direction from the label.
@@ -879,28 +884,36 @@ def _join_option(program_name: str, process_name: str, label: str, option: Topol
     )
 
 
-def _join_edges(topology: Topology) -> list[ProgramEdge]:
-    """Takes a topology; returns the edges of the program model, one per
-    source named by the `from` of an input, with their ids from the names.
+def _parse_source(topology: Topology, source: str, where: str) -> tuple[str, str]:
+    """Takes a topology, a source of the `from` of an input and what names
+    the input; returns the process and the label that the source names.
     Raises TopologyError for a source that is not `<process>.<label>` or
     that names no process or no option."""
+    match = _SOURCE_RE.match(source)
+    if not match:
+        raise TopologyError(f'{where}: "{source}" is not a source, "<process>.<label>"')
+    process_name, label = match.group("process"), match.group("label")
+    process = topology.processes.get(process_name)
+    if process is None:
+        raise TopologyError(f'{where}: reads from "{process_name}", which is no process of the program')
+    if label not in process.options:
+        raise TopologyError(f'{where}: reads {label} of "{process_name}", which has no such option')
+    return process_name, label
+
+
+def _build_edges_from_inputs(topology: Topology) -> list[ProgramEdge]:
+    """Takes a topology; returns the edges of the program model, one per
+    source named by the `from` of an input, with their ids from the names.
+    Raises TopologyError for a source that _parse_source refuses."""
     edges = []
     for target_name, process in topology.processes.items():
         for target_label, option in process.options.items():
             sources = option.from_
             if sources is None:
                 continue
+            where = f'process "{target_name}", option {target_label}'
             for source in [sources] if isinstance(sources, str) else sources:
-                where = f'process "{target_name}", option {target_label}'
-                match = _SOURCE_RE.match(source)
-                if not match:
-                    raise TopologyError(f'{where}: "{source}" is not a source, "<process>.<label>"')
-                source_name, source_label = match.group("process"), match.group("label")
-                source_process = topology.processes.get(source_name)
-                if source_process is None:
-                    raise TopologyError(f'{where}: reads from "{source_name}", which is no process of the program')
-                if source_label not in source_process.options:
-                    raise TopologyError(f'{where}: reads {source_label} of "{source_name}", which has no such option')
+                source_name, source_label = _parse_source(topology, source, where)
                 edges.append(
                     ProgramEdge(
                         id=get_element_id(topology.name, "edge", source_name, source_label, target_name, target_label),
@@ -914,7 +927,7 @@ def _join_edges(topology: Topology) -> list[ProgramEdge]:
     return edges
 
 
-def _join_process(topology: Topology, files: Mapping[str, str], name: str, process: TopologyProcess) -> ProgramProcess:
+def _make_program_process(topology: Topology, files: Mapping[str, str], name: str, process: TopologyProcess) -> ProgramProcess:
     """Takes the topology, the text of the files it names, and the name and
     the process of the topology file; returns the process of the program
     model, its code read from its files. Raises TopologyError for a file
@@ -922,7 +935,7 @@ def _join_process(topology: Topology, files: Mapping[str, str], name: str, proce
     do not go together, or an environment given both as data and as a
     method file."""
     what = f'process "{name}"'
-    fields, specs = _join_code(files, name, process, process.kind is not None and process.kind != "Supervisor")
+    fields, specs = _read_code_fields(files, name, process, process.kind is not None and process.kind != "Supervisor")
     if process.kind == "Supervisor":
         fields |= {"language": "python", "code": ""}
 
@@ -966,36 +979,36 @@ def _join_process(topology: Topology, files: Mapping[str, str], name: str, proce
         name=name,
         description=process.description,
         position=Position(x=process.position.x, y=process.position.y) if process.position else Position(x=0, y=0),
-        options=[_join_option(topology.name, name, label, option, labels) for label, option in process.options.items()],
+        options=[_make_program_option(topology.name, name, label, option, labels) for label, option in process.options.items()],
         optionsHandler=handler,
         computationalSpecs=ComputationalSpecs(**spec_fields),
         additionalSpecs=AdditionalSpecs(force=process.specs.force, processdeps=process.specs.processdeps, **specs),
         additionalMethods=methods,
-        groupSource=_join_group(process.group),
+        groupSource=_make_program_group(process.group),
         nodeKind=process.kind,
         initiator=process.initiator,
         **fields,
     )
 
 
-def _join_seq_process(topology: Topology, files: Mapping[str, str], name: str, seq_process: TopologySeqProcess) -> SeqProcess:
+def _make_program_seq_process(topology: Topology, files: Mapping[str, str], name: str, seq_process: TopologySeqProcess) -> SeqProcess:
     """Takes the topology, the text of the files it names, and the name and
     the sequential process of the topology file; returns the sequential
-    process of the program model. Raises TopologyError as _join_code
+    process of the program model. Raises TopologyError as _read_code_fields
     does."""
-    fields, specs = _join_code(files, name, seq_process, False)
+    fields, specs = _read_code_fields(files, name, seq_process, False)
     return SeqProcess(
         id=get_element_id(topology.name, name),
         name=name,
         description=seq_process.description,
         computationalSpecs=SeqComputationalSpecs(**seq_process.specs.model_dump(exclude={"sched"})),
         additionalSpecs=SeqAdditionalSpecs(sched=seq_process.specs.sched, **specs),
-        groupSource=_join_group(seq_process.group),
+        groupSource=_make_program_group(seq_process.group),
         **fields,
     )
 
 
-def _join_execution(execution: TopologyExecution) -> ExecutionOptions:
+def _make_program_execution(execution: TopologyExecution) -> ExecutionOptions:
     return ExecutionOptions(
         scheduler=execution.scheduler,
         builtinSchedCpus=execution.builtin_sched_cpus,
@@ -1026,7 +1039,7 @@ def _place(program: Program, unplaced_names: set[str]) -> None:
         process.position = Position(x=x, y=y)
 
 
-def join(artifact: Artifact) -> Program:
+def make_program(artifact: Artifact) -> Program:
     """Takes an artifact, whose files include the scripts on disk; returns
     the program model, with the ids from the names (see get_element_id) and
     `homeDir` and `outputDir` empty. Raises TopologyError for what the
@@ -1045,15 +1058,15 @@ def join(artifact: Artifact) -> Program:
         homeDir="",
         outputDir="",
         sourceDir="",
-        executionOptions=_join_execution(topology.execution),
+        executionOptions=_make_program_execution(topology.execution),
         programOptions=dict(topology.program_options),
         sharedDirs=list(topology.shared_dirs),
         availableSharedDirs=[],
-        processes=[_join_process(topology, files, name, process) for name, process in topology.processes.items()],
+        processes=[_make_program_process(topology, files, name, process) for name, process in topology.processes.items()],
         seqProcesses=[
-            _join_seq_process(topology, files, name, seq_process) for name, seq_process in topology.seq_processes.items()
+            _make_program_seq_process(topology, files, name, seq_process) for name, seq_process in topology.seq_processes.items()
         ],
-        edges=_join_edges(topology),
+        edges=_build_edges_from_inputs(topology),
     )
     # A process without a position is placed as an imported one is
     _place(program, {name for name, process in topology.processes.items() if process.position is None})

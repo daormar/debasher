@@ -664,10 +664,10 @@ saves, as the web UI builds it when it loads an artifact: it makes, with
 `to_artifact()`, the artifact that the editor would save for the program, an
 `Artifact` of `api/topology.py` (the topology, and the texts of the files it
 names, by their paths, see "Writing the program"), and gives it to
-`topology.join`, the code with which the web UI loads a program (see "Loading a
-program" in `doc/design_doc_webui.md`). The rules of the translation are
-therefore those of loading, and a program of the SDK and the same program loaded
-from its artifact are the same program model:
+`topology.make_program`, the code with which the web UI loads a program (see
+"Loading a program" in `doc/design_doc_webui.md`). The rules of the translation
+are therefore those of loading, and a program of the SDK and the same program
+loaded from its artifact are the same program model:
 
 - **Ids.** Every id (the program, each process, each option, each connection) is
   a UUID derived from the names (`uuid5` of the program name, the process name

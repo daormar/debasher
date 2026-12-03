@@ -47,7 +47,7 @@ from api.models import (
     SeqComputationalSpecs,
     SeqProcess,
 )
-from api.topology import Artifact, TopologyError, dumps, join, loads, split
+from api.topology import Artifact, TopologyError, format_topology_text, make_artifact, make_program, parse_topology_text
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _WEBUI_PROGRAMS = sorted(
@@ -115,13 +115,13 @@ def _canonical(program: Program) -> dict:
 def _round_trip(program: Program) -> Program:
     """`program` taken apart, written, read and put together again, with
     the copy of every script given as the file on disk would be."""
-    artifact = split(program)
+    artifact = make_artifact(program)
     scripts = {
         process.additionalSpecs.externalAlias: process.code + "\n"
         for process in [*program.processes, *program.seqProcesses]
         if process.additionalSpecs.externalAlias
     }
-    return join(Artifact(loads(dumps(artifact.topology)), scripts | artifact.files))
+    return make_program(Artifact(parse_topology_text(format_topology_text(artifact.topology)), scripts | artifact.files))
 
 
 def _option(label: str, **fields) -> ProgramOption:
@@ -189,9 +189,18 @@ def test_a_shipped_program_survives_the_round_trip(home_dir):
 
 
 @pytest.mark.parametrize("home_dir", _WEBUI_PROGRAMS, ids=lambda path: path.name)
+def test_the_topology_file_of_a_shipped_program_comes_back_as_it_was(home_dir):
+    program = persistence.load_program(str(home_dir))
+
+    text = format_topology_text(make_artifact(program).topology)
+
+    assert text == (home_dir / persistence.TOPOLOGY_FILENAME).read_text()
+
+
+@pytest.mark.parametrize("home_dir", _WEBUI_PROGRAMS, ids=lambda path: path.name)
 def test_the_topology_of_a_shipped_program_holds_no_code_and_no_ids(home_dir):
     program = persistence.load_program(str(home_dir))
-    text = dumps(split(program).topology)
+    text = format_topology_text(make_artifact(program).topology)
 
     assert "revision" not in text
     assert "homeDir" not in text
@@ -202,7 +211,7 @@ def test_the_topology_of_a_shipped_program_holds_no_code_and_no_ids(home_dir):
             assert f"{process.name}." in text or process.files.code
 
 
-def test_two_joins_of_the_same_topology_give_the_same_ids():
+def test_two_loads_of_the_same_topology_give_the_same_ids():
     program = persistence.load_program(str(_WEBUI_PROGRAMS[0]))
     first = _round_trip(program)
     second = _round_trip(program)
@@ -244,7 +253,7 @@ def test_the_code_goes_to_files_named_after_the_processes():
         ],
     )
 
-    artifact = split(program)
+    artifact = make_artifact(program)
 
     assert artifact.files == {
         "count.sh": "count()\n{\n    wc -w\n}\n",
@@ -267,8 +276,8 @@ def test_the_paths_a_process_was_loaded_with_are_kept():
     )
     files = {"src/wc.sh": "count() { :; }\n", "src/wc_tasks.sh": "local array=(1)\n", "src/never.sh": "return 1\n"}
 
-    joined = join(Artifact(loads(text), files))
-    artifact = split(joined)
+    joined = make_program(Artifact(parse_topology_text(text), files))
+    artifact = make_artifact(joined)
 
     assert joined.processes[0].files.model_dump() == {
         "code": "src/wc.sh",
@@ -292,14 +301,14 @@ def test_a_script_is_named_and_not_written():
         ],
     )
 
-    artifact = split(program)
+    artifact = make_artifact(program)
 
     assert artifact.files == {}
     assert artifact.topology.processes["dispatch"].script == "./tools/dispatch.py"
-    joined = join(Artifact(artifact.topology, {"./tools/dispatch.py": "the script\n"}))
+    joined = make_program(Artifact(artifact.topology, {"./tools/dispatch.py": "the script\n"}))
     assert joined.processes[0].additionalSpecs.externalAlias == "./tools/dispatch.py"
     assert (joined.processes[0].language, joined.processes[0].code) == ("python", "the script")
-    assert join(Artifact(artifact.topology)).processes[0].code == ""
+    assert make_program(Artifact(artifact.topology)).processes[0].code == ""
 
 
 def test_connections_are_kept_on_the_inputs_that_read_them():
@@ -313,14 +322,14 @@ def test_connections_are_kept_on_the_inputs_that_read_them():
         [_edge("a", "-outf", "c", "-inf", "label"), _edge("a", "-outf", "c", "-ing"), _edge("b", "-outg", "c", "-ing")],
     )
 
-    artifact = split(program)
+    artifact = make_artifact(program)
 
     c = artifact.topology.processes["c"].options
     assert c["-inf"].from_ == "a.-outf"
     assert c["-inf"].display == "label"
     assert c["-ing"].from_ == ["a.-outf", "b.-outg"]
     assert c["-ing"].display is None
-    assert "from: a.-outf" in dumps(artifact.topology)
+    assert "from: a.-outf" in format_topology_text(artifact.topology)
     assert _canonical(_round_trip(program)) == _canonical(program)
 
 
@@ -334,7 +343,7 @@ def test_a_connected_shared_dir_input_keeps_the_name_of_its_directory():
         [_edge("a", "-outd", "b", "-ind")],
     )
 
-    artifact = split(program)
+    artifact = make_artifact(program)
 
     b = artifact.topology.processes["b"].options["-ind"]
     assert (b.value, b.from_) == ("summary", "a.-outd")
@@ -347,7 +356,7 @@ def test_a_namespaced_source_is_read():
         "      -outf: {type: file, value: x}\n  b:\n    options:\n      -inf: {type: file, from: org.ns.a.-outf}\n"
     )
 
-    joined = join(Artifact(loads(text)))
+    joined = make_program(Artifact(parse_topology_text(text)))
 
     assert len(joined.edges) == 1
     assert joined.edges[0].sourceProcessId == joined.processes[0].id
@@ -360,7 +369,7 @@ def test_a_fanout_family_counts_by_label():
     ]
     program = _program("prg", [_process("dispatch", options)])
 
-    artifact = split(program)
+    artifact = make_artifact(program)
 
     assert artifact.topology.processes["dispatch"].options["-outf-ith"].count_source == "-w"
     joined = _round_trip(program)
@@ -377,14 +386,14 @@ def test_the_mandatory_of_a_command_line_option_is_the_default():
         "      -inf: {type: file}\n"
     )
 
-    options = {option.label: option for option in join(Artifact(loads(text))).processes[0].options}
+    options = {option.label: option for option in make_program(Artifact(parse_topology_text(text))).processes[0].options}
 
     assert options["-l"].mandatory is True
     assert options["-v"].mandatory is False
     assert options["-v"].dataType == "None"
     assert options["--log"].mandatory is False
     assert options["-inf"].mandatory is False
-    written = dumps(split(join(Artifact(loads(text)))).topology)
+    written = format_topology_text(make_artifact(make_program(Artifact(parse_topology_text(text)))).topology)
     assert "mandatory: true" not in written
     assert "mandatory: false" in written  # of --log only
     assert written.count("mandatory") == 1
@@ -403,7 +412,7 @@ def test_a_node_is_a_whole_python_file():
     supervisor = _process("sup", language="python", code="", nodeKind="Supervisor")
     program = _program("sums", [node, supervisor], programType="resident")
 
-    artifact = split(program)
+    artifact = make_artifact(program)
 
     assert list(artifact.files) == ["accumulate.py"]
     assert "class Accumulate(FBPProcess):" in artifact.files["accumulate.py"]
@@ -423,7 +432,7 @@ def test_a_process_without_a_position_is_placed_in_layers():
         "  b:\n    position: {x: 5, y: 6}\n    options:\n      -inf: {type: file, from: a.-outf}\n"
     )
 
-    a, b = join(Artifact(loads(text))).processes
+    a, b = make_program(Artifact(parse_topology_text(text))).processes
 
     assert (b.position.x, b.position.y) == (5, 6)
     assert (a.position.x, a.position.y) == (100, 100)
@@ -449,8 +458,8 @@ def test_bash_words_are_written_and_read_as_strings():
         preamble="load_debasher_module a\nload_debasher_module b",
     )
 
-    text = dumps(split(program).topology)
-    joined = join(Artifact(loads(text), split(program).files))
+    text = format_topology_text(make_artifact(program).topology)
+    joined = make_program(Artifact(parse_topology_text(text), make_artifact(program).files))
 
     assert text.startswith("# yaml-language-server: $schema=")
     assert "preamble: |-\n  load_debasher_module a\n  load_debasher_module b\n" in text
@@ -463,7 +472,7 @@ def test_bash_words_are_written_and_read_as_strings():
 def test_a_hand_written_number_is_read_as_a_string_and_a_count_as_a_number():
     text = "schema_version: 1\nname: prg\nprogram_options: {-n: 200}\nprocesses:\n  p:\n    specs: {cpus: 2, mem: 32}\n    initiator: no\n"
 
-    joined = join(Artifact(loads(text)))
+    joined = make_program(Artifact(parse_topology_text(text)))
 
     assert joined.programOptions == {"-n": "200"}
     assert (joined.processes[0].computationalSpecs.cpus, joined.processes[0].computationalSpecs.mem) == (2.0, 32.0)
@@ -472,7 +481,7 @@ def test_a_hand_written_number_is_read_as_a_string_and_a_count_as_a_number():
 def test_defaults_are_not_written():
     program = _program("prg", [_process("p", [_option("-inf")])])
 
-    text = dumps(split(program).topology)
+    text = format_topology_text(make_artifact(program).topology)
 
     assert "execution" not in text
     assert "mirror" not in text
@@ -514,7 +523,7 @@ def test_the_json_schema_names_the_version_and_refuses_unknown_keys():
 )
 def test_a_topology_file_that_cannot_be_read_is_refused(text, message):
     with pytest.raises(TopologyError, match=message):
-        loads(text)
+        parse_topology_text(text)
 
 
 @pytest.mark.parametrize(
@@ -576,16 +585,16 @@ def test_a_topology_file_that_cannot_be_read_is_refused(text, message):
 )
 def test_a_topology_that_names_what_does_not_exist_is_refused(text, files, message):
     with pytest.raises(TopologyError, match=message):
-        join(Artifact(loads(text), files))
+        make_program(Artifact(parse_topology_text(text), files))
 
 
 def test_a_bash_file_whose_extension_says_no_language_is_read_with_its_language():
     text = "schema_version: 1\nname: prg\nprocesses:\n  b:\n    code: b.txt\n    language: bash\n"
 
-    joined = join(Artifact(loads(text), {"b.txt": "b()\n{\n    :\n}\n"}))
+    joined = make_program(Artifact(parse_topology_text(text), {"b.txt": "b()\n{\n    :\n}\n"}))
 
     assert joined.processes[0].language == "bash"
-    assert split(joined).topology.processes["b"].language == "bash"
+    assert make_artifact(joined).topology.processes["b"].language == "bash"
 
 
 # The engine runs a file of a language other than Bash, and every script,
@@ -602,7 +611,7 @@ def test_a_bash_file_whose_extension_says_no_language_is_read_with_its_language(
 def test_a_language_that_the_engine_would_not_run_the_file_with_is_refused(keys, files, message):
     text = f"schema_version: 1\nname: prg\nprocesses:\n  b:\n    {keys}\n"
     with pytest.raises(TopologyError, match=message):
-        join(Artifact(loads(text), files))
+        make_program(Artifact(parse_topology_text(text), files))
 
 
 def test_a_tasks_file_and_a_skip_file_in_python_are_read_as_python():
@@ -617,7 +626,7 @@ def test_a_tasks_file_and_a_skip_file_in_python_are_read_as_python():
         "w_post.sh": "echo post\n",
     }
 
-    joined = join(Artifact(loads(text), files))
+    joined = make_program(Artifact(parse_topology_text(text), files))
 
     process = joined.processes[0]
     assert (process.optionsHandler.language, process.optionsHandler.arrayCode) == (
@@ -628,7 +637,7 @@ def test_a_tasks_file_and_a_skip_file_in_python_are_read_as_python():
         "python",
         "def skip(task):\n    return False",
     )
-    assert split(joined).files == files
+    assert make_artifact(joined).files == files
 
 
 def test_a_tasks_file_takes_the_extension_of_its_language():
@@ -637,7 +646,7 @@ def test_a_tasks_file_takes_the_extension_of_its_language():
         optionsHandler=OptionsHandler(mode="generator", generatorSizeCode="def tasks(run):\n    return 2", language="python"),
         additionalMethods=AdditionalMethods(skipCode="def skip(task):\n    return True", skipLanguage="python"),
     )
-    artifact = split(_program("prg", [process]))
+    artifact = make_artifact(_program("prg", [process]))
     assert artifact.topology.processes["w"].tasks == "w_tasks.py"
     assert artifact.topology.processes["w"].methods == {"skip": "w_skip.py"}
 
@@ -645,12 +654,12 @@ def test_a_tasks_file_takes_the_extension_of_its_language():
     # under the default name of the new one
     process.files.tasks = "tasks/w.sh"
     process.files.methods = {"skip": "w_skip.sh"}
-    artifact = split(_program("prg", [process]))
+    artifact = make_artifact(_program("prg", [process]))
     assert artifact.topology.processes["w"].tasks == "w_tasks.py"
     assert artifact.topology.processes["w"].methods == {"skip": "w_skip.py"}
 
     process.optionsHandler.language = "bash"
-    assert split(_program("prg", [process])).topology.processes["w"].tasks == "tasks/w.sh"
+    assert make_artifact(_program("prg", [process])).topology.processes["w"].tasks == "tasks/w.sh"
 
 
 def test_a_process_file_takes_the_extension_of_its_language():
@@ -658,16 +667,16 @@ def test_a_process_file_takes_the_extension_of_its_language():
     # under the default name of the new one, which loading reads again
     process = _process("count", language="python", code="print(1)")
     process.files.code = "lib/count.sh"
-    artifact = split(_program("prg", [process]))
+    artifact = make_artifact(_program("prg", [process]))
     assert artifact.topology.processes["count"].code == "count.py"
     assert artifact.topology.processes["count"].language is None
-    assert join(artifact).processes[0].language == "python"
+    assert make_program(artifact).processes[0].language == "python"
 
     # A Bash file whose extension says no language keeps its name, with
     # its language
     process = _process("count", language="bash", code="count()\n{\n    :\n}")
     process.files.code = "count.txt"
-    artifact = split(_program("prg", [process]))
+    artifact = make_artifact(_program("prg", [process]))
     assert (artifact.topology.processes["count"].code, artifact.topology.processes["count"].language) == (
         "count.txt",
         "bash",
@@ -684,8 +693,8 @@ def test_the_conda_environments_and_docker_images_as_data_survive_the_round_trip
     )
     program = _program("prg", [process])
 
-    artifact = split(program)
-    assert "conda_envs:\n      py27: py27.yml\n      r4: envs/r4.yml" in dumps(artifact.topology)
+    artifact = make_artifact(program)
+    assert "conda_envs:\n      py27: py27.yml\n      r4: envs/r4.yml" in format_topology_text(artifact.topology)
     assert artifact.topology.processes["w"].methods == {}
     assert _canonical(_round_trip(program)) == _canonical(program)
 
@@ -707,7 +716,7 @@ def test_two_texts_at_one_path_of_the_artifact_are_refused():
     second.files.methods = {"post": "post.sh"}
 
     with pytest.raises(TopologyError, match='The post method of process "b" is written at post.sh, where the post method of process "a" already is'):
-        split(_program("prg", [first, second]))
+        make_artifact(_program("prg", [first, second]))
 
 
 def test_two_texts_at_one_path_written_in_two_ways_are_refused():
@@ -720,7 +729,7 @@ def test_two_texts_at_one_path_written_in_two_ways_are_refused():
 
     for processes in ([first, second], [first, code]):
         with pytest.raises(TopologyError, match="is written at shared.sh, where"):
-            split(_program("prg", processes))
+            make_artifact(_program("prg", processes))
 
 
 def test_a_process_given_the_old_name_of_a_renamed_one_is_refused_its_file():
@@ -730,7 +739,7 @@ def test_a_process_given_the_old_name_of_a_renamed_one_is_refused_its_file():
     renamed.files.code = "count.sh"
 
     with pytest.raises(TopologyError, match='The code of process "count" is written at count.sh, where the code of process "count_lines" already is'):
-        split(_program("prg", [renamed, _process("count")]))
+        make_artifact(_program("prg", [renamed, _process("count")]))
 
 
 def test_one_text_at_one_path_of_the_artifact_is_written_once():
@@ -739,7 +748,7 @@ def test_one_text_at_one_path_of_the_artifact_is_written_once():
     first.files.methods = {"post": "post.sh"}
     second.files.methods = {"post": "post.sh"}
 
-    assert split(_program("prg", [first, second])).files["post.sh"] == "echo done\n"
+    assert make_artifact(_program("prg", [first, second])).files["post.sh"] == "echo done\n"
 
 
 # A file of the artifact may not be written where saving writes something
@@ -813,11 +822,11 @@ def test_the_durability_mode_of_a_resident_program_round_trips_and_the_default_i
     durable = _program("sums", [node, supervisor], programType="resident")
     non_durable = durable.model_copy(update={"durability": "non-durable"})
 
-    assert split(durable).topology.durability is None
+    assert make_artifact(durable).topology.durability is None
     assert _round_trip(durable).durability == "durable"
-    assert split(non_durable).topology.durability == "non-durable"
+    assert make_artifact(non_durable).topology.durability == "non-durable"
     assert _round_trip(non_durable).durability == "non-durable"
     # A general program has no mode, whatever its model says
     general = _program("gen", [_process("step")], durability="non-durable")
-    assert split(general).topology.durability is None
+    assert make_artifact(general).topology.durability is None
     assert _round_trip(general).durability == "durable"

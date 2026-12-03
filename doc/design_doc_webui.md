@@ -1786,6 +1786,27 @@ processes:
         shaping: true
 ```
 
+The backend goes from the program model to the files and back in two steps each
+way (`api/topology.py`; `api/persistence.py` reads and writes the files):
+
+- **Writing.** `make_artifact` takes the program model apart into an `Artifact`:
+  the topology (`Topology`, the model of the file) and the texts of the files
+  that the editor writes, by path. `format_topology_text` writes the topology as
+  YAML.
+- **Reading.** `parse_topology_text` builds the topology from the YAML, and
+  refuses a text that is not YAML or does not fit the schema. `make_program`
+  builds the program model from the `Artifact` that holds the topology and the
+  texts of its files, with the ids from the names and the connections from the
+  `from` of the inputs, and refuses a topology whose parts do not fit together
+  or with its files (see "Loading a program").
+
+The two ways are inverse but for what the topology file leaves out (see "What
+the topology file leaves out"). A topology file in the form the backend writes
+comes back as it was, and a program comes back with what the artifact holds. The
+artifact that `make_artifact` returns holds no text of a script, since the
+scripts are the user's files. Reading takes the texts of the scripts from the
+disk, for the editor to show, and a missing script leaves only its copy empty.
+
 ## What the topology file leaves out
 
 What the program model holds and the topology file does not, and where it is
@@ -1802,6 +1823,10 @@ instead:
 | `outputDir` | the local state (see "The home directory") |
 | `sourceDir` | nowhere: the first save after import copies the scripts of the program from there into the home directory (see "Saving a program"); a program loaded from its home directory has none and needs none, since its scripts are in its home directory |
 | `availableSharedDirs` | nowhere: derived from the modules the preamble loads, and computed again when the editor needs it |
+| the value of a connected input, its connection sentinel, but on `shared_dir` | nowhere: the store derives it from the connections when it loads the program (see "Connections") |
+| the code of the modes of an options handler that are not in use, and the code of a process with an alias | nowhere: lost when the program is loaded again |
+| the language of a process without code or with an alias, of an options handler in `standard` mode and of a skip method without a body | nowhere: Bash when the program is loaded again |
+| the newlines that end a code | nowhere: its file ends with one newline, which loading removes |
 
 ## Why YAML
 
@@ -1906,8 +1931,8 @@ generation refuses a process named as its program (see "What script generation
 refuses"). Because a user may name a file as they like, saving refuses, before
 it writes anything:
 
-- two different texts at one path, which would leave one file with the text
-  of another (checked by `split` of `api/topology.py`, the function that
+- two different texts at one path, which would leave one file with the text of
+  another (checked by `make_artifact` of `api/topology.py`, the function that
   takes the program apart into its topology file and its files);
 - a process file, a tasks file or a method file at an absolute path, even one
   inside the home directory, or at a relative path that leaves the home
@@ -1995,17 +2020,17 @@ does (see "A Bash process as a script" in "Future work").
 
 ## The schema and its versions
 
-The topology file has a model of its own, Pydantic as the program model is,
-with no ids and with the connections on the inputs, which refuses an unknown
-key, so that a misspelt key is an error and not a silently ignored one; the
-backend converts between it and the program model in both directions. Its JSON
-Schema is exported from it (`topology.get_json_schema`, printed by
-`debasher_build --schema`), published with the documentation
+The topology file has a model of its own, Pydantic as the program model is, with
+no ids and with the connections on the inputs, which refuses an unknown key, so
+that a misspelt key is an error and not a silently ignored one; the backend
+converts between it and the program model in both directions (see "The topology
+file"). Its JSON Schema is exported from it (`topology.get_json_schema`, printed
+by `debasher_build --schema`), published with the documentation
 (`rtdocs/source/_static/schema/program-<version>.json`, a copy that
 `test/api/test_topology.py` keeps equal to the model's), and named on the first
 line of every topology file written by the backend, for the editors that
-validate against a schema. The frontend defines nothing of it: the program
-model stays the one form it edits and receives.
+validate against a schema. The frontend defines nothing of it: the program model
+stays the one form it edits and receives.
 
 `schema_version` is an integer. A reader reads every version up to its own and
 refuses a newer one with a message that says so. Version 1 is the only one so

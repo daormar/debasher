@@ -177,9 +177,9 @@ def read_artifact(home_dir: str) -> tuple[str, Artifact] | None:
     if not topology_path.is_file():
         return None
     text = topology_path.read_text()
-    loaded = topology.loads(text)
-    # A missing file is left out: join refuses a missing process file, and
-    # a missing script only leaves the editor nothing to show
+    loaded = topology.parse_topology_text(text)
+    # A missing file is left out: make_program refuses a missing process
+    # file, and a missing script only leaves the editor nothing to show
     files = {}
     for path in list_named_files(loaded):
         file_path = home / path
@@ -236,7 +236,7 @@ def load_program(input_dir: str) -> Program:
     saved = read_artifact(str(home_dir))
     if saved is not None:
         topology_text, artifact = saved
-        program = topology.join(artifact)
+        program = topology.make_program(artifact)
         program.homeDir = str(home_dir)
         # From the local state, which the artifact does not carry
         program.outputDir = str(read_local_state(str(home_dir)).get("outputDir") or "")
@@ -286,7 +286,7 @@ def delete_stale_script(output_dir: str, new_name: str) -> None:
     topology_path = home / TOPOLOGY_FILENAME
     if topology_path.is_file():
         try:
-            old_name = topology.loads(topology_path.read_text()).name
+            old_name = topology.parse_topology_text(topology_path.read_text()).name
         except (OSError, TopologyError):
             old_name = None
     else:
@@ -473,8 +473,8 @@ def save(home_dir: str, program: Program) -> SavedProgram:
     # directory is touched: script generation, taking the program apart and
     # the paths of the artifact
     script = script_generation.generate_script(program)
-    artifact = topology.split(program)
-    topology_text = topology.dumps(artifact.topology)
+    artifact = topology.make_artifact(program)
+    topology_text = topology.format_topology_text(artifact.topology)
     _check_paths(program, artifact)
 
     home = _expand_home_dir(home_dir)

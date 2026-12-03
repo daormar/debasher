@@ -5,10 +5,10 @@ adds them with `debasher::add_debasher_process`, and what the program is run
 with.
 `to_model()` writes the topology file that the editor would save for the
 program, with the texts of the files it names, and loads it as the web UI
-loads an artifact (`api.topology.join`); `write()` saves the program model
-as the editor does (`api/persistence.py`): the artifact, the topology
-file `program.yaml` and the files of the processes where the Python
-description has them, and the generated module beside it.
+loads an artifact (`api.topology.make_program`); `write()` saves the
+program model as the editor does (`api/persistence.py`): the artifact,
+the topology file `program.yaml` and the files of the processes where the
+Python description has them, and the generated module beside it.
 """
 
 from __future__ import annotations
@@ -434,7 +434,7 @@ class Program:
         """
         artifact = self.to_artifact()
         try:
-            return topology.join(artifact)
+            return topology.make_program(artifact)
         except topology.TopologyError as error:
             raise DefinitionError(str(error)) from error
 
