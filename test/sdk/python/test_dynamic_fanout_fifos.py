@@ -20,7 +20,7 @@ from test_hello_world import comparable  # noqa: E402
 _EXAMPLE = "sdk_dynamic_fanout_fifos"
 
 
-def test_the_sdk_writes_the_program_metadata_of_the_editor(tmp_path):
+def test_the_sdk_writes_the_artifact_of_the_editor(tmp_path):
     as_webui_twin(_EXAMPLE).write(tmp_path)
 
     written = persistence.load_program(str(tmp_path))

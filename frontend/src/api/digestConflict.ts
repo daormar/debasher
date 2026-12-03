@@ -1,7 +1,7 @@
 // A request that writes the program was refused because the artifact in
 // the home directory holds another digest than the one the program names:
-// someone else wrote the program since it was loaded (see "Loading, saving
-// and the local state" in doc/design_doc_webui.md).
+// someone else wrote the program since it was loaded (see "The digest of the
+// artifact" in doc/design_doc_webui.md).
 export class DigestConflict extends Error {
   readonly digest: string;
 

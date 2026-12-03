@@ -2,7 +2,7 @@
 The program model of a resident program (see "The program model of a
 resident program" in doc/design_doc_webui.md): the fields it adds, their
 defaults for program metadata saved without them, and their round trip
-through the program metadata.
+through the artifact.
 """
 
 import json
@@ -120,7 +120,7 @@ def test_program_metadata_saved_without_the_fields_is_a_general_program(tmp_path
     assert process.nodeCode is None
 
 
-def test_a_resident_program_keeps_what_it_adds_in_its_metadata(tmp_path):
+def test_a_resident_program_keeps_what_it_adds_in_its_artifact(tmp_path):
     program = _resident_program()
 
     persistence.save(str(tmp_path), program)

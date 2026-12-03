@@ -1,6 +1,6 @@
 import { DigestConflict } from "../../src/api/digestConflict";
 import type { Program } from "../../src/models/program";
-import { NoProgramMetadata } from "../../src/storage/programStorage";
+import { NoSavedProgram } from "../../src/storage/programStorage";
 import type { Backend } from "./backend";
 
 // A backend for the tests of the MCP tools, which needs no server: the
@@ -29,7 +29,7 @@ export function fakeBackend(programs: Program[] = [], overrides: Partial<Backend
     async loadProgram(homeDir: string) {
       const program = saved.get(homeDir);
       if (!program) {
-        throw new NoProgramMetadata(`Failed to load program: no program in ${homeDir}`);
+        throw new NoSavedProgram(`Failed to load program: no program in ${homeDir}`);
       }
       return structuredClone(program);
     },

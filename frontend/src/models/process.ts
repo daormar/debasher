@@ -417,8 +417,8 @@ export function findOptionLabelProblem(
 }
 
 // The labels that more than one option of the process has, which only a
-// program whose metadata breaks the rule, such as one edited by hand, can
-// hold (see findOptionLabelProblem).
+// program loaded from program metadata edited by hand can hold, since loading
+// refuses a topology file with one (see findOptionLabelProblem).
 export function listRepeatedOptionLabels(process: ProgramProcess): string[] {
   const seen = new Set<string>();
   const repeated = new Set<string>();

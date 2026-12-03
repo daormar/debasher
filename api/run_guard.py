@@ -75,15 +75,6 @@ def run_or_validation_in_progress(output_dir: str, debasher_mod_dir: str) -> boo
     return result.returncode == STATUS_IN_PROGRESS
 
 
-def _saved_output_dir(home_dir: str) -> str:
-    """
-    The output directory that the program in `home_dir` had when it was
-    last saved, or "" when there is none (see
-    persistence.read_saved_output_dir).
-    """
-    return persistence.read_saved_output_dir(home_dir)
-
-
 def refuse_while_running(program: Program, action: str, home_dir: str | None = None) -> None:
     """
     Takes a program, an action in words ("save the program") and, for a
@@ -111,7 +102,7 @@ def refuse_while_running(program: Program, action: str, home_dir: str | None = N
     # A save that changes the output directory still writes the script that
     # a run in the old one reads. A directory never saved, or the same one
     # (already asked above), needs no second check
-    saved = _saved_output_dir(home_dir)
+    saved = persistence.read_saved_output_dir(home_dir)
     if (
         saved.strip()
         and not persistence.is_same_dir(saved, program.outputDir)

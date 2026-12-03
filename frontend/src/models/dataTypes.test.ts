@@ -209,7 +209,7 @@ describe("the channel of a connected input", () => {
     ]);
   });
 
-  it("moves a connected input that metadata put on such a channel to the channel \"none\"", () => {
+  it("moves a connected input that a topology file put on such a channel to the channel \"none\"", () => {
     const p = withReader();
     const broken: Program = {
       ...p,

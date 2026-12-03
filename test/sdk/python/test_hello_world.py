@@ -18,7 +18,7 @@ _EXAMPLE = "sdk_hello_world_py"
 
 
 def comparable(program) -> dict:
-    """The program metadata without what differs between two saves of the
+    """The program model without what differs between two saves of the
     same program: the ids, the digest and the home directory. A count
     source is named by its label instead of its id, and a connection by
     the names and labels of its ends."""
@@ -46,7 +46,7 @@ def comparable(program) -> dict:
     return data
 
 
-def test_the_sdk_writes_the_program_metadata_of_the_editor(tmp_path):
+def test_the_sdk_writes_the_artifact_of_the_editor(tmp_path):
     as_webui_twin(_EXAMPLE).write(tmp_path)
 
     written = persistence.load_program(str(tmp_path))

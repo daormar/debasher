@@ -35,7 +35,7 @@ import {
   testFilePath,
   testSkeleton,
 } from "../../src/models/testSkeleton";
-import { createEmptyProgram, NoProgramMetadata } from "../../src/storage/programStorage";
+import { createEmptyProgram, NoSavedProgram } from "../../src/storage/programStorage";
 import type { Backend } from "./backend";
 import { describeProcess, describeProgram, describeSeqProcess, lastLines, optionLine } from "./describe";
 import type { Answer, EditCall } from "./editing";
@@ -131,7 +131,7 @@ async function refuseProgramIn(backend: Backend, homeDir: string): Promise<void>
   try {
     await backend.loadProgram(homeDir);
   } catch (err) {
-    if (err instanceof NoProgramMetadata) {
+    if (err instanceof NoSavedProgram) {
       return;
     }
     throw err;

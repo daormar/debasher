@@ -29,9 +29,9 @@ async function errorMessage(response: Response): Promise<string> {
   return body;
 }
 
-// Saves the program into `homeDir` and returns the digest of the program
-// metadata written there, or throws a DigestConflict when someone else
-// saved the program since it was loaded.
+// Takes a program and the directory to save it into; saves it there and
+// returns the digest of the artifact written. Throws a DigestConflict when
+// someone else saved the program since it was loaded.
 export async function saveProgram(
   program: Program,
   homeDir: string
@@ -69,8 +69,9 @@ export async function getProgramDigest(homeDir: string): Promise<string | null> 
   return digest;
 }
 
-// The directory holds no program to load.
-export class NoProgramMetadata extends Error {}
+// The directory holds no program to load, neither an artifact nor the
+// program metadata of before it.
+export class NoSavedProgram extends Error {}
 
 export async function loadProgram(homeDir: string): Promise<Program> {
   const response = await apiFetch("/api/programs/load", {
@@ -80,7 +81,7 @@ export async function loadProgram(homeDir: string): Promise<Program> {
   });
 
   if (response.status === 404) {
-    throw new NoProgramMetadata(`Failed to load program: ${await errorMessage(response)}`);
+    throw new NoSavedProgram(`Failed to load program: ${await errorMessage(response)}`);
   }
 
   if (!response.ok) {
