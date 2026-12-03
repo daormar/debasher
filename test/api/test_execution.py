@@ -1346,6 +1346,18 @@ def test_a_general_run_of_the_built_in_scheduler_is_started_detached_in_its_own_
         subprocess.run(["pkill", "-f", str(tmp_path / "debasher_exec")])
 
 
+def test_each_check_of_a_program_gives_its_flag_and_answers_with_the_output(tmp_path, monkeypatch):
+    _fake_debasher_exec(tmp_path, monkeypatch, 'echo "given: $*"\necho "an error" >&2\nexit 1')
+    program = _general(tmp_path)
+
+    validated = execution.validate_program(program).output
+    checked = execution.check_program_options(program).output
+
+    assert "--validate" in validated and "--check-proc-opts" not in validated
+    assert "--check-proc-opts" in checked and "--validate" not in checked
+    assert "an error" in validated and "an error" in checked
+
+
 def test_a_general_run_by_slurm_is_waited_for_and_its_failure_reported(tmp_path, monkeypatch):
     _fake_debasher_exec(tmp_path, monkeypatch, 'echo "sbatch refused: $*"\nexit 1')
     program = _general(tmp_path, executionOptions=ExecutionOptions(scheduler="SLURM"))

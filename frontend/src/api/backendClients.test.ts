@@ -5,9 +5,15 @@ import { DigestConflict } from "./digestConflict";
 import {
   checkLaunch,
   fetchProgramStatus,
+  getBatchRunStatus,
+  getFifoMirror,
+  getProcessOpts,
+  getProcessSchedOut,
+  getProcessStdout,
   LaunchRecordConflict,
   readFifo,
   runProgram,
+  stopProcess,
   validateProgram,
   writeFifo,
 } from "./executionApi";
@@ -59,6 +65,32 @@ describe("the requests of the clients of the backend", () => {
 
     answerWith({ entries: [], other: 1 });
     expect(await createFolder("/home/me/p", "p", "data")).toEqual([]);
+  });
+
+  const program = PROGRAM;
+
+  it.each([
+    ["process-stdout", () => getProcessStdout(PROGRAM, "w", 3), { program, processName: "w", taskIndex: 3 }],
+    ["process-sched-out", () => getProcessSchedOut(PROGRAM, "w", 3), { program, processName: "w", taskIndex: 3 }],
+    ["process-opts", () => getProcessOpts(PROGRAM, "w", 3), { program, processName: "w", taskIndex: 3 }],
+    [
+      "fifo-mirror",
+      () => getFifoMirror(PROGRAM, "w", "out", 3),
+      { program, processName: "w", fifoName: "out", taskIndex: 3 },
+    ],
+    ["batch-run-status", () => getBatchRunStatus(PROGRAM, "/runs/1"), { program, runDir: "/runs/1" }],
+    ["stop-process", () => stopProcess(PROGRAM, "w"), { program, processName: "w" }],
+  ])("ask /%s for its output, with what it needs to find it", async (path, request, body) => {
+    const fetchMock = answerWith({ output: "what it printed" });
+
+    expect(await request()).toBe("what it printed");
+
+    const [askedPath, init] = fetchMock.mock.calls[0];
+    expect(askedPath).toBe(`/api/execution/${path}`);
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+
+    answerWith("Internal Server Error", 500);
+    await expect(request()).rejects.toThrow(/^Failed to /);
   });
 
 });

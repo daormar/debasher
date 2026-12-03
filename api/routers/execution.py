@@ -179,19 +179,6 @@ def _make_program_option_args(program: Program) -> list[str]:
     return args
 
 
-def _run_debasher_exec(program: Program, mode_flag: str) -> tuple[str, str]:
-    """Takes a program and a flag such as `--validate`; saves the program, runs
-    debasher_exec with the flag and waits for it. Returns what it printed and
-    the digest of the artifact just written. Raises what _prepare_exec
-    raises."""
-    tool, saved = _prepare_exec(program)
-    command = _make_debasher_exec_command(program, tool, saved.script_path, mode_flag)
-
-    result = subprocess.run(command, env=_make_debasher_env(program), capture_output=True, text=True)
-
-    return result.stdout + result.stderr, saved.digest
-
-
 def _run_debasher_dir_tool(program: Program, tool_name: str, outdir: str | None = None) -> tuple[str, int]:
     """Takes a program and the name of a tool whose only argument is "-d <dir>"
     (debasher_status); runs it on the output directory of the program, or on
@@ -518,20 +505,39 @@ def _launch(program: Program, tool: Path, script_path: Path) -> RunProgramRespon
     return RunProgramResponse(started=True)
 
 
-class ValidateProgramResponse(BaseModel):
+class SavedOutputResponse(BaseModel):
     output: str
-    # The digest of the artifact written before validating.
+    # The digest of the artifact written before debasher_exec ran.
     digest: str
 
 
-@router.post("/validate", response_model=ValidateProgramResponse)
-def validate_program(program: Program) -> ValidateProgramResponse:
-    """Takes a program; saves it and runs debasher_exec --validate. Returns what
-    it printed and the digest of the save. Raises HTTPException 409 while a run
-    or a validation is in progress, and what _prepare_exec raises."""
-    run_guard.refuse_while_running(program, "validate the program", program.homeDir)
-    output, digest = _run_debasher_exec(program, "--validate")
-    return ValidateProgramResponse(output=output, digest=digest)
+def _save_and_check(program: Program, action: str, mode_flag: str) -> SavedOutputResponse:
+    """Takes a program, an action in words ("validate the program") and a flag
+    such as `--validate`; saves the program, runs debasher_exec with the flag
+    and waits for it. Returns what it printed and the digest of the save. Raises
+    HTTPException 409 while a run or a validation is in progress, and what
+    _prepare_exec raises."""
+    run_guard.refuse_while_running(program, action, program.homeDir)
+    tool, saved = _prepare_exec(program)
+    command = _make_debasher_exec_command(program, tool, saved.script_path, mode_flag)
+
+    result = subprocess.run(command, env=_make_debasher_env(program), capture_output=True, text=True)
+
+    return SavedOutputResponse(output=result.stdout + result.stderr, digest=saved.digest)
+
+
+@router.post("/validate", response_model=SavedOutputResponse)
+def validate_program(program: Program) -> SavedOutputResponse:
+    """Takes a program; saves it and runs debasher_exec --validate (see
+    _save_and_check)."""
+    return _save_and_check(program, "validate the program", "--validate")
+
+
+@router.post("/check-program-options", response_model=SavedOutputResponse)
+def check_program_options(program: Program) -> SavedOutputResponse:
+    """Takes a program; saves it and runs debasher_exec --check-proc-opts (see
+    _save_and_check)."""
+    return _save_and_check(program, "check the program options", "--check-proc-opts")
 
 
 # How long /run-tests waits for the test runner: business tests are meant
@@ -1093,23 +1099,6 @@ def inspect_path(request: InspectPathRequest) -> InspectPathResponse:
         return InspectPathResponse(kind="file", content=content)
 
     return InspectPathResponse(kind="missing")
-
-
-class CheckProgramOptionsResponse(BaseModel):
-    output: str
-    # The digest of the artifact written before checking.
-    digest: str
-
-
-@router.post("/check-program-options", response_model=CheckProgramOptionsResponse)
-def check_program_options(program: Program) -> CheckProgramOptionsResponse:
-    """Takes a program; saves it and runs debasher_exec --check-proc-opts.
-    Returns what it printed and the digest of the save. Raises HTTPException 409
-    while a run or a validation is in progress, and what _prepare_exec
-    raises."""
-    run_guard.refuse_while_running(program, "check the program options", program.homeDir)
-    output, digest = _run_debasher_exec(program, "--check-proc-opts")
-    return CheckProgramOptionsResponse(output=output, digest=digest)
 
 
 class StopProgramResponse(BaseModel):

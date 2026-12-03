@@ -203,19 +203,14 @@ export async function getProcessStatuses(program: Program): Promise<ProcessStatu
   };
 }
 
-// Takes the path of a request about a process, the program, the process name, a
-// task index for a process that ran as several tasks, the message of an error
-// without a reason, and what else the request carries; returns the output that
-// the request answers.
-async function fetchProcessOutput(
-  endpoint: string,
-  program: Program,
-  processName: string,
-  taskIndex: number | undefined,
-  fallback: string,
-  extra: Record<string, unknown> = {}
+// Takes the path of a request, its body and the message of an error without a
+// reason; returns the output that the request answers.
+async function postForOutput(
+  path: string,
+  body: Record<string, unknown>,
+  fallback: string
 ): Promise<string> {
-  const response = await postJson(endpoint, { program, processName, taskIndex, ...extra });
+  const response = await postJson(path, body);
   await throwIfFailed(response, fallback);
   const { output } = await response.json();
   return output;
@@ -228,11 +223,9 @@ export async function getProcessStdout(
   processName: string,
   taskIndex?: number
 ): Promise<string> {
-  return fetchProcessOutput(
+  return postForOutput(
     "/api/execution/process-stdout",
-    program,
-    processName,
-    taskIndex,
+    { program, processName, taskIndex },
     `Failed to get stdout for ${processName}.`
   );
 }
@@ -244,11 +237,9 @@ export async function getProcessSchedOut(
   processName: string,
   taskIndex?: number
 ): Promise<string> {
-  return fetchProcessOutput(
+  return postForOutput(
     "/api/execution/process-sched-out",
-    program,
-    processName,
-    taskIndex,
+    { program, processName, taskIndex },
     `Failed to get scheduler output for ${processName}.`
   );
 }
@@ -260,11 +251,9 @@ export async function getProcessOpts(
   processName: string,
   taskIndex?: number
 ): Promise<string> {
-  return fetchProcessOutput(
+  return postForOutput(
     "/api/execution/process-opts",
-    program,
-    processName,
-    taskIndex,
+    { program, processName, taskIndex },
     `Failed to get options for ${processName}.`
   );
 }
@@ -278,13 +267,10 @@ export async function getFifoMirror(
   fifoName: string,
   taskIndex?: number
 ): Promise<string> {
-  return fetchProcessOutput(
+  return postForOutput(
     "/api/execution/fifo-mirror",
-    program,
-    processName,
-    taskIndex,
-    `Failed to get mirrored fifo output for ${processName}.`,
-    { fifoName }
+    { program, processName, taskIndex, fifoName },
+    `Failed to get mirrored fifo output for ${processName}.`
   );
 }
 
@@ -395,10 +381,11 @@ export async function inspectNode<T>(
 // Takes a program and the run directory of a batch run that is a whole general
 // program; returns what debasher_status prints of that directory.
 export async function getBatchRunStatus(program: Program, runDir: string): Promise<string> {
-  const response = await postJson("/api/execution/batch-run-status", { program, runDir });
-  await throwIfFailed(response, `Failed to get the status of ${runDir}.`);
-  const { output } = await response.json();
-  return output;
+  return postForOutput(
+    "/api/execution/batch-run-status",
+    { program, runDir },
+    `Failed to get the status of ${runDir}.`
+  );
 }
 
 export type PathInspection =
@@ -566,8 +553,9 @@ export async function wasLaunchedWithNoHoldFifos(program: Program): Promise<bool
 // Takes a program and a process name; stops every task of the process and
 // returns what debasher_stop printed.
 export async function stopProcess(program: Program, processName: string): Promise<string> {
-  const response = await postJson("/api/execution/stop-process", { program, processName });
-  await throwIfFailed(response, `Failed to stop process ${processName}.`);
-  const { output } = await response.json();
-  return output;
+  return postForOutput(
+    "/api/execution/stop-process",
+    { program, processName },
+    `Failed to stop process ${processName}.`
+  );
 }
