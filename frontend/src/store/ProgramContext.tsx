@@ -39,7 +39,7 @@ import type { NodeNotice } from "../models/nodeState";
 import { useProgramRun, type WriteProgram } from "./useProgramRun";
 import { DigestConflict } from "../api/digestConflict";
 import { hasUnsavedChanges } from "../models/externalChanges";
-import { useDiskDigest, type ProgramWrites } from "./useDiskDigest";
+import { useExternalChanges, type ProgramWrites } from "./useExternalChanges";
 
 export type ProgramRunPhase = GeneralRunPhase;
 
@@ -412,7 +412,7 @@ export function ProgramProvider({
     // The program goes with the home directory it was loaded from, which
     // tells the backend a save into it, checked against the digest of the
     // artifact there, from a save into another directory.
-    await writeProgram(toSave, written => saveProgram(written, homeDir));
+    await writeProgram(toSave, programToWrite => saveProgram(programToWrite, homeDir));
     // Only homeDir and the digest are taken from the save: the user may
     // have kept editing while the request was in flight, and putting the
     // saved copy back whole would silently drop those edits.
@@ -428,7 +428,7 @@ export function ProgramProvider({
     setDiskLoads(count => count + 1);
   }
 
-  const { externalDigest, askAbout } = useDiskDigest({
+  const { externalDigest, askAbout } = useExternalChanges({
     homeDir: program.homeDir,
     programRef,
     savedProgramRef,
@@ -443,16 +443,16 @@ export function ProgramProvider({
     askAbout(null);
   }
 
-  // Sends a request that writes `written` into the home directory, and
-  // takes the digest it wrote. When someone else wrote the program since
+  // Sends a request that writes `programToWrite` into the home directory,
+  // and takes the digest it wrote. When someone else wrote the program since
   // it was loaded, the backend refuses it, and the user chooses, as for a
   // digest that the tab finds on its own, between loading what they wrote
   // and saving the tab over it.
-  const writeProgram: WriteProgram = async (written, request) => {
+  const writeProgram: WriteProgram = async (programToWrite, request) => {
     let result;
     writesRef.current.inFlight += 1;
     try {
-      result = await request(written);
+      result = await request(programToWrite);
     } catch (err) {
       if (err instanceof DigestConflict) {
         askAbout(err.digest);
@@ -466,8 +466,10 @@ export function ProgramProvider({
     if (digest !== null) {
       setProgram(current => ({ ...current, digest }));
       // What was written, not what the tab holds now: the user may have
-      // kept editing while the request was in flight.
-      setSavedProgram(edits.normalizeProgram({ ...written, digest }));
+      // kept editing while the request was in flight. The request is given
+      // the program, in place of taking one of its own, so that this is what
+      // it wrote.
+      setSavedProgram(edits.normalizeProgram({ ...programToWrite, digest }));
     }
     return result;
   };

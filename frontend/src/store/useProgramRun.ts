@@ -42,15 +42,13 @@ const NO_PROCESS_STATUSES: ProcessStatusesResult = {
 // whoever launched the run in it.
 const PROCESS_STATUS_POLL_INTERVAL_MS = 5000;
 
-// How the store sends a request of the run that saves the program first
-// (launching, validating, checking its options): it handles a digest
-// conflict, which it rethrows, and takes the digest the request wrote.
-// Sends `request` with `written`, the program it writes into the program
-// metadata: the request is given the program, rather than taking one of its
-// own, so that what is written is always what the tab takes as saved.
+// The function through which the store sends every request that writes the
+// program into its home directory. Takes the program to write and the
+// request, a function that sends a program to the backend; returns what the
+// request answers. Throws a DigestConflict again once the banner is open.
 export type WriteProgram = <T extends { digest: string | null }>(
-  written: Program,
-  request: (written: Program) => Promise<T>
+  programToWrite: Program,
+  request: (programToWrite: Program) => Promise<T>
 ) => Promise<T>;
 
 /**
@@ -116,7 +114,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     if (program.programType === "resident") {
       return withRunRequest("launching", async () => {
         await ensureNoRunInProgress();
-        return writeProgram(program, written => runProgram(written, resumeChangedProgram));
+        return writeProgram(program, programToWrite => runProgram(programToWrite, resumeChangedProgram));
       });
     }
 

@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProgramProvider, useProgram } from "./ProgramContext";
-import { DISK_DIGEST_POLL_INTERVAL_MS } from "./useDiskDigest";
+import { DISK_DIGEST_POLL_INTERVAL_MS } from "./useExternalChanges";
 import { createEmptyProgram } from "../storage/programStorage";
 import type { Program } from "../models/program";
 import type { ProcessInfo, ProgramProcess } from "../models/process";

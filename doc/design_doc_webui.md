@@ -2331,7 +2331,7 @@ is a guard against overwriting without knowing, not a merge.
 it writes. While the page is visible and the program has a home directory, the
 editor reads the digest of the artifact there every few seconds (`/digest`,
 which reads the files and builds no program, polled by
-`store/useDiskDigest.ts`). What the editor does with the digest read is
+`store/useExternalChanges.ts`). What the editor does with the digest read is
 decided by `decideDiskDigestAction` of `frontend/src/models/externalChanges.ts`:
 
 | The digest read | What the editor does |

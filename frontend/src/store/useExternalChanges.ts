@@ -39,7 +39,7 @@ interface Options {
  * when there is none, and `askAbout`, which sets it when a write of the
  * tab is refused for it.
  */
-export function useDiskDigest({ homeDir, programRef, savedProgramRef, writesRef, reloadFromDisk }: Options) {
+export function useExternalChanges({ homeDir, programRef, savedProgramRef, writesRef, reloadFromDisk }: Options) {
 
   const [externalDigest, setExternalDigest] =
     useState<string | null>(null);
@@ -52,9 +52,13 @@ export function useDiskDigest({ homeDir, programRef, savedProgramRef, writesRef,
     }
     const answered = writes.answered;
     const diskDigest = await getProgramDigest(homeDir);
+    // A write of the tab may have started, or started and been answered,
+    // while the digest was read
     if (isCancelled() || writes.inFlight > 0 || writes.answered !== answered) {
       return;
     }
+    // Unsaved changes are decided now, from the latest program, so that an
+    // edit made during the reading is not lost
     const action = decideDiskDigestAction({
       tabDigest: programRef.current.digest ?? "",
       diskDigest,

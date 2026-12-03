@@ -1,14 +1,14 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DISK_DIGEST_POLL_INTERVAL_MS, useDiskDigest } from "./useDiskDigest";
-import type { ProgramWrites } from "./useDiskDigest";
+import { DISK_DIGEST_POLL_INTERVAL_MS, useExternalChanges } from "./useExternalChanges";
+import type { ProgramWrites } from "./useExternalChanges";
 import { createEmptyProgram } from "../storage/programStorage";
 import type { Program } from "../models/program";
 
 const onDisk = (): Program => ({ ...createEmptyProgram("p"), id: "p", homeDir: "/home/p", digest: "2" });
 
-describe("useDiskDigest", () => {
+describe("useExternalChanges", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -27,7 +27,7 @@ describe("useDiskDigest", () => {
     const writesRef = { current: { inFlight: 0, answered: 0 } as ProgramWrites };
     const reloadFromDisk = vi.fn(async () => {});
     const { result } = renderHook(() =>
-      useDiskDigest({ homeDir: "/home/p", programRef, savedProgramRef, writesRef, reloadFromDisk })
+      useExternalChanges({ homeDir: "/home/p", programRef, savedProgramRef, writesRef, reloadFromDisk })
     );
 
     await act(async () => {

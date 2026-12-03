@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProgramEditor from "./ProgramEditor";
 import Toolbar from "./Toolbar";
 import { ProgramProvider } from "../store/ProgramContext";
-import { DISK_DIGEST_POLL_INTERVAL_MS } from "../store/useDiskDigest";
+import { DISK_DIGEST_POLL_INTERVAL_MS } from "../store/useExternalChanges";
 import { createEmptyProgram } from "../storage/programStorage";
 import type { Program } from "../models/program";
 
