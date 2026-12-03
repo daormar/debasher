@@ -47,6 +47,10 @@ function isSelectable(entry: FsEntry, mode: "directories" | "files"): boolean {
   return mode === "files" ? entry.type === "file" : entry.type === "dir";
 }
 
+// The size of a dialog that shows the widget, which takes the height that the
+// other contents leave.
+export const DIRECTORY_DIALOG_SIZE = { width: "60%", maxWidth: 560, height: "70%", maxHeight: 480 };
+
 // The bare navigation widget (path field, Up button, entry list), with
 // no modal chrome of its own, so a caller can either embed it directly
 // inside its own single dialog (see LoadProgramDialog) or wrap it in a

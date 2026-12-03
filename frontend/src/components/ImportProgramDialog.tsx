@@ -2,6 +2,7 @@ import { useState } from "react";
 import { modDirFromLines } from "../models/modDir";
 import type { Program } from "../models/program";
 import { importProgram } from "../storage/programStorage";
+import Dialog, { DialogButtons } from "./Dialog";
 import FileBrowserModal from "./FileBrowserModal";
 import ModDirField from "./ModDirField";
 
@@ -59,134 +60,99 @@ export default function ImportProgramDialog({ onImport, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Import program" style={{ width: "60%", maxWidth: 480 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <ModDirField
 
-        <h3 style={{ margin: 0 }}>
-          Import program
-        </h3>
+        value={debasherModDir}
 
-        <ModDirField
+        onChange={setDebasherModDir}
 
-          value={debasherModDir}
+        optional
 
-          onChange={setDebasherModDir}
+      />
 
-          optional
+      <label style={{ fontSize: 14 }}>
+        Script path (.sh)
+      </label>
+
+      <div style={{ display: "flex", gap: 8 }}>
+
+        <input
+
+          type="text"
+
+          value={scriptPath}
+
+          onChange={(event) =>
+            setScriptPath(event.target.value)
+          }
+
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              handleImport();
+            }
+          }}
+
+          placeholder="/path/to/program.sh"
+
+          style={{
+            flex: 1,
+          }}
 
         />
 
-        <label style={{ fontSize: 14 }}>
-          Script path (.sh)
-        </label>
-
-        <div style={{ display: "flex", gap: 8 }}>
-
-          <input
-
-            type="text"
-
-            value={scriptPath}
-
-            onChange={(event) =>
-              setScriptPath(event.target.value)
-            }
-
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                handleImport();
-              }
-            }}
-
-            placeholder="/path/to/program.sh"
-
-            style={{
-              flex: 1,
-            }}
-
-          />
-
-          <button
-            type="button"
-            onClick={() => setFileBrowserOpen(true)}
-            disabled={isImporting}
-          >
-            Browse...
-          </button>
-
-        </div>
-
-        {fileBrowserOpen && (
-          <FileBrowserModal
-            initialPath={parentDirOf(scriptPath)}
-            fileExtensions={[".sh"]}
-            onSelect={(path) => {
-              setScriptPath(path);
-              setFileBrowserOpen(false);
-            }}
-            onClose={() => setFileBrowserOpen(false)}
-          />
-        )}
-
-        {error && (
-          // An import that is refused explains itself line by line, one
-          // line for each place of the module that does not fit.
-          <div
-            style={{
-              color: "#b00020",
-              fontSize: 14,
-              whiteSpace: "pre-wrap",
-              maxHeight: 240,
-              overflowY: "auto",
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
+        <button
+          type="button"
+          onClick={() => setFileBrowserOpen(true)}
+          disabled={isImporting}
         >
-
-          <button onClick={onClose} disabled={isImporting}>
-            Cancel
-          </button>
-
-          <button onClick={handleImport} disabled={isImporting}>
-            {isImporting ? "Importing..." : "Import"}
-          </button>
-
-        </div>
+          Browse...
+        </button>
 
       </div>
 
-    </div>
+      {fileBrowserOpen && (
+        <FileBrowserModal
+          initialPath={parentDirOf(scriptPath)}
+          fileExtensions={[".sh"]}
+          onSelect={(path) => {
+            setScriptPath(path);
+            setFileBrowserOpen(false);
+          }}
+          onClose={() => setFileBrowserOpen(false)}
+        />
+      )}
+
+      {error && (
+        // An import that is refused explains itself line by line, one
+        // line for each place of the module that does not fit.
+        <div
+          style={{
+            color: "#b00020",
+            fontSize: 14,
+            whiteSpace: "pre-wrap",
+            maxHeight: 240,
+            overflowY: "auto",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <DialogButtons>
+
+        <button onClick={onClose} disabled={isImporting}>
+          Cancel
+        </button>
+
+        <button onClick={handleImport} disabled={isImporting}>
+          {isImporting ? "Importing..." : "Import"}
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

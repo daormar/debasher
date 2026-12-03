@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Program } from "../models/program";
 import { loadProgram } from "../storage/programStorage";
-import DirectoryBrowser from "./DirectoryBrowser";
+import Dialog, { DialogButtons } from "./Dialog";
+import DirectoryBrowser, { DIRECTORY_DIALOG_SIZE } from "./DirectoryBrowser";
 
 interface Props {
   onAdd: (loaded: Program, loadedDir: string) => void;
@@ -46,71 +47,34 @@ export default function AddProgramDialog({ onAdd, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Add program" style={DIRECTORY_DIALOG_SIZE}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 560,
-          height: "70%",
-          maxHeight: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
+        Adds every process from a previously-saved program into this one,
+        as a group generated via debasher::add_debasher_program.
+      </p>
 
-        <h3 style={{ margin: 0 }}>
-          Add program
-        </h3>
+      <DirectoryBrowser initialPath="" onPathChange={setCurrentDir} />
 
-        <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
-          Adds every process from a previously-saved program into this one,
-          as a group generated via debasher::add_debasher_program.
-        </p>
-
-        <DirectoryBrowser initialPath="" onPathChange={setCurrentDir} />
-
-        {error && (
-          <div style={{ color: "#b00020", fontSize: 14 }}>
-            {error}
-          </div>
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose} disabled={isLoading}>
-            Cancel
-          </button>
-
-          <button onClick={handleAdd} disabled={isLoading || !currentDir.trim()}>
-            {isLoading ? "Adding..." : "Add"}
-          </button>
-
+      {error && (
+        <div style={{ color: "#b00020", fontSize: 14 }}>
+          {error}
         </div>
+      )}
 
-      </div>
+      <DialogButtons>
 
-    </div>
+        <button onClick={onClose} disabled={isLoading}>
+          Cancel
+        </button>
+
+        <button onClick={handleAdd} disabled={isLoading || !currentDir.trim()}>
+          {isLoading ? "Adding..." : "Add"}
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

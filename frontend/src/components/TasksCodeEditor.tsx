@@ -5,6 +5,7 @@ import { useProgram } from "../store/ProgramContext";
 import { languageExtensions } from "./codeLanguages";
 import type { FuncLanguage, ProgramProcess } from "../models/process";
 import { buildOptionsHandlerPrompt } from "../models/optionsHandlerPrompt";
+import Dialog, { DialogButtons } from "./Dialog";
 import CodePromptPanel, { CodePromptButton } from "./CodePromptPanel";
 import FuncLanguageSelect, { useLanguageDrafts } from "./FuncLanguageSelect";
 
@@ -62,136 +63,94 @@ export default function TasksCodeEditor({ process, onClose, mode, title, templat
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
+    <Dialog
+      title={`${title}: ${process.name}`}
+      titleControls={
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <FuncLanguageSelect value={language} onChange={setLanguage} />
+          <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
+        </div>
+      }
+      style={{ width: isPromptOpen ? "92%" : "70%", maxWidth: isPromptOpen ? 1500 : 900 }}
     >
+
+      {language === "python" ? (
+      <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
+        {pythonHelp}
+      </p>
+      ) : (
+      <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
+        {bashHelp} Taking into account that it will be preceded by the
+        following variable initialization:
+        <br />
+        <code>local cmdline=$1</code>
+        <br />
+        <code>local process_spec=$2</code>
+        <br />
+        <code>local process_name=$3</code>
+        <br />
+        <code>local process_outdir=$4</code>
+      </p>
+      )}
 
       <div
         style={{
-          width: isPromptOpen ? "92%" : "70%",
-          maxWidth: isPromptOpen ? 1500 : 900,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
           display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          gap: 12,
+          alignItems: "stretch",
         }}
       >
 
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
+            flex: 1,
+            minWidth: 0,
+            border: "1px solid #ccc",
           }}
         >
 
-          <h3 style={{ margin: 0 }}>
-            {title}: {process.name}
-          </h3>
+          <CodeMirror
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <FuncLanguageSelect value={language} onChange={setLanguage} />
-            <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
-          </div>
+            value={draft}
+
+            height="400px"
+
+            extensions={languageExtensions(language)}
+
+            // The setter itself, which keeps its identity: a new function at each
+
+            // render would reconfigure the editor (see languageExtensions).
+
+            onChange={setDraft}
+
+          />
 
         </div>
 
-        {language === "python" ? (
-        <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
-          {pythonHelp}
-        </p>
-        ) : (
-        <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
-          {bashHelp} Taking into account that it will be preceded by the
-          following variable initialization:
-          <br />
-          <code>local cmdline=$1</code>
-          <br />
-          <code>local process_spec=$2</code>
-          <br />
-          <code>local process_name=$3</code>
-          <br />
-          <code>local process_outdir=$4</code>
-        </p>
+        {isPromptOpen && (
+          <CodePromptPanel
+            prompt={codePrompt}
+            request={codeRequest}
+            onRequestChange={setCodeRequest}
+            pasteHint="Paste the code of the answer into the editor."
+          />
         )}
-
-        <div
-          style={{
-            display: "flex",
-            gap: 12,
-            alignItems: "stretch",
-          }}
-        >
-
-          <div
-            style={{
-              flex: 1,
-              minWidth: 0,
-              border: "1px solid #ccc",
-            }}
-          >
-
-            <CodeMirror
-
-              value={draft}
-
-              height="400px"
-
-              extensions={languageExtensions(language)}
-
-              // The setter itself, which keeps its identity: a new function at each
-
-              // render would reconfigure the editor (see languageExtensions).
-
-              onChange={setDraft}
-
-            />
-
-          </div>
-
-          {isPromptOpen && (
-            <CodePromptPanel
-              prompt={codePrompt}
-              request={codeRequest}
-              onRequestChange={setCodeRequest}
-              pasteHint="Paste the code of the answer into the editor."
-            />
-          )}
-
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
 
       </div>
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

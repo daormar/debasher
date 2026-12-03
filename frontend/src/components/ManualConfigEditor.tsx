@@ -4,6 +4,7 @@ import CodeMirror from "@uiw/react-codemirror";
 import { useProgram } from "../store/ProgramContext";
 import { languageExtensions } from "./codeLanguages";
 import type { ProgramProcess } from "../models/process";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   process: ProgramProcess;
@@ -31,80 +32,45 @@ export default function ManualConfigEditor({ process, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={`Manual Configuration: ${process.name}`} style={{ width: "70%", maxWidth: 900 }}>
 
       <div
         style={{
-          width: "70%",
-          maxWidth: 900,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          border: "1px solid #ccc",
         }}
       >
 
-        <h3 style={{ margin: 0 }}>
-          Manual Configuration: {process.name}
-        </h3>
+        <CodeMirror
 
-        <div
-          style={{
-            border: "1px solid #ccc",
-          }}
-        >
+          value={draft}
 
-          <CodeMirror
+          height="400px"
 
-            value={draft}
+          extensions={languageExtensions("bash")}
 
-            height="400px"
+          // The setter itself, which keeps its identity: a new function at each
 
-            extensions={languageExtensions("bash")}
+          // render would reconfigure the editor (see languageExtensions).
 
-            // The setter itself, which keeps its identity: a new function at each
+          onChange={setDraft}
 
-            // render would reconfigure the editor (see languageExtensions).
-
-            onChange={setDraft}
-
-          />
-
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
+        />
 
       </div>
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

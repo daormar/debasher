@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { listSchedulers } from "../api/executionApi";
 import type { Durability } from "../models/program";
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 
 // The durability mode of a resident program (see "The non-durable mode" in
 // doc/design_doc_resident.md), as the dialog offers it.
@@ -184,258 +185,223 @@ export default function ExecutionOptionsEditor({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Execution options" style={{ width: "60%", maxWidth: 480 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      {isResident ? (
 
-        <h3 style={{ margin: 0 }}>
-          Execution options
-        </h3>
+        <p style={{ margin: 0, fontSize: 14, color: "#555" }}>
+          A resident program runs under the built-in scheduler, which
+          launches every process at once. The launch is refused, before
+          any process starts, when the processes do not all fit in the
+          limits below.
+        </p>
 
-        {isResident ? (
+      ) : (
 
-          <p style={{ margin: 0, fontSize: 14, color: "#555" }}>
-            A resident program runs under the built-in scheduler, which
-            launches every process at once. The launch is refused, before
-            any process starts, when the processes do not all fit in the
-            limits below.
-          </p>
+        <>
 
-        ) : (
+          <label style={{ fontSize: 14 }}>
+            Scheduler
+          </label>
 
-          <>
+          <select
 
-            <label style={{ fontSize: 14 }}>
-              Scheduler
-            </label>
+            value={scheduler}
 
-            <select
+            onChange={(event) =>
+              setScheduler(event.target.value)
+            }
 
-              value={scheduler}
+            disabled={isLoading}
 
-              onChange={(event) =>
-                setScheduler(event.target.value)
-              }
+            style={{
+              width: "100%",
+            }}
 
-              disabled={isLoading}
+          >
 
-              style={{
-                width: "100%",
-              }}
-
-            >
-
-              {isLoading && (
-                <option value="">
-                  Loading...
-                </option>
-              )}
-
-              {schedulers.map(name => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-
-            </select>
-
-            {error && (
-              <div style={{ color: "#b00020", fontSize: 14 }}>
-                {error}
-              </div>
+            {isLoading && (
+              <option value="">
+                Loading...
+              </option>
             )}
 
-          </>
-
-        )}
-
-        {isResident && builtinFields}
-
-        {/* The fields of each scheduler share one place, sized by the
-            tallest, and those of the scheduler not chosen are hidden: the
-            dialog keeps its size when the scheduler changes. */}
-        {!isResident && (
-          <div style={{ display: "grid" }}>
-
-            <div style={{ ...schedulerFieldsStyle, visibility: scheduler === "BUILTIN" ? "visible" : "hidden" }}>
-              {builtinFields}
-            </div>
-
-            <div style={{ ...schedulerFieldsStyle, visibility: scheduler === "SLURM" ? "visible" : "hidden" }}>
-              <label style={{ fontSize: 14 }}>
-                Default nodes (blank = scheduler default)
-              </label>
-
-              <input
-                type="text"
-                value={dfltNodes}
-                placeholder="e.g. node01,node02 or node[01-04]"
-                onChange={(event) => setDfltNodes(event.target.value)}
-                style={{ width: "100%" }}
-              />
-            </div>
-
-          </div>
-        )}
-
-        {isResident && (
-          <>
-
-            <label style={{ fontSize: 14 }}>
-              Durability mode
-            </label>
-
-            {DURABILITY_MODES.map(({ value, label, description }) => (
-              <label
-                key={value}
-                style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
-              >
-                <input
-                  type="radio"
-                  name="durability"
-                  value={value}
-                  checked={durability === value}
-                  onChange={() => setDurabilityChoice(value)}
-                />
-                <span>
-                  {label}
-                  <span style={{ display: "block", color: "#666", fontSize: 12 }}>
-                    {description}
-                  </span>
-                </span>
-              </label>
+            {schedulers.map(name => (
+              <option key={name} value={name}>
+                {name}
+              </option>
             ))}
 
-            <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
-              The mode is declared in the generated script. A program does
-              not change its mode over the program state of a run: "Run
-              program" then offers to reset the state and start afresh.
-            </p>
+          </select>
 
-          </>
-        )}
+          {error && (
+            <div style={{ color: "#b00020", fontSize: 14 }}>
+              {error}
+            </div>
+          )}
 
-        {isResident && isDurable && (
-          <>
+        </>
 
+      )}
+
+      {isResident && builtinFields}
+
+      {/* The fields of each scheduler share one place, sized by the
+          tallest, and those of the scheduler not chosen are hidden: the
+          dialog keeps its size when the scheduler changes. */}
+      {!isResident && (
+        <div style={{ display: "grid" }}>
+
+          <div style={{ ...schedulerFieldsStyle, visibility: scheduler === "BUILTIN" ? "visible" : "hidden" }}>
+            {builtinFields}
+          </div>
+
+          <div style={{ ...schedulerFieldsStyle, visibility: scheduler === "SLURM" ? "visible" : "hidden" }}>
             <label style={{ fontSize: 14 }}>
-              Snapshot period in seconds (blank = no periodic snapshots)
+              Default nodes (blank = scheduler default)
             </label>
 
             <input
               type="text"
-              value={snapshotEverySecs}
-              placeholder="e.g. 300"
-              onChange={(event) => setSnapshotEverySecs(event.target.value)}
+              value={dfltNodes}
+              placeholder="e.g. node01,node02 or node[01-04]"
+              onChange={(event) => setDfltNodes(event.target.value)}
               style={{ width: "100%" }}
             />
-
-            {!isSnapshotPeriodValid && (
-              <div style={{ color: "#b00020", fontSize: 13 }}>
-                The period must be a positive number of seconds.
-              </div>
-            )}
-
-            <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
-              The nodes write checkpoints and prune their input logs only when
-              a round closes. With no period, the only rounds are those of
-              "Take snapshot", and the input logs grow until their size cap
-              stops the nodes. A period has to be longer than a round takes,
-              or each round replaces the one before it and none closes. It
-              applies from the next launch from the web UI.
-            </p>
-
-          </>
-        )}
-
-
-        {!isResident && (
-          <>
-
-            <label style={{ fontSize: 14 }}>
-              Default job array throttle (blank = unthrottled)
-            </label>
-
-            <input
-              type="text"
-              value={dfltThrottle}
-              placeholder="e.g. 10"
-              onChange={(event) => setDfltThrottle(event.target.value)}
-              style={{ width: "100%" }}
-            />
-
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
-              <input
-                type="checkbox"
-                checked={rerunOutdatedProcs}
-                onChange={(event) => setRerunOutdatedProcs(event.target.checked)}
-              />
-              Rerun processes with outdated code
-            </label>
-
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
-              <input
-                type="checkbox"
-                checked={condaSupport}
-                onChange={(event) => setCondaSupport(event.target.checked)}
-              />
-              Enable conda support
-            </label>
-
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
-              <input
-                type="checkbox"
-                checked={dockerSupport}
-                onChange={(event) => setDockerSupport(event.target.checked)}
-              />
-              Enable docker support
-            </label>
-
-          </>
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave} disabled={!isSnapshotPeriodValid}>
-            Save
-          </button>
+          </div>
 
         </div>
+      )}
 
-      </div>
+      {isResident && (
+        <>
 
-    </div>
+          <label style={{ fontSize: 14 }}>
+            Durability mode
+          </label>
+
+          {DURABILITY_MODES.map(({ value, label, description }) => (
+            <label
+              key={value}
+              style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
+            >
+              <input
+                type="radio"
+                name="durability"
+                value={value}
+                checked={durability === value}
+                onChange={() => setDurabilityChoice(value)}
+              />
+              <span>
+                {label}
+                <span style={{ display: "block", color: "#666", fontSize: 12 }}>
+                  {description}
+                </span>
+              </span>
+            </label>
+          ))}
+
+          <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
+            The mode is declared in the generated script. A program does
+            not change its mode over the program state of a run: "Run
+            program" then offers to reset the state and start afresh.
+          </p>
+
+        </>
+      )}
+
+      {isResident && isDurable && (
+        <>
+
+          <label style={{ fontSize: 14 }}>
+            Snapshot period in seconds (blank = no periodic snapshots)
+          </label>
+
+          <input
+            type="text"
+            value={snapshotEverySecs}
+            placeholder="e.g. 300"
+            onChange={(event) => setSnapshotEverySecs(event.target.value)}
+            style={{ width: "100%" }}
+          />
+
+          {!isSnapshotPeriodValid && (
+            <div style={{ color: "#b00020", fontSize: 13 }}>
+              The period must be a positive number of seconds.
+            </div>
+          )}
+
+          <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
+            The nodes write checkpoints and prune their input logs only when
+            a round closes. With no period, the only rounds are those of
+            "Take snapshot", and the input logs grow until their size cap
+            stops the nodes. A period has to be longer than a round takes,
+            or each round replaces the one before it and none closes. It
+            applies from the next launch from the web UI.
+          </p>
+
+        </>
+      )}
+
+
+      {!isResident && (
+        <>
+
+          <label style={{ fontSize: 14 }}>
+            Default job array throttle (blank = unthrottled)
+          </label>
+
+          <input
+            type="text"
+            value={dfltThrottle}
+            placeholder="e.g. 10"
+            onChange={(event) => setDfltThrottle(event.target.value)}
+            style={{ width: "100%" }}
+          />
+
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+            <input
+              type="checkbox"
+              checked={rerunOutdatedProcs}
+              onChange={(event) => setRerunOutdatedProcs(event.target.checked)}
+            />
+            Rerun processes with outdated code
+          </label>
+
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+            <input
+              type="checkbox"
+              checked={condaSupport}
+              onChange={(event) => setCondaSupport(event.target.checked)}
+            />
+            Enable conda support
+          </label>
+
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+            <input
+              type="checkbox"
+              checked={dockerSupport}
+              onChange={(event) => setDockerSupport(event.target.checked)}
+            />
+            Enable docker support
+          </label>
+
+        </>
+      )}
+
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave} disabled={!isSnapshotPeriodValid}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

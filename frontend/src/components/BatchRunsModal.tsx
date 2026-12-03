@@ -9,6 +9,7 @@ import {
 } from "../models/nodeState";
 import type { ProgramProcess } from "../models/process";
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 import CommandOutputModal from "./CommandOutputModal";
 
 interface Props {
@@ -103,101 +104,69 @@ export default function BatchRunsModal({ process, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={`${process.name}: batch runs`} style={{ width: "70%", maxWidth: 900, maxHeight: "85vh" }}>
 
-      <div
-        role="dialog"
-        aria-label="Batch runs"
-        style={{
-          width: "70%",
-          maxWidth: 900,
-          maxHeight: "85vh",
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      {runs && (
+        <div style={{ fontSize: 13, color: "#666", overflowWrap: "anywhere" }}>
+          Runs root: {runs.runs_root}
+        </div>
+      )}
 
-        <h3 style={{ margin: 0 }}>
-          {process.name}: batch runs
-        </h3>
-
-        {runs && (
-          <div style={{ fontSize: 13, color: "#666", overflowWrap: "anywhere" }}>
-            Runs root: {runs.runs_root}
-          </div>
-        )}
-
-        <div style={{ overflow: "auto", minHeight: 0 }}>
-          {error ? (
-            <pre style={{ margin: 0, color: "#c0392b", whiteSpace: "pre-wrap" }}>{error}</pre>
-          ) : isLoading && !runs ? (
-            <div style={{ fontSize: 14, color: "#666" }}>Reading…</div>
-          ) : runs && runs.runs.length === 0 ? (
-            <div style={{ fontSize: 14 }}>The node has registered no batch run yet.</div>
-          ) : runs ? (
-            <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
-              <thead>
-                <tr>
-                  {["Position", "Name", "State", "Run directory", ""].map(h => (
-                    <th key={h} style={cellStyle}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {runs.runs.map(run => (
-                  <tr key={run.pos} data-state={run.state}>
-                    <td style={cellStyle}>{run.pos}</td>
-                    <td style={cellStyle}>{run.run}</td>
-                    <td style={{ ...cellStyle, color: run.state === "failed" ? "#c0392b" : undefined }}>
-                      {batchRunStateText(run)}
-                    </td>
-                    <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>{run.run_dir}</td>
-                    <td style={{ ...cellStyle, whiteSpace: "nowrap" }}>
-                      <button onClick={() => void show(run, "log")} disabled={isShowPending}>
-                        Log
-                      </button>{" "}
-                      {wholeProgram && (
-                        <>
-                          <button onClick={() => void show(run, "status")} disabled={isShowPending}>
-                            Status
-                          </button>{" "}
-                        </>
-                      )}
-                      <button onClick={() => void show(run, "dir")} disabled={isShowPending}>
-                        Open
-                      </button>
-                    </td>
-                  </tr>
+      <div style={{ overflow: "auto", minHeight: 0 }}>
+        {error ? (
+          <pre style={{ margin: 0, color: "#c0392b", whiteSpace: "pre-wrap" }}>{error}</pre>
+        ) : isLoading && !runs ? (
+          <div style={{ fontSize: 14, color: "#666" }}>Reading…</div>
+        ) : runs && runs.runs.length === 0 ? (
+          <div style={{ fontSize: 14 }}>The node has registered no batch run yet.</div>
+        ) : runs ? (
+          <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
+            <thead>
+              <tr>
+                {["Position", "Name", "State", "Run directory", ""].map(h => (
+                  <th key={h} style={cellStyle}>{h}</th>
                 ))}
-              </tbody>
-            </table>
-          ) : null}
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <button onClick={() => void load()} disabled={isLoading}>
-            Refresh
-          </button>
-          <button onClick={onClose}>
-            Close
-          </button>
-        </div>
-
+              </tr>
+            </thead>
+            <tbody>
+              {runs.runs.map(run => (
+                <tr key={run.pos} data-state={run.state}>
+                  <td style={cellStyle}>{run.pos}</td>
+                  <td style={cellStyle}>{run.run}</td>
+                  <td style={{ ...cellStyle, color: run.state === "failed" ? "#c0392b" : undefined }}>
+                    {batchRunStateText(run)}
+                  </td>
+                  <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>{run.run_dir}</td>
+                  <td style={{ ...cellStyle, whiteSpace: "nowrap" }}>
+                    <button onClick={() => void show(run, "log")} disabled={isShowPending}>
+                      Log
+                    </button>{" "}
+                    {wholeProgram && (
+                      <>
+                        <button onClick={() => void show(run, "status")} disabled={isShowPending}>
+                          Status
+                        </button>{" "}
+                      </>
+                    )}
+                    <button onClick={() => void show(run, "dir")} disabled={isShowPending}>
+                      Open
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
       </div>
+
+      <DialogButtons>
+        <button onClick={() => void load()} disabled={isLoading}>
+          Refresh
+        </button>
+        <button onClick={onClose}>
+          Close
+        </button>
+      </DialogButtons>
 
       {shown && (
         <CommandOutputModal
@@ -207,7 +176,7 @@ export default function BatchRunsModal({ process, onClose }: Props) {
         />
       )}
 
-    </div>
+    </Dialog>
 
   );
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import Dialog, { DialogButtons } from "./Dialog";
 import MethodBodyEditor from "./MethodBodyEditor";
 import type { ProgramProcess } from "../models/process";
 import { PROCESS_METHODS, type ProcessMethod } from "../models/processMethods";
@@ -20,77 +21,42 @@ export default function AdditionalMethodsEditor({ process, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={`Additional Methods: ${process.name}`} style={{ width: "70%", maxWidth: 900 }}>
+
+      <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
+        Configure the remaining process methods debasher supports,
+        beyond option definition/explanation and the implementation
+        itself.
+      </p>
 
       <div
         style={{
-          width: "70%",
-          maxWidth: 900,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
           display: "flex",
           flexDirection: "column",
+          alignItems: "flex-start",
           gap: 8,
         }}
       >
 
-        <h3 style={{ margin: 0 }}>
-          Additional Methods: {process.name}
-        </h3>
-
-        <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
-          Configure the remaining process methods debasher supports,
-          beyond option definition/explanation and the implementation
-          itself.
-        </p>
-
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-start",
-            gap: 8,
-          }}
-        >
-
-          {PROCESS_METHODS.map(method => (
-            <button
-              key={method.key}
-              onClick={() => setEditingMethod(method)}
-            >
-              Edit {method.name}
-              {isDefined(process, method) ? " (defined)" : ""}
-            </button>
-          ))}
-
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Close
+        {PROCESS_METHODS.map(method => (
+          <button
+            key={method.key}
+            onClick={() => setEditingMethod(method)}
+          >
+            Edit {method.name}
+            {isDefined(process, method) ? " (defined)" : ""}
           </button>
-
-        </div>
+        ))}
 
       </div>
+
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Close
+        </button>
+
+      </DialogButtons>
 
       {editingMethod && (
         <MethodBodyEditor
@@ -100,7 +66,7 @@ export default function AdditionalMethodsEditor({ process, onClose }: Props) {
         />
       )}
 
-    </div>
+    </Dialog>
 
   );
 

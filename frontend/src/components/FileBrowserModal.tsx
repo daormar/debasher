@@ -1,5 +1,6 @@
 import { useState } from "react";
-import DirectoryBrowser from "./DirectoryBrowser";
+import Dialog, { DialogButtons } from "./Dialog";
+import DirectoryBrowser, { DIRECTORY_DIALOG_SIZE } from "./DirectoryBrowser";
 
 interface Props {
   // Directory to open the browser at; falsy/invalid falls back to the
@@ -26,68 +27,31 @@ export default function FileBrowserModal({
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1100,
-      }}
-    >
+    <Dialog title="Select a file" style={DIRECTORY_DIALOG_SIZE}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 560,
-          height: "70%",
-          maxHeight: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <DirectoryBrowser
+        initialPath={initialPath}
+        mode="files"
+        fileExtensions={fileExtensions}
+        onPathChange={setSelectedPath}
+      />
 
-        <h3 style={{ margin: 0 }}>
-          Select a file
-        </h3>
+      <DialogButtons>
 
-        <DirectoryBrowser
-          initialPath={initialPath}
-          mode="files"
-          fileExtensions={fileExtensions}
-          onPathChange={setSelectedPath}
-        />
+        <button onClick={onClose}>
+          Cancel
+        </button>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
+        <button
+          onClick={() => selectedPath && onSelect(selectedPath)}
+          disabled={!selectedPath}
         >
+          Select this file
+        </button>
 
-          <button onClick={onClose}>
-            Cancel
-          </button>
+      </DialogButtons>
 
-          <button
-            onClick={() => selectedPath && onSelect(selectedPath)}
-            disabled={!selectedPath}
-          >
-            Select this file
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

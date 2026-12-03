@@ -3,6 +3,7 @@ import CodeMirror from "@uiw/react-codemirror";
 
 import { useProgram } from "../store/ProgramContext";
 import { languageExtensions } from "./codeLanguages";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   onClose: () => void;
@@ -25,82 +26,47 @@ export default function PreambleEditor({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Preamble" style={{ width: "60%", maxWidth: 720 }}>
 
       <div
         style={{
-          width: "60%",
-          maxWidth: 720,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          border: "1px solid #ccc",
         }}
       >
 
-        <h3 style={{ margin: 0 }}>
-          Preamble
-        </h3>
+        <CodeMirror
 
-        <div
-          style={{
-            border: "1px solid #ccc",
-          }}
-        >
+          value={draft}
 
-          <CodeMirror
+          height="320px"
 
-            value={draft}
+          placeholder="# Bash code to run before the program..."
 
-            height="320px"
+          extensions={languageExtensions("bash")}
 
-            placeholder="# Bash code to run before the program..."
+          // The setter itself, which keeps its identity: a new function at each
 
-            extensions={languageExtensions("bash")}
+          // render would reconfigure the editor (see languageExtensions).
 
-            // The setter itself, which keeps its identity: a new function at each
+          onChange={setDraft}
 
-            // render would reconfigure the editor (see languageExtensions).
-
-            onChange={setDraft}
-
-          />
-
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
+        />
 
       </div>
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

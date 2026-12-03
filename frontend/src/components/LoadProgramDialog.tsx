@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Program } from "../models/program";
 import { loadProgram } from "../storage/programStorage";
-import DirectoryBrowser from "./DirectoryBrowser";
+import Dialog, { DialogButtons } from "./Dialog";
+import DirectoryBrowser, { DIRECTORY_DIALOG_SIZE } from "./DirectoryBrowser";
 
 interface Props {
   onLoad: (program: Program) => void;
@@ -44,66 +45,29 @@ export default function LoadProgramDialog({ onLoad, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Load program" style={DIRECTORY_DIALOG_SIZE}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 560,
-          height: "70%",
-          maxHeight: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <DirectoryBrowser initialPath="" onPathChange={setCurrentDir} />
 
-        <h3 style={{ margin: 0 }}>
-          Load program
-        </h3>
-
-        <DirectoryBrowser initialPath="" onPathChange={setCurrentDir} />
-
-        {error && (
-          <div style={{ color: "#b00020", fontSize: 14 }}>
-            {error}
-          </div>
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose} disabled={isLoading}>
-            Cancel
-          </button>
-
-          <button onClick={handleLoad} disabled={isLoading || !currentDir.trim()}>
-            {isLoading ? "Loading..." : "Load"}
-          </button>
-
+      {error && (
+        <div style={{ color: "#b00020", fontSize: 14 }}>
+          {error}
         </div>
+      )}
 
-      </div>
+      <DialogButtons>
 
-    </div>
+        <button onClick={onClose} disabled={isLoading}>
+          Cancel
+        </button>
+
+        <button onClick={handleLoad} disabled={isLoading || !currentDir.trim()}>
+          {isLoading ? "Loading..." : "Load"}
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

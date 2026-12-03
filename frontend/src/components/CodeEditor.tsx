@@ -5,6 +5,7 @@ import { useProgram } from "../store/ProgramContext";
 import { languageExtensions } from "./codeLanguages";
 import { generateCodeTemplate, isCodeStillTemplate } from "../models/codeTemplates";
 import { buildCodePrompt } from "../models/codePrompt";
+import Dialog, { DialogButtons } from "./Dialog";
 import CodePromptPanel, { CodePromptButton } from "./CodePromptPanel";
 import type { ProgramProcess } from "../models/process";
 
@@ -42,114 +43,72 @@ export default function CodeEditor({ process, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
+    <Dialog
+      title={`Code: ${process.name} (${process.language})`}
+      titleControls={
+        <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
+      }
+      style={{ width: isPromptOpen ? "92%" : "70%", maxWidth: isPromptOpen ? 1500 : 900 }}
     >
 
       <div
         style={{
-          width: isPromptOpen ? "92%" : "70%",
-          maxWidth: isPromptOpen ? 1500 : 900,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
           display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          gap: 12,
+          alignItems: "stretch",
         }}
       >
 
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
+            flex: 1,
+            minWidth: 0,
+            border: "1px solid #ccc",
           }}
         >
 
-          <h3 style={{ margin: 0 }}>
-            Code: {process.name} ({process.language})
-          </h3>
+          <CodeMirror
 
-          <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
+            value={draft}
 
-        </div>
+            height="400px"
 
-        <div
-          style={{
-            display: "flex",
-            gap: 12,
-            alignItems: "stretch",
-          }}
-        >
+            extensions={languageExtensions(process.language)}
 
-          <div
-            style={{
-              flex: 1,
-              minWidth: 0,
-              border: "1px solid #ccc",
-            }}
-          >
+            // The setter itself, which keeps its identity: a new function at each
 
-            <CodeMirror
+            // render would reconfigure the editor (see languageExtensions).
 
-              value={draft}
+            onChange={setDraft}
 
-              height="400px"
-
-              extensions={languageExtensions(process.language)}
-
-              // The setter itself, which keeps its identity: a new function at each
-
-              // render would reconfigure the editor (see languageExtensions).
-
-              onChange={setDraft}
-
-            />
-
-          </div>
-
-          {isPromptOpen && (
-            <CodePromptPanel
-              prompt={codePrompt}
-              request={codeRequest}
-              onRequestChange={setCodeRequest}
-              pasteHint="Paste the code of the answer into the editor."
-            />
-          )}
+          />
 
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
+        {isPromptOpen && (
+          <CodePromptPanel
+            prompt={codePrompt}
+            request={codeRequest}
+            onRequestChange={setCodeRequest}
+            pasteHint="Paste the code of the answer into the editor."
+          />
+        )}
 
       </div>
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

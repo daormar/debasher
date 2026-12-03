@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { programCommandLineOptions } from "../models/node";
 import type { ProgramOption } from "../models/option";
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   onClose: () => void;
@@ -115,99 +116,64 @@ export default function ProgramOptionsEditor({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Program options" style={{ width: "60%", maxWidth: 480 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      {options.length === 0 ? (
 
-        <h3 style={{ margin: 0 }}>
-          Program options
-        </h3>
+        <p style={{ fontSize: 14, color: "#666" }}>
+          No command line options declared. Mark an option as
+          "Command line" on a process to have it appear here.
+        </p>
 
-        {options.length === 0 ? (
+      ) : (
 
-          <p style={{ fontSize: 14, color: "#666" }}>
-            No command line options declared. Mark an option as
-            "Command line" on a process to have it appear here.
-          </p>
+        <>
 
-        ) : (
+          {mandatoryOptions.length > 0 && (
 
-          <>
+            <>
 
-            {mandatoryOptions.length > 0 && (
+              <h4 style={{ margin: "8px 0 0" }}>
+                Mandatory
+              </h4>
 
-              <>
+              {mandatoryOptions.map(renderOption)}
 
-                <h4 style={{ margin: "8px 0 0" }}>
-                  Mandatory
-                </h4>
+            </>
 
-                {mandatoryOptions.map(renderOption)}
+          )}
 
-              </>
+          {optionalOptions.length > 0 && (
 
-            )}
+            <>
 
-            {optionalOptions.length > 0 && (
+              <h4 style={{ margin: "8px 0 0" }}>
+                Optional
+              </h4>
 
-              <>
+              {optionalOptions.map(renderOption)}
 
-                <h4 style={{ margin: "8px 0 0" }}>
-                  Optional
-                </h4>
+            </>
 
-                {optionalOptions.map(renderOption)}
+          )}
 
-              </>
+        </>
 
-            )}
+      )}
 
-          </>
+      <DialogButtons>
 
-        )}
+        <button onClick={onClose}>
+          Cancel
+        </button>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
+        <button onClick={handleSave}>
+          Save
+        </button>
 
-          <button onClick={onClose}>
-            Cancel
-          </button>
+      </DialogButtons>
 
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

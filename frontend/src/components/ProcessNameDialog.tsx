@@ -12,6 +12,7 @@ import { findProcessNameProblem } from "../models/process";
 import type { ProgramType } from "../models/program";
 import type { NodeInfo, NodeKind, SuggestedNode } from "../models/node";
 import { NODE_KINDS } from "../models/node";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   title: string;
@@ -184,134 +185,99 @@ export default function ProcessNameDialog({
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={title} style={{ width: "60%", maxWidth: 480 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <label style={{ fontSize: 14 }}>
+        Name
+      </label>
 
-        <h3 style={{ margin: 0 }}>
-          {title}
-        </h3>
+      <input
 
-        <label style={{ fontSize: 14 }}>
-          Name
-        </label>
+        type="text"
 
-        <input
+        list={suggestionsListId}
 
-          type="text"
+        value={name}
 
-          list={suggestionsListId}
+        onChange={(event) =>
+          setName(event.target.value)
+        }
 
-          value={name}
-
-          onChange={(event) =>
-            setName(event.target.value)
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            handleConfirm();
           }
+        }}
 
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              handleConfirm();
-            }
-          }}
+        autoFocus
 
-          autoFocus
+        style={{
+          width: "100%",
+        }}
 
-          style={{
-            width: "100%",
-          }}
+      />
 
-        />
+      {chooseNodeKind && (
 
-        {chooseNodeKind && (
+        <>
 
-          <>
+          <label style={{ fontSize: 14 }}>
+            Node kind
+          </label>
 
-            <label style={{ fontSize: 14 }}>
-              Node kind
-            </label>
+          <select
+            value={effectiveKind}
+            disabled={Boolean(suggestedKind)}
+            onChange={(event) => setNodeKind(event.target.value as NodeKind)}
+            style={{ width: "100%" }}
+          >
+            {NODE_KINDS.map(({ value, label }) => (
+              <option
+                key={value}
+                value={value}
+                disabled={value === "Supervisor" && supervisorTaken}
+              >
+                {label}
+              </option>
+            ))}
+          </select>
 
-            <select
-              value={effectiveKind}
-              disabled={Boolean(suggestedKind)}
-              onChange={(event) => setNodeKind(event.target.value as NodeKind)}
-              style={{ width: "100%" }}
-            >
-              {NODE_KINDS.map(({ value, label }) => (
-                <option
-                  key={value}
-                  value={value}
-                  disabled={value === "Supervisor" && supervisorTaken}
-                >
-                  {label}
-                </option>
-              ))}
-            </select>
-
-            <div style={{ color: "#666", fontSize: 12 }}>
-              {suggestedKind
-                ? "A node that a module of the preamble defines: its node kind, " +
-                  "code, options and description come with it."
-                : NODE_KINDS.find(kind => kind.value === nodeKind)?.description}
-            </div>
-
-          </>
-
-        )}
-
-        <datalist id={suggestionsListId}>
-          {suggestions.map(suggestion => (
-            <option key={suggestion} value={suggestion} />
-          ))}
-        </datalist>
-
-        {error && (
-          <div style={{ color: "#b00020", fontSize: 14, whiteSpace: "pre-wrap", maxHeight: 240, overflowY: "auto" }}>
-            {error}
+          <div style={{ color: "#666", fontSize: 12 }}>
+            {suggestedKind
+              ? "A node that a module of the preamble defines: its node kind, " +
+                "code, options and description come with it."
+              : NODE_KINDS.find(kind => kind.value === nodeKind)?.description}
           </div>
-        )}
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
+        </>
 
-          <button onClick={onClose} disabled={isValidating}>
-            Cancel
-          </button>
+      )}
 
-          <button onClick={handleConfirm} disabled={isValidating}>
-            {isValidating ? "Validating..." : confirmLabel}
-          </button>
+      <datalist id={suggestionsListId}>
+        {suggestions.map(suggestion => (
+          <option key={suggestion} value={suggestion} />
+        ))}
+      </datalist>
 
+      {error && (
+        <div style={{ color: "#b00020", fontSize: 14, whiteSpace: "pre-wrap", maxHeight: 240, overflowY: "auto" }}>
+          {error}
         </div>
+      )}
 
-      </div>
+      <DialogButtons>
 
-    </div>
+        <button onClick={onClose} disabled={isValidating}>
+          Cancel
+        </button>
+
+        <button onClick={handleConfirm} disabled={isValidating}>
+          {isValidating ? "Validating..." : confirmLabel}
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

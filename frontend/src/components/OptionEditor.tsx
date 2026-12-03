@@ -20,6 +20,7 @@ import {
   listConnectedSources,
   type OptionDraft,
 } from "../models/optionForm";
+import Dialog, { DialogButtons } from "./Dialog";
 import {
   ChannelField,
   CountSourceField,
@@ -108,135 +109,107 @@ export default function OptionEditor({ processId, option, manualMode, programTyp
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={direction === "output" ? "Output Option" : "Input Option"} style={{ width: 480 }}>
 
-      <div
-        style={{
-          width: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      {isScatterConsumer(connectedSource) && (
+        <ScatterNotice source={connectedSource} countSource={findScatterCountSource(connectedSource)} ownerMode={ownerMode} />
+      )}
 
-        <h3 style={{ margin: 0 }}>
-          {direction === "output" ? "Output Option" : "Input Option"}
-        </h3>
+      <label>
+        Label
+      </label>
 
-        {isScatterConsumer(connectedSource) && (
-          <ScatterNotice source={connectedSource} countSource={findScatterCountSource(connectedSource)} ownerMode={ownerMode} />
-        )}
+      <input
+        value={draft.label}
+        onChange={event => update({ label: event.target.value })}
+        style={{ width: "100%" }}
+      />
 
-        <label>
-          Label
-        </label>
-
-        <input
-          value={draft.label}
-          onChange={event => update({ label: event.target.value })}
-          style={{ width: "100%" }}
-        />
-
-        {labelProblem && label && (
-          <div style={{ color: "#b00020", fontSize: 13 }}>
-            {labelProblem}
-          </div>
-        )}
-
-        {isFanout && (
-          <CountSourceField
-            draft={draft}
-            update={update}
-            tasksCountText={describeFanoutCount(ownerProcess ? findFanoutCountProcesses(program, ownerProcess, option) : [])}
-            candidates={countSourceCandidates}
-          />
-        )}
-
-        <DataTypeField
-          draft={draft}
-          update={update}
-          lockedDataType={lockedDataType}
-          lockedText={describeLockedDataType(draft.channel, draft.commandLine, connectedSource)}
-          direction={direction}
-          isConnected={isConnected}
-        />
-
-        <label>
-          Description
-        </label>
-
-        <textarea
-          value={draft.description}
-          onChange={event => update({ description: event.target.value })}
-          rows={4}
-          style={{ width: "100%" }}
-        />
-
-        <SourceFields
-          draft={draft}
-          update={update}
-          isConnected={isConnected}
-          direction={direction}
-          canShapeTasks={canShapeTasks}
-        />
-
-        {!isFlag && (
-          <ChannelField
-            draft={draft}
-            update={update}
-            isConnected={isConnected}
-            manualMode={manualMode}
-            direction={direction}
-            isResident={isResident}
-          />
-        )}
-
-        {!isFlag && (
-          <ValueField
-            draft={draft}
-            update={update}
-            connectedSources={connectedSources}
-            manualMode={manualMode}
-            sharedDirs={sharedDirs}
-            sharedDirsError={sharedDirsError}
-          />
-        )}
-
-        {DIRECTORY_CHANNELS.has(draft.channel) && !draft.commandLine && !draft.fromProcessSpec && (
-          <SubpathField draft={draft} update={update} manualMode={manualMode} ownerMode={ownerMode} />
-        )}
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button
-            onClick={handleSave}
-            disabled={!isValidOptionLabel(label) || labelProblem !== null}
-          >
-            Save
-          </button>
-
+      {labelProblem && label && (
+        <div style={{ color: "#b00020", fontSize: 13 }}>
+          {labelProblem}
         </div>
+      )}
 
-      </div>
+      {isFanout && (
+        <CountSourceField
+          draft={draft}
+          update={update}
+          tasksCountText={describeFanoutCount(ownerProcess ? findFanoutCountProcesses(program, ownerProcess, option) : [])}
+          candidates={countSourceCandidates}
+        />
+      )}
 
-    </div>
+      <DataTypeField
+        draft={draft}
+        update={update}
+        lockedDataType={lockedDataType}
+        lockedText={describeLockedDataType(draft.channel, draft.commandLine, connectedSource)}
+        direction={direction}
+        isConnected={isConnected}
+      />
+
+      <label>
+        Description
+      </label>
+
+      <textarea
+        value={draft.description}
+        onChange={event => update({ description: event.target.value })}
+        rows={4}
+        style={{ width: "100%" }}
+      />
+
+      <SourceFields
+        draft={draft}
+        update={update}
+        isConnected={isConnected}
+        direction={direction}
+        canShapeTasks={canShapeTasks}
+      />
+
+      {!isFlag && (
+        <ChannelField
+          draft={draft}
+          update={update}
+          isConnected={isConnected}
+          manualMode={manualMode}
+          direction={direction}
+          isResident={isResident}
+        />
+      )}
+
+      {!isFlag && (
+        <ValueField
+          draft={draft}
+          update={update}
+          connectedSources={connectedSources}
+          manualMode={manualMode}
+          sharedDirs={sharedDirs}
+          sharedDirsError={sharedDirsError}
+        />
+      )}
+
+      {DIRECTORY_CHANNELS.has(draft.channel) && !draft.commandLine && !draft.fromProcessSpec && (
+        <SubpathField draft={draft} update={update} manualMode={manualMode} ownerMode={ownerMode} />
+      )}
+
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button
+          onClick={handleSave}
+          disabled={!isValidOptionLabel(label) || labelProblem !== null}
+        >
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

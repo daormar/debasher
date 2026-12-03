@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { FanoutFamily, OptionChannel, ProgramOption } from "../models/option";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   processName: string;
@@ -313,99 +314,64 @@ export default function ProcessIOModal({
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={`${processName}: inputs and outputs`} style={{ width: "80%", maxWidth: 800 }}>
 
       <div
         style={{
-          width: "80%",
-          maxWidth: 800,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
+          maxHeight: "60vh",
+          overflow: "auto",
           display: "flex",
           flexDirection: "column",
-          gap: 8,
+          gap: 4,
         }}
       >
 
-        <h3 style={{ margin: 0 }}>
-          {processName}: inputs and outputs
-        </h3>
+        {inputs.length === 0 && outputs.length === 0 &&
+         inputFamilies.length === 0 && outputFamilies.length === 0 ? (
 
-        <div
-          style={{
-            maxHeight: "60vh",
-            overflow: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-          }}
-        >
+          <p style={{ fontSize: 14, color: "#666" }}>
+            No command-line options declared.
+          </p>
 
-          {inputs.length === 0 && outputs.length === 0 &&
-           inputFamilies.length === 0 && outputFamilies.length === 0 ? (
+        ) : (
 
-            <p style={{ fontSize: 14, color: "#666" }}>
-              No command-line options declared.
-            </p>
+          <>
 
-          ) : (
+            <OptionSection
+              title="Input"
+              options={inputs}
+              families={inputFamilies}
+              resolvedValues={resolvedValues}
+              deliveryChannels={deliveryChannels}
+              isViewPending={isViewPending}
+              onViewPath={onViewPath}
+            />
 
-            <>
+            <OptionSection
+              title="Output"
+              options={outputs}
+              families={outputFamilies}
+              resolvedValues={resolvedValues}
+              deliveryChannels={deliveryChannels}
+              isViewPending={isViewPending}
+              onViewPath={onViewPath}
+            />
 
-              <OptionSection
-                title="Input"
-                options={inputs}
-                families={inputFamilies}
-                resolvedValues={resolvedValues}
-                deliveryChannels={deliveryChannels}
-                isViewPending={isViewPending}
-                onViewPath={onViewPath}
-              />
+          </>
 
-              <OptionSection
-                title="Output"
-                options={outputs}
-                families={outputFamilies}
-                resolvedValues={resolvedValues}
-                deliveryChannels={deliveryChannels}
-                isViewPending={isViewPending}
-                onViewPath={onViewPath}
-              />
-
-            </>
-
-          )}
-
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Close
-          </button>
-
-        </div>
+        )}
 
       </div>
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Close
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

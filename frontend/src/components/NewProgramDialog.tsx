@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Durability, ProgramType } from "../models/program";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   onCreate: (name: string, programType: ProgramType, durability: Durability) => void;
@@ -74,146 +75,111 @@ export default function NewProgramDialog({ onCreate, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="New program" style={{ width: "60%", maxWidth: 480 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <label style={{ fontSize: 14 }}>
+        Program name
+      </label>
 
-        <h3 style={{ margin: 0 }}>
-          New program
-        </h3>
+      <input
 
-        <label style={{ fontSize: 14 }}>
-          Program name
-        </label>
+        type="text"
 
-        <input
+        value={name}
 
-          type="text"
+        onChange={(event) =>
+          setName(event.target.value)
+        }
 
-          value={name}
-
-          onChange={(event) =>
-            setName(event.target.value)
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            handleCreate();
           }
+        }}
 
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              handleCreate();
-            }
-          }}
+        placeholder="My program"
 
-          placeholder="My program"
+        autoFocus
 
-          autoFocus
+        style={{
+          width: "100%",
+        }}
 
-          style={{
-            width: "100%",
-          }}
+      />
 
-        />
+      <label style={{ fontSize: 14 }}>
+        Program type
+      </label>
 
-        <label style={{ fontSize: 14 }}>
-          Program type
-        </label>
-
-        {PROGRAM_TYPES.map(({ value, label, description }) => (
-          <label
-            key={value}
-            style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
-          >
-            <input
-              type="radio"
-              name="program-type"
-              value={value}
-              checked={programType === value}
-              onChange={() => setProgramType(value)}
-            />
-            <span>
-              {label}
-              <span style={{ display: "block", color: "#666", fontSize: 12 }}>
-                {description}
-              </span>
-            </span>
-          </label>
-        ))}
-
-        {programType === "resident" && (
-          <>
-            <label style={{ fontSize: 14 }}>
-              Durability mode
-            </label>
-
-            {DURABILITY_MODES.map(({ value, label, description }) => (
-              <label
-                key={value}
-                style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
-              >
-                <input
-                  type="radio"
-                  name="durability"
-                  value={value}
-                  checked={durability === value}
-                  onChange={() => setDurability(value)}
-                />
-                <span>
-                  {label}
-                  <span style={{ display: "block", color: "#666", fontSize: 12 }}>
-                    {description}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </>
-        )}
-
-        {error && (
-          <div style={{ color: "#b00020", fontSize: 14 }}>
-            {error}
-          </div>
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
+      {PROGRAM_TYPES.map(({ value, label, description }) => (
+        <label
+          key={value}
+          style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
         >
+          <input
+            type="radio"
+            name="program-type"
+            value={value}
+            checked={programType === value}
+            onChange={() => setProgramType(value)}
+          />
+          <span>
+            {label}
+            <span style={{ display: "block", color: "#666", fontSize: 12 }}>
+              {description}
+            </span>
+          </span>
+        </label>
+      ))}
 
-          <button onClick={onClose}>
-            Cancel
-          </button>
+      {programType === "resident" && (
+        <>
+          <label style={{ fontSize: 14 }}>
+            Durability mode
+          </label>
 
-          <button onClick={handleCreate}>
-            Create
-          </button>
+          {DURABILITY_MODES.map(({ value, label, description }) => (
+            <label
+              key={value}
+              style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 14 }}
+            >
+              <input
+                type="radio"
+                name="durability"
+                value={value}
+                checked={durability === value}
+                onChange={() => setDurability(value)}
+              />
+              <span>
+                {label}
+                <span style={{ display: "block", color: "#666", fontSize: 12 }}>
+                  {description}
+                </span>
+              </span>
+            </label>
+          ))}
+        </>
+      )}
 
+      {error && (
+        <div style={{ color: "#b00020", fontSize: 14 }}>
+          {error}
         </div>
+      )}
 
-      </div>
+      <DialogButtons>
 
-    </div>
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleCreate}>
+          Create
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

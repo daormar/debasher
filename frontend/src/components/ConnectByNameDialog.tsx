@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 
 import type { ConnectionCandidate } from "../models/connections";
 import type { EdgeDisplay } from "../models/edge";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   // "<process> <option>" of the input being connected.
@@ -47,118 +48,83 @@ export default function ConnectByNameDialog({ targetText, candidates, onConnect,
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={`Connect ${targetText} to`} style={{ width: "60%", maxWidth: 480 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+      <label style={{ fontSize: 14 }}>
+        Output (process and option)
+      </label>
+
+      <input
+
+        type="text"
+
+        list={candidatesListId}
+
+        value={text}
+
+        onChange={(event) => {
+          setText(event.target.value);
+          setError(null);
         }}
-      >
 
-        <h3 style={{ margin: 0 }}>
-          Connect {targetText} to
-        </h3>
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            handleConnect();
+          }
+        }}
 
-        <label style={{ fontSize: 14 }}>
-          Output (process and option)
-        </label>
+        autoFocus
+
+        style={{
+          width: "100%",
+          fontFamily: "monospace",
+        }}
+
+      />
+
+      <datalist id={candidatesListId}>
+        {candidates.map(candidate => (
+          <option key={`${candidate.sourceProcessId}:${candidate.sourceOptionId}`} value={candidate.text} />
+        ))}
+      </datalist>
+
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14 }}>
 
         <input
 
-          type="text"
+          type="checkbox"
 
-          list={candidatesListId}
+          checked={asLabel}
 
-          value={text}
-
-          onChange={(event) => {
-            setText(event.target.value);
-            setError(null);
-          }}
-
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              handleConnect();
-            }
-          }}
-
-          autoFocus
-
-          style={{
-            width: "100%",
-            fontFamily: "monospace",
-          }}
+          onChange={(event) =>
+            setAsLabel(event.target.checked)
+          }
 
         />
 
-        <datalist id={candidatesListId}>
-          {candidates.map(candidate => (
-            <option key={`${candidate.sourceProcessId}:${candidate.sourceOptionId}`} value={candidate.text} />
-          ))}
-        </datalist>
+        Draw as a label edge (a stub at each end) instead of a line
 
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14 }}>
+      </label>
 
-          <input
-
-            type="checkbox"
-
-            checked={asLabel}
-
-            onChange={(event) =>
-              setAsLabel(event.target.checked)
-            }
-
-          />
-
-          Draw as a label edge (a stub at each end) instead of a line
-
-        </label>
-
-        {error && (
-          <div style={{ color: "#b00020", fontSize: 14 }}>
-            {error}
-          </div>
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleConnect} disabled={!text.trim()}>
-            Connect
-          </button>
-
+      {error && (
+        <div style={{ color: "#b00020", fontSize: 14 }}>
+          {error}
         </div>
+      )}
 
-      </div>
+      <DialogButtons>
 
-    </div>
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleConnect} disabled={!text.trim()}>
+          Connect
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

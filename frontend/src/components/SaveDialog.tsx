@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
-import DirectoryBrowser from "./DirectoryBrowser";
+import Dialog, { DialogButtons } from "./Dialog";
+import DirectoryBrowser, { DIRECTORY_DIALOG_SIZE } from "./DirectoryBrowser";
 
 interface Props {
   onClose: () => void;
@@ -45,80 +46,43 @@ export default function SaveDialog({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Save program" style={DIRECTORY_DIALOG_SIZE}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 560,
-          height: "70%",
-          maxHeight: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <DirectoryBrowser initialPath={homeDir} onPathChange={setHomeDir} allowMissing />
 
-        <h3 style={{ margin: 0 }}>
-          Save program
-        </h3>
-
-        <DirectoryBrowser initialPath={homeDir} onPathChange={setHomeDir} allowMissing />
-
-        {isRunInProgress && (
-          <div style={{ color: "#8a6d00", fontSize: 14 }}>
-            A run is in progress for this program's output directory.
-            Saving is disabled until it finishes: it would overwrite
-            the script that not-yet-started processes read from disk
-            when they start.
-          </div>
-        )}
-
-        {error && (
-          <div style={{ color: "#b00020", fontSize: 14 }}>
-            {error}
-          </div>
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose} disabled={isSaving}>
-            Cancel
-          </button>
-
-          <button
-            onClick={handleSave}
-            disabled={
-              isSaving || isRunInProgress || !homeDir.trim()
-            }
-          >
-            {isSaving ? "Saving..." : "Save"}
-          </button>
-
+      {isRunInProgress && (
+        <div style={{ color: "#8a6d00", fontSize: 14 }}>
+          A run is in progress for this program's output directory.
+          Saving is disabled until it finishes: it would overwrite
+          the script that not-yet-started processes read from disk
+          when they start.
         </div>
+      )}
 
-      </div>
+      {error && (
+        <div style={{ color: "#b00020", fontSize: 14 }}>
+          {error}
+        </div>
+      )}
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose} disabled={isSaving}>
+          Cancel
+        </button>
+
+        <button
+          onClick={handleSave}
+          disabled={
+            isSaving || isRunInProgress || !homeDir.trim()
+          }
+        >
+          {isSaving ? "Saving..." : "Save"}
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

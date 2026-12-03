@@ -14,6 +14,7 @@ import {
 } from "../models/nodeState";
 import type { ProgramProcess } from "../models/process";
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 
 type View = "summary" | "checkpoints" | "log";
 
@@ -256,116 +257,87 @@ export default function NodeStateModal({ process, taskIndex, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
+    <Dialog
+      title={`${process.name}${taskSuffix}: node state`}
+      style={{ width: "70%", maxWidth: 900, height: "80vh" }}
     >
 
-      <div
-        role="dialog"
-        aria-label="Node state"
-        style={{
-          width: "70%",
-          maxWidth: 900,
-          height: "80vh",
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
-
-        <h3 style={{ margin: 0 }}>
-          {process.name}{taskSuffix}: node state
-        </h3>
-
-        <div style={{ display: "flex", gap: 4, borderBottom: "1px solid #ddd" }}>
-          {views.map(v => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              aria-pressed={view === v}
-              style={{
-                border: "none",
-                borderBottom: view === v ? "2px solid #1976d2" : "2px solid transparent",
-                background: "none",
-                padding: "4px 12px",
-                fontWeight: view === v ? 600 : undefined,
-                cursor: "pointer",
-              }}
-            >
-              {VIEW_LABELS[v]}
-            </button>
-          ))}
-        </div>
-
-        {/* The dialog keeps its size whatever a view holds and while it is
-            read: the row of the selectors is there in every view, and what
-            does not fit in the area below scrolls. */}
-        <div style={{ minHeight: 26, display: "flex", alignItems: "center" }}>
-          {view === "checkpoints" && summary && summary.checkpoints.length > 0 && (
-            <label style={{ fontSize: 14 }}>
-              Checkpoint{" "}
-              <select value={epoch ?? ""} onChange={e => setEpoch(Number(e.target.value))}>
-                {summary.checkpoints.map(c => (
-                  <option key={c.epoch} value={c.epoch}>
-                    epoch {c.epoch}, {formatTime(c.written_at)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {view === "log" && (
-            <label style={{ fontSize: 14 }}>
-              Port{" "}
-              <select value={port} onChange={e => setPort(e.target.value)}>
-                <option value="">every port</option>
-                {ports.map(p => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
-          {error ? (
-            <pre style={{ ...preStyle, color: "#c0392b", whiteSpace: "pre-wrap" }}>{error}</pre>
-          ) : isLoading ? (
-            <div style={{ fontSize: 14, color: "#666" }}>Reading…</div>
-          ) : view === "summary" && summary ? (
-            <SummaryView summary={summary} durable={durable} />
-          ) : view === "checkpoints" ? (
-            summary && summary.checkpoints.length === 0
-              ? <div style={{ fontSize: 14 }}>The node retains no checkpoint yet.</div>
-              : checkpoint && <CheckpointView checkpoint={checkpoint} />
-          ) : view === "log" && log ? (
-            <LogView log={log} />
-          ) : null}
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <button onClick={() => void load()} disabled={isLoading}>
-            Refresh
+      <div style={{ display: "flex", gap: 4, borderBottom: "1px solid #ddd" }}>
+        {views.map(v => (
+          <button
+            key={v}
+            onClick={() => setView(v)}
+            aria-pressed={view === v}
+            style={{
+              border: "none",
+              borderBottom: view === v ? "2px solid #1976d2" : "2px solid transparent",
+              background: "none",
+              padding: "4px 12px",
+              fontWeight: view === v ? 600 : undefined,
+              cursor: "pointer",
+            }}
+          >
+            {VIEW_LABELS[v]}
           </button>
-          <button onClick={onClose}>
-            Close
-          </button>
-        </div>
-
+        ))}
       </div>
 
-    </div>
+      {/* The dialog keeps its size whatever a view holds and while it is
+          read: the row of the selectors is there in every view, and what
+          does not fit in the area below scrolls. */}
+      <div style={{ minHeight: 26, display: "flex", alignItems: "center" }}>
+        {view === "checkpoints" && summary && summary.checkpoints.length > 0 && (
+          <label style={{ fontSize: 14 }}>
+            Checkpoint{" "}
+            <select value={epoch ?? ""} onChange={e => setEpoch(Number(e.target.value))}>
+              {summary.checkpoints.map(c => (
+                <option key={c.epoch} value={c.epoch}>
+                  epoch {c.epoch}, {formatTime(c.written_at)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {view === "log" && (
+          <label style={{ fontSize: 14 }}>
+            Port{" "}
+            <select value={port} onChange={e => setPort(e.target.value)}>
+              <option value="">every port</option>
+              {ports.map(p => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
+        {error ? (
+          <pre style={{ ...preStyle, color: "#c0392b", whiteSpace: "pre-wrap" }}>{error}</pre>
+        ) : isLoading ? (
+          <div style={{ fontSize: 14, color: "#666" }}>Reading…</div>
+        ) : view === "summary" && summary ? (
+          <SummaryView summary={summary} durable={durable} />
+        ) : view === "checkpoints" ? (
+          summary && summary.checkpoints.length === 0
+            ? <div style={{ fontSize: 14 }}>The node retains no checkpoint yet.</div>
+            : checkpoint && <CheckpointView checkpoint={checkpoint} />
+        ) : view === "log" && log ? (
+          <LogView log={log} />
+        ) : null}
+      </div>
+
+      <DialogButtons>
+        <button onClick={() => void load()} disabled={isLoading}>
+          Refresh
+        </button>
+        <button onClick={onClose}>
+          Close
+        </button>
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

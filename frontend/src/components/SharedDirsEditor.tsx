@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
 import { useInheritedSharedDirs } from "./useInheritedSharedDirs";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   onClose: () => void;
@@ -39,110 +40,75 @@ export default function SharedDirsEditor({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Shared directories" style={{ width: "60%", maxWidth: 720 }}>
 
-      <div
+      <textarea
+
+        value={draft}
+
+        onChange={(event) =>
+          setDraft(event.target.value)
+        }
+
+        rows={12}
+
+        spellCheck={false}
+
+        placeholder="One directory name per line..."
+
         style={{
-          width: "60%",
-          maxWidth: 720,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          width: "100%",
+          fontFamily: "ui-monospace, Consolas, monospace",
+          resize: "vertical",
         }}
-      >
 
-        <h3 style={{ margin: 0 }}>
-          Shared directories
-        </h3>
+      />
 
-        <textarea
+      {(inherited.length > 0 || error) && (
 
-          value={draft}
+        <>
 
-          onChange={(event) =>
-            setDraft(event.target.value)
-          }
+          <h4 style={{ margin: 0 }}>
+            Previously defined (inherited) shared directories
+          </h4>
 
-          rows={12}
+          <textarea
 
-          spellCheck={false}
+            value={error || inherited.join("\n")}
 
-          placeholder="One directory name per line..."
+            readOnly
 
-          style={{
-            width: "100%",
-            fontFamily: "ui-monospace, Consolas, monospace",
-            resize: "vertical",
-          }}
+            rows={6}
 
-        />
+            spellCheck={false}
 
-        {(inherited.length > 0 || error) && (
+            style={{
+              width: "100%",
+              fontFamily: "ui-monospace, Consolas, monospace",
+              resize: "vertical",
+              background: "#f0f0f0",
+              color: "#555",
+            }}
 
-          <>
+          />
 
-            <h4 style={{ margin: 0 }}>
-              Previously defined (inherited) shared directories
-            </h4>
+        </>
 
-            <textarea
+      )}
 
-              value={error || inherited.join("\n")}
+      <DialogButtons>
 
-              readOnly
+        <button onClick={onClose}>
+          Cancel
+        </button>
 
-              rows={6}
+        <button onClick={handleSave}>
+          Save
+        </button>
 
-              spellCheck={false}
+      </DialogButtons>
 
-              style={{
-                width: "100%",
-                fontFamily: "ui-monospace, Consolas, monospace",
-                resize: "vertical",
-                background: "#f0f0f0",
-                color: "#555",
-              }}
-
-            />
-
-          </>
-
-        )}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

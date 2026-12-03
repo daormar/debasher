@@ -16,6 +16,7 @@ import {
 } from "../models/node";
 import { getInheritedHooks, getNodeReference } from "../api/processApi";
 import { buildNodeCodePrompt, offersNodeCodePrompt } from "../models/nodeCodePrompt";
+import Dialog, { DialogButtons } from "./Dialog";
 import CodePromptPanel, { CodePromptButton } from "./CodePromptPanel";
 
 // The height of the parts and the editor, the same for every part, and that
@@ -154,202 +155,160 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
+    <Dialog
+      title={`Node code: ${process.name} (${kind})`}
+      titleControls={
+        offersNodeCodePrompt(kind) && (
+          <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
+        )
+      }
+      style={{ width: isPromptOpen ? "95%" : "80%", maxWidth: isPromptOpen ? 1700 : 1100 }}
     >
 
-      <div
-        style={{
-          width: isPromptOpen ? "95%" : "80%",
-          maxWidth: isPromptOpen ? 1700 : 1100,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      {/* One height for every part, so that switching parts never resizes
+          the window: the editor takes what the other blocks leave, and
+          each block scrolls within it. */}
+      <div style={{ display: "flex", gap: 12, height: EDITOR_AREA_HEIGHT }}>
 
-        <div
+        <nav
           style={{
+            width: 220,
             display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
+            flexDirection: "column",
+            gap: 4,
+            overflowY: "auto",
           }}
         >
 
-          <h3 style={{ margin: 0 }}>
-            Node code: {process.name} ({kind})
-          </h3>
-
-          {offersNodeCodePrompt(kind) && (
-            <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
-          )}
-
-        </div>
-
-        {/* One height for every part, so that switching parts never resizes
-            the window: the editor takes what the other blocks leave, and
-            each block scrolls within it. */}
-        <div style={{ display: "flex", gap: 12, height: EDITOR_AREA_HEIGHT }}>
-
-          <nav
-            style={{
-              width: 220,
-              display: "flex",
-              flexDirection: "column",
-              gap: 4,
-              overflowY: "auto",
-            }}
-          >
-
-            {parts.map(({ part: p, label, note }) => (
-              <button
-                key={p}
-                onClick={() => setPart(p)}
-                style={{
-                  textAlign: "left",
-                  fontWeight: p === part ? "bold" : undefined,
-                  background: p === part ? "#e8eefc" : undefined,
-                }}
-              >
-                {label}
-                {draft[p].trim() ? " •" : ""}
-                {note && (
-                  <span style={{ display: "block", color: "#666", fontSize: 11, fontWeight: "normal" }}>
-                    {note}
-                  </span>
-                )}
-              </button>
-            ))}
-
-          </nav>
-
-          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-
-            {/* Above the declaration, which reads on with the body below it. */}
-            {showsInherited && (
-              <div data-testid="inherited-note" style={{ color: "#555", fontSize: 12 }}>
-                {inheritedHookNote(kind, hook.name, hook.signature, draft[part].trim() !== "")}
-              </div>
-            )}
-
-            <pre
+          {parts.map(({ part: p, label, note }) => (
+            <button
+              key={p}
+              onClick={() => setPart(p)}
               style={{
-                margin: 0,
-                padding: "6px 8px",
-                background: "#f4f4f4",
-                color: "#666",
-                border: "1px solid #ddd",
-                fontSize: 13,
+                textAlign: "left",
+                fontWeight: p === part ? "bold" : undefined,
+                background: p === part ? "#e8eefc" : undefined,
               }}
             >
-              {context}
-            </pre>
+              {label}
+              {draft[p].trim() ? " •" : ""}
+              {note && (
+                <span style={{ display: "block", color: "#666", fontSize: 11, fontWeight: "normal" }}>
+                  {note}
+                </span>
+              )}
+            </button>
+          ))}
 
-            <div style={{ flex: 1, minHeight: 0, border: "1px solid #ccc" }}>
+        </nav>
 
-              <CodeMirror
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
 
-                key={part}
-
-                value={draft[part]}
-
-                height="100%"
-
-                style={{ height: "100%" }}
-
-                extensions={languageExtensions("python")}
-
-                onChange={handleCodeChange}
-
-              />
-
+          {/* Above the declaration, which reads on with the body below it. */}
+          {showsInherited && (
+            <div data-testid="inherited-note" style={{ color: "#555", fontSize: 12 }}>
+              {inheritedHookNote(kind, hook.name, hook.signature, draft[part].trim() !== "")}
             </div>
+          )}
 
-            <div style={{ color: "#666", fontSize: 12 }}>
-              {part === "classBody"
-                ? "Class attributes, the constructor, which gives the node state its " +
-                  "first value, and helper methods. The ports of the node come from " +
-                  "its options: the class never declares them."
-                : part === "preamble"
-                  ? "Imports, helper functions and constants, before the class."
-                  : "The body of the hook, without its signature. An empty body " +
-                    "leaves the hook out."}
-            </div>
+          <pre
+            style={{
+              margin: 0,
+              padding: "6px 8px",
+              background: "#f4f4f4",
+              color: "#666",
+              border: "1px solid #ddd",
+              fontSize: 13,
+            }}
+          >
+            {context}
+          </pre>
 
-            {showsInherited && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <div style={{ color: "#666", fontSize: 12 }}>
-                  Inherited from {kind}, read only:
-                </div>
-                <pre
-                  data-testid="inherited-code"
-                  style={{
-                    margin: 0,
-                    padding: "6px 8px",
-                    height: INHERITED_CODE_HEIGHT,
-                    boxSizing: "border-box",
-                    overflow: "auto",
-                    background: "#f7f7f7",
-                    color: "#888",
-                    border: "1px dashed #ccc",
-                    fontSize: 12,
-                  }}
-                >
-                  {inherited === null
-                    ? "Reading..."
-                    : inherited.error
-                      ? `The inherited code could not be read: ${inherited.error}`
-                      : inheritedCode ?? `${kind} does not define ${hook.name}.`}
-                </pre>
-              </div>
-            )}
+          <div style={{ flex: 1, minHeight: 0, border: "1px solid #ccc" }}>
+
+            <CodeMirror
+
+              key={part}
+
+              value={draft[part]}
+
+              height="100%"
+
+              style={{ height: "100%" }}
+
+              extensions={languageExtensions("python")}
+
+              onChange={handleCodeChange}
+
+            />
 
           </div>
 
-          {isPromptOpen && (
-            <CodePromptPanel
-              prompt={codePrompt}
-              request={codeRequest}
-              onRequestChange={setCodeRequest}
-              pasteHint="Paste the code of each part of the answer into its part."
-            />
+          <div style={{ color: "#666", fontSize: 12 }}>
+            {part === "classBody"
+              ? "Class attributes, the constructor, which gives the node state its " +
+                "first value, and helper methods. The ports of the node come from " +
+                "its options: the class never declares them."
+              : part === "preamble"
+                ? "Imports, helper functions and constants, before the class."
+                : "The body of the hook, without its signature. An empty body " +
+                  "leaves the hook out."}
+          </div>
+
+          {showsInherited && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <div style={{ color: "#666", fontSize: 12 }}>
+                Inherited from {kind}, read only:
+              </div>
+              <pre
+                data-testid="inherited-code"
+                style={{
+                  margin: 0,
+                  padding: "6px 8px",
+                  height: INHERITED_CODE_HEIGHT,
+                  boxSizing: "border-box",
+                  overflow: "auto",
+                  background: "#f7f7f7",
+                  color: "#888",
+                  border: "1px dashed #ccc",
+                  fontSize: 12,
+                }}
+              >
+                {inherited === null
+                  ? "Reading..."
+                  : inherited.error
+                    ? `The inherited code could not be read: ${inherited.error}`
+                    : inheritedCode ?? `${kind} does not define ${hook.name}.`}
+              </pre>
+            </div>
           )}
 
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
+        {isPromptOpen && (
+          <CodePromptPanel
+            prompt={codePrompt}
+            request={codeRequest}
+            onRequestChange={setCodeRequest}
+            pasteHint="Paste the code of each part of the answer into its part."
+          />
+        )}
 
       </div>
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

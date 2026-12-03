@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Dialog, { DialogButtons } from "./Dialog";
 
 // Above this many tasks, rendering one button per index stops being
 // cheap (a large array/generator process can leave many thousands of
@@ -59,137 +60,102 @@ export default function ProcessTaskPicker({
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={`Select task: ${processName} (${kindLabel})`} style={{ width: "60%", maxWidth: 420 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 420,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
+        {taskIndices.length.toLocaleString()} task{taskIndices.length === 1 ? "" : "s"} available
+        {taskIndices.length > 0 &&
+          ` (${taskIndices[0]}-${taskIndices[taskIndices.length - 1]})`}
+        .
+      </p>
 
-        <h3 style={{ margin: 0 }}>
-          Select task: {processName} ({kindLabel})
-        </h3>
-
-        <p style={{ margin: 0, fontSize: 13, color: "#555" }}>
-          {taskIndices.length.toLocaleString()} task{taskIndices.length === 1 ? "" : "s"} available
-          {taskIndices.length > 0 &&
-            ` (${taskIndices[0]}-${taskIndices[taskIndices.length - 1]})`}
-          .
-        </p>
-
-        {chips.length > 0 && (
-
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 4,
-              maxHeight: 120,
-              overflow: "auto",
-            }}
-          >
-
-            {isSampled && (
-              <span style={{ fontSize: 12, color: "#777", alignSelf: "center" }}>
-                first/last {SAMPLE_SIZE}:
-              </span>
-            )}
-
-            {chips.map(index => (
-
-              <button
-                key={index}
-                onClick={() => setDraft(String(index))}
-                disabled={isPending}
-                style={{
-                  padding: "2px 8px",
-                  fontSize: 12,
-                  border: String(index) === draft ? "1px solid #1a73e8" : "1px solid #ccc",
-                  borderRadius: 12,
-                  background: String(index) === draft ? "#e8f0fe" : "#fff",
-                  cursor: "pointer",
-                }}
-              >
-                {index}
-              </button>
-
-            ))}
-
-          </div>
-
-        )}
-
-        <label style={{ fontSize: 14 }}>
-          Task index
-        </label>
-
-        <input
-
-          type="number"
-
-          min={0}
-
-          value={draft}
-
-          onChange={event => setDraft(event.target.value)}
-
-          onKeyDown={event => {
-            if (event.key === "Enter") {
-              handleConfirm();
-            }
-          }}
-
-          autoFocus
-
-          style={{ width: "100%" }}
-
-        />
-
-        {error && (
-          <div style={{ color: "#b00020", fontSize: 13 }}>
-            {error}
-          </div>
-        )}
+      {chips.length > 0 && (
 
         <div
           style={{
             display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
+            flexWrap: "wrap",
+            gap: 4,
+            maxHeight: 120,
+            overflow: "auto",
           }}
         >
 
-          <button onClick={onCancel} disabled={isPending}>
-            Cancel
-          </button>
+          {isSampled && (
+            <span style={{ fontSize: 12, color: "#777", alignSelf: "center" }}>
+              first/last {SAMPLE_SIZE}:
+            </span>
+          )}
 
-          <button onClick={handleConfirm} disabled={isPending || !canConfirm}>
-            {isPending ? "Loading..." : "Show"}
-          </button>
+          {chips.map(index => (
+
+            <button
+              key={index}
+              onClick={() => setDraft(String(index))}
+              disabled={isPending}
+              style={{
+                padding: "2px 8px",
+                fontSize: 12,
+                border: String(index) === draft ? "1px solid #1a73e8" : "1px solid #ccc",
+                borderRadius: 12,
+                background: String(index) === draft ? "#e8f0fe" : "#fff",
+                cursor: "pointer",
+              }}
+            >
+              {index}
+            </button>
+
+          ))}
 
         </div>
 
-      </div>
+      )}
 
-    </div>
+      <label style={{ fontSize: 14 }}>
+        Task index
+      </label>
+
+      <input
+
+        type="number"
+
+        min={0}
+
+        value={draft}
+
+        onChange={event => setDraft(event.target.value)}
+
+        onKeyDown={event => {
+          if (event.key === "Enter") {
+            handleConfirm();
+          }
+        }}
+
+        autoFocus
+
+        style={{ width: "100%" }}
+
+      />
+
+      {error && (
+        <div style={{ color: "#b00020", fontSize: 13 }}>
+          {error}
+        </div>
+      )}
+
+      <DialogButtons>
+
+        <button onClick={onCancel} disabled={isPending}>
+          Cancel
+        </button>
+
+        <button onClick={handleConfirm} disabled={isPending || !canConfirm}>
+          {isPending ? "Loading..." : "Show"}
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

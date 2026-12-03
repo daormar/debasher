@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { isFanoutOption, type ProgramOption } from "../models/option";
 import { readFifo, writeFifo } from "../api/executionApi";
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   onClose: () => void;
@@ -204,195 +205,165 @@ export default function TalkToFifosDialog({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Talk to FIFOs" style={{ width: "60%", maxWidth: 720, maxHeight: "80vh" }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 720,
-          maxHeight: "80vh",
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
-
-        <h3 style={{ margin: 0 }}>
-          Talk to FIFOs
-        </h3>
-
-        {started && inputCandidate && outputCandidate && (
-          <div style={{ color: "#888", fontSize: 13 }}>
-            <div>
-              Input: {inputCandidate.processName} {inputCandidate.option.label}
-            </div>
-            <div>
-              Output: {outputCandidate.processName} {outputCandidate.option.label}
-            </div>
+      {started && inputCandidate && outputCandidate && (
+        <div style={{ color: "#888", fontSize: 13 }}>
+          <div>
+            Input: {inputCandidate.processName} {inputCandidate.option.label}
           </div>
-        )}
+          <div>
+            Output: {outputCandidate.processName} {outputCandidate.option.label}
+          </div>
+        </div>
+      )}
 
-        {!started ? (
+      {!started ? (
 
-          <>
+        <>
 
-            <label>
-              Input fifo (what you type is written here)
-            </label>
+          <label>
+            Input fifo (what you type is written here)
+          </label>
 
-            <select
-              value={inputOptionId}
-              onChange={(event) => setInputOptionId(event.target.value)}
-              style={{ width: "100%" }}
-            >
-              <option value="">
-                (select input fifo)
+          <select
+            value={inputOptionId}
+            onChange={(event) => setInputOptionId(event.target.value)}
+            style={{ width: "100%" }}
+          >
+            <option value="">
+              (select input fifo)
+            </option>
+            {inputCandidates.map(candidate => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.processName}: {candidate.option.label}
               </option>
-              {inputCandidates.map(candidate => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.processName}: {candidate.option.label}
-                </option>
-              ))}
-            </select>
+            ))}
+          </select>
 
-            <label>
-              Output fifo (responses are read from here)
-            </label>
+          <label>
+            Output fifo (responses are read from here)
+          </label>
 
-            <select
-              value={outputOptionId}
-              onChange={(event) => setOutputOptionId(event.target.value)}
-              style={{ width: "100%" }}
-            >
-              <option value="">
-                (select output fifo)
+          <select
+            value={outputOptionId}
+            onChange={(event) => setOutputOptionId(event.target.value)}
+            style={{ width: "100%" }}
+          >
+            <option value="">
+              (select output fifo)
+            </option>
+            {outputCandidates.map(candidate => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.processName}: {candidate.option.label}
               </option>
-              {outputCandidates.map(candidate => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.processName}: {candidate.option.label}
-                </option>
-              ))}
-            </select>
+            ))}
+          </select>
 
-            {(inputCandidates.length === 0 || outputCandidates.length === 0) && (
-              <p style={{ fontSize: 13, color: "#888" }}>
-                No unconnected input/output fifo options were found: a fifo only
-                qualifies if no edge connects it to another process either way.
-              </p>
-            )}
+          {(inputCandidates.length === 0 || outputCandidates.length === 0) && (
+            <p style={{ fontSize: 13, color: "#888" }}>
+              No unconnected input/output fifo options were found: a fifo only
+              qualifies if no edge connects it to another process either way.
+            </p>
+          )}
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button onClick={onClose}>
-                Cancel
-              </button>
-              <button onClick={handleStart} disabled={!inputCandidate || !outputCandidate}>
-                Start
-              </button>
-            </div>
+          <DialogButtons>
+            <button onClick={onClose}>
+              Cancel
+            </button>
+            <button onClick={handleStart} disabled={!inputCandidate || !outputCandidate}>
+              Start
+            </button>
+          </DialogButtons>
 
-          </>
+        </>
 
-        ) : (
+      ) : (
 
-          <>
+        <>
+
+          <textarea
+
+            ref={textareaRef}
+
+            readOnly
+
+            value={transcript.join("\n")}
+
+            style={{
+              width: "100%",
+              height: "50vh",
+              margin: 0,
+              padding: 8,
+              background: "#f5f5f5",
+              border: "1px solid #ddd",
+              borderRadius: 4,
+              fontFamily: "ui-monospace, Consolas, monospace",
+              fontSize: 13,
+              whiteSpace: "pre-wrap",
+              overflow: "auto",
+              boxSizing: "border-box",
+              resize: "vertical",
+            }}
+
+          />
+
+          {error && (
+            <p style={{ margin: 0, color: "#c0392b", fontSize: 13 }}>
+              {error}
+            </p>
+          )}
+
+          <form ref={formRef} onSubmit={handleSubmit} style={{ display: "flex", gap: 8 }}>
 
             <textarea
 
-              ref={textareaRef}
+              value={draft}
 
-              readOnly
+              onChange={(event) => setDraft(event.target.value)}
 
-              value={transcript.join("\n")}
+              onKeyDown={handleDraftKeyDown}
+
+              // Not disabled while waiting (unlike the Send button):
+              // disabling a focused element blurs it immediately, so
+              // the user would lose focus on every send: the
+              // isWaiting guards in handleSubmit/handleDraftKeyDown
+              // already prevent overlapping sends without that.
+              autoFocus
+
+              rows={3}
+
+              placeholder="Enter to send, Shift+Enter for a new line"
 
               style={{
-                width: "100%",
-                height: "50vh",
-                margin: 0,
-                padding: 8,
-                background: "#f5f5f5",
-                border: "1px solid #ddd",
-                borderRadius: 4,
-                fontFamily: "ui-monospace, Consolas, monospace",
-                fontSize: 13,
-                whiteSpace: "pre-wrap",
-                overflow: "auto",
-                boxSizing: "border-box",
+                flex: 1,
                 resize: "vertical",
+                overflow: "auto",
+                fontFamily: "inherit",
+                fontSize: 13,
+                padding: 8,
+                boxSizing: "border-box",
               }}
 
             />
 
-            {error && (
-              <p style={{ margin: 0, color: "#c0392b", fontSize: 13 }}>
-                {error}
-              </p>
-            )}
+            <button type="submit" disabled={isWaiting || !draft.trim()}>
+              {isWaiting ? "Waiting..." : "Send"}
+            </button>
 
-            <form ref={formRef} onSubmit={handleSubmit} style={{ display: "flex", gap: 8 }}>
+          </form>
 
-              <textarea
+          <DialogButtons>
+            <button onClick={onClose}>
+              Close
+            </button>
+          </DialogButtons>
 
-                value={draft}
+        </>
 
-                onChange={(event) => setDraft(event.target.value)}
+      )}
 
-                onKeyDown={handleDraftKeyDown}
-
-                // Not disabled while waiting (unlike the Send button):
-                // disabling a focused element blurs it immediately, so
-                // the user would lose focus on every send: the
-                // isWaiting guards in handleSubmit/handleDraftKeyDown
-                // already prevent overlapping sends without that.
-                autoFocus
-
-                rows={3}
-
-                placeholder="Enter to send, Shift+Enter for a new line"
-
-                style={{
-                  flex: 1,
-                  resize: "vertical",
-                  overflow: "auto",
-                  fontFamily: "inherit",
-                  fontSize: 13,
-                  padding: 8,
-                  boxSizing: "border-box",
-                }}
-
-              />
-
-              <button type="submit" disabled={isWaiting || !draft.trim()}>
-                {isWaiting ? "Waiting..." : "Send"}
-              </button>
-
-            </form>
-
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button onClick={onClose}>
-                Close
-              </button>
-            </div>
-
-          </>
-
-        )}
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

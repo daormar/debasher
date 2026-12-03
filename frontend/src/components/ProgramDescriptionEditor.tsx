@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   onClose: () => void;
@@ -23,75 +24,40 @@ export default function ProgramDescriptionEditor({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Description" style={{ width: "60%", maxWidth: 720 }}>
 
-      <div
+      <textarea
+
+        value={draft}
+
+        onChange={(event) =>
+          setDraft(event.target.value)
+        }
+
+        rows={16}
+
+        placeholder="Describe what this program does..."
+
         style={{
-          width: "60%",
-          maxWidth: 720,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          width: "100%",
+          resize: "vertical",
         }}
-      >
 
-        <h3 style={{ margin: 0 }}>
-          Description
-        </h3>
+      />
 
-        <textarea
+      <DialogButtons>
 
-          value={draft}
+        <button onClick={onClose}>
+          Cancel
+        </button>
 
-          onChange={(event) =>
-            setDraft(event.target.value)
-          }
+        <button onClick={handleSave}>
+          Save
+        </button>
 
-          rows={16}
+      </DialogButtons>
 
-          placeholder="Describe what this program does..."
-
-          style={{
-            width: "100%",
-            resize: "vertical",
-          }}
-
-        />
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

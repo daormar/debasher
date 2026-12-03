@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Program } from "../models/program";
 import { isTokenRefused } from "../api/apiFetch";
 import { getFifoMirror } from "../api/executionApi";
+import Dialog, { DialogButtons } from "./Dialog";
 
 // Fast enough to feel "live" for an interactive debugging panel, unlike
 // the coarser status polling in useProgramRun.ts (PROCESS_STATUS_POLL_
@@ -82,85 +83,49 @@ export default function FifoWatchModal({
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={title} style={{ width: "60%", maxWidth: 720, maxHeight: "80vh" }}>
 
-      <div
+      {error && (
+        <p style={{ margin: 0, color: "#c0392b", fontSize: 13 }}>
+          {error}
+        </p>
+      )}
+
+      <textarea
+
+        ref={textareaRef}
+
+        readOnly
+
+        value={output || "No output yet."}
+
         style={{
-          width: "60%",
-          maxWidth: 720,
-          maxHeight: "80vh",
-          background: "#fff",
+          width: "100%",
+          height: "50vh",
+          margin: 0,
+          padding: 8,
+          background: "#f5f5f5",
+          border: "1px solid #ddd",
           borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          fontFamily: "ui-monospace, Consolas, monospace",
+          fontSize: 13,
+          whiteSpace: "pre-wrap",
+          overflow: "auto",
+          boxSizing: "border-box",
+          resize: "vertical",
         }}
-      >
 
-        <h3 style={{ margin: 0 }}>
-          {title}
-        </h3>
+      />
 
-        {error && (
-          <p style={{ margin: 0, color: "#c0392b", fontSize: 13 }}>
-            {error}
-          </p>
-        )}
+      <DialogButtons>
 
-        <textarea
+        <button onClick={onClose}>
+          Close
+        </button>
 
-          ref={textareaRef}
+      </DialogButtons>
 
-          readOnly
-
-          value={output || "No output yet."}
-
-          style={{
-            width: "100%",
-            height: "50vh",
-            margin: 0,
-            padding: 8,
-            background: "#f5f5f5",
-            border: "1px solid #ddd",
-            borderRadius: 4,
-            fontFamily: "ui-monospace, Consolas, monospace",
-            fontSize: 13,
-            whiteSpace: "pre-wrap",
-            overflow: "auto",
-            boxSizing: "border-box",
-            resize: "vertical",
-          }}
-
-        />
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Close
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

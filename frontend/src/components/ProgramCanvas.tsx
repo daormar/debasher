@@ -54,6 +54,7 @@ import {
   supervisorWiring,
 } from "../adapters/reactFlowAdapter";
 import { computeFlippedOptionIds } from "../models/optionLayout";
+import Dialog, { DialogButtons } from "./Dialog";
 import ProcessNode from "./ProcessNode";
 import FanoutEdge from "./FanoutEdge";
 import BackEdge from "./BackEdge";
@@ -1098,43 +1099,20 @@ export default function ProgramCanvas() {
       )}
 
       {fifoPicker && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0, 0, 0, 0.4)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-          }}
-        >
-          <div
-            style={{
-              width: 320,
-              background: "#fff",
-              borderRadius: 4,
-              padding: 16,
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            <h3 style={{ margin: 0 }}>
-              {fifoPicker.process.name}: pick a mirrored fifo
-            </h3>
-            {fifoPicker.options.map(option => (
-              <button key={option.id} onClick={() => handleFifoPickerSelect(option)}>
-                {option.label}
-              </button>
-            ))}
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button onClick={() => setFifoPicker(null)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+        <Dialog title={`${fifoPicker.process.name}: pick a mirrored fifo`} style={{ width: 320 }}>
+
+          {fifoPicker.options.map(option => (
+            <button key={option.id} onClick={() => handleFifoPickerSelect(option)}>
+              {option.label}
+            </button>
+          ))}
+          <DialogButtons>
+            <button onClick={() => setFifoPicker(null)}>
+              Cancel
+            </button>
+          </DialogButtons>
+
+        </Dialog>
       )}
 
       {nodeState && (

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
 import type { AliasOptMapping, ProgramProcess } from "../models/process";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   process: ProgramProcess;
@@ -92,233 +93,198 @@ export default function AdditionalSpecsEditor({ process, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Additional Specifications" style={{ width: 520 }}>
 
-      <div
+      <label>
+
+        <input
+
+          type="checkbox"
+
+          checked={force}
+
+          onChange={(event) =>
+            setForce(event.target.checked)
+          }
+
+        />
+        {" "}force
+
+      </label>
+
+      <label>
+        Process dependencies
+      </label>
+
+      <input
+
+        value={processdeps}
+
+        onChange={(event) =>
+          setProcessdeps(event.target.value)
+        }
+
         style={{
-          width: 520,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          width: "100%",
         }}
-      >
 
-        <h3 style={{ margin: 0 }}>
-          Additional Specifications
-        </h3>
+      />
 
-        <label>
+      <label>
+        Alias
+      </label>
 
-          <input
+      <input
 
-            type="checkbox"
+        value={alias}
 
-            checked={force}
+        onChange={(event) =>
+          handleAliasChange(event.target.value)
+        }
 
-            onChange={(event) =>
-              setForce(event.target.checked)
-            }
+        style={{
+          width: "100%",
+        }}
 
-          />
-          {" "}force
+      />
 
-        </label>
+      <label>
+        External Alias
+      </label>
 
-        <label>
-          Process dependencies
-        </label>
+      <input
 
-        <input
+        value={externalAlias}
 
-          value={processdeps}
+        onChange={(event) =>
+          handleExternalAliasChange(event.target.value)
+        }
 
-          onChange={(event) =>
-            setProcessdeps(event.target.value)
-          }
+        style={{
+          width: "100%",
+        }}
 
-          style={{
-            width: "100%",
-          }}
+      />
 
-        />
-
-        <label>
-          Alias
-        </label>
-
-        <input
-
-          value={alias}
-
-          onChange={(event) =>
-            handleAliasChange(event.target.value)
-          }
-
-          style={{
-            width: "100%",
-          }}
-
-        />
-
-        <label>
-          External Alias
-        </label>
-
-        <input
-
-          value={externalAlias}
-
-          onChange={(event) =>
-            handleExternalAliasChange(event.target.value)
-          }
-
-          style={{
-            width: "100%",
-          }}
-
-        />
-
-        {(alias.trim() || externalAlias.trim()) && (
-
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-              borderLeft: "1px solid #ddd",
-              paddingLeft: 8,
-            }}
-          >
-
-            <label>
-              Option rename map
-            </label>
-
-            {commandLineOptionLabels.length === 0 && aliasOptMap.length === 0 ? (
-
-              <div style={{ fontSize: 12, color: "#888" }}>
-                No command-line options on this process to rename yet.
-              </div>
-
-            ) : (
-
-              aliasOptMap.map((mapping, index) => (
-
-                <div
-                  key={index}
-                  style={{
-                    display: "flex",
-                    gap: 6,
-                    alignItems: "center",
-                  }}
-                >
-
-                  <select
-
-                    value={mapping.fromLabel}
-
-                    onChange={(event) =>
-                      updateMappingRow(index, "fromLabel", event.target.value)
-                    }
-
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                    }}
-
-                  >
-
-                    <option value="">
-                      (select option)
-                    </option>
-
-                    {commandLineOptionLabels.map(label => (
-                      <option key={label} value={label}>
-                        {label}
-                      </option>
-                    ))}
-
-                  </select>
-
-                  <span>→</span>
-
-                  <input
-
-                    value={mapping.toLabel}
-
-                    onChange={(event) =>
-                      updateMappingRow(index, "toLabel", event.target.value)
-                    }
-
-                    placeholder="aliased process's option"
-
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                    }}
-
-                  />
-
-                  <button type="button" onClick={() => removeMappingRow(index)}>
-                    ✕
-                  </button>
-
-                </div>
-
-              ))
-
-            )}
-
-            <button
-              type="button"
-              onClick={addMappingRow}
-              disabled={commandLineOptionLabels.length === 0}
-              style={{
-                alignSelf: "flex-start",
-              }}
-            >
-              + Add mapping
-            </button>
-
-          </div>
-
-        )}
+      {(alias.trim() || externalAlias.trim()) && (
 
         <div
           style={{
             display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-            marginTop: 8,
+            flexDirection: "column",
+            gap: 6,
+            borderLeft: "1px solid #ddd",
+            paddingLeft: 8,
           }}
         >
 
-          <button onClick={onClose}>
-            Cancel
-          </button>
+          <label>
+            Option rename map
+          </label>
 
-          <button onClick={handleSave}>
-            Save
+          {commandLineOptionLabels.length === 0 && aliasOptMap.length === 0 ? (
+
+            <div style={{ fontSize: 12, color: "#888" }}>
+              No command-line options on this process to rename yet.
+            </div>
+
+          ) : (
+
+            aliasOptMap.map((mapping, index) => (
+
+              <div
+                key={index}
+                style={{
+                  display: "flex",
+                  gap: 6,
+                  alignItems: "center",
+                }}
+              >
+
+                <select
+
+                  value={mapping.fromLabel}
+
+                  onChange={(event) =>
+                    updateMappingRow(index, "fromLabel", event.target.value)
+                  }
+
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                  }}
+
+                >
+
+                  <option value="">
+                    (select option)
+                  </option>
+
+                  {commandLineOptionLabels.map(label => (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  ))}
+
+                </select>
+
+                <span>→</span>
+
+                <input
+
+                  value={mapping.toLabel}
+
+                  onChange={(event) =>
+                    updateMappingRow(index, "toLabel", event.target.value)
+                  }
+
+                  placeholder="aliased process's option"
+
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                  }}
+
+                />
+
+                <button type="button" onClick={() => removeMappingRow(index)}>
+                  ✕
+                </button>
+
+              </div>
+
+            ))
+
+          )}
+
+          <button
+            type="button"
+            onClick={addMappingRow}
+            disabled={commandLineOptionLabels.length === 0}
+            style={{
+              alignSelf: "flex-start",
+            }}
+          >
+            + Add mapping
           </button>
 
         </div>
 
-      </div>
+      )}
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

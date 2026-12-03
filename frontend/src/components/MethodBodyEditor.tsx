@@ -7,6 +7,7 @@ import type { MethodCodeKey, ProgramProcess } from "../models/process";
 import { processMethod } from "../models/processMethods";
 import { buildMethodPrompt } from "../models/methodPrompt";
 import { SKIP_PY_TEMPLATE } from "../models/codeTemplates";
+import Dialog, { DialogButtons } from "./Dialog";
 import CodePromptPanel, { CodePromptButton } from "./CodePromptPanel";
 import FuncLanguageSelect, { useLanguageDrafts } from "./FuncLanguageSelect";
 import EnvDataEditor, { type EnvData, hasIncompleteRow, trimmedRows } from "./EnvDataEditor";
@@ -87,156 +88,114 @@ export default function MethodBodyEditor({
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1001,
-      }}
+    <Dialog
+      title={`${method.name}: ${process.name}`}
+      titleControls={
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {isSkip && <FuncLanguageSelect value={language} onChange={setLanguage} />}
+          {envData !== null && (
+            <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}>
+              Given as
+              <select
+                value={isData ? "data" : "body"}
+                onChange={event => {
+                  setIsData(event.target.value === "data");
+                  setPromptOpen(false);
+                }}
+              >
+                <option value="data">Data</option>
+                <option value="body">Bash body</option>
+              </select>
+            </label>
+          )}
+          {!showsData && (
+            <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
+          )}
+        </div>
+      }
+      style={{ width: isPromptOpen ? "92%" : "70%", maxWidth: isPromptOpen ? 1500 : 900 }}
     >
+
+      <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
+        {withCodeSpans(
+          showsData ? ENV_DATA_SUMMARIES[envData.kind]
+            : isSkip && language === "python" ? PYTHON_SKIP_SUMMARY
+              : method.summary
+        )}
+      </p>
 
       <div
         style={{
-          width: isPromptOpen ? "92%" : "70%",
-          maxWidth: isPromptOpen ? 1500 : 900,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
           display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          gap: 12,
+          alignItems: "stretch",
         }}
       >
 
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
+            flex: 1,
+            minWidth: 0,
+            border: "1px solid #ccc",
           }}
         >
 
-          <h3 style={{ margin: 0 }}>
-            {method.name}: {process.name}
-          </h3>
+          {showsData ? (
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {isSkip && <FuncLanguageSelect value={language} onChange={setLanguage} />}
-            {envData !== null && (
-              <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}>
-                Given as
-                <select
-                  value={isData ? "data" : "body"}
-                  onChange={event => {
-                    setIsData(event.target.value === "data");
-                    setPromptOpen(false);
-                  }}
-                >
-                  <option value="data">Data</option>
-                  <option value="body">Bash body</option>
-                </select>
-              </label>
-            )}
-            {!showsData && (
-              <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
-            )}
-          </div>
+            <EnvDataEditor data={envData} onChange={setEnvData} />
 
-        </div>
+          ) : (
 
-        <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
-          {withCodeSpans(
-            showsData ? ENV_DATA_SUMMARIES[envData.kind]
-              : isSkip && language === "python" ? PYTHON_SKIP_SUMMARY
-                : method.summary
-          )}
-        </p>
+          <CodeMirror
 
-        <div
-          style={{
-            display: "flex",
-            gap: 12,
-            alignItems: "stretch",
-          }}
-        >
+            value={draft}
 
-          <div
-            style={{
-              flex: 1,
-              minWidth: 0,
-              border: "1px solid #ccc",
-            }}
-          >
+            height="400px"
 
-            {showsData ? (
+            extensions={languageExtensions(language)}
 
-              <EnvDataEditor data={envData} onChange={setEnvData} />
+            // The setter itself, which keeps its identity while the language
 
-            ) : (
+            // stays the same: a new function at each render would reconfigure
 
-            <CodeMirror
+            // the editor (see languageExtensions).
 
-              value={draft}
+            onChange={setDraft}
 
-              height="400px"
+          />
 
-              extensions={languageExtensions(language)}
-
-              // The setter itself, which keeps its identity while the language
-
-              // stays the same: a new function at each render would reconfigure
-
-              // the editor (see languageExtensions).
-
-              onChange={setDraft}
-
-            />
-
-            )}
-
-          </div>
-
-          {isPromptOpen && (
-            <CodePromptPanel
-              prompt={codePrompt}
-              request={codeRequest}
-              onRequestChange={setCodeRequest}
-              pasteHint="Paste the code of the answer into the editor."
-            />
           )}
 
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button
-            onClick={handleSave}
-            disabled={showsData && hasIncompleteRow(envData)}
-            title={showsData && hasIncompleteRow(envData) ? "Fill in or remove the incomplete rows" : undefined}
-          >
-            Save
-          </button>
-
-        </div>
+        {isPromptOpen && (
+          <CodePromptPanel
+            prompt={codePrompt}
+            request={codeRequest}
+            onRequestChange={setCodeRequest}
+            pasteHint="Paste the code of the answer into the editor."
+          />
+        )}
 
       </div>
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button
+          onClick={handleSave}
+          disabled={showsData && hasIncompleteRow(envData)}
+          title={showsData && hasIncompleteRow(envData) ? "Fill in or remove the incomplete rows" : undefined}
+        >
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

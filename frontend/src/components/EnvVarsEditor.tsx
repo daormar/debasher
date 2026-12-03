@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { modDirFromLines, modDirToLines } from "../models/modDir";
 import { getAllEnvVars } from "../storage/programStorage";
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 import ModDirField from "./ModDirField";
 
 interface Props {
@@ -85,120 +86,85 @@ export default function EnvVarsEditor({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Environment variables" style={{ width: "60%", maxWidth: 720 }}>
 
-      <div
+      <h4 style={{ margin: 0 }}>
+        Session variables
+      </h4>
+
+      <ModDirField value={draft} onChange={setDraft} />
+
+      <h4 style={{ margin: 0 }}>
+        Module-defined (inherited) variables
+      </h4>
+
+      {/* Always rendered (rather than only once loaded, and only
+          when there's something to filter) so this section's height
+          stays fixed: nothing above the textarea below appears or
+          disappears once the async lookup settles. */}
+      <input
+
+        type="text"
+
+        value={filter}
+
+        onChange={(event) => setFilter(event.target.value)}
+
+        disabled={isLoadingInheritedVars || !hasInheritedVars}
+
+        placeholder="Filter by name..."
+
+        style={{ width: "100%", boxSizing: "border-box" }}
+
+      />
+
+      <textarea
+
+        value={
+          isLoadingInheritedVars || !hasInheritedVars
+            ? ""
+            : inheritedEntries
+                .map(([varName, value]) => `${varName}=${value}`)
+                .join("\n")
+        }
+
+        readOnly
+
+        rows={8}
+
+        spellCheck={false}
+
+        placeholder={
+          isLoadingInheritedVars
+            ? "Loading..."
+            : inheritedVarsError
+              ? inheritedVarsError
+              : "(none)"
+        }
+
         style={{
-          width: "60%",
-          maxWidth: 720,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          width: "100%",
+          fontFamily: "ui-monospace, Consolas, monospace",
+          resize: "vertical",
+          background: "#f0f0f0",
+          color: "#555",
         }}
-      >
 
-        <h3 style={{ margin: 0 }}>
-          Environment variables
-        </h3>
+      />
 
-        <h4 style={{ margin: 0 }}>
-          Session variables
-        </h4>
+      <DialogButtons>
 
-        <ModDirField value={draft} onChange={setDraft} />
+        <button onClick={onClose}>
+          Cancel
+        </button>
 
-        <h4 style={{ margin: 0 }}>
-          Module-defined (inherited) variables
-        </h4>
+        <button onClick={handleSave}>
+          Save
+        </button>
 
-        {/* Always rendered (rather than only once loaded, and only
-            when there's something to filter) so this section's height
-            stays fixed: nothing above the textarea below appears or
-            disappears once the async lookup settles. */}
-        <input
+      </DialogButtons>
 
-          type="text"
-
-          value={filter}
-
-          onChange={(event) => setFilter(event.target.value)}
-
-          disabled={isLoadingInheritedVars || !hasInheritedVars}
-
-          placeholder="Filter by name..."
-
-          style={{ width: "100%", boxSizing: "border-box" }}
-
-        />
-
-        <textarea
-
-          value={
-            isLoadingInheritedVars || !hasInheritedVars
-              ? ""
-              : inheritedEntries
-                  .map(([varName, value]) => `${varName}=${value}`)
-                  .join("\n")
-          }
-
-          readOnly
-
-          rows={8}
-
-          spellCheck={false}
-
-          placeholder={
-            isLoadingInheritedVars
-              ? "Loading..."
-              : inheritedVarsError
-                ? inheritedVarsError
-                : "(none)"
-          }
-
-          style={{
-            width: "100%",
-            fontFamily: "ui-monospace, Consolas, monospace",
-            resize: "vertical",
-            background: "#f0f0f0",
-            color: "#555",
-          }}
-
-        />
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

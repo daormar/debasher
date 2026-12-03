@@ -4,6 +4,7 @@ import { useProgram } from "../store/ProgramContext";
 import type { ComputationalSpecs, ProgramProcess } from "../models/process";
 import { DEFAULT_COMPUTATIONAL_SPECS } from "../models/process";
 import { RESIDENT_SPEC_FIELDS, RESIDENT_SPEC_LABELS, YES_OR_NO_SPEC_FIELDS } from "../models/node";
+import Dialog, { DialogButtons } from "./Dialog";
 
 // The schedulers that a ProgramLauncher may give its batch runs.
 const BATCH_SCHEDULERS = ["BUILTIN", "SLURM"];
@@ -84,172 +85,135 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Computational Specifications" style={{ width: 360, maxHeight: "90vh", overflowY: "auto" }}>
 
-      <div
+      <label>
+        CPUs
+      </label>
+
+      <input
+
+        type="number"
+
+        value={cpus}
+
+        onChange={(event) =>
+          setCpus(event.target.value)
+        }
+
         style={{
-          width: 360,
-          maxHeight: "90vh",
-          overflowY: "auto",
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
+          width: "100%",
         }}
-      >
 
-        <h3 style={{ margin: 0 }}>
-          Computational Specifications
-        </h3>
+      />
 
-        <label>
-          CPUs
-        </label>
+      <label>
+        Memory (MB)
+      </label>
 
-        <input
+      <input
 
-          type="number"
+        type="number"
 
-          value={cpus}
+        value={mem}
 
-          onChange={(event) =>
-            setCpus(event.target.value)
-          }
+        onChange={(event) =>
+          setMem(event.target.value)
+        }
 
-          style={{
-            width: "100%",
-          }}
+        style={{
+          width: "100%",
+        }}
 
-        />
+      />
 
-        <label>
-          Memory (MB)
-        </label>
+      <label>
+        Time (hh:mm:ss)
+      </label>
 
-        <input
+      <input
 
-          type="number"
+        value={time}
 
-          value={mem}
+        onChange={(event) =>
+          setTime(event.target.value)
+        }
 
-          onChange={(event) =>
-            setMem(event.target.value)
-          }
+        style={{
+          width: "100%",
+        }}
 
-          style={{
-            width: "100%",
-          }}
+      />
 
-        />
+      {residentFields.map(field => (
 
-        <label>
-          Time (hh:mm:ss)
-        </label>
+        <div key={field} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
 
-        <input
+          <label>
+            {RESIDENT_SPEC_LABELS[field]}
+          </label>
 
-          value={time}
+          {YES_OR_NO_SPEC_FIELDS.includes(field) ? (
 
-          onChange={(event) =>
-            setTime(event.target.value)
-          }
+            <select
+              value={residentValues[field]}
+              onChange={(event) =>
+                setResidentValues(current => ({ ...current, [field]: event.target.value }))
+              }
+              style={{ width: "100%" }}
+            >
+              <option value="">Default of the class (no)</option>
+              <option value="yes">yes</option>
+              <option value="no">no</option>
+            </select>
 
-          style={{
-            width: "100%",
-          }}
+          ) : field === "batch_sched" ? (
 
-        />
+            <select
+              value={residentValues[field]}
+              onChange={(event) =>
+                setResidentValues(current => ({ ...current, [field]: event.target.value }))
+              }
+              style={{ width: "100%" }}
+            >
+              <option value="">Default of the class</option>
+              {BATCH_SCHEDULERS.map(sched => (
+                <option key={sched} value={sched}>{sched}</option>
+              ))}
+            </select>
 
-        {residentFields.map(field => (
+          ) : (
 
-          <div key={field} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <input
+              type="number"
+              min={0}
+              value={residentValues[field]}
+              placeholder="Default of the class"
+              onChange={(event) =>
+                setResidentValues(current => ({ ...current, [field]: event.target.value }))
+              }
+              style={{ width: "100%" }}
+            />
 
-            <label>
-              {RESIDENT_SPEC_LABELS[field]}
-            </label>
-
-            {YES_OR_NO_SPEC_FIELDS.includes(field) ? (
-
-              <select
-                value={residentValues[field]}
-                onChange={(event) =>
-                  setResidentValues(current => ({ ...current, [field]: event.target.value }))
-                }
-                style={{ width: "100%" }}
-              >
-                <option value="">Default of the class (no)</option>
-                <option value="yes">yes</option>
-                <option value="no">no</option>
-              </select>
-
-            ) : field === "batch_sched" ? (
-
-              <select
-                value={residentValues[field]}
-                onChange={(event) =>
-                  setResidentValues(current => ({ ...current, [field]: event.target.value }))
-                }
-                style={{ width: "100%" }}
-              >
-                <option value="">Default of the class</option>
-                {BATCH_SCHEDULERS.map(sched => (
-                  <option key={sched} value={sched}>{sched}</option>
-                ))}
-              </select>
-
-            ) : (
-
-              <input
-                type="number"
-                min={0}
-                value={residentValues[field]}
-                placeholder="Default of the class"
-                onChange={(event) =>
-                  setResidentValues(current => ({ ...current, [field]: event.target.value }))
-                }
-                style={{ width: "100%" }}
-              />
-
-            )}
-
-          </div>
-
-        ))}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-            marginTop: 8,
-          }}
-        >
-
-          <button onClick={onClose}>
-            Cancel
-          </button>
-
-          <button onClick={handleSave}>
-            Save
-          </button>
+          )}
 
         </div>
 
-      </div>
+      ))}
 
-    </div>
+      <DialogButtons>
+
+        <button onClick={onClose}>
+          Cancel
+        </button>
+
+        <button onClick={handleSave}>
+          Save
+        </button>
+
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

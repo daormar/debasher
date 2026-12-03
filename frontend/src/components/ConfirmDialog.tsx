@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   title: string;
@@ -20,69 +21,33 @@ export default function ConfirmDialog({
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={<span style={{ color: "#b00020" }}>{title}</span>} style={{ width: "60%", maxWidth: 480, fontSize: 14 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          fontSize: 14,
-        }}
-      >
+      {children}
 
-        <h3 style={{ margin: 0, color: "#b00020" }}>
-          {title}
-        </h3>
+      <DialogButtons>
 
-        {children}
+        <button onClick={onCancel}>
+          Cancel
+        </button>
 
-        <div
+        <button
+          onClick={onConfirm}
           style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
+            background: "#b00020",
+            color: "#fff",
+            border: "none",
+            borderRadius: 4,
+            padding: "6px 12px",
+            cursor: "pointer",
           }}
         >
+          {confirmLabel}
+        </button>
 
-          <button onClick={onCancel}>
-            Cancel
-          </button>
+      </DialogButtons>
 
-          <button
-            onClick={onConfirm}
-            style={{
-              background: "#b00020",
-              color: "#fff",
-              border: "none",
-              borderRadius: 4,
-              padding: "6px 12px",
-              cursor: "pointer",
-            }}
-          >
-            {confirmLabel}
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

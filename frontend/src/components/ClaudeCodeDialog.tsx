@@ -6,6 +6,7 @@ import { CLAUDE_CONVERSATIONS, CLAUDE_SKILLS, claudeCommand } from "../models/cl
 import type { ClaudeConversation } from "../models/claudeCommand";
 import { isSessionActive, useClaudeTerminal } from "../store/ClaudeTerminalContext";
 import { copyOrSelect } from "../utils/clipboard";
+import Dialog, { DialogButtons } from "./Dialog";
 
 // The dialog keeps one size whatever it shows, so that choosing where Claude
 // Code runs does not make it jump; what does not fit scrolls.
@@ -132,201 +133,170 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
+    <Dialog
+      title="Claude Code"
+      style={{ width: "60%", maxWidth: 720, height: DIALOG_HEIGHT, boxSizing: "border-box", gap: 12, fontSize: 14 }}
     >
 
       <div
-        role="dialog"
-        aria-label="Claude Code"
         style={{
-          width: "60%",
-          maxWidth: 720,
-          height: DIALOG_HEIGHT,
-          boxSizing: "border-box",
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
           display: "flex",
           flexDirection: "column",
           gap: 12,
-          fontSize: 14,
         }}
       >
 
-        <h3 style={{ margin: 0 }}>
-          Claude Code
-        </h3>
+        {info === null ? null : !info.claudeCode ? (
 
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-          }}
-        >
+          <p style={{ margin: 0 }}>
+            Claude Code is not available with this web UI: the directories of
+            its server are not those of the machine where Claude Code would
+            work on the program.
+          </p>
 
-          {info === null ? null : !info.claudeCode ? (
+        ) : !homeDir ? (
 
-            <p style={{ margin: 0 }}>
-              Claude Code is not available with this web UI: the directories of
-              its server are not those of the machine where Claude Code would
-              work on the program.
-            </p>
+          <p style={{ margin: 0 }}>
+            Claude Code works on a program saved in its home directory: save
+            this one first, with Save in the toolbar.
+          </p>
 
-          ) : !homeDir ? (
+        ) : (
 
-            <p style={{ margin: 0 }}>
-              Claude Code works on a program saved in its home directory: save
-              this one first, with Save in the toolbar.
-            </p>
+          <>
 
-          ) : (
+            {info.claudeCodeTerminal && conversationField}
 
-            <>
-
-              {info.claudeCodeTerminal && conversationField}
-
-              {info.claudeCodeTerminal && (
-                <div
-                  role="radiogroup"
-                  aria-label="Where"
-                  style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13 }}
-                >
-                  Where
-                  {WHERE_CHOICES.map(({ value, label }) => (
-                    <label key={value} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      <input
-                        type="radio"
-                        name="claude-code-where"
-                        value={value}
-                        checked={where === value}
-                        onChange={() => setWhere(value)}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              )}
-
-              {info.claudeCodeTerminal && installNote}
-
-              {unsavedChanges && (
-                <p style={{ margin: 0, color: "#8a5300" }}>
-                  This program has unsaved changes, which Claude Code does not
-                  see: it works on the program as saved. Save it first.
-                </p>
-              )}
-
-              {info.claudeCodeTerminal && where === "editor" ? (
-
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ flex: 1 }}>
-                    Runs Claude Code in a terminal at the bottom of this editor.
-                  </span>
-                  <button
-                    onClick={() => {
-                      if (sessionActive) {
-                        terminal.setVisible(true);
-                      } else {
-                        terminal.start(conversation);
-                      }
-                      onClose();
-                    }}
-                  >
-                    {sessionActive ? "Show it in the page" : "Open in the page"}
-                  </button>
-                </div>
-
-              ) : (
-
-                <>
-
-                  <p style={{ margin: 0 }}>
-                    {info.claudeCodePrefix
-                      ? "Run this in a terminal to work on this program with Claude Code, which runs where this web UI runs (in its container):"
-                      : "Run this in a terminal to work on this program with Claude Code:"}
-                  </p>
-
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-                    Backend URL
+            {info.claudeCodeTerminal && (
+              <div
+                role="radiogroup"
+                aria-label="Where"
+                style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13 }}
+              >
+                Where
+                {WHERE_CHOICES.map(({ value, label }) => (
+                  <label key={value} style={{ display: "flex", alignItems: "center", gap: 4 }}>
                     <input
-                      value={url}
-                      onChange={event => setUrl(event.target.value)}
-                      style={{ flex: 1, fontFamily: "ui-monospace, Consolas, monospace", fontSize: 12 }}
+                      type="radio"
+                      name="claude-code-where"
+                      value={value}
+                      checked={where === value}
+                      onChange={() => setWhere(value)}
                     />
+                    {label}
                   </label>
+                ))}
+              </div>
+            )}
 
-                  {!info.claudeCodeTerminal && conversationField}
+            {info.claudeCodeTerminal && installNote}
 
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                    <textarea
-                      ref={commandRef}
-                      aria-label="Command"
-                      readOnly
-                      rows={2}
-                      value={command}
-                      style={{
-                        flex: 1,
-                        boxSizing: "border-box",
-                        overflow: "hidden",
-                        fontFamily: "ui-monospace, Consolas, monospace",
-                        fontSize: 12,
-                        resize: "none",
-                      }}
-                    />
-                    <button onClick={handleCopy}>Copy</button>
-                  </div>
+            {unsavedChanges && (
+              <p style={{ margin: 0, color: "#8a5300" }}>
+                This program has unsaved changes, which Claude Code does not
+                see: it works on the program as saved. Save it first.
+              </p>
+            )}
 
-                  {copyNote && <span style={{ fontSize: 13, color: "#555" }}>{copyNote}</span>}
+            {info.claudeCodeTerminal && where === "editor" ? (
 
-                  {!info.claudeCodeTerminal && installNote}
-
-                </>
-
-              )}
-
-              <div>
-                In the session you can ask anything, or call a skill:
-                <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
-                  {CLAUDE_SKILLS.map(skill => (
-                    <li key={skill.command}>
-                      <code>{skill.command}</code>: {skill.does}
-                    </li>
-                  ))}
-                </ul>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ flex: 1 }}>
+                  Runs Claude Code in a terminal at the bottom of this editor.
+                </span>
+                <button
+                  onClick={() => {
+                    if (sessionActive) {
+                      terminal.setVisible(true);
+                    } else {
+                      terminal.start(conversation);
+                    }
+                    onClose();
+                  }}
+                >
+                  {sessionActive ? "Show it in the page" : "Open in the page"}
+                </button>
               </div>
 
-              <p style={{ margin: 0, color: "#555" }}>
-                This editor loads again what Claude Code saves.
-              </p>
+            ) : (
 
-            </>
+              <>
 
-          )}
+                <p style={{ margin: 0 }}>
+                  {info.claudeCodePrefix
+                    ? "Run this in a terminal to work on this program with Claude Code, which runs where this web UI runs (in its container):"
+                    : "Run this in a terminal to work on this program with Claude Code:"}
+                </p>
 
-        </div>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                  Backend URL
+                  <input
+                    value={url}
+                    onChange={event => setUrl(event.target.value)}
+                    style={{ flex: 1, fontFamily: "ui-monospace, Consolas, monospace", fontSize: 12 }}
+                  />
+                </label>
 
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <button onClick={onClose}>
-            Close
-          </button>
-        </div>
+                {!info.claudeCodeTerminal && conversationField}
+
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                  <textarea
+                    ref={commandRef}
+                    aria-label="Command"
+                    readOnly
+                    rows={2}
+                    value={command}
+                    style={{
+                      flex: 1,
+                      boxSizing: "border-box",
+                      overflow: "hidden",
+                      fontFamily: "ui-monospace, Consolas, monospace",
+                      fontSize: 12,
+                      resize: "none",
+                    }}
+                  />
+                  <button onClick={handleCopy}>Copy</button>
+                </div>
+
+                {copyNote && <span style={{ fontSize: 13, color: "#555" }}>{copyNote}</span>}
+
+                {!info.claudeCodeTerminal && installNote}
+
+              </>
+
+            )}
+
+            <div>
+              In the session you can ask anything, or call a skill:
+              <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
+                {CLAUDE_SKILLS.map(skill => (
+                  <li key={skill.command}>
+                    <code>{skill.command}</code>: {skill.does}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p style={{ margin: 0, color: "#555" }}>
+              This editor loads again what Claude Code saves.
+            </p>
+
+          </>
+
+        )}
 
       </div>
 
-    </div>
+      <DialogButtons>
+        <button onClick={onClose}>
+          Close
+        </button>
+      </DialogButtons>
+
+    </Dialog>
 
   );
 

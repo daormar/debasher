@@ -11,6 +11,7 @@ import {
   testSkeleton,
   testSkeletonSummary,
 } from "../models/testSkeleton";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   program: Program;
@@ -79,94 +80,63 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
 
   return (
 
-    <div
-      role="dialog"
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title={`Add test for ${process.name}`} style={{ width: "60%", maxWidth: 560, fontSize: 14 }}>
 
-      <div
-        style={{
-          width: "60%",
-          maxWidth: 560,
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          fontSize: 14,
-        }}
-      >
+      <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        File:
+        <span style={{ fontFamily: "monospace" }}>{TEST_DIR}/</span>
+        <input
+          type="text"
+          value={fileName}
+          onChange={event => {
+            setFileName(event.target.value.trim());
+            setError(null);
+          }}
+          style={{ flex: 1, fontFamily: "monospace", fontSize: 13 }}
+        />
+      </label>
 
-        <h3 style={{ margin: 0 }}>
-          Add test for {process.name}
-        </h3>
+      {problem && (
+        <div style={{ color: "#b00020" }}>
+          {problem}
+        </div>
+      )}
 
-        <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          File:
-          <span style={{ fontFamily: "monospace" }}>{TEST_DIR}/</span>
-          <input
-            type="text"
-            value={fileName}
-            onChange={event => {
-              setFileName(event.target.value.trim());
-              setError(null);
-            }}
-            style={{ flex: 1, fontFamily: "monospace", fontSize: 13 }}
-          />
-        </label>
+      {exists ? (
+        <div>
+          {testFilePath(fileName)} already exists: open it, or choose another name for a new test.
+        </div>
+      ) : (
+        <div>
+          {testSkeletonSummary(program, process)}
+        </div>
+      )}
 
-        {problem && (
-          <div style={{ color: "#b00020" }}>
-            {problem}
-          </div>
-        )}
+      {error && (
+        <div style={{ color: "#b00020" }}>
+          {error}
+        </div>
+      )}
+
+      <DialogButtons>
+
+        <button onClick={onClose} disabled={isPending}>
+          Cancel
+        </button>
 
         {exists ? (
-          <div>
-            {testFilePath(fileName)} already exists: open it, or choose another name for a new test.
-          </div>
-        ) : (
-          <div>
-            {testSkeletonSummary(program, process)}
-          </div>
-        )}
-
-        {error && (
-          <div style={{ color: "#b00020" }}>
-            {error}
-          </div>
-        )}
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-
-          <button onClick={onClose} disabled={isPending}>
-            Cancel
+          <button onClick={() => onOpen(testFilePath(fileName))}>
+            Open
           </button>
+        ) : (
+          <button onClick={handleCreate} disabled={isPending || problem !== null}>
+            {isPending ? "Creating..." : "Create"}
+          </button>
+        )}
 
-          {exists ? (
-            <button onClick={() => onOpen(testFilePath(fileName))}>
-              Open
-            </button>
-          ) : (
-            <button onClick={handleCreate} disabled={isPending || problem !== null}>
-              {isPending ? "Creating..." : "Create"}
-            </button>
-          )}
+      </DialogButtons>
 
-        </div>
-
-      </div>
-
-    </div>
+    </Dialog>
 
   );
 

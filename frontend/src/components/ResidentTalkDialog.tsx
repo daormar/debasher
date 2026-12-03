@@ -10,6 +10,7 @@ import {
   type TalkMode,
 } from "../models/residentTalk";
 import { useProgram } from "../store/ProgramContext";
+import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
   onClose: () => void;
@@ -138,146 +139,114 @@ export default function ResidentTalkDialog({ onClose }: Props) {
 
   return (
 
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <Dialog title="Talk to FIFOs" style={{ width: "60%", maxWidth: 760, maxHeight: "85vh" }}>
 
-      <div
-        role="dialog"
-        aria-label="Talk to FIFOs"
-        style={{
-          width: "60%",
-          maxWidth: 760,
-          maxHeight: "85vh",
-          background: "#fff",
-          borderRadius: 4,
-          padding: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-        }}
-      >
+      <div style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", gap: 8, alignItems: "center", fontSize: 14 }}>
 
-        <h3 style={{ margin: 0 }}>
-          Talk to FIFOs
-        </h3>
+        <label htmlFor="talk-input">Write into</label>
+        <select id="talk-input" value={inputId} onChange={e => setInputId(e.target.value)}>
+          <option value="">(none)</option>
+          {inputs.map(c => (
+            <option key={c.id} value={c.id}>{portOf(c)}</option>
+          ))}
+        </select>
+        <span />
 
-        <div style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", gap: 8, alignItems: "center", fontSize: 14 }}>
-
-          <label htmlFor="talk-input">Write into</label>
-          <select id="talk-input" value={inputId} onChange={e => setInputId(e.target.value)}>
-            <option value="">(none)</option>
-            {inputs.map(c => (
-              <option key={c.id} value={c.id}>{portOf(c)}</option>
-            ))}
-          </select>
-          <span />
-
-          <label htmlFor="talk-output">Read from</label>
-          <select id="talk-output" value={outputId} onChange={e => setOutputId(e.target.value)}>
-            <option value="">(none)</option>
-            {outputs.map(c => (
-              <option key={c.id} value={c.id}>{portOf(c)}</option>
-            ))}
-          </select>
-          <button onClick={() => { setError(null); setPaused(paused => !paused); }} disabled={!output}>
-            {isPaused ? "Resume reading" : "Pause reading"}
-          </button>
-
-        </div>
-
-        {inputs.length === 0 && outputs.length === 0 && (
-          <p style={{ margin: 0, fontSize: 13, color: "#888" }}>
-            The program has no external input and no business output without a connection.
-          </p>
-        )}
-
-        <div style={{ fontSize: 13, color: "#666" }}>
-          {!output
-            ? "Not reading."
-            : isPaused
-              ? "Reading paused: nothing is taken from the output."
-              : `Reading ${portOf(output)}: each message read is taken from the channel.`}
-        </div>
-
-        <pre
-          ref={transcriptRef}
-          data-testid="talk-transcript"
-          style={{
-            margin: 0,
-            height: "40vh",
-            padding: 8,
-            background: "#f5f5f5",
-            border: "1px solid #ddd",
-            borderRadius: 4,
-            fontFamily: "ui-monospace, Consolas, monospace",
-            fontSize: 13,
-            whiteSpace: "pre-wrap",
-            overflow: "auto",
-          }}
-        >
-          {transcript.map(entryText).join("\n")}
-        </pre>
-
-        {error && (
-          <p style={{ margin: 0, color: "#c0392b", fontSize: 13 }}>
-            {error}
-          </p>
-        )}
-
-        <div style={{ display: "flex", gap: 12, fontSize: 13 }}>
-          <label>
-            <input type="radio" name="talk-mode" checked={mode === "json"} onChange={() => setMode("json")} />
-            {" "}JSON: any JSON value, received with its type
-          </label>
-          <label>
-            <input type="radio" name="talk-mode" checked={mode === "text"} onChange={() => setMode("text")} />
-            {" "}Text: sent as a string
-          </label>
-        </div>
-
-        <div style={{ display: "flex", gap: 8 }}>
-
-          <textarea
-            value={draft}
-            onChange={event => setDraft(event.target.value)}
-            onKeyDown={handleDraftKeyDown}
-            disabled={!input}
-            rows={3}
-            placeholder={input ? "Ctrl+Enter to send; Enter starts a new line" : "Choose an input to write into"}
-            style={{
-              flex: 1,
-              resize: "vertical",
-              fontFamily: "ui-monospace, Consolas, monospace",
-              fontSize: 13,
-              padding: 8,
-              boxSizing: "border-box",
-            }}
-          />
-
-          <button onClick={() => void send()} disabled={!input || isWriting || !draft.trim()}>
-            {isWriting ? "Writing..." : "Send"}
-          </button>
-
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <button onClick={onClose}>
-            Close
-          </button>
-        </div>
+        <label htmlFor="talk-output">Read from</label>
+        <select id="talk-output" value={outputId} onChange={e => setOutputId(e.target.value)}>
+          <option value="">(none)</option>
+          {outputs.map(c => (
+            <option key={c.id} value={c.id}>{portOf(c)}</option>
+          ))}
+        </select>
+        <button onClick={() => { setError(null); setPaused(paused => !paused); }} disabled={!output}>
+          {isPaused ? "Resume reading" : "Pause reading"}
+        </button>
 
       </div>
 
-    </div>
+      {inputs.length === 0 && outputs.length === 0 && (
+        <p style={{ margin: 0, fontSize: 13, color: "#888" }}>
+          The program has no external input and no business output without a connection.
+        </p>
+      )}
+
+      <div style={{ fontSize: 13, color: "#666" }}>
+        {!output
+          ? "Not reading."
+          : isPaused
+            ? "Reading paused: nothing is taken from the output."
+            : `Reading ${portOf(output)}: each message read is taken from the channel.`}
+      </div>
+
+      <pre
+        ref={transcriptRef}
+        data-testid="talk-transcript"
+        style={{
+          margin: 0,
+          height: "40vh",
+          padding: 8,
+          background: "#f5f5f5",
+          border: "1px solid #ddd",
+          borderRadius: 4,
+          fontFamily: "ui-monospace, Consolas, monospace",
+          fontSize: 13,
+          whiteSpace: "pre-wrap",
+          overflow: "auto",
+        }}
+      >
+        {transcript.map(entryText).join("\n")}
+      </pre>
+
+      {error && (
+        <p style={{ margin: 0, color: "#c0392b", fontSize: 13 }}>
+          {error}
+        </p>
+      )}
+
+      <div style={{ display: "flex", gap: 12, fontSize: 13 }}>
+        <label>
+          <input type="radio" name="talk-mode" checked={mode === "json"} onChange={() => setMode("json")} />
+          {" "}JSON: any JSON value, received with its type
+        </label>
+        <label>
+          <input type="radio" name="talk-mode" checked={mode === "text"} onChange={() => setMode("text")} />
+          {" "}Text: sent as a string
+        </label>
+      </div>
+
+      <div style={{ display: "flex", gap: 8 }}>
+
+        <textarea
+          value={draft}
+          onChange={event => setDraft(event.target.value)}
+          onKeyDown={handleDraftKeyDown}
+          disabled={!input}
+          rows={3}
+          placeholder={input ? "Ctrl+Enter to send; Enter starts a new line" : "Choose an input to write into"}
+          style={{
+            flex: 1,
+            resize: "vertical",
+            fontFamily: "ui-monospace, Consolas, monospace",
+            fontSize: 13,
+            padding: 8,
+            boxSizing: "border-box",
+          }}
+        />
+
+        <button onClick={() => void send()} disabled={!input || isWriting || !draft.trim()}>
+          {isWriting ? "Writing..." : "Send"}
+        </button>
+
+      </div>
+
+      <DialogButtons>
+        <button onClick={onClose}>
+          Close
+        </button>
+      </DialogButtons>
+
+    </Dialog>
 
   );
 
