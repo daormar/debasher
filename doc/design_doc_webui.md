@@ -4699,6 +4699,14 @@ write the template over it, as for code written by hand. The web UI does
 not check the code that an AI tool writes: validating the program and running
 its tests do (see "Running the tests").
 
+The editors of the code of a process, of its options handler and of its
+additional methods share one dialog (`frontend/src/components/CodeDialog.tsx`),
+which shows the draft and, when the user opens it, the prompt panel beside it.
+Each editor keeps the draft, and gives the dialog the function that builds its
+code prompt. The editor of a `manual` options handler gives none, so it has no
+prompt panel. The node code editor, which edits several parts, has a dialog of
+its own.
+
 ## The code prompt of a node
 
 The node code editor offers the same prompt panel, with the same button, for
@@ -4946,7 +4954,10 @@ Python of DeBasher, and the rules of `skip` that do not depend on the language,
 which `PYTHON_SKIP_RULES` takes from the same list as `PROCESS_METHODS`; the
 comment asks for a docstring of `skip`, and the answer is the whole file, tagged
 `python`. The Conda environments and the Docker images given as data have no
-code prompt: the editor hides the button while it shows the data.
+code prompt: while the editor shows the data, it has neither the button nor the
+prompt panel. Switching from the body to the data closes the prompt panel and
+drops the code request; the draft of the body and the data are both kept while
+the editor stays open.
 
 The rules of each method are those of the engine (see "Processes and their
 methods", "Executing a task", "When one end fails" and "Conda and Docker

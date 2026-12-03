@@ -1,14 +1,12 @@
-import { Fragment, useMemo, useState } from "react";
-import CodeMirror from "@uiw/react-codemirror";
+import { Fragment, useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
-import { languageExtensions } from "./codeLanguages";
 import type { MethodCodeKey, ProgramProcess } from "../models/process";
 import { processMethod } from "../models/processMethods";
 import { buildMethodPrompt } from "../models/methodPrompt";
 import { SKIP_PY_TEMPLATE } from "../models/codeTemplates";
+import CodeDialog from "./CodeDialog";
 import Dialog, { DialogButtons } from "./Dialog";
-import CodePromptPanel, { CodePromptButton } from "./CodePromptPanel";
 import FuncLanguageSelect, { useLanguageDrafts } from "./FuncLanguageSelect";
 import EnvDataEditor, { type EnvData, hasIncompleteRow, trimmedRows } from "./EnvDataEditor";
 
@@ -76,127 +74,76 @@ export default function MethodBodyEditor({
 
   }
 
-  // The prompt panel, as in the code editor of a process.
-  const [isPromptOpen, setPromptOpen] = useState(false);
+  const title = `${method.name}: ${process.name}`;
 
-  const [codeRequest, setCodeRequest] = useState("");
-
-  const codePrompt = useMemo(
-    () => isPromptOpen ? buildMethodPrompt(program, process, methodKey, draft, codeRequest, language) : "",
-    [isPromptOpen, program, process, methodKey, draft, codeRequest, language]
+  const titleControls = (
+    <>
+      {isSkip && <FuncLanguageSelect value={language} onChange={setLanguage} />}
+      {envData !== null && (
+        <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}>
+          Given as
+          <select
+            value={isData ? "data" : "body"}
+            onChange={event => setIsData(event.target.value === "data")}
+          >
+            <option value="data">Data</option>
+            <option value="body">Bash body</option>
+          </select>
+        </label>
+      )}
+    </>
   );
 
+  if (showsData) {
+
+    const isIncomplete = hasIncompleteRow(envData);
+
+    return (
+
+      <Dialog title={title} titleControls={titleControls} style={{ width: "70%", maxWidth: 900 }}>
+
+        <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
+          {withCodeSpans(ENV_DATA_SUMMARIES[envData.kind])}
+        </p>
+
+        <div style={{ border: "1px solid #ccc" }}>
+          <EnvDataEditor data={envData} onChange={setEnvData} />
+        </div>
+
+        <DialogButtons>
+
+          <button onClick={onClose}>
+            Cancel
+          </button>
+
+          <button
+            onClick={handleSave}
+            disabled={isIncomplete}
+            title={isIncomplete ? "Fill in or remove the incomplete rows" : undefined}
+          >
+            Save
+          </button>
+
+        </DialogButtons>
+
+      </Dialog>
+
+    );
+
+  }
+
   return (
-
-    <Dialog
-      title={`${method.name}: ${process.name}`}
-      titleControls={
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {isSkip && <FuncLanguageSelect value={language} onChange={setLanguage} />}
-          {envData !== null && (
-            <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}>
-              Given as
-              <select
-                value={isData ? "data" : "body"}
-                onChange={event => {
-                  setIsData(event.target.value === "data");
-                  setPromptOpen(false);
-                }}
-              >
-                <option value="data">Data</option>
-                <option value="body">Bash body</option>
-              </select>
-            </label>
-          )}
-          {!showsData && (
-            <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
-          )}
-        </div>
-      }
-      style={{ width: isPromptOpen ? "92%" : "70%", maxWidth: isPromptOpen ? 1500 : 900 }}
-    >
-
-      <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
-        {withCodeSpans(
-          showsData ? ENV_DATA_SUMMARIES[envData.kind]
-            : isSkip && language === "python" ? PYTHON_SKIP_SUMMARY
-              : method.summary
-        )}
-      </p>
-
-      <div
-        style={{
-          display: "flex",
-          gap: 12,
-          alignItems: "stretch",
-        }}
-      >
-
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            border: "1px solid #ccc",
-          }}
-        >
-
-          {showsData ? (
-
-            <EnvDataEditor data={envData} onChange={setEnvData} />
-
-          ) : (
-
-          <CodeMirror
-
-            value={draft}
-
-            height="400px"
-
-            extensions={languageExtensions(language)}
-
-            // The setter itself, which keeps its identity while the language
-
-            // stays the same: a new function at each render would reconfigure
-
-            // the editor (see languageExtensions).
-
-            onChange={setDraft}
-
-          />
-
-          )}
-
-        </div>
-
-        {isPromptOpen && (
-          <CodePromptPanel
-            prompt={codePrompt}
-            request={codeRequest}
-            onRequestChange={setCodeRequest}
-            pasteHint="Paste the code of the answer into the editor."
-          />
-        )}
-
-      </div>
-
-      <DialogButtons>
-
-        <button onClick={onClose}>
-          Cancel
-        </button>
-
-        <button
-          onClick={handleSave}
-          disabled={showsData && hasIncompleteRow(envData)}
-          title={showsData && hasIncompleteRow(envData) ? "Fill in or remove the incomplete rows" : undefined}
-        >
-          Save
-        </button>
-
-      </DialogButtons>
-
-    </Dialog>
-
+    <CodeDialog
+      title={title}
+      titleControls={titleControls}
+      help={withCodeSpans(isSkip && language === "python" ? PYTHON_SKIP_SUMMARY : method.summary)}
+      language={language}
+      draft={draft}
+      onDraftChange={setDraft}
+      buildPrompt={codeRequest => buildMethodPrompt(program, process, methodKey, draft, codeRequest, language)}
+      onSave={handleSave}
+      onClose={onClose}
+    />
   );
 
 }

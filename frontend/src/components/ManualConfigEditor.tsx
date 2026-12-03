@@ -1,10 +1,8 @@
 import { useState } from "react";
-import CodeMirror from "@uiw/react-codemirror";
 
 import { useProgram } from "../store/ProgramContext";
-import { languageExtensions } from "./codeLanguages";
 import type { ProgramProcess } from "../models/process";
-import Dialog, { DialogButtons } from "./Dialog";
+import CodeDialog from "./CodeDialog";
 
 interface Props {
   process: ProgramProcess;
@@ -31,47 +29,14 @@ export default function ManualConfigEditor({ process, onClose }: Props) {
   }
 
   return (
-
-    <Dialog title={`Manual Configuration: ${process.name}`} style={{ width: "70%", maxWidth: 900 }}>
-
-      <div
-        style={{
-          border: "1px solid #ccc",
-        }}
-      >
-
-        <CodeMirror
-
-          value={draft}
-
-          height="400px"
-
-          extensions={languageExtensions("bash")}
-
-          // The setter itself, which keeps its identity: a new function at each
-
-          // render would reconfigure the editor (see languageExtensions).
-
-          onChange={setDraft}
-
-        />
-
-      </div>
-
-      <DialogButtons>
-
-        <button onClick={onClose}>
-          Cancel
-        </button>
-
-        <button onClick={handleSave}>
-          Save
-        </button>
-
-      </DialogButtons>
-
-    </Dialog>
-
+    <CodeDialog
+      title={`Manual Configuration: ${process.name}`}
+      language="bash"
+      draft={draft}
+      onDraftChange={setDraft}
+      onSave={handleSave}
+      onClose={onClose}
+    />
   );
 
 }
