@@ -248,6 +248,36 @@ def test_the_version_of_a_reserved_or_outside_path_is_refused(tmp_path):
         assert refused.value.status_code == 400
 
 
+# --- the tree --------------------------------------------------------------------
+
+
+def _list_tree(entries):
+    """Takes entries of the tree; returns their paths with those below them,
+    each mapped to whether the tree lists what it holds."""
+    listed = {}
+    for entry in entries:
+        listed[entry.path] = entry.children is not None
+        listed |= _list_tree(entry.children or [])
+    return listed
+
+
+def test_the_tree_shows_no_reserved_name_at_any_depth_and_enters_no_link(layout):
+    home, _ = layout
+    (home / "command_line.sh").write_text("# the engine's\n")
+    (home / "test" / "__exec__").mkdir()
+    (home / "test" / ".hidden").write_text("reserved\n")
+
+    tree = get_file_tree(FileTreeRequest(homeDir=str(home), programName="prog"))
+
+    assert _list_tree(tree.entries) == {
+        "test": True,
+        "test/data": True,
+        "test/data/in.txt": False,
+        "link_in": False,
+        "link_out": False,
+    }
+
+
 # --- the topology file ----------------------------------------------------------
 
 

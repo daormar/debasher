@@ -928,6 +928,20 @@ describe("changes saved from elsewhere", () => {
     expect(result.current.diskLoads).toBe(1);
   });
 
+  it("keeps the selection when it loads a digest saved elsewhere", async () => {
+    const withCounter = (): Program => ({ ...onDisk(), processes: [node("counter", undefined)] });
+    const disk = { digest: "2", program: withCounter() };
+    backend(disk);
+    const { result } = renderStore(withCounter());
+    act(() => result.current.selectProcess("id-counter"));
+
+    disk.digest = "3";
+    await poll();
+
+    expect(result.current.diskLoads).toBe(1);
+    expect(result.current.selectedProcess?.id).toBe("id-counter");
+  });
+
   it("asks before it loses unsaved changes, about the latest digest on disk", async () => {
     const disk = { digest: "2", program: onDisk() };
     const requests = backend(disk);

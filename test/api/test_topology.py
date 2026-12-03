@@ -35,6 +35,7 @@ from api.models import (
     ComputationalSpecs,
     CondaEnv,
     ExecutionOptions,
+    GroupSource,
     NodeCode,
     OptionsHandler,
     Position,
@@ -42,6 +43,9 @@ from api.models import (
     ProgramEdge,
     ProgramOption,
     ProgramProcess,
+    SeqAdditionalSpecs,
+    SeqComputationalSpecs,
+    SeqProcess,
 )
 from api.topology import TopologyError, dumps, join, loads, split
 
@@ -205,6 +209,24 @@ def test_two_joins_of_the_same_topology_give_the_same_ids():
 
     assert first.model_dump() == second.model_dump()
     assert first.id == program.id  # an example program is loaded from its topology file, with the same ids
+
+
+def test_a_group_and_the_sequential_processes_survive_the_round_trip():
+    # No example program has either
+    group = GroupSource(programName="other", groupId="g1", groupSize=2, sourceDir="/progs/other")
+    grouped_step = SeqProcess(id="id-added_step", name="added_step", code="added_step()\n{\n    :\n}", groupSource=group)
+    own_step = SeqProcess(
+        id="id-own_step",
+        name="own_step",
+        description="A step of its own.",
+        language="python",
+        code="print('step')",
+        computationalSpecs=SeqComputationalSpecs(cpus=2, mem=64, time="00:02:00"),
+        additionalSpecs=SeqAdditionalSpecs(sched="SLURM"),
+    )
+    program = _program("prg", [_process("added", groupSource=group), _process("own")], seqProcesses=[grouped_step, own_step])
+
+    assert _canonical(_round_trip(program)) == _canonical(program)
 
 
 def test_the_code_goes_to_files_named_after_the_processes():
