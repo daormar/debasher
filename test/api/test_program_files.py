@@ -1,3 +1,6 @@
+import asyncio
+import io
+
 import pytest
 
 # The router under test imports fastapi, which the system Python used by
@@ -6,7 +9,7 @@ import pytest
 # instead of failing the collection of the whole test directory.
 pytest.importorskip("fastapi")
 
-from fastapi import HTTPException  # noqa: E402
+from fastapi import HTTPException, UploadFile  # noqa: E402
 
 from api.routers.program_files import (  # noqa: E402
     DeleteRequest,
@@ -19,6 +22,7 @@ from api.routers.program_files import (  # noqa: E402
     get_file_tree,
     get_file_version,
     move_entry,
+    upload_files,
     write_file_content,
 )
 
@@ -246,6 +250,49 @@ def test_the_version_of_a_reserved_or_outside_path_is_refused(tmp_path):
         with pytest.raises(HTTPException) as refused:
             _version(tmp_path, path)
         assert refused.value.status_code == 400
+
+
+# --- uploads ---------------------------------------------------------------------
+
+
+def _upload(home, *names, path=""):
+    """Takes a home directory, the names of the files and the directory to
+    upload them into; uploads them, each with the text "uploaded"."""
+    files = [UploadFile(io.BytesIO(b"uploaded"), filename=name) for name in names]
+    return asyncio.run(upload_files(homeDir=str(home), programName="prog", path=path, files=files))
+
+
+def test_an_upload_writes_the_files_and_replaces_a_user_file(layout):
+    home, _ = layout
+
+    _upload(home, "in.txt", "new.bin", path="test/data")
+
+    assert (home / "test" / "data" / "in.txt").read_text() == "uploaded"
+    assert (home / "test" / "data" / "new.bin").read_text() == "uploaded"
+
+
+def test_an_upload_never_writes_outside_the_home_directory_nor_through_a_link_there(layout):
+    home, outside = layout
+    (home / "link_file").symlink_to(outside / "victim.txt")
+
+    # A good file beside the refused one is not written either
+    assert _status(lambda: _upload(home, "good.txt", "link_file")) == 400
+    assert _status(lambda: _upload(home, "victim.txt", path="link_out")) == 400
+
+    assert (outside / "victim.txt").read_text() == "not the program's"
+    assert not (home / "good.txt").exists()
+
+
+@pytest.mark.parametrize("name", ["program.yaml", "prog.sh", "link_to_it", ".hidden", "command_line.sh"])
+def test_an_upload_never_writes_what_the_web_ui_or_the_engine_writes(layout, name):
+    home, _ = layout
+    (home / "program.yaml").write_text("the topology")
+    (home / "link_to_it").symlink_to("program.yaml")
+
+    assert _status(lambda: _upload(home, name)) == 400
+
+    assert (home / "program.yaml").read_text() == "the topology"
+    assert not (home / name).exists() or name in ("program.yaml", "link_to_it")
 
 
 # --- the tree --------------------------------------------------------------------

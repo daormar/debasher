@@ -457,9 +457,9 @@ async def upload_files(
     """Takes a home directory, the program name, a relative directory ("",
     the home directory) and the files; writes them there, over a user file
     of the same name and creating the directory, and returns the tree.
-    Answers 400 for a directory refused, a file without a name, a reserved
-    name or the generated script or the topology file, and 500 when a file
-    cannot be written."""
+    Answers 400 for a directory refused, a file without a name or whose
+    path resolve_within refuses, and the generated script or the topology
+    file, with nothing written, and 500 when a file cannot be written."""
     # Any type of file: this is also how the script of an external alias
     # added in the editor reaches the home directory
     try:
@@ -475,12 +475,13 @@ async def upload_files(
         if not filename:
             raise HTTPException(status_code=400, detail="Uploaded file is missing a filename")
 
-        if persistence.is_reserved_name(filename):
-            raise HTTPException(
-                status_code=400, detail=f"{filename!r} is a reserved DeBasher name"
-            )
+        # The file too, not only its directory: writing follows a link there,
+        # which may lead outside the home directory or to the topology file
+        try:
+            dest = resolve_within(homeDir, str(Path(path) / filename))
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err))
 
-        dest = target_dir / filename
         if _is_protected_script(dest, home, programName):
             raise HTTPException(
                 status_code=400,
