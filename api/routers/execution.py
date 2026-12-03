@@ -1457,7 +1457,7 @@ def reset_output_dir(program: Program) -> ResetOutputDirResponse:
     doesn't resolve to an existing directory, resolves to the
     filesystem root or the server user's home directory (the two paths
     a corrupted/mistaken outputDir would do the most damage at), or
-    equals the program's own homeDir: that's where the generated .sh
+    is or holds the program's own homeDir: that's where the generated .sh
     and .debasher/program.json live, and any files added through the
     program-files panel, none of which "resetting the output directory"
     should ever be able to wipe out. Refused while there is a run in
@@ -1492,7 +1492,7 @@ def reset_output_dir(program: Program) -> ResetOutputDirResponse:
     if resolved == Path(resolved.root) or resolved == Path.home():
         return ResetOutputDirResponse(cleared=False)
 
-    if persistence.is_same_dir(program.outputDir, program.homeDir):
+    if persistence.is_home_in_output_dir(program.homeDir, program.outputDir):
         return ResetOutputDirResponse(cleared=False)
 
     try:

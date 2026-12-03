@@ -20,9 +20,13 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   runs once its inputs are ready, and ends. A resident program works on a
   stream: long-lived, stateful Python nodes joined by FIFOs, possibly in
   cycles, always on one machine.
-- **Home directory and output directory**, which must differ. The home
-  directory holds the saved program: the topology file `program.yaml`
-  (the processes, their options, their connections and their
+- **Home directory and output directory**, which are kept apart: the home
+  directory cannot be the output directory nor lie inside it, also through
+  a symbolic link. Whatever saves the program (an edit, `validate_program`,
+  `run_program`, `run_tests`) is refused then: change `outputDir` with
+  `set_program_settings`. The output directory may be inside the home
+  directory. The home directory holds the saved program: the topology file
+  `program.yaml` (the processes, their options, their connections and their
   specifications; the tools, the editor and `debasher_build` write it, a
   change made to it by hand is seen by the editor, and its first line names
   the JSON Schema of the file, which `debasher_build --schema` prints), one

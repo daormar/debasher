@@ -54,26 +54,11 @@ def save_program_to_dir(request: SaveProgramRequest) -> SaveProgramResponse:
     Takes the program and the directory to save it into, `outputDir`;
     saves it there (see persistence.save) and returns the paths of its
     topology file and of its generated script with the digest written.
-    Answers 400 for a blank directory, the output directory of the program
-    or a program that script generation refuses, 409 while a run is in
-    progress (see run_guard) or for an artifact that changed since the
-    program was loaded, and 501 for what script generation does not
-    handle yet.
+    Answers 400 for a blank directory, 409 while a run is in progress (see
+    run_guard), and what saving.save_or_refuse refuses.
     """
     if not request.outputDir.strip():
         raise HTTPException(status_code=400, detail="outputDir must not be empty")
-
-    if persistence.is_same_dir(request.outputDir, request.program.outputDir):
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "outputDir (where the program is saved) must not be the same "
-                "directory as the program's execution output directory: "
-                "running the program would then mix engine-internal files "
-                "into the saved program, and resetting the execution "
-                "directory would delete the saved program along with them."
-            ),
-        )
 
     run_guard.refuse_while_running(request.program, "save the program", request.outputDir)
 

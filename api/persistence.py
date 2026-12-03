@@ -90,6 +90,20 @@ def is_same_dir(a: str, b: str) -> bool:
     return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
 
 
+def is_home_in_output_dir(home_dir: str, output_dir: str) -> bool:
+    """Takes a home directory and an output directory; returns True when
+    both are not blank and the home directory, resolved, is the output
+    directory or lies inside it."""
+    # The output directory may lie inside the home directory: a reset deletes
+    # that subdirectory alone
+    if not home_dir.strip() or not output_dir.strip():
+        return False
+
+    # Without the blanks around them, as the reset takes the output directory
+    home = Path(home_dir.strip()).expanduser().resolve()
+    return home.is_relative_to(Path(output_dir.strip()).expanduser().resolve())
+
+
 def _expand_home_dir(home_dir: str) -> Path:
     return Path(home_dir).expanduser()
 

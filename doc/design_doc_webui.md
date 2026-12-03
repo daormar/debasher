@@ -2014,13 +2014,17 @@ A program uses two directories with different owners. The home directory belongs
 to the program and to the user: the web UI writes the program there, and the
 user keeps there the files the program needs. The output directory belongs to
 the engine: a run writes its results and the engine's own files there, and the
-web UI mostly reads it. The two are kept apart: the dialog of the "Save" button
-of the toolbar, and the backend, refuse to save into the output directory, and
-the dialog of "Set output directory" in the Run menu refuses the home directory.
-Otherwise a run would mix the engine's files with the program, and resetting the
-output directory would delete the program. Only the directory itself is
-compared: a home directory inside the output directory, or one that holds it, is
-not refused.
+web UI mostly reads it. The two are to be kept apart: a home directory must not
+be the output directory of its program, nor a directory inside it. Otherwise a
+run would mix the engine's files with the program, and resetting the output
+directory would delete the program. The backend refuses every request to save
+that breaks the rule (see "Saving a program"), comparing the directories as
+resolved, links followed. Loading a program does not check the rule, and neither
+do `debasher_build` and the SDK. The dialog of "Set output directory" in the Run
+menu, which saves nothing, only compares the text of the two paths, and refuses
+the home directory when they are equal. An output directory inside the home
+directory is allowed: resetting it deletes that subdirectory alone, which should
+hold nothing of the program.
 
 ## The home directory
 
@@ -2102,9 +2106,9 @@ A save is refused:
 - with a conflict, when the program goes into its own home directory, the
   artifact there changed since the program was loaded, and the save would
   change it (see "The digest of the artifact");
-- into the output directory, by the save dialog and by `/save`; the requests
-  that save before they run do not check it, and rely on the editor of the
-  output directory, which refuses the home directory;
+- into the output directory of the program, or a directory inside it, whether
+  the request is `/save` or one that saves before it runs (`save_or_refuse` of
+  `api/saving.py`, which every request that saves goes through);
 - while there is a run in progress on the output directory. The engine reads
   the generated script again each time it starts a process, so overwriting it
   during a run would leave the processes already started on one version and
@@ -2126,7 +2130,7 @@ A save is refused:
   program still saved as one): a save that changes the output directory still
   writes the script that a run in the old one reads.
 
-The last three are refusals of the endpoints of the backend: `debasher_build`
+The last four are refusals of the endpoints of the backend: `debasher_build`
 and the SDK save without them (see "The doors and the regeneration tool").
 
 Running also saves. "Run program", "Validate program", "Check program options"
@@ -2354,7 +2358,7 @@ the output directory:
   server;
 - does not exist;
 - is the root of the file system, or the home of the user;
-- is the program's home directory.
+- is the program's home directory, or holds it.
 
 Inside the output directory, the reset removes a symbolic link as itself and
 never follows it.
@@ -2424,8 +2428,9 @@ identically:
   would ignore a change to the description, and `-o` with anything but a
   Python description.
 - It refuses what script generation refuses, with the same message. It does not
-  ask whether a run is in progress (see "Saving a program"): writing a program
-  under a run of it is left to the user, as with the SDK.
+  ask whether a run is in progress, nor whether the home directory is the output
+  directory or lies inside it (see "Saving a program"): both are left to the
+  user, as with the SDK.
 
 ## Example programs built with the web UI
 
@@ -5880,8 +5885,9 @@ resident program".
 
 **The program's directories**
 
-- **Two directories apart.** A program is never saved into its output
-  directory, and the output directory is never set to the home directory.
+- **Two directories apart.** The backend never saves a program into its output
+  directory, nor into a directory inside it, however the paths are written (see
+  "Saving a program"). `debasher_build` and the SDK do not check it.
 - **No save over another's without knowing.** A save into a program's own home
   directory never overwrites what another tab or client saved there since the
   program was loaded, unless the user, told so, chooses to (see "The digest of
@@ -5904,7 +5910,8 @@ resident program".
   and user files").
 - **A reset stays in the output directory.** Resetting it deletes only what is
   inside it, and does nothing when it is blank, missing, the root, the user's
-  home or the home directory (see "The output directory").
+  home, or the home directory or a directory that holds it (see "The output
+  directory").
 - **No change under a running program.** While there is a run in progress, the
   web UI refuses to save, to run, validate or check the options of the program,
   to reset the output directory and to change it. The backend refuses them too,

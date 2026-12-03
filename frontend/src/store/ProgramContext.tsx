@@ -409,19 +409,6 @@ export function ProgramProvider({
       );
     }
 
-    // homeDir (the .sh/.debasher directory being saved to) and outputDir
-    // (where a run writes its results) must stay distinct, otherwise a
-    // run would mix engine-internal files into the saved program, and
-    // "Reset output directory" would delete it. Kept here (not just as
-    // SaveDialog's proactive disable) so any other future caller of
-    // save() gets the same protection; the backend enforces this too.
-    if (toSave.outputDir.trim() && outputDir.trim() === toSave.outputDir.trim()) {
-      throw new Error(
-        "The save directory can't be the same as this program's output " +
-        "directory (Run menu > Set output directory)."
-      );
-    }
-
     // The program goes with the home directory it was loaded from, which
     // tells the backend a save into it, checked against the digest of the
     // artifact there, from a save into another directory.

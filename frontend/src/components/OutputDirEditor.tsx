@@ -21,6 +21,8 @@ export default function OutputDirEditor({ onClose }: Props) {
   const [error, setError] =
     useState<string | null>(null);
 
+  // Only by the text, as a notice before the dialog closes, which saves
+  // nothing: the backend compares the directories at the next save
   const conflictsWithHomeDir =
     !!program.homeDir.trim() && draft.trim() === program.homeDir.trim();
 

@@ -200,3 +200,59 @@ def test_the_lock_is_looked_at_without_creating_it(tmp_path):
 
     assert not run_guard.debasher_exec_holds_lock(str(output_dir))
     assert not (output_dir / "lock").exists()
+
+
+# --- the home directory and the output directory kept apart ----------------------
+
+
+@pytest.fixture
+def idle_tools(tmp_path, monkeypatch):
+    """Every tool of the engine found, and doing nothing but fail."""
+    tool = tmp_path / "idle_tool"
+    tool.write_text("#!/bin/sh\nexit 1\n")
+    tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setattr(paths, "find_bin_tool", lambda name: tool)
+
+
+def _program_in(home_dir: Path, output_dir) -> Program:
+    """Takes a home directory and an output directory, as a path or a text;
+    returns a program with both."""
+    return _program(home_dir.parent).model_copy(update={"homeDir": str(home_dir), "outputDir": str(output_dir)})
+
+
+@pytest.mark.parametrize(
+    "call",
+    [_save, execution.validate_program, execution.check_program_options, execution.run_program, execution.run_tests],
+    ids=["save", "validate", "check-options", "run", "run-tests"],
+)
+def test_no_request_saves_a_program_into_its_output_directory(tmp_path, idle_tools, call):
+    home = tmp_path / "prog"
+    home.mkdir()
+    (tmp_path / "link").symlink_to(home)
+
+    # The directory itself under another text, through a link, and one above
+    for output_dir in (f"{home}/", tmp_path / "link", tmp_path):
+        with pytest.raises(execution.HTTPException) as refused:
+            call(_program_in(home, output_dir))
+        assert refused.value.status_code == 400
+        assert "cannot be saved" in refused.value.detail
+
+    assert list(home.iterdir()) == []
+
+
+def test_an_output_directory_inside_the_home_directory_is_allowed(tmp_path, idle_tools):
+    program = _program_in(tmp_path / "prog", tmp_path / "prog" / "out")
+
+    _save(program)
+
+    assert persistence.load_program(program.homeDir).outputDir == program.outputDir
+
+
+@pytest.mark.parametrize("blank", ["", " "], ids=["as-it-is", "with-a-blank-after-it"])
+def test_a_reset_never_deletes_a_program_inside_the_output_directory(tmp_path, idle_tools, blank):
+    program = _program_in(tmp_path / "out" / "prog", f"{tmp_path / 'out'}{blank}")
+    persistence.save(program.homeDir, program)
+
+    assert not execution.reset_output_dir(program).cleared
+
+    assert persistence.load_program(program.homeDir).name == "guarded"

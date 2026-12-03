@@ -378,7 +378,7 @@ const editingTools = [
         .describe("Resident programs only: durable (by default) or non-durable (see set_program_settings); set it before the first launch, since the engine refuses to change it over the program state of a run."),
       description: z.string().optional(),
       preamble: z.string().optional(),
-      output_dir: z.string().optional(),
+      output_dir: schemas.outputDir,
     },
     EDITS,
     async (backend, { home_dir, name, program_type, durability, description, preamble, output_dir }) => {
@@ -786,7 +786,9 @@ const runningTools = [
       if (!confirmed) {
         throw new Refusal(`This deletes everything in ${program.outputDir}: call again with confirm.`);
       }
-      return (await backend.resetOutputDir(program)) ? "The output directory was emptied." : "There was nothing to reset.";
+      return (await backend.resetOutputDir(program))
+        ? "The output directory was emptied."
+        : "Nothing was deleted: the output directory does not exist, or it is protected (the root directory, the home directory of the user, or a directory that is or holds the home directory of the program). Change it with set_program_settings (outputDir).";
     }
   ),
 

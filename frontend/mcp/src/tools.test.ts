@@ -642,6 +642,14 @@ describe("running a program", () => {
     expect(resets).toBe(1);
   });
 
+  it("says why nothing was deleted when the backend protects the output directory", async () => {
+    const backend = fakeBackend([program()], { resetOutputDir: async () => false });
+
+    const answer = await text(backend, "reset_output_dir", { home_dir: HOME, confirm: true });
+
+    expect(answer).toMatch(/Nothing was deleted: .*protected/);
+  });
+
 });
 
 describe("talking to a resident program", () => {

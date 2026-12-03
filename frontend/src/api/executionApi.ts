@@ -607,8 +607,8 @@ export async function checkProgramOptions(program: Program): Promise<SavedOutput
 
 // Deletes everything inside program.outputDir. Resolves to false
 // (rather than throwing) when the backend's own guards made it a
-// no-op (e.g. outputDir is blank), so the caller can tell the user
-// there was nothing to reset.
+// no-op (e.g. outputDir is blank, or holds the home directory), so the
+// caller can tell the user that nothing was deleted.
 export async function resetOutputDir(program: Program): Promise<boolean> {
   const response = await apiFetch("/api/execution/reset-output-dir", {
     method: "POST",
