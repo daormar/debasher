@@ -6,7 +6,7 @@ import type { ProgramType } from "../models/program";
 import {
   GENERAL_STATUS_MEANINGS,
   RESIDENT_STATUS_MEANINGS,
-  processNodeBackground,
+  getProcessNodeBackground,
 } from "../models/processStatus";
 import type { ProcessRunStatus } from "../models/processStatus";
 import { InitiatorMark, NodeKindChip, NoticeMark, ObserveMark, OutsideMark, TriggerMark } from "./NodeMarks";
@@ -40,7 +40,7 @@ function StatusRows({ meanings }: { meanings: { status: ProcessRunStatus; meanin
                 height: 12,
                 border: "1px solid #999",
                 borderRadius: 3,
-                background: processNodeBackground(status),
+                background: getProcessNodeBackground(status),
               }}
             />
           }

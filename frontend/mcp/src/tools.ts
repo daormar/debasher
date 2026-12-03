@@ -910,7 +910,7 @@ const residentTools = [
       if (!confirmed) {
         const supervised = hasSupervisor(program.processes);
         const bothEnds = restartsWithBothEnds(program.edges, node.id);
-        const losesHeldChannel = bothEnds && (!supervised || await backend.launchedWithNoHoldFifos(program));
+        const losesHeldChannel = bothEnds && (!supervised || await backend.wasLaunchedWithNoHoldFifos(program));
         throw new Refusal(`${restartNodeWarning(node, supervised, losesHeldChannel).join(" ")} Call again with confirm.`);
       }
       const { output, exitCode, relaunched } = await backend.restartNode(program, process);

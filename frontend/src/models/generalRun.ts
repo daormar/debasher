@@ -48,13 +48,13 @@ const QUIET_READINGS = 2;
 // Takes the tracking when a stop of the tab is answered; returns the one to go
 // on with, in which the next quiet reading settles the phase: no next process
 // is about to start.
-export function stoppedGeneralTracking(prev: GeneralRunTracking): GeneralRunTracking {
+export function markTrackingStopped(prev: GeneralRunTracking): GeneralRunTracking {
   return { ...prev, quietReadings: QUIET_READINGS - 1 };
 }
 
 // Takes the status of each process; returns the phase of a run that is not in
 // progress.
-function settledPhase(statuses: Record<string, string>): GeneralRunTracking["phase"] {
+function findSettledPhase(statuses: Record<string, string>): GeneralRunTracking["phase"] {
   const values = Object.values(statuses);
   if (values.length === 0) {
     return "idle";
@@ -65,7 +65,7 @@ function settledPhase(statuses: Record<string, string>): GeneralRunTracking["pha
 // Takes the tracking so far and a reading, the status of each process and
 // whether debasher_status reports a run in progress; returns the tracking after
 // the reading.
-export function nextGeneralTracking(
+export function advanceGeneralTracking(
   prev: GeneralRunTracking,
   statuses: Record<string, string>,
   runInProgress: boolean
@@ -76,7 +76,7 @@ export function nextGeneralTracking(
   }
 
   const quietReadings = prev.quietReadings + 1;
-  const settled = settledPhase(statuses);
+  const settled = findSettledPhase(statuses);
   const following = prev.phase === "launching" || prev.phase === "running";
 
   // A launch waits for two quiet readings whatever they show; any other
@@ -96,7 +96,7 @@ export function nextGeneralTracking(
 
 // Takes the tracking and the request of the tab not answered yet, or null;
 // returns the run phase that the tab shows, that of the request first.
-export function generalRunPhase(
+export function getGeneralRunPhase(
   tracking: GeneralRunTracking,
   request: "launching" | "stopping" | null
 ): GeneralRunPhase {
@@ -116,7 +116,7 @@ export function showsGeneralIndicator(phase: GeneralRunPhase, sawEnd: boolean): 
 // Takes a program and whether there is a run in progress; returns the message
 // shown when leaving the editor, which says where the run lives and how to find
 // it again, or null without a run in progress.
-export function runGoesOnMessage(
+export function getRunGoesOnMessage(
   program: { name: string; outputDir: string; programType: "general" | "resident" },
   isRunInProgress: boolean
 ): string | null {

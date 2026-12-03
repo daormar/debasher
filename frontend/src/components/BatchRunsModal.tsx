@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getBatchRunStatus, inspectNode, inspectPath, pathInspectionText } from "../api/executionApi";
+import { getBatchRunStatus, inspectNode, inspectPath, formatPathInspection } from "../api/executionApi";
 import {
   batchRunStateText,
   type BatchRun,
@@ -92,7 +92,7 @@ export default function BatchRunsModal({ process, onClose }: Props) {
         setShown({ title: `${run.run}: debasher_status`, output: await getBatchRunStatus(program, run.run_dir) });
       } else {
         const path = what === "log" ? `${run.run_dir}/${LAUNCHER_LOG}` : run.run_dir;
-        setShown({ title: `${run.run}: ${path}`, output: pathInspectionText(path, await inspectPath(path)) });
+        setShown({ title: `${run.run}: ${path}`, output: formatPathInspection(path, await inspectPath(path)) });
       }
     } catch (err) {
       setShown({ title: run.run, output: err instanceof Error ? err.message : "Failed to read the batch run." });

@@ -95,7 +95,7 @@ interface ProgramContextType {
   runOutput: string | null;
 
   // Latest per-process statuses from debasher_status (see
-  // processNodeBackground), keyed by process name. Empty whenever no
+  // getProcessNodeBackground), keyed by process name. Empty whenever no
   // output directory is set or the last poll failed/had nothing to
   // report.
   processStatuses: Record<string, string>;

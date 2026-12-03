@@ -23,7 +23,7 @@ const DEFAULT_BACKGROUND = "white";
 
 // Takes the status of a process, undefined when none is known; returns the
 // background color of its node, white for a status that is unknown.
-export function processNodeBackground(
+export function getProcessNodeBackground(
   status: string | undefined
 ): string {
   if (status && status in BACKGROUND_BY_STATUS) {
@@ -34,7 +34,7 @@ export function processNodeBackground(
 
 // Takes the status of a process of a resident program; returns the one that the
 // canvas shows.
-export function residentProcessStatus(
+export function getResidentProcessStatus(
   status: string | undefined
 ): string | undefined {
   // In a resident program no process waits to be run later

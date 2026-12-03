@@ -3,10 +3,10 @@ import type { GeneralRunTracking } from "./generalRun";
 import {
   INITIAL_GENERAL_TRACKING,
   LAUNCHED_GENERAL_TRACKING,
-  generalRunPhase,
-  nextGeneralTracking,
-  runGoesOnMessage,
-  stoppedGeneralTracking,
+  getGeneralRunPhase,
+  advanceGeneralTracking,
+  getRunGoesOnMessage,
+  markTrackingStopped,
   showsGeneralIndicator,
 } from "./generalRun";
 
@@ -19,7 +19,7 @@ interface Reading {
 
 function readAll(start: GeneralRunTracking, readings: Reading[]): GeneralRunTracking {
   return readings.reduce(
-    (tracking, { statuses, runInProgress }) => nextGeneralTracking(tracking, statuses, runInProgress),
+    (tracking, { statuses, runInProgress }) => advanceGeneralTracking(tracking, statuses, runInProgress),
     start
   );
 }
@@ -32,7 +32,7 @@ const FAILED: Reading = { statuses: { A: "FINISHED", B: "UNFINISHED" }, runInPro
 // debasher_exec preparing the run: no process in progress yet.
 const PREPARING: Reading = { statuses: { A: "TO-DO", B: "TO-DO" }, runInProgress: true };
 
-describe("nextGeneralTracking", () => {
+describe("advanceGeneralTracking", () => {
   it("is idle with nothing to report, and running while a process is in progress", () => {
     expect(readAll(INITIAL_GENERAL_TRACKING, [NOTHING, NOTHING]).phase).toBe("idle");
     expect(readAll(INITIAL_GENERAL_TRACKING, [RUNNING]).phase).toBe("running");
@@ -66,7 +66,7 @@ describe("nextGeneralTracking", () => {
 
   it("settles at the first quiet reading after a stop of the tab", () => {
     const running = readAll(INITIAL_GENERAL_TRACKING, [RUNNING]);
-    const stopped = readAll(stoppedGeneralTracking(running), [FAILED]);
+    const stopped = readAll(markTrackingStopped(running), [FAILED]);
     expect(stopped.phase).toBe("unfinished");
     expect(stopped.sawEnd).toBe(true);
   });
@@ -83,11 +83,11 @@ describe("nextGeneralTracking", () => {
   });
 });
 
-describe("generalRunPhase and showsGeneralIndicator", () => {
+describe("getGeneralRunPhase and showsGeneralIndicator", () => {
   it("shows a request of the tab first", () => {
     const running = readAll(INITIAL_GENERAL_TRACKING, [RUNNING]);
-    expect(generalRunPhase(running, "stopping")).toBe("stopping");
-    expect(generalRunPhase(running, null)).toBe("running");
+    expect(getGeneralRunPhase(running, "stopping")).toBe("stopping");
+    expect(getGeneralRunPhase(running, null)).toBe("running");
   });
 
   it("shows the end of a run only when the tab saw it", () => {
@@ -99,17 +99,17 @@ describe("generalRunPhase and showsGeneralIndicator", () => {
   });
 });
 
-describe("runGoesOnMessage", () => {
+describe("getRunGoesOnMessage", () => {
   const program = { name: "sum", outputDir: "/tmp/out", programType: "general" as const };
 
   it("says where a run in progress goes on, for each type of program", () => {
-    expect(runGoesOnMessage(program, true)).toBe(
+    expect(getRunGoesOnMessage(program, true)).toBe(
       "The run of sum goes on in /tmp/out. Load the program again to follow it or stop it."
     );
-    expect(runGoesOnMessage({ ...program, programType: "resident" }, true)).toMatch(/^sum is live in \/tmp\/out/);
+    expect(getRunGoesOnMessage({ ...program, programType: "resident" }, true)).toMatch(/^sum is live in \/tmp\/out/);
   });
 
   it("says nothing with no run in progress", () => {
-    expect(runGoesOnMessage(program, false)).toBeNull();
+    expect(getRunGoesOnMessage(program, false)).toBeNull();
   });
 });

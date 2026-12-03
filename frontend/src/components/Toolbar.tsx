@@ -13,7 +13,7 @@ import ProcessNameDialog from "./ProcessNameDialog";
 import AddProgramDialog from "./AddProgramDialog";
 import RunMenu from "./RunMenu";
 import HelpMenu from "./HelpMenu";
-import { runGoesOnMessage } from "../models/generalRun";
+import { getRunGoesOnMessage } from "../models/generalRun";
 import { closeQuestion } from "../models/claudeTerminal";
 import { hasSupervisor } from "../models/node";
 
@@ -283,7 +283,7 @@ export default function Toolbar({ onClose }: Props) {
             if (question !== null && !window.confirm(question)) {
               return;
             }
-            onClose(runGoesOnMessage(program, isRunInProgress));
+            onClose(getRunGoesOnMessage(program, isRunInProgress));
           }}
         >
           Close

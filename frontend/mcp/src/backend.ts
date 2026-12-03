@@ -39,7 +39,7 @@ export const httpBackend = {
   takeSnapshot: execution.takeSnapshot,
   restartNode: execution.restartNode,
   relaunchNode: execution.relaunchNode,
-  launchedWithNoHoldFifos: execution.launchedWithNoHoldFifos,
+  wasLaunchedWithNoHoldFifos: execution.wasLaunchedWithNoHoldFifos,
   writeResidentFifo: execution.writeResidentFifo,
   readResidentFifo: execution.readResidentFifo,
   getFileTree: programFiles.getFileTree,

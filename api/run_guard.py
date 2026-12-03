@@ -49,7 +49,7 @@ def debasher_exec_holds_lock(output_dir: str) -> bool:
     return False
 
 
-def run_or_validation_in_progress(output_dir: str, debasher_mod_dir: str) -> bool:
+def is_run_or_validation_in_progress(output_dir: str, debasher_mod_dir: str) -> bool:
     """Takes an output directory and the DEBASHER_MOD_DIR of its program;
     returns whether a run, or a validation, is in progress there. A blank
     directory holds none."""
@@ -83,7 +83,7 @@ def refuse_while_running(program: Program, action: str, home_dir: str | None = N
     """
     debasher_mod_dir = program.envVars.get("DEBASHER_MOD_DIR", "")
 
-    if run_or_validation_in_progress(program.outputDir, debasher_mod_dir):
+    if is_run_or_validation_in_progress(program.outputDir, debasher_mod_dir):
         raise HTTPException(
             status_code=409,
             detail=(
@@ -104,7 +104,7 @@ def refuse_while_running(program: Program, action: str, home_dir: str | None = N
     if (
         saved.strip()
         and not persistence.is_same_dir(saved, program.outputDir)
-        and run_or_validation_in_progress(saved, debasher_mod_dir)
+        and is_run_or_validation_in_progress(saved, debasher_mod_dir)
     ):
         raise HTTPException(
             status_code=409,

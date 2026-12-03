@@ -23,7 +23,7 @@ from .script_generation import generate_script
 RECORD_NAME = ".debasher_webui_launch_record.json"
 
 
-def compared_script(program: Program) -> str:
+def make_compared_script(program: Program) -> str:
     """Takes a program; returns its generated script with every description left
     out."""
     stripped = program.model_copy(deep=True)
@@ -35,11 +35,11 @@ def compared_script(program: Program) -> str:
     return generate_script(stripped)
 
 
-def _record(program: Program, option_args: list[str]) -> dict:
-    return {"script": compared_script(program), "programOptions": option_args}
+def _make_record(program: Program, option_args: list[str]) -> dict:
+    return {"script": make_compared_script(program), "programOptions": option_args}
 
 
-def _record_path(output_dir: str) -> Path:
+def _get_record_path(output_dir: str) -> Path:
     return Path(output_dir).expanduser() / RECORD_NAME
 
 
@@ -47,7 +47,7 @@ def read(output_dir: str) -> dict | None:
     """Takes an output directory; returns its launch record, or None when there
     is none or it cannot be read."""
     try:
-        record = json.loads(_record_path(output_dir).read_text())
+        record = json.loads(_get_record_path(output_dir).read_text())
     except (OSError, ValueError):
         return None
     return record if isinstance(record, dict) else None
@@ -57,13 +57,13 @@ def differs(record: dict, program: Program, option_args: list[str]) -> bool:
     """Takes a launch record, a program and its program options as debasher_exec
     is given them; returns whether the program differs from the one that left
     the record."""
-    return record != _record(program, option_args)
+    return record != _make_record(program, option_args)
 
 
 _PROGRAM_TYPE_RE = re.compile(r'^\s*debasher::program_type "resident"(?: "(?P<mode>[^"]*)")?\s*$', re.MULTILINE)
 
 
-def durability_of_script(script: str) -> str:
+def get_script_durability(script: str) -> str:
     """Takes a generated script; returns the durability mode that it declares,
     the second argument of debasher::program_type, or "durable" without one."""
     match = _PROGRAM_TYPE_RE.search(script)
@@ -72,24 +72,24 @@ def durability_of_script(script: str) -> str:
     return match.group("mode")
 
 
-def durability_changed(record: dict, program: Program) -> bool:
+def has_durability_changed(record: dict, program: Program) -> bool:
     """Takes a launch record and a program; returns whether the program declares
     a durability mode other than that of the program that left the record."""
     script = record.get("script")
     if not isinstance(script, str):
         return False
-    return durability_of_script(script) != program.durability
+    return get_script_durability(script) != program.durability
 
 
 def write(output_dir: str, program: Program, option_args: list[str]) -> None:
     """Takes an output directory, a program and its program options as
     debasher_exec is given them; writes the launch record. Returns nothing."""
     # Replaced at once, so that a reader never sees half of it
-    path = _record_path(output_dir)
+    path = _get_record_path(output_dir)
     fd, tmp_name = tempfile.mkstemp(prefix=f"{RECORD_NAME}.", dir=path.parent)
     try:
         with os.fdopen(fd, "w") as tmp:
-            json.dump(_record(program, option_args), tmp)
+            json.dump(_make_record(program, option_args), tmp)
         os.replace(tmp_name, path)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)

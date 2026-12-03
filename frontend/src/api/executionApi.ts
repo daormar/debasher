@@ -417,7 +417,7 @@ export async function inspectPath(path: string): Promise<PathInspection> {
 
 // Takes a path and what inspectPath returned for it; returns the text to show:
 // the content, the entries, or why neither is shown.
-export function pathInspectionText(path: string, result: PathInspection): string {
+export function formatPathInspection(path: string, result: PathInspection): string {
   return result.kind === "file"
     ? result.content
     : result.kind === "directory"
@@ -556,7 +556,7 @@ export async function takeSnapshot(program: Program): Promise<SnapshotResult> {
 
 // Takes a resident program; returns whether its Supervisor was launched with
 // -no-hold-fifos, as the options it was given say.
-export async function launchedWithNoHoldFifos(program: Program): Promise<boolean> {
+export async function wasLaunchedWithNoHoldFifos(program: Program): Promise<boolean> {
   const response = await postJson("/api/execution/launched-with-no-hold-fifos", program);
   await throwIfFailed(response, `Failed to read the launch options (${response.status})`);
   const { launchedWithNoHoldFifos } = await response.json();

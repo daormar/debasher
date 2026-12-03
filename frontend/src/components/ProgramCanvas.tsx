@@ -37,8 +37,8 @@ import {
   getProcessStdout,
   getProcessTasks,
   inspectPath,
-  pathInspectionText,
-  launchedWithNoHoldFifos,
+  formatPathInspection,
+  wasLaunchedWithNoHoldFifos,
   relaunchNode,
   restartNode,
   stopProcess,
@@ -754,7 +754,7 @@ export default function ProgramCanvas() {
 
     const losesHeldChannel =
       restartsWithBothEnds(program.edges, process.id) &&
-      (!supervised || await launchedWithNoHoldFifos(program));
+      (!supervised || await wasLaunchedWithNoHoldFifos(program));
 
     setRestartConfirm({
       process,
@@ -908,7 +908,7 @@ export default function ProgramCanvas() {
       const result = await inspectPath(resolvedValue);
       const title = `${option.label}: ${resolvedValue}`;
 
-      setPathContent({ title, output: pathInspectionText(resolvedValue, result) });
+      setPathContent({ title, output: formatPathInspection(resolvedValue, result) });
     } catch (err) {
       setPathContent({
         title: option.label,

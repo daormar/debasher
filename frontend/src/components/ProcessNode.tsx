@@ -16,7 +16,7 @@ import { configurationSource, noHoldFifosOption, nodeOptionRole, observesOutside
 import { WIRING_EDGE_COLOR } from "../adapters/reactFlowAdapter";
 import { optionRow } from "../models/optionLayout";
 import { getFanoutBaseLabel, isFanoutOption, getOptionValueSource } from "../models/option";
-import { processNodeBackground, residentProcessStatus } from "../models/processStatus";
+import { getProcessNodeBackground, getResidentProcessStatus } from "../models/processStatus";
 import {
   HEAD_BAND_COLOR,
   InitiatorMark,
@@ -296,8 +296,8 @@ export default function ProcessNode({
 
   const status = processStatuses[process.name];
 
-  const background = processNodeBackground(
-    isResident ? residentProcessStatus(status) : status
+  const background = getProcessNodeBackground(
+    isResident ? getResidentProcessStatus(status) : status
   );
 
   const optionsHandlerMode = process.optionsHandler.mode;

@@ -19,9 +19,9 @@ import type { GeneralRunTracking } from "../models/generalRun";
 import {
   INITIAL_GENERAL_TRACKING,
   LAUNCHED_GENERAL_TRACKING,
-  generalRunPhase,
-  nextGeneralTracking,
-  stoppedGeneralTracking,
+  getGeneralRunPhase,
+  advanceGeneralTracking,
+  markTrackingStopped,
 } from "../models/generalRun";
 import type { ResidentRequest } from "../models/residentRun";
 import { residentRunPhase } from "../models/residentRun";
@@ -91,7 +91,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   // Takes a request of the tab and the action that sends it; runs the action
   // with the phase of the request shown, and returns what the action returns.
   // Throws what it throws.
-  async function withRunRequest<T>(
+  async function sendRunRequest<T>(
     request: ResidentRequest,
     action: () => Promise<T>
   ): Promise<T> {
@@ -116,7 +116,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   async function startProgramRun(resumeChangedProgram = false) {
 
     if (program.programType === "resident") {
-      return withRunRequest("launching", async () => {
+      return sendRunRequest("launching", async () => {
         await ensureNoRunInProgress();
         return writeProgram(program, programToWrite => runProgram(programToWrite, resumeChangedProgram));
       });
@@ -164,10 +164,10 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   // "Stop program". Takes nothing; returns what the tool printed and its exit
   // code.
   function stopRun() {
-    return withRunRequest("stopping", async () => {
+    return sendRunRequest("stopping", async () => {
       const result = await stopProgram(program);
       if (program.programType !== "resident") {
-        setGeneralTracking(stoppedGeneralTracking);
+        setGeneralTracking(markTrackingStopped);
       }
       return result;
     });
@@ -176,7 +176,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   // "Kill program". Takes nothing; returns what the tool printed and its exit
   // code.
   function killResidentProgram() {
-    return withRunRequest("stopping", () => requestKill(program));
+    return sendRunRequest("stopping", () => requestKill(program));
   }
 
   const [processStatuses, setProcessStatuses] =
@@ -198,7 +198,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     residentRunPhase(processStatuses, hasProgramState, runRequest);
 
   const runPhase =
-    generalRunPhase(generalTracking, runRequest);
+    getGeneralRunPhase(generalTracking, runRequest);
 
   const runOutput =
     runPhase === "unfinished" ? statusOutput : null;
@@ -211,7 +211,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     setHasProgramState(result.hasProgramState);
     setNodeNotices(result.notices);
     setStatusOutput(result.output);
-    setGeneralTracking(prev => nextGeneralTracking(prev, result.statuses, result.runInProgress));
+    setGeneralTracking(prev => advanceGeneralTracking(prev, result.statuses, result.runInProgress));
   }
 
   // Takes a program; returns a reading of its output directory, the one with

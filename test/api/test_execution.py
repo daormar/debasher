@@ -192,7 +192,7 @@ def _flags(command):
 
 def _command(program):
     """The debasher_exec command of `program`, with no mode flag."""
-    return execution._debasher_exec_command(
+    return execution._make_debasher_exec_command(
         program, Path("debasher_exec"), Path(program.homeDir) / f"{program.name}.sh", None
     )
 
@@ -641,7 +641,7 @@ def test_the_launch_says_whether_the_supervisor_holds_the_fifos(tmp_path, flag_v
 
         # The tab may hold other program options than those of the launch.
         edited = program.model_copy(update={"programOptions": {}})
-        response = execution.launched_with_no_hold_fifos(edited)
+        response = execution.was_launched_with_no_hold_fifos(edited)
 
         assert response.launchedWithNoHoldFifos is expected
     finally:
@@ -649,8 +649,8 @@ def test_the_launch_says_whether_the_supervisor_holds_the_fifos(tmp_path, flag_v
 
 
 def test_a_program_never_launched_or_without_a_supervisor_holds_its_fifos(tmp_path):
-    assert not execution.launched_with_no_hold_fifos(_relay(tmp_path)).launchedWithNoHoldFifos
-    assert not execution.launched_with_no_hold_fifos(
+    assert not execution.was_launched_with_no_hold_fifos(_relay(tmp_path)).launchedWithNoHoldFifos
+    assert not execution.was_launched_with_no_hold_fifos(
         _relay(tmp_path, with_supervisor=False)
     ).launchedWithNoHoldFifos
 
@@ -915,7 +915,7 @@ def test_a_failure_of_the_tool_gives_no_notices(tmp_path, monkeypatch):
     tool.chmod(0o755)
     monkeypatch.setattr(paths, "find_bin_tool", lambda name: tool if name == "debasher_inspect_resident" else None)
 
-    assert execution._node_notices(_relay(tmp_path)) == []
+    assert execution._read_node_notices(_relay(tmp_path)) == []
 
 
 # --- talking to the FIFOs of a resident program ---------------------------------------
@@ -1203,8 +1203,8 @@ def test_the_comparison_leaves_out_every_description(tmp_path):
     described.processes[0].description = "relays what comes from outside"
     described.processes[0].options[0].description = "what comes from outside"
 
-    assert launch_record.compared_script(described) == launch_record.compared_script(program)
-    assert launch_record.compared_script(_with_code(program, "pass")) != launch_record.compared_script(program)
+    assert launch_record.make_compared_script(described) == launch_record.make_compared_script(program)
+    assert launch_record.make_compared_script(_with_code(program, "pass")) != launch_record.make_compared_script(program)
 
 
 def test_a_launch_that_ends_well_leaves_its_record(tmp_path, monkeypatch):
@@ -1239,7 +1239,7 @@ def test_the_same_program_resumes_its_state_without_asking(tmp_path, monkeypatch
     described = program.model_copy(deep=True)
     described.processes[1].description = "a new description"
 
-    assert not execution.launch_check(described).needsConfirmation
+    assert not execution.check_launch(described).needsConfirmation
     assert execution.run_program(described).exitCode == 0
 
 
@@ -1257,7 +1257,7 @@ def test_a_changed_program_asks_before_resuming_its_state(tmp_path, monkeypatch,
     _with_program_state(tmp_path)
     changed = change(program)
 
-    check = execution.launch_check(changed)
+    check = execution.check_launch(changed)
     assert check.needsConfirmation and check.hasLaunchRecord
 
     with pytest.raises(execution.HTTPException) as refused:
@@ -1266,7 +1266,7 @@ def test_a_changed_program_asks_before_resuming_its_state(tmp_path, monkeypatch,
     assert refused.value.detail == {"code": "launch-record", "hasLaunchRecord": True}
 
     assert execution.run_program(changed, resumeChangedProgram=True).exitCode == 0
-    assert not execution.launch_check(changed).needsConfirmation
+    assert not execution.check_launch(changed).needsConfirmation
 
 
 def test_program_state_with_no_record_asks_too(tmp_path, monkeypatch):
@@ -1274,7 +1274,7 @@ def test_program_state_with_no_record_asks_too(tmp_path, monkeypatch):
     program = _relay(tmp_path)
     _with_program_state(tmp_path)
 
-    check = execution.launch_check(program)
+    check = execution.check_launch(program)
     assert check.needsConfirmation and not check.hasLaunchRecord
 
     with pytest.raises(execution.HTTPException) as refused:
@@ -1288,7 +1288,7 @@ def test_a_program_with_no_state_never_asks(tmp_path, monkeypatch):
 
     changed = _with_code(program, "pass")
 
-    assert not execution.launch_check(changed).needsConfirmation
+    assert not execution.check_launch(changed).needsConfirmation
     assert execution.run_program(changed).exitCode == 0
 
 
@@ -1391,11 +1391,11 @@ def test_a_general_program_that_the_engine_refuses_is_reported_before_anything_i
 
 
 def test_the_durability_of_a_launch_record_is_read_from_its_script():
-    assert launch_record.durability_of_script('x_program_type()\n{\n    debasher::program_type "resident"\n}\n') == "durable"
-    assert launch_record.durability_of_script(
+    assert launch_record.get_script_durability('x_program_type()\n{\n    debasher::program_type "resident"\n}\n') == "durable"
+    assert launch_record.get_script_durability(
         'x_program_type()\n{\n    debasher::program_type "resident" "non-durable"\n}\n'
     ) == "non-durable"
-    assert launch_record.durability_of_script("# no declaration\n") == "durable"
+    assert launch_record.get_script_durability("# no declaration\n") == "durable"
 
 
 def test_a_program_whose_mode_changed_asks_and_says_that_the_mode_changed(tmp_path, monkeypatch):
@@ -1403,22 +1403,22 @@ def test_a_program_whose_mode_changed_asks_and_says_that_the_mode_changed(tmp_pa
     program = _launched(_relay(tmp_path))
     _with_program_state(tmp_path)
 
-    unchanged = execution.launch_check(program)
+    unchanged = execution.check_launch(program)
     assert not unchanged.needsConfirmation and not unchanged.durabilityChanged
 
-    changed = execution.launch_check(program.model_copy(update={"durability": "non-durable"}))
+    changed = execution.check_launch(program.model_copy(update={"durability": "non-durable"}))
     assert changed.needsConfirmation and changed.durabilityChanged
 
     # Another change of the program is not a change of the mode
-    assert not execution.launch_check(_with_code(program, "pass")).durabilityChanged
+    assert not execution.check_launch(_with_code(program, "pass")).durabilityChanged
 
     # The other way round: the record of a non-durable program, and a durable one
     non_durable_home = tmp_path / "non_durable"
     non_durable_home.mkdir()
     non_durable = _launched(_relay(non_durable_home, durability="non-durable"))
     _with_program_state(non_durable_home)
-    assert not execution.launch_check(non_durable).durabilityChanged
-    back = execution.launch_check(non_durable.model_copy(update={"durability": "durable"}))
+    assert not execution.check_launch(non_durable).durabilityChanged
+    back = execution.check_launch(non_durable.model_copy(update={"durability": "durable"}))
     assert back.needsConfirmation and back.durabilityChanged
 
 
