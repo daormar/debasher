@@ -1,6 +1,4 @@
-import { useRef } from "react";
-
-import { useClickOutside } from "./useClickOutside";
+import ContextMenu, { type ContextMenuItem } from "./ContextMenu";
 
 const MENU_ITEMS = [
   "Show options",
@@ -86,149 +84,29 @@ export default function ProcessContextMenu({
   canvasAction,
 }: Props) {
 
-  const containerRef =
-    useRef<HTMLDivElement>(null);
+  const offered = MENU_ITEMS.filter(item => !(isResident && item === "Watch FIFO"));
 
-  useClickOutside(containerRef, true, onClose);
+  const items: ContextMenuItem[] = [
+    ...offered.map(item => ({
+      label: item,
+      onSelect: () => onSelect(KIND_BY_ITEM[item]),
+      disabled: isPending,
+    })),
+    ...[...residentInspections, ...nodeActions].map(item => ({
+      ...item,
+      onSelect: () => onSelect(item.action),
+      disabled: isPending || item.disabled,
+    })),
+  ];
 
-  return (
+  if (onAddTest) {
+    items.push({ label: "Add test", onSelect: onAddTest, disabled: isPending, separated: true });
+  }
 
-    <div
-      ref={containerRef}
-      style={{
-        position: "fixed",
-        top: y,
-        left: x,
-        background: "#fff",
-        border: "1px solid #ccc",
-        borderRadius: 4,
-        boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
-        display: "flex",
-        flexDirection: "column",
-        minWidth: 200,
-        zIndex: 1000,
-      }}
-    >
+  if (canvasAction) {
+    items.push({ ...canvasAction, separated: true });
+  }
 
-      {MENU_ITEMS.filter(item => !(isResident && item === "Watch FIFO")).map(item => (
-
-        <button
-
-          key={item}
-
-          onClick={() => onSelect(KIND_BY_ITEM[item])}
-
-          disabled={isPending}
-
-          style={{
-            textAlign: "left",
-            padding: "8px 12px",
-            border: "none",
-            background: "none",
-            cursor: "pointer",
-          }}
-
-        >
-          {item}
-        </button>
-
-      ))}
-
-      {residentInspections.map(inspection => (
-
-        <button
-
-          key={inspection.label}
-
-          onClick={() => onSelect(inspection.action)}
-
-          disabled={isPending || inspection.disabled}
-
-          style={{
-            textAlign: "left",
-            padding: "8px 12px",
-            border: "none",
-            background: "none",
-            cursor: "pointer",
-          }}
-
-        >
-          {inspection.label}
-        </button>
-
-      ))}
-
-      {nodeActions.map(nodeAction => (
-
-        <button
-
-          key={nodeAction.label}
-
-          onClick={() => onSelect(nodeAction.action)}
-
-          disabled={isPending || nodeAction.disabled}
-
-          style={{
-            textAlign: "left",
-            padding: "8px 12px",
-            border: "none",
-            background: "none",
-            cursor: "pointer",
-            color: nodeAction.destructive ? "#c0392b" : undefined,
-          }}
-
-        >
-          {nodeAction.label}
-        </button>
-
-      ))}
-
-      {onAddTest && (
-
-        <button
-
-          onClick={onAddTest}
-
-          disabled={isPending}
-
-          style={{
-            textAlign: "left",
-            padding: "8px 12px",
-            border: "none",
-            borderTop: "1px solid #eee",
-            background: "none",
-            cursor: "pointer",
-          }}
-
-        >
-          Add test
-        </button>
-
-      )}
-
-      {canvasAction && (
-
-        <button
-
-          onClick={canvasAction.onSelect}
-
-          style={{
-            textAlign: "left",
-            padding: "8px 12px",
-            border: "none",
-            borderTop: "1px solid #eee",
-            background: "none",
-            cursor: "pointer",
-          }}
-
-        >
-          {canvasAction.label}
-        </button>
-
-      )}
-
-    </div>
-
-  );
+  return <ContextMenu x={x} y={y} items={items} onClose={onClose} />;
 
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { isFanoutOption, type ProgramOption } from "../models/option";
 import { readFifo, writeFifo } from "../api/executionApi";
@@ -53,6 +53,40 @@ function collectCandidates(
 
   return candidates;
 
+}
+
+// A choice among the FIFOs of one direction, by the id of its option, "" for
+// none.
+function FifoSelect({ label, placeholder, candidates, value, onChange }: {
+  label: string;
+  placeholder: string;
+  candidates: FifoCandidate[];
+  value: string;
+  onChange: (optionId: string) => void;
+}) {
+  const selectId = useId();
+  return (
+    <>
+      <label htmlFor={selectId}>
+        {label}
+      </label>
+      <select
+        id={selectId}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        style={{ width: "100%" }}
+      >
+        <option value="">
+          {placeholder}
+        </option>
+        {candidates.map(candidate => (
+          <option key={candidate.id} value={candidate.id}>
+            {candidate.processName}: {candidate.option.label}
+          </option>
+        ))}
+      </select>
+    </>
+  );
 }
 
 export default function TalkToFifosDialog({ onClose }: Props) {
@@ -222,43 +256,21 @@ export default function TalkToFifosDialog({ onClose }: Props) {
 
         <>
 
-          <label>
-            Input fifo (what you type is written here)
-          </label>
-
-          <select
+          <FifoSelect
+            label="Input fifo (what you type is written here)"
+            placeholder="(select input fifo)"
+            candidates={inputCandidates}
             value={inputOptionId}
-            onChange={(event) => setInputOptionId(event.target.value)}
-            style={{ width: "100%" }}
-          >
-            <option value="">
-              (select input fifo)
-            </option>
-            {inputCandidates.map(candidate => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.processName}: {candidate.option.label}
-              </option>
-            ))}
-          </select>
+            onChange={setInputOptionId}
+          />
 
-          <label>
-            Output fifo (responses are read from here)
-          </label>
-
-          <select
+          <FifoSelect
+            label="Output fifo (responses are read from here)"
+            placeholder="(select output fifo)"
+            candidates={outputCandidates}
             value={outputOptionId}
-            onChange={(event) => setOutputOptionId(event.target.value)}
-            style={{ width: "100%" }}
-          >
-            <option value="">
-              (select output fifo)
-            </option>
-            {outputCandidates.map(candidate => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.processName}: {candidate.option.label}
-              </option>
-            ))}
-          </select>
+            onChange={setOutputOptionId}
+          />
 
           {(inputCandidates.length === 0 || outputCandidates.length === 0) && (
             <p style={{ fontSize: 13, color: "#888" }}>
