@@ -415,22 +415,20 @@ def _confirm_shared_dir_options(
     pending_shared_dir_refs: list[tuple[str, str, SharedDirRef]],
     script_path: Path,
     debasher_mod_dir: str,
-) -> list[str]:
+) -> None:
     """
     Takes the imported processes, the shared directory references recovered
     for their options (process name, option label, SharedDirRef, see
     option_handler_import.py), the script and the DEBASHER_MOD_DIR to run
-    with; returns every shared directory reachable from the program
-    (--show-all-shdirs), or [] without references. Sets channel
-    "shared_dir" on each option with a reference: the directory name when
-    the reference resolves to one of them, else the reference as the
-    module writes it. Raises RuntimeError as run_doc_mod does.
+    with; returns nothing. Sets channel "shared_dir" on each option with a
+    reference: the directory name when the reference resolves to a shared
+    directory that the program reaches (--show-all-shdirs), else the
+    reference as the module writes it. Raises RuntimeError as run_doc_mod
+    does.
     """
     # Without references the reachable set is not asked for at all
     if not pending_shared_dir_refs:
-        return []
-    # The reachable set is needed to confirm the references, and returned
-    # for Program.availableSharedDirs from the same call
+        return
     all_shared_dirs = run_doc_mod_all_shared_dirs(script_path, debasher_mod_dir)
     # A bare variable given to debasher::get_absolute_shdirname
     # (`debasher::get_absolute_shdirname ${SOME_BASENAME}`) is resolved to the
@@ -438,7 +436,7 @@ def _confirm_shared_dir_options(
     var_names = sorted({ref.var_name for _, _, ref in pending_shared_dir_refs if ref.var_name})
     resolved_vars = run_doc_mod_resolve_vars(script_path, var_names, debasher_mod_dir) if var_names else {}
     _mark_shared_dir_options(processes, pending_shared_dir_refs, set(all_shared_dirs), resolved_vars)
-    return all_shared_dirs
+
 
 def _group_shared_dir_options(processes: list[ProgramProcess]) -> dict[str, tuple[list, list]]:
     """Takes the imported processes; returns, by shared directory, its
@@ -511,7 +509,6 @@ class _ModuleDescription:
     durability: str
     processes: list[ProgramProcess]
     edges: list[ProgramEdge]
-    available_shared_dirs: list[str]
     seq_processes: list[SeqProcess]
 
 
@@ -631,9 +628,7 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
         debasher_mod_dir,
     )
 
-    available_shared_dirs = _confirm_shared_dir_options(
-        processes, pending_shared_dir_refs, script_path, debasher_mod_dir
-    )
+    _confirm_shared_dir_options(processes, pending_shared_dir_refs, script_path, debasher_mod_dir)
 
     # Only the two channels of a directory take a subpath
     for process in processes:
@@ -650,7 +645,6 @@ def _describe_module(script_path: Path, debasher_mod_dir: str) -> _ModuleDescrip
         durability=durability,
         processes=processes,
         edges=edges,
-        available_shared_dirs=available_shared_dirs,
         seq_processes=[
             _build_seq_process(seq_process_name, chunk, script_path, debasher_mod_dir)
             for seq_process_name, chunk in seq_process_chunks
@@ -764,7 +758,6 @@ def import_program_from_script(script_path: Path, debasher_mod_dir: str = "") ->
         executionOptions=ExecutionOptions(scheduler="BUILTIN"),
         programOptions={},
         sharedDirs=read.shared_dirs,
-        availableSharedDirs=read.available_shared_dirs,
         processes=processes,
         seqProcesses=read.seq_processes,
         edges=edges,

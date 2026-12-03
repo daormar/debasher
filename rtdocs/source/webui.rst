@@ -222,7 +222,12 @@ edits the selected process, and a toolbar above:
   whose processes the program uses. "Add program" writes here the
   load of the program it brings in (see `Groups`_).
 * **Description**: the description of the program.
-* **Shared dirs**: the shared directories that the program declares.
+* **Shared dirs**: the shared directories that the program declares, one
+  per line. Those that the modules loaded by the preamble declare are
+  listed below them, read only, and the options can use them too without
+  declaring them again. When the engine cannot read those modules, the
+  dialog shows the reason instead, such as a module that is not found in
+  ``DEBASHER_MOD_DIR``.
 * **Sequential processes**: the code that the processes run as steps
   (see `Sequential Processes`_ below). A resident program has none.
 * **Add process**: adds a process, by name. The names of the processes
@@ -292,8 +297,13 @@ input. Its editor sets:
   of them comes to name another directory, or leaves the shared
   directory, "Save" refuses the program until all of its connections
   but one are removed;
-* its **value**, for a direct value, which is a Bash word such as
-  ``10`` or ``${task_idx}``, written into the generated script as it is.
+* its **value**: for a direct value, a Bash word such as ``10`` or
+  ``${task_idx}``, written into the generated script as it is; for a
+  shared directory, the name of one, chosen from those that the program
+  declares with "Shared dirs" and those that the modules loaded by the
+  preamble declare. When the engine cannot read those modules, the
+  editor shows the reason below the list, which then holds only the
+  directories of the program and the one that the option already names.
 
 The **code** of a process is written in Bash, Python, Perl, R or Groovy,
 and its other methods (``skip``, ``post``, ``conda_envs``,

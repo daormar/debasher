@@ -1067,7 +1067,6 @@ def make_program(artifact: Artifact) -> Program:
         executionOptions=_make_program_execution(topology.execution),
         programOptions=dict(topology.program_options),
         sharedDirs=list(topology.shared_dirs),
-        availableSharedDirs=[],
         processes=[_make_program_process(topology, files, name, process) for name, process in topology.processes.items()],
         seqProcesses=[
             _make_program_seq_process(topology, files, name, seq_process) for name, seq_process in topology.seq_processes.items()

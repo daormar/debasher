@@ -631,10 +631,9 @@ def test_a_shared_directory_named_through_a_variable_is_recovered(tmp_path):
 
     assert {(o.label, o.channel, o.value) for p in program.processes for o in p.options} == {
         ("-out-d", "shared_dir", "data"), ("-in-d", "shared_dir", "data")}
-    assert program.availableSharedDirs == ["data"]
 
 
-def test_the_shared_directories_a_program_reaches_are_empty_without_references(tmp_path, monkeypatch):
+def test_the_engine_is_not_asked_for_shared_directories_without_references(tmp_path, monkeypatch):
     # Without a reference the engine is not asked for them
     from api import program_import
 
@@ -644,7 +643,7 @@ def test_the_shared_directories_a_program_reaches_are_empty_without_references(t
     monkeypatch.setattr(program_import, "run_doc_mod_all_shared_dirs", fail)
     script = _write_script(tmp_path, "sample_no_shd", _process_boilerplate("work", ["    :"]), ["work"])
 
-    assert import_program_from_script(script, "").availableSharedDirs == []
+    assert import_program_from_script(script, "").name == "sample_no_shd"
 
 
 def test_the_specifications_that_the_model_does_not_hold_are_dropped(tmp_path):

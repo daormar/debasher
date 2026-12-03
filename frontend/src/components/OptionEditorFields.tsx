@@ -285,12 +285,15 @@ export function ChannelField({ draft, update, isConnected, manualMode, direction
 // The value: what a connected input reads, the name of a shared directory,
 // or a Bash word; none for a value descriptor, a process output directory,
 // the command line or the process specifications.
-export function ValueField({ draft, update, connectedSources, manualMode, sharedDirs }: {
+export function ValueField({ draft, update, connectedSources, manualMode, sharedDirs, sharedDirsError }: {
   draft: OptionDraft;
   update: DraftUpdate;
   connectedSources: ConnectedSource[];
   manualMode: boolean;
   sharedDirs: string[];
+  // Why the shared directories of the loaded modules are not listed, "" when
+  // they are.
+  sharedDirsError: string;
 }) {
   const isSharedDir = draft.channel === "shared_dir";
   const hasNoValue = draft.channel === "value_desc" || draft.channel === "process_outdir";
@@ -336,6 +339,11 @@ export function ValueField({ draft, update, connectedSources, manualMode, shared
           onChange={event => update({ value: event.target.value })}
           style={FULL_WIDTH}
         />
+      )}
+      {isSharedDir && connectedSources.length === 0 && sharedDirsError && (
+        <div style={{ color: "#8a6d00", fontSize: 14, maxHeight: 120, overflow: "auto", whiteSpace: "pre-wrap" }}>
+          {sharedDirsError}
+        </div>
       )}
     </>
   );

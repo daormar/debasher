@@ -40,6 +40,14 @@ class ImportProgramRequest(BaseModel):
     debasherModDir: str = ""
 
 
+class GetReachableSharedDirsRequest(BaseModel):
+    program: Program
+
+
+class GetReachableSharedDirsResponse(BaseModel):
+    sharedDirs: list[str]
+
+
 class GetAllEnvVarsRequest(BaseModel):
     program: Program
 
@@ -122,6 +130,19 @@ def import_program(request: ImportProgramRequest) -> Program:
         )
     except RuntimeError as err:
         raise HTTPException(status_code=400, detail=str(err))
+
+
+@router.post("/reachable-shared-dirs", response_model=GetReachableSharedDirsResponse)
+def get_reachable_shared_dirs(request: GetReachableSharedDirsRequest) -> GetReachableSharedDirsResponse:
+    """Takes a program; returns the names of the shared directories it
+    reaches (see script_generation.get_reachable_shared_dirs). Answers 400
+    for a program that script generation refuses, or whose module, with the
+    modules it loads, the engine cannot read."""
+    try:
+        shared_dirs = script_generation.get_reachable_shared_dirs(request.program)
+    except (ValueError, NotImplementedError, RuntimeError) as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    return GetReachableSharedDirsResponse(sharedDirs=shared_dirs)
 
 
 @router.post("/all-envvars", response_model=GetAllEnvVarsResponse)

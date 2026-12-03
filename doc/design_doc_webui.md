@@ -497,7 +497,9 @@ launcher exports, else in `engine/` of a build that has not been installed.
 
 The backend groups its endpoints in routers, by what they act on:
 
-- `programs`: save, load and import a program.
+- `programs`: save, load and import a program, give the digest of its
+  artifact, and ask the engine for the shared directories it reaches and for
+  its environment variables.
 - `processes`: validate a process name, and suggest or describe the processes
   that the preamble's modules already define.
 - `execution`: run, observe and stop a program, inspect what its processes
@@ -597,10 +599,10 @@ A program carries, besides its processes and edges:
   program was imported from (empty if it was not imported).
 - `executionOptions`, the scheduler and the other flags given to
   `debasher_exec`, and `programOptions`.
-- `sharedDirs`, the shared directories the module declares, and
-  `availableSharedDirs`, every shared directory reachable from it, its own and
-  those of the modules it loads. Only import fills the second, and script
-  generation never writes it.
+- `sharedDirs`, the shared directories the module declares. The shared
+  directories of the modules that the program loads are not in the model:
+  the editor asks the backend for them (see "Shared directories of a
+  program").
 
 ## Processes and options
 
@@ -893,9 +895,10 @@ nodes keep their state from one run to the next.
 - The editor of an option offers the subpath next to the directory name of a
   `shared_dir` option, and next to the channel of a `process_outdir` one, in
   `standard`, `array` and `generator` mode, with the variables that the mode
-  provides as a hint. Its selector of the directory offers the declared
-  directories only, so an imported reference that the engine did not confirm
-  is kept but not shown there; choosing a directory replaces it.
+  provides as a hint. Its selector of the directory offers the shared
+  directories that the program reaches (see "Shared directories of a program")
+  and the one that the option holds, so an imported reference that the engine
+  did not confirm is shown there too; choosing another directory replaces it.
 
 A subpath serves the principle of the design of the engine that the code of a
 process does not depend on its number of tasks. A process in `array` or
@@ -1119,16 +1122,17 @@ The generated module holds, in this order:
    `debasher::add_debasher_program` for the group.
 
 The documentation functions of the module and of each process, the
-`_shared_dirs` function, `_explain_opts`, which the engine requires, and
-`_identify_cmdline_opts` get the body `:` when they have nothing to say; the
-option definition function of `standard`, `array` and `generator` mode always
-holds at least its header and its `debasher::save_opt_list`. Three functions are
-left out instead: the code of a process that has no code (see the table below),
-the option definition function of a `manual` process whose code is empty, and an
-additional method without a body, which the engine does not require. The first
-two are saved as they are, so that a program still being written can be saved,
-and the engine refuses them when it loads the module or validates the run,
-unless a module that the preamble loads defines the code of the process.
+`_shared_dirs` function, `_explain_opts`, which the engine requires,
+`_identify_cmdline_opts`, and the `_program` function of a program without
+processes get the body `:` when they have nothing to say; the option definition
+function of `standard`, `array` and `generator` mode always holds at least its
+header and its `debasher::save_opt_list`. Three functions are left out instead:
+the code of a process that has no code (see the table below), the option
+definition function of a `manual` process whose code is empty, and an additional
+method without a body, which the engine does not require. The first two are
+saved as they are, so that a program still being written can be saved, and the
+engine refuses them when it loads the module or validates the run, unless a
+module that the preamble loads defines the code of the process.
 
 The code of a node of a resident program is the one that script generation
 assembles for it, embedded as a Python heredoc function `<process>_heredoc_py`,
@@ -1388,6 +1392,31 @@ program that script generation refuses, the editor shows the refusal in place
 of the list; a program with no name, or a failure of the tool, leaves the
 list empty.
 
+## Shared directories of a program
+
+An option on the channel `shared_dir` names a shared directory that the program
+declares (`sharedDirs`) or that a module of its preamble declares, directly or
+through another module. A module declares its shared directories in Bash, so
+only the engine knows those of the modules. Two editors ask the backend for them
+(`/reachable-shared-dirs`): the shared directories editor, when it opens, and
+the option editor, once its option is on that channel and not connected, whether
+the editor opens so or the user chooses the channel there.
+
+The backend generates the module of the program without its processes and
+connections in a temporary directory, which it discards, and runs
+`debasher_doc_mod --show-all-shdirs` on it. The shared directories depend on the
+preamble, on `DEBASHER_MOD_DIR` and on `sharedDirs`, and on no process: a
+process still being written stops nothing.
+
+The answer only feeds a list: loading, drawing and saving a program never depend
+on the answer. The option editor shows from the start the shared directories of
+the program and the one that the option holds, and adds those of the modules
+when the answer arrives. When the query fails, for example because a module
+cannot be loaded, the shared directories editor shows the reason, and so does
+the option editor next to its selector of the directory; a failure is never
+shown as an empty list, unlike that of the environment variables. A program with
+no name gives an empty list.
+
 # From a module to the model: import
 
 Import (`import_program_from_script()` in `program_import.py`) rebuilds a
@@ -1534,8 +1563,6 @@ With the processes read, import assembles the program:
   `define_opt_from_shared_dir` again (options with the same reference are
   connected as writers and readers of one directory): the engine then checks the
   directory and creates its subdirectory as it did for the module.
-  `availableSharedDirs` is filled with every reachable shared directory when an
-  option names one, and left empty otherwise.
 - **Preamble.** The module documentation has no notion of a preamble, so
   import takes the text of the module before its first function definition,
   leaving out the header line of a generated script. It then appends to it,
@@ -1822,7 +1849,6 @@ instead:
 | `homeDir` | the directory the program is loaded from (see "Loading a program") |
 | `outputDir` | the local state (see "The home directory") |
 | `sourceDir` | nowhere: the first save after import copies the scripts of the program from there into the home directory (see "Saving a program"); a program loaded from its home directory has none and needs none, since its scripts are in its home directory |
-| `availableSharedDirs` | nowhere: derived from the modules the preamble loads, and computed again when the editor needs it |
 | the value of a connected input, its connection sentinel, but on `shared_dir` | nowhere: the store derives it from the connections when it loads the program (see "Connections") |
 | the code of the modes of an options handler that are not in use, and the code of a process with an alias | nowhere: lost when the program is loaded again |
 | the language of a process without code or with an alias, of an options handler in `standard` mode and of a skip method without a body | nowhere: Bash when the program is loaded again |

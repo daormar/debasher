@@ -47,7 +47,6 @@ function program(changes: Partial<Program> = {}): Program {
     executionOptions: { scheduler: "BUILTIN" },
     programOptions: {},
     sharedDirs: [],
-    availableSharedDirs: [],
     seqProcesses: [],
     processes: [process("a", ["-outf"]), process("b", ["-in", "-x"], 320)],
     edges: [],

@@ -110,6 +110,26 @@ export async function importProgram(
   return layoutProcesses(await response.json());
 }
 
+// Takes a program; returns the names of the shared directories it reaches,
+// its own and those of the modules that its preamble loads. Throws, with the
+// reason, when the engine cannot read those modules.
+export async function getReachableSharedDirs(
+  program: Program
+): Promise<string[]> {
+  const response = await apiFetch("/api/programs/reachable-shared-dirs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ program }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to get the shared directories: ${await errorMessage(response)}`);
+  }
+
+  const { sharedDirs } = await response.json();
+  return sharedDirs;
+}
+
 export async function getAllEnvVars(
   program: Program
 ): Promise<Record<string, string>> {
@@ -154,7 +174,6 @@ export function createEmptyProgram(
     executionOptions: { scheduler: DEFAULT_SCHEDULER },
     programOptions: {},
     sharedDirs: [],
-    availableSharedDirs: [],
     seqProcesses: [],
     processes: [],
     edges: [],

@@ -22,7 +22,7 @@ from .debasher_constants import (
     PROCESS_METHOD_CONDA_ENVS_SUFFIX,
     PROCESS_METHOD_DOCKER_IMGS_SUFFIX,
 )
-from .doc_mod import parse_all_envvars_markdown, run_doc_mod, run_get_proc_info
+from .doc_mod import parse_all_envvars_markdown, run_doc_mod, run_doc_mod_all_shared_dirs, run_get_proc_info
 from .markdown_parsing import parse_proc_info_markdown
 from .bash_text import INDENT, indent_block, quote_func_file_path, quote_text, quote_word
 from .models import ComputationalSpecs, AdditionalSpecs, Program, SeqAdditionalSpecs, SeqComputationalSpecs
@@ -473,6 +473,9 @@ def _add_program_function(program):
         lines.append(
             f'{INDENT}{add_function} "{member.name}" "{comp_specs}" "{add_specs}"'
         )
+    # Bash takes no function with an empty body
+    if not members:
+        lines.append(INDENT + ":")
     lines.append("}")
     return lines
 
@@ -747,6 +750,29 @@ def get_all_envvars(program: Program) -> dict[str, str]:
             # _get_module_provided_code
             return {}
     return parse_all_envvars_markdown(markdown)
+
+
+def get_reachable_shared_dirs(program: Program) -> list[str]:
+    """
+    Takes a program; returns the names of the shared directories it
+    reaches, its own and those of every module that its preamble loads, or
+    [] for a program with no name. Raises RuntimeError when
+    debasher_doc_mod is missing, fails or times out, and ValueError or
+    NotImplementedError for a program that generate_script refuses.
+    """
+    if not program.name:
+        return []
+
+    # The modules declare them, and the modules come from the preamble: the
+    # processes play no part, and one still being written would only stop the
+    # query
+    module = program.model_copy(update={"processes": [], "seqProcesses": [], "edges": []})
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        # debasher_doc_mod takes the name of the program from that of the file
+        script_path = Path(tmp_dir) / f"{program.name}.sh"
+        script_path.write_text(generate_script(module, skip_redundant_check=True))
+        return run_doc_mod_all_shared_dirs(script_path, program.envVars.get("DEBASHER_MOD_DIR", ""))
 
 
 def is_provided_by_preamble(name: str, language: str, code: str, preamble: str, debasher_mod_dir: str) -> bool:

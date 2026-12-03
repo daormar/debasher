@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
+import { useInheritedSharedDirs } from "./useInheritedSharedDirs";
 import type { ProgramOption } from "../models/option";
 import type { ProgramType } from "../models/program";
 import { findOptionLabelProblem } from "../models/process";
@@ -88,9 +89,13 @@ export default function OptionEditor({ processId, option, manualMode, programTyp
 
   const canShapeTasks = canOptionShapeTasks(ownerProcess, option, draft, isFanout);
 
-  // The shared directories that the program declares, and those of the
-  // modules it loads (see Program.availableSharedDirs)
-  const sharedDirs = [...new Set([...program.sharedDirs, ...program.availableSharedDirs])];
+  // The shared directories that the program declares, those of the modules it
+  // loads, and the one that the option holds, shown before the backend answers
+  // and when it cannot. A connected input takes its directory from its source
+  const { inherited, error: sharedDirsError } =
+    useInheritedSharedDirs(program, draft.channel === "shared_dir" && !isConnected);
+  const heldSharedDir = option.channel === "shared_dir" && option.value ? [option.value] : [];
+  const sharedDirs = [...new Set([...program.sharedDirs, ...inherited, ...heldSharedDir])];
 
   function handleSave() {
     updateOption(
@@ -206,6 +211,7 @@ export default function OptionEditor({ processId, option, manualMode, programTyp
             connectedSources={connectedSources}
             manualMode={manualMode}
             sharedDirs={sharedDirs}
+            sharedDirsError={sharedDirsError}
           />
         )}
 

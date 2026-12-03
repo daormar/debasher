@@ -729,7 +729,6 @@ def test_shared_directories_survive_the_round_trip(tmp_path):
     reimported = _generate_and_import(program, str(tmp_path))
     canonical = _canonicalize_program(reimported)
     assert canonical == _canonicalize_program(program)
-    assert reimported.availableSharedDirs == ["shared"]
 
 
 def test_shared_and_task_subdirectories_survive_the_round_trip(tmp_path):

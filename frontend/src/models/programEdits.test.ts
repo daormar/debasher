@@ -68,7 +68,6 @@ function program(): Program {
     executionOptions: { scheduler: "BUILTIN" },
     programOptions: {},
     sharedDirs: [],
-    availableSharedDirs: [],
     seqProcesses: [],
     processes: [process("a", [option("ao", "-outf")]), process("b", [option("bi", "-in")])],
     edges: [],

@@ -362,15 +362,6 @@ class Program(BaseModel):
     # becoming one debasher::define_shared_dir call in the generated
     # <name>_shared_dirs function.
     sharedDirs: list[str] = []
-    # Every shared directory name reachable from this program: its own
-    # sharedDirs plus every one declared by a module it loads,
-    # transitively (see doc_mod.run_doc_mod_all_shared_dirs, populated
-    # only by program_import.py). Purely additive: never written back by
-    # script generation, and never a substitute for sharedDirs, which is
-    # what codegen actually emits from: a module this program merely
-    # loads may declare shared directories of its own that this program
-    # never redeclares.
-    availableSharedDirs: list[str] = []
     processes: list[ProgramProcess]
     # Never in a resident program, whose engine refuses them.
     seqProcesses: list[SeqProcess] = []

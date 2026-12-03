@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
+import { useInheritedSharedDirs } from "./useInheritedSharedDirs";
 
 interface Props {
   onClose: () => void;
@@ -26,15 +27,10 @@ export default function SharedDirsEditor({ onClose }: Props) {
     useState(program.sharedDirs.join("\n"));
 
   // Shared directories reachable from this program but not declared by
-  // it: inherited from a module it loads (see api/doc_mod.py's
-  // run_doc_mod_all_shared_dirs, populated only by import). Shown
-  // separately, read-only: they aren't this program's own to edit
-  // (sharedDirs is what script generation actually emits from) and
-  // any already in sharedDirs are left out here since the editable box
-  // above already shows them.
-  const inheritedSharedDirs = program.availableSharedDirs.filter(
-    (name) => !program.sharedDirs.includes(name)
-  );
+  // it: inherited from a module it loads. Shown separately, read-only: they
+  // aren't this program's own to edit, since sharedDirs is what script
+  // generation emits from.
+  const { inherited, error } = useInheritedSharedDirs(program, true);
 
   function handleSave() {
     setSharedDirs(linesToSharedDirs(draft));
@@ -94,7 +90,7 @@ export default function SharedDirsEditor({ onClose }: Props) {
 
         />
 
-        {inheritedSharedDirs.length > 0 && (
+        {(inherited.length > 0 || error) && (
 
           <>
 
@@ -104,7 +100,7 @@ export default function SharedDirsEditor({ onClose }: Props) {
 
             <textarea
 
-              value={inheritedSharedDirs.join("\n")}
+              value={error || inherited.join("\n")}
 
               readOnly
 

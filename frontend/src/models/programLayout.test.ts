@@ -40,7 +40,6 @@ function program(processes: ProgramProcess[], edges: ProgramEdge[] = []): Progra
     executionOptions: { scheduler: "BUILTIN" },
     programOptions: {},
     sharedDirs: [],
-    availableSharedDirs: [],
     seqProcesses: [],
     processes,
     edges,

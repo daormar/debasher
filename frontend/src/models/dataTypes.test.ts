@@ -43,7 +43,6 @@ function program(): Program {
     executionOptions: { scheduler: "BUILTIN" },
     programOptions: {},
     sharedDirs: ["sums"],
-    availableSharedDirs: [],
     seqProcesses: [],
     processes: [
       process("counter", [createOption("outf", "-outf", { dataType: "int", channel: "fifo" })]),
