@@ -75,7 +75,7 @@ def test_a_relative_code_path_is_taken_from_the_directory_of_the_file_that_defin
     (tmp_path / "defs").mkdir()
     _code(tmp_path / "defs", "work.sh", "work()\n{\n    :\n}\n")
     _code(tmp_path, "defs/make_it.py", "from debasher import Process\nwork = Process('work', code='work.sh')\n")
-    from debasher.build import load_program  # noqa: F401
+    from debasher.build import load_program_description  # noqa: F401
 
     namespace = {}
     exec(compile((tmp_path / "defs" / "make_it.py").read_text(), str(tmp_path / "defs" / "make_it.py"), "exec"), namespace)

@@ -2498,6 +2498,7 @@ identically:
   file is dropped from the topology (see "Comments in the topology file" in
   "Future work"), and a home directory that holds the program metadata gets its
   artifact, as at the first save from the editor.
+- It refuses any other target, with an error that names the accepted ones.
 - It refuses a home directory that holds the Python description of its program
   (`<name>.py`, not a file of its artifact), since a build from the artifact
   would ignore a change to the description, and `-o` with anything but a

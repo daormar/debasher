@@ -12,7 +12,7 @@ pytest.importorskip("pydantic")
 
 from api import persistence  # noqa: E402
 from debasher import DefinitionError  # noqa: E402
-from debasher.build import load_program, main  # noqa: E402
+from debasher.build import load_program_description, main  # noqa: E402
 
 from examples import example_file  # noqa: E402
 
@@ -26,50 +26,50 @@ def _program_file(tmp_path: Path, name: str, body: str) -> Path:
 def test_the_file_defines_one_program_named_as_the_file(tmp_path):
     path = _program_file(tmp_path, "prg", 'prg = Program("prg")\nprg.add(Process("work"))\n')
 
-    assert load_program(path).name == "prg"
+    assert load_program_description(path).name == "prg"
 
 
 def test_a_file_that_defines_no_program_is_refused(tmp_path):
     path = _program_file(tmp_path, "prg", 'work = Process("work")\n')
 
     with pytest.raises(DefinitionError, match="defines no Program"):
-        load_program(path)
+        load_program_description(path)
 
 
 def test_a_file_that_defines_two_programs_is_refused(tmp_path):
     path = _program_file(tmp_path, "prg", 'a = Program("a")\nb = Program("b")\n')
 
     with pytest.raises(DefinitionError, match="more than one Program"):
-        load_program(path)
+        load_program_description(path)
 
 
 def test_a_program_not_named_as_its_file_is_refused(tmp_path):
     path = _program_file(tmp_path, "other", 'prg = Program("prg")\n')
 
     with pytest.raises(DefinitionError, match="named after its program"):
-        load_program(path)
+        load_program_description(path)
 
 
 def test_a_missing_or_non_python_file_is_refused(tmp_path):
     with pytest.raises(DefinitionError, match="does not exist"):
-        load_program(tmp_path / "none.py")
+        load_program_description(tmp_path / "none.py")
     (tmp_path / "prg.sh").write_text("")
     with pytest.raises(DefinitionError, match="not a Python file"):
-        load_program(tmp_path / "prg.sh")
+        load_program_description(tmp_path / "prg.sh")
 
 
 def test_the_file_can_import_files_beside_it(tmp_path):
     (tmp_path / "helpers.py").write_text("NAME = 'work'\n")
     path = _program_file(tmp_path, "prg", 'from helpers import NAME\nprg = Program("prg")\nprg.add(Process(NAME))\n')
 
-    assert load_program(path).processes[0].name == "work"
+    assert load_program_description(path).processes[0].name == "work"
 
 
 def test_a_file_whose_name_cannot_name_a_program_is_told_to_take_the_name_of_the_program(tmp_path):
     path = _program_file(tmp_path, "hello-world", 'prg = Program("hello_world")\n')
 
     with pytest.raises(DefinitionError) as refusal:
-        load_program(path)
+        load_program_description(path)
 
     assert "rename the file to hello_world.py" in str(refusal.value)
     assert 'Program("hello-world")' not in str(refusal.value)
@@ -228,6 +228,22 @@ def test_a_directory_with_no_program_and_an_outdir_with_a_directory_are_refused(
     capsys.readouterr()
     assert main([str(home), "-o", str(tmp_path / "elsewhere")]) == 1
     assert "-o goes with a Python file" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["prg.sh", "no_such_directory"])
+def test_a_target_that_is_nothing_to_build_is_told_the_three_that_are(tmp_path, capsys, name):
+    (tmp_path / "prg.sh").write_text("# a module\n")
+
+    assert main([str(tmp_path / name)]) == 1
+
+    error = capsys.readouterr().err
+    assert name in error
+    assert all(form in error for form in ("a Python file", "a home directory", "program.yaml"))
+
+
+def test_a_python_description_that_does_not_exist_is_reported(tmp_path, capsys):
+    assert main([str(tmp_path / "missing.py")]) == 1
+    assert "missing.py does not exist" in capsys.readouterr().err
 
 
 def test_the_schema_of_the_topology_file_is_printed(capsys):

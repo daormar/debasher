@@ -31,13 +31,13 @@ from .process import check_program_name
 from .program import Program
 
 
-def load_program(path: str | Path) -> Program:
+def load_program_description(path: str | Path) -> Program:
     """
-    The Program that the Python file at `path` defines: the file is run as
-    a module, with its directory on `sys.path` so that it can import files
-    beside it, and the one Program among its global names is returned.
-    Raises DefinitionError when the file defines no Program or several,
-    or one whose name is not the name of the file.
+    Takes the path of a Python description; runs it as a Python module, with
+    its directory on `sys.path` so that it can import files beside it, and
+    returns the one Program among its global names. Raises DefinitionError
+    for a path that is no Python file, and for a file that defines no
+    Program or several, or one whose name is not the name of the file.
     """
     path = Path(path).resolve()
     if not path.is_file():
@@ -73,13 +73,12 @@ def load_program(path: str | Path) -> Program:
 
 def rebuild(home_dir: str | Path) -> Path:
     """
-    Writes the generated module of the program saved in `home_dir` again
-    from its artifact, and returns its path: the program is loaded and
-    saved back as it is, which regenerates the module and leaves the
-    artifact as it was. Raises DefinitionError when the directory holds
-    no program, or one that cannot be read or that script generation
-    refuses, and when it holds the Python description of its program,
-    which a rebuild would ignore.
+    Takes a home directory; writes the generated module of the program saved
+    there again from its artifact, which stays as it was but for its form,
+    and returns the path of the module. Raises DefinitionError when the
+    directory holds no program, or one that cannot be read or that script
+    generation refuses, and when it holds the Python description of its
+    program, which a rebuild would ignore.
     """
     from api import persistence
     from api.topology import TopologyError
@@ -103,16 +102,22 @@ def rebuild(home_dir: str | Path) -> Path:
             f"{home} holds {description}, the Python description of its program, which a build from the artifact "
             f"would ignore: build it with debasher_build {home / description}."
         )
+    # Loaded and saved back, as the editor does. The form of the artifact that
+    # this changes: the newlines that end a file, an empty process file or
+    # method file, which the topology file no longer names, and the comments
+    # of the topology file (see "The doors and the regeneration tool" in
+    # doc/design_doc_webui.md)
     try:
         return persistence.save(str(home), program).script_path
     except (ValueError, NotImplementedError) as error:
         raise DefinitionError(str(error)) from error
 
 
-def _home_of(target: str | None) -> Path | None:
-    """The home directory that `target` names, for a rebuild: a directory,
-    its topology file, or the current directory when there is no target;
-    None for anything else, such as a Python description."""
+def _find_home_dir(target: str | None) -> Path | None:
+    """Takes the target of the tool; returns the home directory to rebuild (a
+    directory, that of a topology file, or the current one without a
+    target), or None for a Python description. Raises DefinitionError for
+    anything else."""
     from api.topology import TOPOLOGY_FILENAME
 
     if target is None:
@@ -122,7 +127,12 @@ def _home_of(target: str | None) -> Path | None:
         return path
     if path.name == TOPOLOGY_FILENAME:
         return path.parent
-    return None
+    if path.suffix == ".py":
+        return None
+    raise DefinitionError(
+        f"{target} is nothing to build: give a Python file that describes a program, a home directory "
+        f"or its {TOPOLOGY_FILENAME}."
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -154,13 +164,13 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(get_json_schema(), indent=2))
         return 0
     try:
-        home = _home_of(args.target)
+        home = _find_home_dir(args.target)
         if home is not None:
             if args.outdir:
                 raise DefinitionError("-o goes with a Python file: a program saved in a directory is built there.")
             script = rebuild(home)
         else:
-            program = load_program(args.target)
+            program = load_program_description(args.target)
             home = Path(args.outdir) if args.outdir else Path(args.target).resolve().parent
             script = program.write(home)
     except DefinitionError as error:

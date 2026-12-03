@@ -848,10 +848,10 @@ or nothing (the current directory), the tool loads the program saved there and
 saves it back as it is:
 
 - That writes the module again and leaves the artifact as it was; a topology
-  file not in the form the backend writes is written again in that form. A
-  program kept in a repository as its artifact is thus built without the editor:
-  this is the regeneration tool of the artifact (see "The doors and the
-  regeneration tool" in `doc/design_doc_webui.md`).
+  file, or a file it names, not in the form the backend writes is written again
+  in that form. A program kept in a repository as its artifact is thus built
+  without the editor: this is the regeneration tool of the artifact (see "The
+  doors and the regeneration tool" in `doc/design_doc_webui.md`).
 - `-o` goes with a Python description only.
 - The tool refuses a home directory that holds a file `<name>.py`, named after
   its program, that the artifact does not name (a process file of that name is
