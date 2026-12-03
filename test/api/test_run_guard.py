@@ -248,9 +248,55 @@ def test_an_output_directory_inside_the_home_directory_is_allowed(tmp_path, idle
     assert persistence.load_program(program.homeDir).outputDir == program.outputDir
 
 
-@pytest.mark.parametrize("blank", ["", " "], ids=["as-it-is", "with-a-blank-after-it"])
-def test_a_reset_never_deletes_a_program_inside_the_output_directory(tmp_path, idle_tools, blank):
-    program = _program_in(tmp_path / "out" / "prog", f"{tmp_path / 'out'}{blank}")
+# --- what the reset deletes ------------------------------------------------------
+
+
+def test_the_directory_to_reset_is_never_one_that_must_not_be_emptied(tmp_path, monkeypatch):
+    # Asked of the function that decides and deletes nothing: the endpoint,
+    # with one of its checks missing, would empty the directory for real
+    user_home = tmp_path / "users" / "me"
+    home = tmp_path / "out" / "prog"
+    for directory in (user_home, home):
+        directory.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(user_home))
+    monkeypatch.chdir(tmp_path / "out")
+
+    def find(output_dir):
+        return execution._find_dir_to_reset(_program_in(home, output_dir))
+
+    assert find("") is None
+    assert find("  ") is None
+    assert find(tmp_path / "missing") is None
+    assert find("/") is None
+    assert find("~") is None
+    assert find(user_home.parent) is None
+    assert find(home) is None
+    assert find(home.parent) is None
+
+    (home / "results").mkdir()
+    assert find(home / "results") == (home / "results").resolve()
+    # A run in "results " writes there, not in "results"
+    assert find(f"{home / 'results'} ") is None
+
+
+def test_a_reset_removes_a_link_as_a_link_and_keeps_what_it_points_to(tmp_path, idle_tools):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "kept.txt").write_text("kept")
+    out = tmp_path / "out"
+    (out / "results").mkdir(parents=True)
+    (out / "results" / "left.txt").write_text("left by a run")
+    (out / "link").symlink_to(outside)
+
+    assert execution.reset_output_dir(_program_in(tmp_path / "prog", out)).cleared
+
+    assert out.is_dir()
+    assert list(out.iterdir()) == []
+    assert (outside / "kept.txt").read_text() == "kept"
+
+
+def test_a_reset_never_deletes_a_program_inside_the_output_directory(tmp_path, idle_tools):
+    program = _program_in(tmp_path / "out" / "prog", tmp_path / "out")
     persistence.save(program.homeDir, program)
 
     assert not execution.reset_output_dir(program).cleared

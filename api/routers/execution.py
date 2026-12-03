@@ -1439,31 +1439,47 @@ def reset_program_state(request: ResetProgramStateRequest) -> ResetProgramStateR
     return ResetProgramStateResponse(output=output, exitCode=exit_code)
 
 
+def _find_dir_to_reset(program: Program) -> Path | None:
+    """Takes a program; returns its output directory, resolved, or None when
+    there is nothing to empty or it must not be emptied: a directory that is
+    blank or missing, or that is or holds the home of the user or the home
+    directory of the program."""
+    # A blank one would resolve to the current directory of the server
+    if not program.outputDir.strip():
+        return None
+
+    # The path as it is, a blank at its end included, which a run and the run
+    # guard take too: any other would empty a directory that neither looked at
+    resolved = Path(program.outputDir).expanduser().resolve()
+    if not resolved.is_dir():
+        return None
+
+    # The worst that a mistaken output directory could delete, the root of
+    # the file system among them
+    if Path.home().resolve().is_relative_to(resolved):
+        return None
+
+    # The program and the user files are there
+    if persistence.is_home_in_output_dir(program.homeDir, program.outputDir):
+        return None
+
+    return resolved
+
+
 class ResetOutputDirResponse(BaseModel):
-    # False whenever a guard below made this a no-op, the caller can
-    # tell the user there was nothing to reset.
+    # False when nothing was deleted (see _find_dir_to_reset), which the
+    # caller tells the user.
     cleared: bool
 
 
 @router.post("/reset-output-dir", response_model=ResetOutputDirResponse)
 def reset_output_dir(program: Program) -> ResetOutputDirResponse:
     """
-    Delete everything inside program.outputDir (the directory itself is
-    kept), for the Run menu's "Reset output directory" action.
-
-    Guards against a mistaken mass deletion: a no-op (cleared=False,
-    nothing raised) whenever outputDir is blank (an empty string would
-    otherwise resolve to the server's current directory, not "nowhere"),
-    doesn't resolve to an existing directory, resolves to the
-    filesystem root or the server user's home directory (the two paths
-    a corrupted/mistaken outputDir would do the most damage at), or
-    is or holds the program's own homeDir: that's where the generated .sh
-    and .debasher/program.json live, and any files added through the
-    program-files panel, none of which "resetting the output directory"
-    should ever be able to wipe out. Refused while there is a run in
-    progress in it, whose processes may still use its files, and refused
-    for a resident program (400), whose state goes through
-    /reset-program-state.
+    Takes a program; deletes everything inside its output directory,
+    keeping the directory itself, and returns whether it did: not when
+    there is nothing to reset or it must not be (see _find_dir_to_reset).
+    Answers 400 for a resident program, 409 while a run or a validation is
+    in progress, and 500 when an entry cannot be deleted.
     """
     # Emptying the directory would delete the checkpoints and input logs
     # with nothing set aside, and the run directory of a batch run of a
@@ -1478,25 +1494,15 @@ def reset_output_dir(program: Program) -> ResetOutputDirResponse:
             "still running.",
         )
 
-    outdir = program.outputDir.strip()
-    if not outdir:
-        return ResetOutputDirResponse(cleared=False)
-
+    # The processes of a run may still use the files
     run_guard.refuse_while_running(program, "reset the output directory")
 
-    resolved = Path(outdir).expanduser().resolve()
-
-    if not resolved.is_dir():
-        return ResetOutputDirResponse(cleared=False)
-
-    if resolved == Path(resolved.root) or resolved == Path.home():
-        return ResetOutputDirResponse(cleared=False)
-
-    if persistence.is_home_in_output_dir(program.homeDir, program.outputDir):
+    dir_to_reset = _find_dir_to_reset(program)
+    if dir_to_reset is None:
         return ResetOutputDirResponse(cleared=False)
 
     try:
-        for entry in resolved.iterdir():
+        for entry in dir_to_reset.iterdir():
             # A symlink is removed as itself, never followed, so a
             # symlink into another directory can't cause this to
             # recurse and delete outside outputDir.

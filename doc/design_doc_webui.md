@@ -2356,8 +2356,8 @@ the output directory:
 
 - is blank, which would otherwise resolve to the current directory of the
   server;
-- does not exist;
-- is the root of the file system, or the home of the user;
+- does not exist, or is not a directory;
+- is the home of the user, or holds it, as the root of the file system does;
 - is the program's home directory, or holds it.
 
 Inside the output directory, the reset removes a symbolic link as itself and
@@ -5908,10 +5908,10 @@ resident program".
   names and its contents (a link and not what it points to, never the home
   directory itself), and never changes the generated script (see "Reserved names
   and user files").
-- **A reset stays in the output directory.** Resetting it deletes only what is
-  inside it, and does nothing when it is blank, missing, the root, the user's
-  home, or the home directory or a directory that holds it (see "The output
-  directory").
+- **A reset stays in the output directory.** The reset deletes only what is
+  inside the output directory, and does nothing when the output directory is
+  blank or missing, or is or holds the home of the user or the home directory of
+  the program (see "The output directory").
 - **No change under a running program.** While there is a run in progress, the
   web UI refuses to save, to run, validate or check the options of the program,
   to reset the output directory and to change it. The backend refuses them too,

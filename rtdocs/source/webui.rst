@@ -116,7 +116,7 @@ A program built with the web interface uses two directories:
 
 The home directory must be neither the output directory nor a directory
 inside it, also when a symbolic link leads there: a run would write
-among the files of the program, and "Reset output directory" would
+among the files of the program, and emptying the output directory would
 delete them. The output directory may lie inside the home directory.
 "Save" refuses a program that breaks this rule, and so does everything
 in the "Run" menu that saves the program first, such as "Run program"
@@ -493,8 +493,9 @@ The "Run" menu of the toolbar runs the program and acts on its run:
 * **Stop program** runs ``debasher_stop``.
 * **Reset output directory** deletes everything inside the output
   directory. It deletes nothing, and says so, when the output directory
-  is the root directory, your own home directory on the machine, or a
-  directory that holds the program (see `Where a Program Lives`_).
+  does not exist, or when it is or holds your own home directory on the
+  machine or the home directory of the program (see `Where a Program
+  Lives`_).
 * **Talk to FIFOs**, while the program runs, lets you act as the other
   end of its FIFOs that no process reads or writes: what you type is
   written into an input FIFO, and each line written is paired with the

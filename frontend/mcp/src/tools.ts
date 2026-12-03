@@ -788,7 +788,7 @@ const runningTools = [
       }
       return (await backend.resetOutputDir(program))
         ? "The output directory was emptied."
-        : "Nothing was deleted: the output directory does not exist, or it is protected (the root directory, the home directory of the user, or a directory that is or holds the home directory of the program). Change it with set_program_settings (outputDir).";
+        : "Nothing was deleted: the output directory does not exist, or it is protected (a directory that is or holds the home of the user or the home directory of the program). Change it with set_program_settings (outputDir).";
     }
   ),
 

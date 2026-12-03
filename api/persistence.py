@@ -99,9 +99,8 @@ def is_home_in_output_dir(home_dir: str, output_dir: str) -> bool:
     if not home_dir.strip() or not output_dir.strip():
         return False
 
-    # Without the blanks around them, as the reset takes the output directory
-    home = Path(home_dir.strip()).expanduser().resolve()
-    return home.is_relative_to(Path(output_dir.strip()).expanduser().resolve())
+    home = Path(home_dir).expanduser().resolve()
+    return home.is_relative_to(Path(output_dir).expanduser().resolve())
 
 
 def _expand_home_dir(home_dir: str) -> Path:
