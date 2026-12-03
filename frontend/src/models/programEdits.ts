@@ -481,7 +481,7 @@ export interface MergedGroup {
 
 /**
  * Takes the current program, the program `loaded` from the directory
- * `sourceDir` and a source of new ids; returns the copies of the
+ * `loadedDir` and a source of new ids; returns the copies of the
  * processes, sequential processes and edges of `loaded` that "Add
  * program" brings in, with new ids and their names kept (see
  * findMergeRefusal), and the directory to add to DEBASHER_MOD_DIR. In a
@@ -491,7 +491,7 @@ export interface MergedGroup {
 export function prepareMerge(
   program: Program,
   loaded: Program,
-  sourceDir: string,
+  loadedDir: string,
   newId: () => string
 ): MergedGroup {
 
@@ -509,7 +509,6 @@ export function prepareMerge(
         programName: loaded.name,
         groupId: newId(),
         groupSize: loaded.processes.length + loadedSeqProcesses.length,
-        sourceDir,
       };
 
   // Places the merged batch where a process added to the program goes (see
@@ -555,7 +554,7 @@ export function prepareMerge(
     processes,
     seqProcesses,
     edges,
-    modDir: isResident ? null : sourceDir,
+    modDir: isResident ? null : loadedDir,
     moduleName: isResident ? null : loaded.name,
   };
 

@@ -380,7 +380,7 @@ describe("editing a program", () => {
   });
 
   it("refuses to change a group added with another program unless told to dissolve it", async () => {
-    const groupSource = { programName: "other", groupId: "g1", groupSize: 1, sourceDir: "/progs/other" };
+    const groupSource = { programName: "other", groupId: "g1", groupSize: 1 };
     const grouped = program();
     grouped.processes[1] = { ...grouped.processes[1], groupSource };
     const backend = fakeBackend([grouped]);

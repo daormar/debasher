@@ -68,15 +68,22 @@
           "type": "integer"
         },
         "dir": {
-          "title": "Dir",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dir"
         }
       },
       "required": [
         "program",
         "id",
-        "size",
-        "dir"
+        "size"
       ],
       "title": "TopologyGroup",
       "type": "object"

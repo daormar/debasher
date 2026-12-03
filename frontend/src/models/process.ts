@@ -183,8 +183,6 @@ export interface GroupSource {
 
   groupSize: number;
 
-  sourceDir: string;
-
 }
 
 /**

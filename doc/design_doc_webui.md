@@ -1677,7 +1677,7 @@ The topology file is YAML, named `program.yaml`, one per home directory, so that
 a tool given a directory finds it without a search. It holds what the program
 is and how it runs. Of the editor it keeps only the positions and the display
 of the canvas, and of the machine only the paths that the program itself names
-(its environment variables, the home directory of a group); nothing of the tab
+(its environment variables, the absolute path of a script); nothing of the tab
 that edits it.
 
 The keys of the program:
@@ -1710,7 +1710,7 @@ The keys of a process:
 | `methods` | a map from the name of an additional method (`skip`, `post`, `reset_outfiles`, `conda_envs`, `docker_imgs`) to the path of its method file |
 | `conda_envs`, `docker_imgs` | the environments of the process given as data, in place of the method files of the same names: a map from the name of a Conda environment to its YAML file, and a list of Docker images |
 | `specs` | one map with the names that the engine gives the computational and additional specifications: `cpus`, `mem`, `time`, `processdeps`, `force`, and the limits of a node |
-| `group` | for a process that "Add program" brought in: `program`, `id`, `size`, and `dir`, the home directory of that program, a path of the machine |
+| `group` | for a process that "Add program" brought in: the name of that program (`program`), the id of the group and its size (`id`, `size`); a `dir` is read from a file saved with it, and neither used nor written |
 | `kind`, `initiator` | for a node of a resident program |
 | `position` | its position on the canvas |
 | `options` | a map from label to option, in their order |
@@ -1738,7 +1738,7 @@ its author saw.
 
 Every key of the program but `schema_version` and `name` is optional, with the
 default of the model, and so is every key of a process and of an option but the
-`type` of an option; a `group` gives its four keys, and a `position` both of
+`type` of an option; a `group` gives its three keys, and a `position` both of
 its own. The writer leaves out every key that holds its default, so that an
 option written as `-l: {type: int, description: Length, cmdline: true}` says all
 there is to say about it. A command line option that takes a value is mandatory

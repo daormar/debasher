@@ -19,7 +19,7 @@ by hand.
 The file is YAML. Every key of the program but ``schema_version`` and
 ``name`` is optional; an absent key is empty, false or none unless a
 default is given below. Inside it, an option needs ``type``, a ``group``
-all four of its keys and a ``position`` both ``x`` and ``y``. A key that
+its three keys and a ``position`` both ``x`` and ``y``. A key that
 the format does not have is an error, so that a misspelt key is reported
 rather than ignored. Every plain value is read as a string, since most
 values are Bash words; the keys that take a number or a boolean convert
@@ -221,7 +221,8 @@ editor gives a new process.
 ``group``
     For a process that "Add program" of the editor brought in from
     another program, where it came from (``program``, ``id``,
-    ``size``, ``dir``).
+    ``size``). A ``dir``, which older versions wrote, is read and not
+    used, and the next save leaves it out.
 
 ``position``
     Where the canvas draws the process, ``{x: ..., y: ...}``. No tool

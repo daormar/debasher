@@ -191,7 +191,6 @@ class GroupSource(BaseModel):
     programName: str
     groupId: str
     groupSize: int
-    sourceDir: str
 
 
 NodeKind = Literal["FBPProcess", "ProgramLauncher", "DirectoryWatcher", "Supervisor"]

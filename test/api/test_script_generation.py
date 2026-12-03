@@ -436,7 +436,7 @@ def test_a_resident_program_with_a_sequential_process_is_refused():
 
 
 def test_an_intact_group_adds_its_sequential_processes_with_its_add_debasher_program():
-    group = GroupSource(programName="other", groupId="g", groupSize=2, sourceDir="/other")
+    group = GroupSource(programName="other", groupId="g", groupSize=2)
     process = _make_process([]).model_copy(update={"groupSource": group})
     step = SeqProcess(id="s", name="step", code="step()\n{\n    :\n}", groupSource=group)
     script = generate_script(_seq_program([step], [process]), skip_redundant_check=True)
@@ -449,7 +449,7 @@ def test_an_intact_group_adds_its_sequential_processes_with_its_add_debasher_pro
 def test_an_intact_group_loads_no_module_of_its_own():
     # The load of its module is in the preamble, which "Add program" writes
     # it into; the module is written as the preamble says, and no more
-    group = GroupSource(programName="other", groupId="g", groupSize=2, sourceDir="/other")
+    group = GroupSource(programName="other", groupId="g", groupSize=2)
     process = _make_process([]).model_copy(update={"groupSource": group})
     step = SeqProcess(id="s", name="step", code="step()\n{\n    :\n}", groupSource=group)
     script = generate_script(_seq_program([step], [process]), skip_redundant_check=True)
@@ -469,7 +469,7 @@ def test_the_engine_runs_the_program_of_an_intact_group(tmp_path):
     other = _seq_program([], [counter], id="other", name="other")
     (other_dir / "other.sh").write_text(generate_script(other, skip_redundant_check=True))
 
-    group = GroupSource(programName="other", groupId="g", groupSize=1, sourceDir=str(other_dir))
+    group = GroupSource(programName="other", groupId="g", groupSize=1)
     # The preamble loads the module of the group, as "Add program" writes it
     prog = _seq_program([], [counter.model_copy(update={"groupSource": group})]).model_copy(
         update={"preamble": 'load_debasher_module "other"'}
@@ -491,7 +491,7 @@ def test_the_engine_runs_the_program_of_an_intact_group(tmp_path):
 
 
 def test_a_group_missing_its_sequential_process_is_generated_member_by_member():
-    group = GroupSource(programName="other", groupId="g", groupSize=2, sourceDir="/other")
+    group = GroupSource(programName="other", groupId="g", groupSize=2)
     process = _make_process([]).model_copy(update={"groupSource": group})
     script = generate_script(_seq_program([], [process]), skip_redundant_check=True)
 

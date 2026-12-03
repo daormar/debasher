@@ -4,7 +4,7 @@ import { loadProgram } from "../storage/programStorage";
 import DirectoryBrowser from "./DirectoryBrowser";
 
 interface Props {
-  onAdd: (loaded: Program, sourceDir: string) => void;
+  onAdd: (loaded: Program, loadedDir: string) => void;
   onClose: () => void;
 }
 

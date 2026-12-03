@@ -187,7 +187,7 @@ describe("Add program", () => {
 
     const group = prepareMerge(target, other(), "/src/other", counter());
 
-    const groupSource = { programName: "other", groupId: "new-0", groupSize: 3, sourceDir: "/src/other" };
+    const groupSource = { programName: "other", groupId: "new-0", groupSize: 3 };
     expect(group.processes.map(p => [p.name, p.id, p.position, p.groupSource])).toEqual([
       ["x", "new-1", { x: 520, y: 10 }, groupSource],
       ["y", "new-2", { x: 570, y: 60 }, groupSource],
@@ -260,7 +260,7 @@ describe("edits as data", () => {
   });
 
   it("touch the group of what they change, and nothing when they only move, redraw or connect out of it", () => {
-    const groupSource = { programName: "other", groupId: "g1", groupSize: 1, sourceDir: "/src" };
+    const groupSource = { programName: "other", groupId: "g1", groupSize: 1 };
     const grouped = { ...program(), edges: [ab] };
     grouped.processes = grouped.processes.map(p => p.name === "b" ? { ...p, groupSource } : p);
     const touched = (ops: Parameters<typeof findGroupsTouchedBy>[1]) => [...findGroupsTouchedBy(grouped, ops).keys()];

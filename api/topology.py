@@ -200,7 +200,9 @@ class TopologyGroup(_Strict):
     program: str
     id: str
     size: int
-    dir: str
+    # The home directory of that program, which nothing uses: read so that a
+    # file that has it still loads, and never written.
+    dir: Optional[str] = None
 
 
 class TopologyPosition(_Strict):
@@ -561,13 +563,13 @@ def _build_alias_opt_map_list(mapping: dict[str, str]) -> list[AliasOptMapping]:
 def _make_topology_group(group: GroupSource | None) -> TopologyGroup | None:
     if group is None:
         return None
-    return TopologyGroup(program=group.programName, id=group.groupId, size=group.groupSize, dir=group.sourceDir)
+    return TopologyGroup(program=group.programName, id=group.groupId, size=group.groupSize)
 
 
 def _make_program_group(group: TopologyGroup | None) -> GroupSource | None:
     if group is None:
         return None
-    return GroupSource(programName=group.program, groupId=group.id, groupSize=group.size, sourceDir=group.dir)
+    return GroupSource(programName=group.program, groupId=group.id, groupSize=group.size)
 
 
 def _get_language_key(path: str, language: str) -> dict:

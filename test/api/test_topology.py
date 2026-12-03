@@ -241,7 +241,7 @@ def test_a_text_comes_back_as_it_was(text):
 
 def test_a_group_and_the_sequential_processes_survive_the_round_trip():
     # No example program has either
-    group = GroupSource(programName="other", groupId="g1", groupSize=2, sourceDir="/progs/other")
+    group = GroupSource(programName="other", groupId="g1", groupSize=2)
     grouped_step = SeqProcess(id="id-added_step", name="added_step", code="added_step()\n{\n    :\n}", groupSource=group)
     own_step = SeqProcess(
         id="id-own_step",
@@ -255,6 +255,29 @@ def test_a_group_and_the_sequential_processes_survive_the_round_trip():
     program = _program("prg", [_process("added", groupSource=group), _process("own")], seqProcesses=[grouped_step, own_step])
 
     assert _canonical(_round_trip(program)) == _canonical(program)
+
+
+def test_a_group_saved_with_its_directory_loads_and_is_written_without_it():
+    # The files written while a group had the directory of its program
+    text = """schema_version: 1
+name: prg
+processes:
+  added:
+    group: {program: other, id: g1, size: 1, dir: /progs/other}
+"""
+
+    program = make_program(Artifact(parse_topology_text(text)))
+
+    assert program.processes[0].groupSource == GroupSource(programName="other", groupId="g1", groupSize=1)
+    assert "/progs/other" not in format_topology_text(make_artifact(program).topology)
+
+
+def test_program_metadata_with_the_directory_of_a_group_loads():
+    program = _program("prg", [_process("added", groupSource=GroupSource(programName="other", groupId="g1", groupSize=1))])
+    old = program.model_dump()
+    old["processes"][0]["groupSource"]["sourceDir"] = "/progs/other"
+
+    assert Program.model_validate(old) == program
 
 
 def test_the_code_goes_to_files_named_after_the_processes():

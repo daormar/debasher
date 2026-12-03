@@ -651,7 +651,7 @@ describe("reordering the options of a process", () => {
 
 describe("editing a process added with another program", () => {
 
-  const groupSource = { programName: "other", groupId: "g1", groupSize: 3, sourceDir: "/src" };
+  const groupSource = { programName: "other", groupId: "g1", groupSize: 3 };
 
   function grouped(): Program {
     return {

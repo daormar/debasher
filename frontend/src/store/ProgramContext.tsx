@@ -163,10 +163,10 @@ interface ProgramContextType {
   addProcess: (name: string, info: ProcessInfo | null, nodeKind?: NodeKind, nodeInfo?: NodeInfo) => void;
 
   // "Add program": brings the processes, sequential processes and edges of
-  // `loaded`, read from `sourceDir`, into the current program (see
+  // `loaded`, read from `loadedDir`, into the current program (see
   // edits.prepareMerge), or tells the user with window.alert why it can't
   // (see edits.findMergeRefusal).
-  mergeProgram: (loaded: Program, sourceDir: string) => void;
+  mergeProgram: (loaded: Program, loadedDir: string) => void;
 
   setName: (
     name: string
@@ -541,7 +541,7 @@ export function ProgramProvider({
     edit({ op: "addProcess", process: createProcess(newId(), name, { info, nodeKind, nodeInfo }, newId) });
   }
 
-  function mergeProgram(loaded: Program, sourceDir: string) {
+  function mergeProgram(loaded: Program, loadedDir: string) {
 
     const refusal = edits.findMergeRefusal(programRef.current, loaded);
 
@@ -550,7 +550,7 @@ export function ProgramProvider({
       return;
     }
 
-    edit({ op: "addGroup", group: edits.prepareMerge(programRef.current, loaded, sourceDir, newId) });
+    edit({ op: "addGroup", group: edits.prepareMerge(programRef.current, loaded, loadedDir, newId) });
 
   }
 
