@@ -66,7 +66,7 @@ def test_an_external_fifo_is_an_input_of_the_interface(tmp_path):
     prg = Program("prg", resident=True)
     prg.add(node)
 
-    external, plain = prg.to_topology()[0].processes["work"].options.values()
+    external, plain = prg.to_artifact().topology.processes["work"].options.values()
     assert (external.channel, external.value, external.fifo_tag) == ("fifo", "numbers", "external")
     assert (plain.channel, plain.value, plain.fifo_tag) == ("fifo", "other", None)
 

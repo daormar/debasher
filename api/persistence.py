@@ -14,12 +14,12 @@ import json
 import os
 import shutil
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import script_generation, topology
 from .models import Program
-from .topology import TOPOLOGY_FILENAME, Topology, TopologyError, is_outside_home
+from .topology import TOPOLOGY_FILENAME, Artifact, Topology, TopologyError, is_outside_home
 
 # Directory (inside the home directory) of what belongs to the editor on
 # this machine and not to the program: the lock and the local state. Hidden,
@@ -154,16 +154,6 @@ def read_saved_output_dir(home_dir: str) -> str:
 # --- the artifact on disk ------------------------------------------------------
 
 
-@dataclass
-class Artifact:
-    """The artifact as read from a home directory: the text of the topology
-    file, and the text of every file it names that exists, by path."""
-
-    topology_text: str
-    topology: Topology
-    files: dict[str, str] = field(default_factory=dict)
-
-
 def list_named_files(topology: Topology) -> list[str]:
     """Takes a topology; returns the paths of every file it names, the
     process files, the scripts, the tasks files and the method files, in
@@ -177,11 +167,11 @@ def list_named_files(topology: Topology) -> list[str]:
     return paths
 
 
-def read_artifact(home_dir: str) -> Artifact | None:
-    """Takes a home directory; returns its artifact (the text of the
-    topology file, the topology, and the text of every file it names that
-    exists, by path), or None when the directory has no topology file.
-    Raises TopologyError when the topology file cannot be read."""
+def read_artifact(home_dir: str) -> tuple[str, Artifact] | None:
+    """Takes a home directory; returns the text of its topology file and its
+    artifact, with every file it names that exists, or None when the
+    directory has no topology file. Raises TopologyError when the topology
+    file cannot be read."""
     home = _expand_home_dir(home_dir)
     topology_path = home / TOPOLOGY_FILENAME
     if not topology_path.is_file():
@@ -195,7 +185,9 @@ def read_artifact(home_dir: str) -> Artifact | None:
         file_path = home / path
         if file_path.is_file():
             files[path] = file_path.read_text()
-    return Artifact(topology_text=text, topology=loaded, files=files)
+    # The text as it is on disk, for the digest: the backend would write the
+    # topology of a file edited by hand in another form
+    return text, Artifact(topology=loaded, files=files)
 
 
 def compute_artifact_digest(topology_text: str, files: dict[str, str]) -> str:
@@ -219,10 +211,10 @@ def read_saved_digest(home_dir: str) -> str | None:
     topology_path = home / TOPOLOGY_FILENAME
     if topology_path.is_file():
         try:
-            artifact = read_artifact(home_dir)
+            topology_text, artifact = read_artifact(home_dir)
         except TopologyError:
             return compute_artifact_digest(topology_path.read_text(), {})
-        return compute_artifact_digest(artifact.topology_text, artifact.files)
+        return compute_artifact_digest(topology_text, artifact.files)
     metadata_path = home / METADATA_DIRNAME / PROGRAM_FILENAME
     if metadata_path.is_file():
         return hashlib.sha256(metadata_path.read_bytes()).hexdigest()
@@ -241,14 +233,15 @@ def load_program(input_dir: str) -> Program:
     # recorded at the save, so that a copied, moved or example program is
     # saved and run where it now is
     home_dir = _expand_home_dir(input_dir).resolve()
-    artifact = read_artifact(str(home_dir))
-    if artifact is not None:
-        program = topology.join(artifact.topology, artifact.files)
+    saved = read_artifact(str(home_dir))
+    if saved is not None:
+        topology_text, artifact = saved
+        program = topology.join(artifact)
         program.homeDir = str(home_dir)
         # From the local state, which the artifact does not carry
         program.outputDir = str(read_local_state(str(home_dir)).get("outputDir") or "")
         # For the next write to name
-        program.digest = compute_artifact_digest(artifact.topology_text, artifact.files)
+        program.digest = compute_artifact_digest(topology_text, artifact.files)
         return program
 
     program_path = home_dir / METADATA_DIRNAME / PROGRAM_FILENAME
@@ -417,21 +410,21 @@ class SavedProgram:
     digest: str
 
 
-def _check_paths(program: Program, files: dict[str, str], owners: dict[str, str]) -> None:
-    """Takes a program, the files it is taken apart into and their owners;
-    raises ValueError for one of those files without a relative path inside
-    the home directory, and for one of their paths, or of its external
+def _check_paths(program: Program, artifact: Artifact) -> None:
+    """Takes a program and the artifact made from it; returns nothing. Raises
+    ValueError for a file of the artifact without a relative path inside the
+    home directory, and for the path of one of its files, or of its external
     aliases, that check_artifact_path refuses."""
-    for path in files:
+    for path in artifact.files:
         # A save writes these, over whatever is there; a script, which it only
         # names, may be anywhere
         if is_outside_home(path):
             raise ValueError(
-                f"{owners[path]} is written at {path}, which is not a relative path inside the home directory "
+                f"{artifact.owners[path]} is written at {path}, which is not a relative path inside the home directory "
                 "of the program, and a save writes this file: move it inside, and give its relative path in "
                 f"{TOPOLOGY_FILENAME}"
             )
-        check_artifact_path(program.name, path, owners[path])
+        check_artifact_path(program.name, path, artifact.owners[path])
     for member in [*program.processes, *program.seqProcesses]:
         if member.additionalSpecs.externalAlias:
             check_artifact_path(program.name, member.additionalSpecs.externalAlias, f'The script of "{member.name}"')
@@ -480,9 +473,9 @@ def save(home_dir: str, program: Program) -> SavedProgram:
     # directory is touched: script generation, taking the program apart and
     # the paths of the artifact
     script = script_generation.generate_script(program)
-    taken_apart = topology.split(program)
-    topology_text = topology.dumps(taken_apart.topology)
-    _check_paths(program, taken_apart.files, taken_apart.owners)
+    artifact = topology.split(program)
+    topology_text = topology.dumps(artifact.topology)
+    _check_paths(program, artifact)
 
     home = _expand_home_dir(home_dir)
     home.mkdir(parents=True, exist_ok=True)
@@ -494,10 +487,10 @@ def save(home_dir: str, program: Program) -> SavedProgram:
         # the digest the program was loaded with
         current = read_saved_digest(home_dir)
 
-        if current is None or not _holds_artifact(home, topology_text, taken_apart.files, program.outputDir):
+        if current is None or not _holds_artifact(home, topology_text, artifact.files, program.outputDir):
             if current is not None and is_same_dir(home_dir, program.homeDir) and current != program.digest:
                 raise DigestConflict(current)
-            _write_artifact(home, program, topology_text, taken_apart.files)
+            _write_artifact(home, program, topology_text, artifact.files)
 
         # The scripts are part of the digest, so they are copied before it
         # is read: a copy that brings a script the artifact lacked changes it

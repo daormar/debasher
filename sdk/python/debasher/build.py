@@ -96,8 +96,8 @@ def rebuild(home_dir: str | Path) -> Path:
     # A file of the artifact with that name is no Python description, and
     # a program still saved as program metadata has no artifact
     description = f"{program.name}.py"
-    artifact = persistence.read_artifact(str(home))
-    artifact_files = persistence.list_named_files(artifact.topology) if artifact else []
+    saved = persistence.read_artifact(str(home))
+    artifact_files = persistence.list_named_files(saved[1].topology) if saved else []
     if (home / description).is_file() and description not in artifact_files:
         raise DefinitionError(
             f"{home} holds {description}, the Python description of its program, which a build from the artifact "

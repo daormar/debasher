@@ -416,34 +416,34 @@ def dumps(topology: Topology) -> str:
 # --- from the program model to the artifact ----------------------------------
 
 
-def add_file(files: dict[str, str], owners: dict[str, str], path: str, text: str, what: str) -> None:
-    """Takes the files and the owners of an artifact being built, a path, a
-    text and what names the file; adds the text at the path and what
-    names it to the owners. Returns nothing. Raises TopologyError when the
-    path already holds another text."""
-    # Two files of a program written at one path would leave one of them
-    # with the text of the other
-    if path in files and files[path] != text:
-        raise TopologyError(
-            f"{what} is written at {path}, where {owners[path][0].lower()}{owners[path][1:]} already is: rename "
-            "one of the processes, or give one of the files another path"
-        )
-    files[path] = text
-    owners.setdefault(path, what)
-
-
 @dataclass
-class SplitProgram:
-    """A program model taken apart: its topology, and the text of every file
-    the topology names that the editor writes (the process files of the
-    processes with code, the tasks files and the method files), by the path
-    the topology gives it. A script (an external alias) is named and not
-    written, since it is the user's file."""
+class Artifact:
+    """The artifact of a program: its topology, and the texts of the files
+    that the topology names, by the path it gives them. The files include
+    the scripts (external aliases) when the artifact is read or made by the
+    SDK, and not when it is made from the program model, since a script is
+    the user's file, which the editor names and never writes."""
 
     topology: Topology
     files: dict[str, str] = field(default_factory=dict)
-    # What each file is, by its path, for the errors that name it
+    # What each file is, by its path, for the errors that name it; only in an
+    # artifact made to be written
     owners: dict[str, str] = field(default_factory=dict)
+
+    def add_file(self, path: str, text: str, what: str) -> None:
+        """Takes a path, a text and what names the file; adds the text at the
+        path, and what names it to the owners. Returns nothing. Raises
+        TopologyError when the path already holds another text."""
+        # Two files of a program written at one path would leave one of them
+        # with the text of the other
+        if path in self.files and self.files[path] != text:
+            owner = self.owners[path]
+            raise TopologyError(
+                f"{what} is written at {path}, where {owner[0].lower()}{owner[1:]} already is: rename "
+                "one of the processes, or give one of the files another path"
+            )
+        self.files[path] = text
+        self.owners.setdefault(path, what)
 
 
 def _make_file_text(code: str) -> str:
@@ -474,7 +474,7 @@ def get_code_file_path(program_name: str, process) -> str:
     says = _get_extension_language(path) if path else None
     if path and (says == process.language or (says is None and process.language == "bash")):
         # One spelling for one file, so that two texts at it are seen (see
-        # add_file)
+        # Artifact.add_file)
         return os.path.normpath(path)
     return _get_default_code_path(program_name, process.name, process.language)
 
@@ -571,7 +571,7 @@ def _get_language_key(path: str, language: str) -> dict:
     return {} if _get_extension_language(path) == language else {"language": language}
 
 
-def _split_code(split: SplitProgram, program_name: str, process) -> dict:
+def _split_code(artifact: Artifact, program_name: str, process) -> dict:
     """Takes the artifact being built, the program name and a process or a
     sequential process; returns the keys that say where its code is
     (`code`, `script` or `alias`), and adds the text of its process file
@@ -591,7 +591,7 @@ def _split_code(split: SplitProgram, program_name: str, process) -> dict:
     if not text:
         return {}
     path = get_code_file_path(program_name, process)
-    add_file(split.files, split.owners, path, _make_file_text(text), f'The code of process "{process.name}"')
+    artifact.add_file(path, _make_file_text(text), f'The code of process "{process.name}"')
     return {"code": path, **_get_language_key(path, process.language)}
 
 
@@ -633,11 +633,11 @@ def _split_option(option: ProgramOption, process: ProgramProcess, sources: list[
     )
 
 
-def _split_process(split: SplitProgram, program: Program, process: ProgramProcess) -> TopologyProcess:
+def _split_process(artifact: Artifact, program: Program, process: ProgramProcess) -> TopologyProcess:
     """Takes the artifact being built, the program and one of its
-    processes; returns the process of the topology file, adding to `split`
-    its process file, tasks file and method files. Raises TopologyError
-    for two texts at one path (see add_file)."""
+    processes; returns the process of the topology file, adding its
+    process file, tasks file and method files to the artifact. Raises
+    TopologyError for two texts at one path (see Artifact.add_file)."""
     # The connections go on the inputs, as the sources they read
     processes_by_id = {other.id: other for other in program.processes}
     sources: dict[str, list[str]] = {}
@@ -651,7 +651,7 @@ def _split_process(split: SplitProgram, program: Program, process: ProgramProces
         if edge.display == "label":
             label_edges.add(edge.targetOptionId)
 
-    keys = {"description": process.description, **_split_code(split, program.name, process)}
+    keys = {"description": process.description, **_split_code(artifact, program.name, process)}
 
     handler = process.optionsHandler
     tasks = None
@@ -662,7 +662,7 @@ def _split_process(split: SplitProgram, program: Program, process: ProgramProces
             "manual": handler.manualCode,
         }[handler.mode]
         tasks = get_tasks_file_path(process)
-        add_file(split.files, split.owners, tasks, _make_file_text(code or ""), f'The tasks file of process "{process.name}"')
+        artifact.add_file(tasks, _make_file_text(code or ""), f'The tasks file of process "{process.name}"')
 
     methods = {}
     for method, field_name in METHOD_FIELDS.items():
@@ -670,7 +670,7 @@ def _split_process(split: SplitProgram, program: Program, process: ProgramProces
         # A method without a body gets no file
         if code:
             path = get_method_file_path(process, method)
-            add_file(split.files, split.owners, path, _make_file_text(code), f'The {method} method of process "{process.name}"')
+            artifact.add_file(path, _make_file_text(code), f'The {method} method of process "{process.name}"')
             methods[method] = path
 
     return TopologyProcess(
@@ -692,13 +692,13 @@ def _split_process(split: SplitProgram, program: Program, process: ProgramProces
     )
 
 
-def _split_seq_process(split: SplitProgram, program: Program, seq_process: SeqProcess) -> TopologySeqProcess:
+def _split_seq_process(artifact: Artifact, program: Program, seq_process: SeqProcess) -> TopologySeqProcess:
     """Takes the artifact being built, the program and one of its
     sequential processes; returns the sequential process of the topology
-    file, adding its process file to `split`."""
+    file, adding its process file to the artifact."""
     return TopologySeqProcess(
         description=seq_process.description,
-        **_split_code(split, program.name, seq_process),
+        **_split_code(artifact, program.name, seq_process),
         specs=TopologySeqSpecs(
             **seq_process.computationalSpecs.model_dump(exclude_none=True),
             sched=seq_process.additionalSpecs.sched,
@@ -721,13 +721,13 @@ def _split_execution(options: ExecutionOptions) -> TopologyExecution:
     )
 
 
-def split(program: Program) -> SplitProgram:
+def split(program: Program) -> Artifact:
     """Takes a program; returns its artifact: the topology, and the text of
     every file it names that the editor writes, by path, with what writes
     each. Raises TopologyError for two texts at one path."""
     # No id and no directory of the editor goes into the topology; a file
     # without a path gets the default name (see _get_default_code_path)
-    result = SplitProgram(topology=Topology(schema_version=SCHEMA_VERSION, name=program.name))
+    result = Artifact(topology=Topology(schema_version=SCHEMA_VERSION, name=program.name))
     result.topology = Topology(
         schema_version=SCHEMA_VERSION,
         name=program.name,
@@ -1026,12 +1026,13 @@ def _place(program: Program, unplaced_names: set[str]) -> None:
         process.position = Position(x=x, y=y)
 
 
-def join(topology: Topology, files: Mapping[str, str]) -> Program:
-    """Takes a topology and the text of the files it names, by path;
-    returns the program model, with the ids from the names (see get_element_id)
-    and `homeDir` and `outputDir` empty. Raises TopologyError for what the
+def join(artifact: Artifact) -> Program:
+    """Takes an artifact, whose files include the scripts on disk; returns
+    the program model, with the ids from the names (see get_element_id) and
+    `homeDir` and `outputDir` empty. Raises TopologyError for what the
     topology gets wrong, a missing process file, tasks file or method file
     among it (a missing script only leaves the editor nothing to show)."""
+    topology, files = artifact.topology, artifact.files
     # The directories are persistence's to fill
     program = Program(
         id=get_element_id(topology.name),

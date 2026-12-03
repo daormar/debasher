@@ -313,11 +313,13 @@ class Program:
         return given
 
     @staticmethod
-    def _add_file(files: dict[str, str], owners: dict[str, str], path: str, text: str, process: Process, what: str) -> None:
-        """Puts a file of `process` among the files of the artifact, refusing
-        a path that holds another file of the program, as saving does."""
+    def _add_file(artifact: topology.Artifact, path: str, text: str, process: Process, what: str) -> None:
+        """Takes the artifact being made, a path, a text, the process and what
+        the file is of it; adds the file to the artifact. Returns nothing.
+        Raises DefinitionError for a path that holds another file of the
+        program, as saving does."""
         try:
-            topology.add_file(files, owners, path, text, f'The {what} of process "{process.name}"')
+            artifact.add_file(path, text, f'The {what} of process "{process.name}"')
         except topology.TopologyError as error:
             raise DefinitionError(str(error)) from None
 
@@ -349,9 +351,10 @@ class Program:
             )
         return decomposed.kind
 
-    def _process(self, member: _Member, files: dict[str, str], owners: dict[str, str]) -> topology.TopologyProcess:
-        """The process of `member` as the topology file keeps it, adding the
-        texts of the files it names to `files`."""
+    def _process(self, member: _Member, artifact: topology.Artifact) -> topology.TopologyProcess:
+        """Takes a member of the program and the artifact being made; returns
+        its process as the topology file keeps it, adding the files it names to
+        the artifact."""
         process = member.process
         process.check_parts()
         keys: dict = {"description": process.description}
@@ -360,24 +363,24 @@ class Program:
             keys |= {"alias": process.alias, "alias_opt_map": dict(process.alias_opt_map)}
         elif process.script_path is not None:
             path = self._script_relative(process)
-            self._add_file(files, owners, path, self._read(process, process.script_path, "script"), process, "script")
+            self._add_file(artifact, path, self._read(process, process.script_path, "script"), process, "script")
             keys |= {"script": path, "alias_opt_map": dict(process.alias_opt_map)}
         elif process.code_path is not None:
             path = self._file_relative(process, process.code_path)
             what = "node file" if isinstance(process, Node) else "code file"
-            self._add_file(files, owners, path, self._read(process, process.code_path, what), process, what)
+            self._add_file(artifact, path, self._read(process, process.code_path, what), process, what)
             keys["code"] = path
-            kind = self._node_kind(process, files[path])
+            kind = self._node_kind(process, artifact.files[path])
         else:
             kind = self._node_kind(process, "")
         if process.tasks_path is not None:
             path = self._file_relative(process, process.tasks_path)
-            self._add_file(files, owners, path, self._read(process, process.tasks_path, "tasks file"), process, "tasks file")
+            self._add_file(artifact, path, self._read(process, process.tasks_path, "tasks file"), process, "tasks file")
             keys |= {"mode": process.mode, "tasks": path}
         methods = {}
         for method, method_path in process.method_paths.items():
             path = self._file_relative(process, method_path)
-            self._add_file(files, owners, path, self._read(process, method_path, "method file"), process, f"{method} method")
+            self._add_file(artifact, path, self._read(process, method_path, "method file"), process, f"{method} method")
             methods[method] = path
         options = {option.label: self._option(process, option) for option in process.options}
         options |= {
@@ -399,31 +402,27 @@ class Program:
             options=options,
         )
 
-    def to_topology(self) -> tuple[topology.Topology, dict[str, str]]:
+    def to_artifact(self) -> topology.Artifact:
         """
-        The topology file that the editor would save for the program, and
-        the texts of the files it names, by their paths in the artifact.
-        Raises DefinitionError for what the SDK refuses.
+        Returns the artifact that the editor would save for the program: its
+        topology, and the texts of the files it names, the scripts among
+        them. Raises DefinitionError for what the SDK refuses.
         """
-        files: dict[str, str] = {}
-        owners: dict[str, str] = {}
-        processes = {member.process.name: self._process(member, files, owners) for member in self._members}
-        return (
-            topology.Topology(
-                schema_version=topology.SCHEMA_VERSION,
-                name=self.name,
-                type="resident" if self.resident else None,
-                durability="non-durable" if self.resident and self.durability == "non-durable" else None,
-                description=self.description,
-                preamble=self.preamble,
-                env=self.env_vars,
-                shared_dirs=self.shared_dirs,
-                execution=self.execution,
-                program_options=self.program_options,
-                processes=processes,
-            ),
-            files,
+        artifact = topology.Artifact(topology.Topology(schema_version=topology.SCHEMA_VERSION, name=self.name))
+        artifact.topology = topology.Topology(
+            schema_version=topology.SCHEMA_VERSION,
+            name=self.name,
+            type="resident" if self.resident else None,
+            durability="non-durable" if self.resident and self.durability == "non-durable" else None,
+            description=self.description,
+            preamble=self.preamble,
+            env=self.env_vars,
+            shared_dirs=self.shared_dirs,
+            execution=self.execution,
+            program_options=self.program_options,
+            processes={member.process.name: self._process(member, artifact) for member in self._members},
         )
+        return artifact
 
     def to_model(self):
         """
@@ -433,9 +432,9 @@ class Program:
         loading refuses; what script generation refuses is found when the
         program is written.
         """
-        top, files = self.to_topology()
+        artifact = self.to_artifact()
         try:
-            return topology.join(top, files)
+            return topology.join(artifact)
         except topology.TopologyError as error:
             raise DefinitionError(str(error)) from error
 
