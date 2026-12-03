@@ -352,8 +352,8 @@ class Program(BaseModel):
     # Absolute directory of the .sh this program was imported from (see
     # program_import.py), empty for a program that wasn't imported. Used
     # only to resolve a process's AdditionalSpecs.externalAlias (a path
-    # relative to that directory) when copying the aliased file
-    # alongside a later save (see persistence.copy_ext_alias_files).
+    # relative to that directory) when the first save copies the aliased
+    # file into the home directory (see persistence.copy_ext_alias_files).
     sourceDir: str = ""
     executionOptions: ExecutionOptions
     programOptions: dict[str, str]

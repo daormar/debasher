@@ -124,11 +124,22 @@ and "Run tests".
 
 Each directory is chosen in a dialog that browses the file system, or by
 typing its path in the field at the top of the dialog; the directory
-need not exist yet, since it is created when it is first used. A program is saved with the "Save" button, and
-loaded again from its home directory with "Load program". Nothing is
-kept in the browser: changes that have not been
-saved are lost when the tab is closed, and "Close", or closing or
-reloading the tab of the browser, asks first.
+need not exist yet, since it is created when it is first used. A program
+is saved with the "Save" button, and loaded again from its home
+directory with "Load program". Nothing is kept in the browser: changes
+that have not been saved are lost when the tab is closed, and "Close",
+or closing or reloading the tab of the browser, asks first.
+
+"Save" into a directory other than the home directory writes the program
+there, which becomes its home directory: the topology file, the files of
+the processes, the generated script, and a copy of each script that an
+external alias names by a relative path. An external alias with a
+``..`` in its path is not copied, and one given by an absolute path
+keeps naming the same file. The other files of the old home directory,
+such as the business tests in ``test/`` or the files added with the
+"Program files" panel, stay there: copy them yourself when the program
+needs them, or copy the whole directory and open the copy with "Load
+program".
 
 Another tab, or an AI agent through ``debasher_mcp`` (see the
 :ref:`tools` Section), may save the same program meanwhile, and so may
@@ -178,15 +189,20 @@ is); a ``conda_envs`` or ``docker_imgs`` method made only of
 ``define_conda_env`` or ``pull_docker_img`` calls comes in as the list
 of its environments or images, which ``program.yaml`` keeps under
 ``conda_envs`` (a map from the name of an environment to its ``.yml``
-file) and ``docker_imgs`` (a list of images). A module that is
-maintained by hand is best kept by hand; import is the way into the web
-interface for a module written without it.
+file) and ``docker_imgs`` (a list of images). The script of an external
+alias given by a relative path is copied into the home directory by the
+first save only, unless its path has a ``..``: from then on the program
+runs that copy, which is the one to edit, and a change to the original
+does not reach it. A module that is maintained by hand is best kept by
+hand; import is the way into the web interface for a module written
+without it.
 
 The examples of the ``data/webui_programs`` folder, installed under
 ``<prefix>/share/debasher/webui_programs``, are programs built with the
 web interface, one home directory each, which "Load program" opens.
 An installed one is usually not writable, so save it into a home
-directory of your own before changing it.
+directory of your own before changing it, and copy there its other
+files, such as its tests (see `Where a Program Lives`_).
 
 Building a Program
 ------------------

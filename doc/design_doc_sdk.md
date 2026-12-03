@@ -776,13 +776,14 @@ description is made there.
 
 The scripts are files of the artifact, and part of its digest, but `write`
 copies them after `save` has returned, outside its lock. `save` cannot copy them
-itself: it takes every script from the directory that an imported program came
-from (`sourceDir`, which the SDK leaves blank), while a script of the SDK is
-relative to the base directory of its process. The digest that `save` returns is
-thus computed before the scripts are copied: it lacks a script copied for the
-first time, and holds the old text of one copied over an older copy. Nothing
-uses it: the SDK drops it, and the digest of an artifact is always computed
-again from its files when the program is loaded.
+itself: it takes every script from the home directory of the program, or from
+the directory that an imported program came from (`homeDir` and `sourceDir`,
+which the SDK leaves blank), while a script of the SDK is relative to the base
+directory of its process. The digest that `save` returns is thus computed before
+the scripts are copied: it lacks a script copied for the first time, and holds
+the old text of one copied over an older copy. Nothing uses it: the SDK drops
+it, and the digest of an artifact is always computed again from its files when
+the program is loaded.
 
 The external alias of a process names its script as the path was given, when it
 is relative and stays below the base directory of the process

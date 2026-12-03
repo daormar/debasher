@@ -461,7 +461,7 @@ async def upload_files(
     name or the generated script or the topology file, and 500 when a file
     cannot be written."""
     # Any type of file: this is also how the script of an external alias
-    # reaches a program that was not imported (see copy_ext_alias_files)
+    # added in the editor reaches the home directory
     try:
         target_dir = resolve_within(homeDir, path)
     except ValueError as err:

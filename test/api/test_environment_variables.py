@@ -108,7 +108,8 @@ def test_a_program_with_a_process_still_without_code_gives_its_variables():
 
 
 @needs_doc_mod
-def test_the_files_that_the_module_refers_to_are_written_beside_it(tmp_path):
+@pytest.mark.parametrize("field", ["sourceDir", "homeDir"], ids=["imported", "loaded"])
+def test_the_files_that_the_module_refers_to_are_written_beside_it(tmp_path, field):
     # The engine resolves a process file and a relative external alias
     # against the directory of the module, and refuses to load it without
     # them
@@ -117,7 +118,7 @@ def test_the_files_that_the_module_refers_to_are_written_beside_it(tmp_path):
     (source_dir / "scripts" / "ext.sh").write_text("echo ext\n")
     pyproc = _process("pyproc", language="python", code="print('hi')")
     ext = _process("ext", code="", additionalSpecs=AdditionalSpecs(force=False, externalAlias="scripts/ext.sh"))
-    program = _program(preamble="PREAMBLE_VAR=42", processes=[pyproc, ext], sourceDir=str(source_dir))
+    program = _program(preamble="PREAMBLE_VAR=42", processes=[pyproc, ext], **{field: str(source_dir)})
 
     assert script_generation.get_all_envvars(program)["PREAMBLE_VAR"] == "42"
 

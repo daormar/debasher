@@ -309,20 +309,23 @@ def delete_stale_script(output_dir: str, new_name: str) -> None:
 
 def copy_ext_alias_files(program: Program, output_dir: str) -> None:
     """
-    Takes a program and its home directory; copies the script of each
-    relative external alias of its processes and sequential processes
-    from `program.sourceDir` into the home directory, at the same
-    relative path. A script that cannot be copied is skipped: returns
-    nothing and raises nothing.
+    Takes a program and the directory it is written into; copies there the
+    script of each relative external alias of its processes and sequential
+    processes, at the same relative path, from the program's home
+    directory, or from `program.sourceDir` for an imported program not
+    saved yet. A script that cannot be copied is skipped: returns nothing
+    and raises nothing.
     """
     # The engine resolves a relative ext_alias against the directory of
-    # the module that declares it, so a program imported and saved
-    # elsewhere would lose its scripts without the copy. Only import sets
-    # sourceDir
-    if not program.sourceDir:
+    # the module that declares it, so a program saved elsewhere would lose
+    # its scripts without the copy. Once the program has a home directory,
+    # its scripts are the ones there: those of sourceDir would undo what was
+    # edited since
+    source_dir = program.homeDir or program.sourceDir
+    if not source_dir:
         return
 
-    source_root = Path(program.sourceDir).expanduser()
+    source_root = Path(source_dir).expanduser()
     resolved_output_dir = Path(output_dir).expanduser()
 
     # A sequential process may have an external alias too

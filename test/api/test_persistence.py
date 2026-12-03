@@ -96,7 +96,7 @@ def test_a_topology_file_that_cannot_be_read_deletes_no_module(tmp_path):
     assert (tmp_path / "old.sh").is_file()
 
 
-# --- the scripts of an imported program -----------------------------------------
+# --- the scripts of the external aliases -----------------------------------------
 
 
 def test_the_script_of_an_imported_program_is_copied_beside_its_module(tmp_path):
@@ -144,6 +144,32 @@ def test_a_script_saved_back_into_its_own_directory_is_left_as_it_is(tmp_path):
     persistence.copy_ext_alias_files(_program("prg", [_process("t", "t.sh")], str(tmp_path)), str(tmp_path))
 
     assert (tmp_path / "t.sh").read_text() == "echo t\n"
+
+
+def test_a_save_into_its_home_directory_keeps_the_script_edited_there_since_the_import(tmp_path):
+    source, home = tmp_path / "source", tmp_path / "home"
+    source.mkdir()
+    (source / "t.sh").write_text("echo imported\n")
+    imported = _program("prg", [_process("t", "t.sh")], str(source))
+    saved = persistence.save(str(home), imported)
+    assert (home / "t.sh").read_text() == "echo imported\n"
+
+    (home / "t.sh").write_text("echo edited\n")
+    # As the editor holds the program after its first save
+    persistence.save(str(home), imported.model_copy(update={"homeDir": str(home), "digest": saved.digest}))
+
+    assert (home / "t.sh").read_text() == "echo edited\n"
+
+
+def test_a_loaded_program_saved_into_another_directory_takes_its_scripts_along(tmp_path):
+    home = tmp_path / "home"
+    persistence.save(str(home), _program("prg", [_process("t", "tools/t.sh")]))
+    (home / "tools").mkdir()
+    (home / "tools" / "t.sh").write_text("echo t\n")
+
+    persistence.save(str(tmp_path / "other"), persistence.load_program(str(home)))
+
+    assert (tmp_path / "other" / "tools" / "t.sh").read_text() == "echo t\n"
 
 
 # --- a file that cannot be read ---------------------------------------------------

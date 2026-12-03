@@ -96,9 +96,9 @@ export interface Program {
   outputDir: string;
 
   // Absolute directory of the .sh this program was imported from (empty
-  // for a program that wasn't imported). A process's AdditionalSpecs.
-  // externalAlias, when relative, is resolved against this directory so
-  // the backend can copy that file alongside a later save.
+  // for a program that wasn't imported). A relative
+  // AdditionalSpecs.externalAlias of a process is resolved against this
+  // directory when the first save copies that file into the home directory.
   sourceDir: string;
 
   executionOptions: ExecutionOptions;

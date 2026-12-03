@@ -277,7 +277,10 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   stops at a list joined by `?` in a process with more than one attempt,
   that is, with several comma-separated values in `mem` or `time`), and
   aliases (`alias`, `externalAlias`, `aliasOptMap`), which take the code of
-  the process from another one. The
+  the process from another one. The script of an `externalAlias` with a
+  relative path is a user file of the home directory: change it with
+  `write_program_file`, not `update_process`. No save of the program into that
+  directory overwrites it. The
   target of `alias` needs a process function when the alias is added: a
   Bash process (of the program or of a module of the preamble) always has
   one, but a process in another language, or another alias, has one only

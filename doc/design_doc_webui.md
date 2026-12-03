@@ -1373,8 +1373,9 @@ steps:
    refuses to load a module with a process without code, as a process still
    being written is.
 2. In a temporary directory, it writes the files that the module refers to
-   (the process files and the files of relative external aliases), since the
-   engine resolves them against the directory of the module.
+   (the process files, and the files of relative external aliases, copied from
+   where a save takes them, see "Saving a program"), since the engine resolves
+   them against the directory of the module.
 3. It generates the module there, since the program being edited may not be
    saved, or may differ from what is saved. That module never reaches the home
    directory.
@@ -1548,13 +1549,13 @@ With the processes read, import assembles the program:
   documentation becomes one (see "Generating and importing a sequential
   process").
 - **What the module does not say.** `sourceDir` records the directory of the
-  module, so that a save copies the files of the module's relative external
-  aliases into the home directory (`copy_ext_alias_files`). The home and output
-  directories are left empty, for the user to choose when saving and running.
-  The scheduler is `BUILTIN`, the default of a new program, so that a run gets
-  a `--sched` without the execution options being opened. There are no program
-  options, since a module declares its command line options but holds no values
-  for a run.
+  module, so that the first save copies the files of the module's relative
+  external aliases into the home directory (`copy_ext_alias_files`). The home
+  and output directories are left empty, for the user to choose when saving and
+  running. The scheduler is `BUILTIN`, the default of a new program, so that a
+  run gets a `--sched` without the execution options being opened. There are no
+  program options, since a module declares its command line options but holds no
+  values for a run.
 
 ## What the round trip preserves
 
@@ -1797,7 +1798,7 @@ instead:
 | the copy of the text of an external alias | the script file, which the editor shows and does not write |
 | `homeDir` | the directory the program is loaded from (see "Loading a program") |
 | `outputDir` | the local state (see "The home directory") |
-| `sourceDir` | nowhere: the first save after import copies the scripts of the program from there into the home directory (see "Saving a program"); a program loaded from its home directory has none, so a save of it into another directory does not take its scripts along |
+| `sourceDir` | nowhere: the first save after import copies the scripts of the program from there into the home directory (see "Saving a program"); a program loaded from its home directory has none and needs none, since its scripts are in its home directory |
 | `availableSharedDirs` | nowhere: derived from the modules the preamble loads, and computed again when the editor needs it |
 
 ## Why YAML
@@ -2032,7 +2033,7 @@ What a home directory holds:
 
 | Path | What it is | Who writes it |
 |---|---|---|
-| `program.yaml` and the files it names | the artifact (see "The artifact: the topology file and the process files") | every save, each file only when its text changed; a script file is the user's, which the first save after import and the SDK copy into it |
+| `program.yaml` and the files it names | the artifact (see "The artifact: the topology file and the process files") | every save, each file only when its text changed; a script file is the user's, copied into it by the first save after import, by a save of the program from another home directory, and by the SDK |
 | `<name>.sh` | the generated script, the module that `debasher_exec` runs, from whose name the engine derives the name of the program | every save, and `debasher_build` |
 | any other path without a reserved name | the user files (see "Reserved names and user files") | the user, through the program files panel or any tool |
 | `.debasher/program.lock` | the lock of the home directory | every save |
@@ -2083,21 +2084,23 @@ SDK or `debasher_build`, and takes these steps:
    writes the topology file, and the local state when the output directory
    changed; and removes the program metadata, so that a home directory never
    holds both forms. When they are the same, it writes none of them.
-3. It copies the file of each `ext_alias` given as a relative path from the
-   program's `sourceDir` into the home directory, at the same relative path.
+3. It copies the script of each `ext_alias` given as a relative path into the
+   directory of the save, at the same relative path: from the home directory of
+   the program, or, at the first save after import, when the program has no home
+   directory yet, from its `sourceDir`. A save into the program's own home
+   directory therefore copies no script, and leaves the scripts there as the
+   user edited them.
 4. It reads the digest of the artifact, which the copied scripts are part of,
    to answer with it.
 5. It writes the generated script, on every save.
 
 The copy of the third step is needed because the engine resolves a relative
 `ext_alias` against the directory of the module that declares it: without the
-copy, a program imported and saved elsewhere would lose its aliased scripts. A
-relative path with a `..` in it is not copied: its copy could land outside the
-home directory, over whatever is there. The program saved elsewhere then looks
-for the script at that path from its new home directory, and its run stops with
-an error when no file is there. The copy needs `sourceDir`, which only import
-sets: a program loaded from its home directory and saved into another one does
-not take its scripts along, and the user copies them.
+copy, a program imported, or saved into another directory, would lose its
+aliased scripts. A relative path with a `..` in it is not copied: its copy could
+land outside the home directory, over whatever is there. The program saved
+elsewhere then looks for the script at that path from its new home directory,
+and its run stops with an error when no file is there.
 
 A save is refused:
 
@@ -2222,10 +2225,10 @@ together:
 
 The refusal is a conflict (HTTP 409) whose detail gives the digest on disk. A
 write that changes nothing is never refused, since it overwrites nobody's work,
-and keeps the digest (unless the save copies a script that the artifact lacked,
-see "Saving a program"). A write into another directory is not compared either:
-a save there replaces what the directory holds, as does a save into a directory
-that holds no program yet. The backend tells the two cases apart because the tab
+and keeps the digest. A write into another directory is not compared either: a
+save there replaces what the directory holds, the scripts that the save copies
+included (see "Saving a program"), as does a save into a directory that holds
+no program yet. The backend tells the two cases apart because the tab
 sends the program with the home directory it was loaded from.
 
 The comparison and the writes happen under the lock of the home directory (see
@@ -2285,15 +2288,15 @@ state and the program metadata, the engine's files (`.conda`, `.sched_opts`,
 there, and any file the engine adds later under the same conventions. It is a
 rule rather than a list so that it needs no change when the engine grows.
 
-The program files panel (`routers/program_files.py`) shows and manages the
-user files: it lists the tree, shows a text file (up to a fixed number of
-lines, and not a binary one), edits an existing file (and, for "Add test" and
-the MCP server, creates a new one, see "Adding a test"), creates a directory,
-deletes, renames or moves an entry, and uploads files of any type, which is
-also how the script of an `ext_alias` reaches a program that was not imported.
-The process files are user files: the panel shows and edits them, and so does
-an agent through the MCP server or any editor of the machine, and a change to
-one of them is a change to the program. The panel keeps four guarantees:
+The program files panel (`routers/program_files.py`) shows and manages the user
+files: it lists the tree, shows a text file (up to a fixed number of lines, and
+not a binary one), edits an existing file (and, for "Add test" and the MCP
+server, creates a new one, see "Adding a test"), creates a directory, deletes,
+renames or moves an entry, and uploads files of any type, which is also how the
+script of an `ext_alias` added in the editor reaches the home directory. The
+process files are user files: the panel shows and edits them, and so does an
+agent through the MCP server or any editor of the machine, and a change to one
+of them is a change to the program. The panel keeps four guarantees:
 
 - It never shows, enters or writes a reserved name, at any depth.
 - Every path is resolved inside the home directory, following symbolic links
