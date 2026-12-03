@@ -53,9 +53,32 @@ function argumentTypeOf(program: Program, process: ProgramProcess): ArgumentType
   return option => (receivesPath(program, process, option) ? "string" : option.dataType);
 }
 
+// What a template cannot name a variable after: the reserved words of Python, R
+// and Groovy that a label may hold (none is a problem in Bash or Perl), and the
+// names that the templates themselves use. Not `i`, a common label, which only
+// the Bash template uses, in the loop that reads a fanout family: a process
+// with both needs another label.
+const RESERVED_IDENTIFIERS = new Set([
+  // Python
+  "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except",
+  "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise",
+  "return", "try", "while", "with", "yield", "None", "True", "False",
+  // R
+  "function", "next", "repeat", "NULL", "NA", "NaN", "Inf", "TRUE", "FALSE",
+  // Groovy
+  "boolean", "byte", "case", "catch", "char", "const", "default", "do", "double", "enum", "extends", "final",
+  "float", "goto", "implements", "instanceof", "int", "interface", "long", "native", "new", "null", "package",
+  "private", "protected", "public", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
+  "threadsafe", "throw", "throws", "trait", "transient", "true", "false", "var", "void", "volatile",
+  // The templates
+  "_", "args", "argparse", "getattr", "options", "parser", "range", "str", "sum", "unknown",
+]);
+
+// Takes the label of an option; returns the name of its variable in a
+// template, the same in every language.
 function toIdentifier(label: string): string {
   const stripped = label.replace(/^-+/, "").replace(/[^a-zA-Z0-9]+/g, "_");
-  return stripped === "" || /^[0-9]/.test(stripped) ? `opt_${stripped}` : stripped;
+  return stripped === "" || /^[0-9]/.test(stripped) || RESERVED_IDENTIFIERS.has(stripped) ? `opt_${stripped}` : stripped;
 }
 
 // This process's fanout family options (see isFanoutOption): only
@@ -208,19 +231,21 @@ function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentT
     "parser = argparse.ArgumentParser()",
   ];
 
-  for (const [option] of optionsWithIds) {
+  for (const [option, id] of optionsWithIds) {
     const help = JSON.stringify(option.description ?? "");
+    // argparse is told the name only where its own would be another
+    const dest = pythonDest(option.label) === id ? "" : `dest='${id}', `;
     if (option.dataType === "None") {
       lines.push(
-        `parser.add_argument('${option.label}', action='store_true', help=${help})`
+        `parser.add_argument('${option.label}', ${dest}action='store_true', help=${help})`
       );
     } else if (option.mandatory) {
       lines.push(
-        `parser.add_argument('${option.label}', type=${pythonArgparseType(argumentType(option))}, required=True, help=${help})`
+        `parser.add_argument('${option.label}', ${dest}type=${pythonArgparseType(argumentType(option))}, required=True, help=${help})`
       );
     } else {
       lines.push(
-        `parser.add_argument('${option.label}', type=${pythonArgparseType(argumentType(option))}, default=${pythonDefaultLiteral(argumentType(option))}, help=${help})`
+        `parser.add_argument('${option.label}', ${dest}type=${pythonArgparseType(argumentType(option))}, default=${pythonDefaultLiteral(argumentType(option))}, help=${help})`
       );
     }
   }

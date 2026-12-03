@@ -175,3 +175,25 @@ describe("generateCodeTemplate with an option that receives a path", () => {
     expect(template).toContain('"n=i" => \\$n');
   });
 });
+
+describe("generateCodeTemplate with a label that is not a name of the language", () => {
+
+  const file = (label: string) => createOption(label, label, { dataType: "file" });
+
+  it("gives an option labeled with a reserved word, or with a name of the template, another name", () => {
+    const options = [file("-in"), file("-options"), file("-args"), file("-inf")];
+    expect(templateOf(process("r", options))).toContain('list(opt_in = "", opt_options = "", opt_args = "", inf = "")');
+    expect(templateOf(process("r", options))).toContain("opt_in <- options$opt_in");
+    expect(templateOf(process("groovy", options))).toContain("def opt_options = options.opt_options");
+    expect(templateOf(process("perl", options))).toContain('"in=s" => \\$opt_in');
+    expect(templateOf(process("bash", options))).toContain('local opt_in=$(debasher::read_opt_value_from_func_args "-in" "$@")');
+  });
+
+  it("names the attribute of argparse only where its own name would be another", () => {
+    const template = templateOf(process("python", [file("-a.b"), file("-in"), file("-c-d")]));
+    expect(template).toContain("parser.add_argument('-a.b', dest='a_b', type=str");
+    expect(template).toContain("parser.add_argument('-in', dest='opt_in', type=str");
+    expect(template).toContain("parser.add_argument('-c-d', type=str");
+  });
+
+});

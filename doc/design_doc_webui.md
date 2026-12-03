@@ -4657,7 +4657,9 @@ nothing outside the program model, so that a test builds a code prompt without
 the editor, and the MCP server offers the same one (see "The code prompt from
 the MCP server"). For that reason the templates live in the program model
 (`frontend/src/models/codeTemplates.ts`), and the code editor imports them from
-there.
+there. A template names the variable of an option after its label, the same in
+every language, with `opt_` before a label that is a reserved word of one of
+them or a name that the templates use (`-in` gives `opt_in`).
 
 The function is pure: the same program, process, draft and code request give
 the same code prompt, and the tests compare it with what they expect. The
