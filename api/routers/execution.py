@@ -27,10 +27,9 @@ from ..resident_supervisor_wiring import NO_HOLD_FIFOS_LABEL
 
 router = APIRouter(prefix="/api/execution", tags=["execution"])
 
-# debasher_status's own exit codes (see engine/debasher_lib.sh /
-# engine/debasher_status.sh): 0 once every process has finished, 2 while
-# at least one is still running, 3 otherwise (not all processes finished
-# correctly).
+# What the exit code of debasher_status says: 0 once every process has
+# finished, 2 while there is a run in progress, and anything else that some
+# process did not finish.
 ProgramState = Literal["finished", "in-progress", "unfinished"]
 
 # What "Run tests" reports (see "Running the tests" in doc/design_doc_webui.md)
@@ -43,6 +42,8 @@ _STATE_BY_EXIT_CODE: dict[int, ProgramState] = {
 
 
 def _cap_lines(text: str, max_lines: int = file_inspection.MAX_INSPECT_LINES) -> str:
+    """Takes a text; returns it, cut to its first `max_lines` lines after a
+    warning when it has more."""
     lines = text.splitlines(keepends=True)
     if len(lines) <= max_lines:
         return text
@@ -54,9 +55,10 @@ def _cap_lines(text: str, max_lines: int = file_inspection.MAX_INSPECT_LINES) ->
 
 
 def _cap_tail_lines(text: str) -> str:
-    """As _cap_lines, keeping the last lines instead of the first: the
-    summary of a test report comes at its end."""
+    """Takes a text; returns it, cut to its last lines after a warning when it
+    has more than MAX_INSPECT_LINES."""
     max_lines = file_inspection.MAX_INSPECT_LINES
+    # The summary of a test report comes at its end
     lines = text.splitlines(keepends=True)
     if len(lines) <= max_lines:
         return text
@@ -78,6 +80,8 @@ def _is_resident(program: Program) -> bool:
 
 
 def _command_line_option_types(program: Program) -> dict[str, str]:
+    """Takes a program; returns the data type of each of its command line
+    options, by label."""
     types: dict[str, str] = {}
     for process in program.processes:
         for option in process.options:
@@ -91,16 +95,12 @@ def _command_line_option_types(program: Program) -> dict[str, str]:
 
 
 def _execution_option_flags(program: Program) -> list[str]:
-    """
-    The debasher_exec flags of the execution options. The engine forces the
-    built-in scheduler in oneshot mode on a resident program, and refuses
-    any other scheduler, so a resident program is given only the limits of
-    the built-in scheduler: every other flag is either meant for the Slurm
-    scheduler or for general programs, or would keep some task of a node
-    from running at once.
-    """
+    """Takes a program; returns the flags that debasher_exec gets from its
+    execution options: for a resident program, only `--sched BUILTIN` and the
+    limits of the built-in scheduler."""
     exec_opts = program.executionOptions
 
+    # The engine refuses any other scheduler for a resident program
     if _is_resident(program):
         flags = ["--sched", "BUILTIN"]
     else:
@@ -111,6 +111,8 @@ def _execution_option_flags(program: Program) -> list[str]:
     if exec_opts.builtinSchedMem:
         flags += ["--builtinsched-mem", exec_opts.builtinSchedMem]
 
+    # The rest is meant for the Slurm scheduler or for general programs, or
+    # would keep some task of a node from running at once
     if _is_resident(program):
         return flags
 
@@ -129,12 +131,11 @@ def _execution_option_flags(program: Program) -> list[str]:
 
 
 def _prepare_exec(program: Program) -> tuple[Path, persistence.SavedProgram]:
-    """
-    Find debasher_exec and save `program` to its home directory, as "Save"
-    in the toolbar does (see saving.save_or_refuse), before debasher_exec
-    runs its generated script. debasher_exec is looked for first, so that
-    nothing is written when it is missing, which is a server error.
-    """
+    """Takes a program; saves it into its home directory, as "Save" does, and
+    returns the path of debasher_exec and what the save returned. Raises
+    HTTPException: 500 when debasher_exec is not found, with nothing written,
+    and what saving.save_or_refuse raises."""
+    # Looked for before the save, so that nothing is written without it
     tool = paths.find_bin_tool("debasher_exec")
     if tool is None:
         raise HTTPException(status_code=500, detail="debasher_exec tool not found.")
@@ -144,12 +145,9 @@ def _prepare_exec(program: Program) -> tuple[Path, persistence.SavedProgram]:
 def _debasher_exec_command(
     program: Program, tool: Path, script_path: Path, mode_flag: str | None
 ) -> list[str]:
-    """
-    The debasher_exec command line for the generated script at
-    `script_path`, passing the scheduler, the run output directory, the
-    other execution options, `mode_flag` when given, and the command line
-    options set via "Set program options".
-    """
+    """Takes a program, the path of debasher_exec, that of the generated script
+    and a flag such as `--validate`, or None to run the program; returns the
+    command line, with the execution options and the program options."""
     command = [
         str(tool),
         "--pfile", str(script_path),
@@ -164,15 +162,14 @@ def _debasher_exec_command(
 
 
 def _program_option_args(program: Program) -> list[str]:
-    """The program options as debasher_exec is given them: each label
-    followed by its value, except a flag, which is given alone when its value
-    is not empty. An option whose value is empty, a flag or not, is left out:
-    a field left blank means the option is not given, whereas the engine
-    takes an option given on the command line with the empty string as given
-    with that value."""
+    """Takes a program; returns its program options as debasher_exec is given
+    them: each label followed by its value, or alone for a flag. An option whose
+    value is empty is left out."""
     args: list[str] = []
     option_types = _command_line_option_types(program)
     for label, value in program.programOptions.items():
+        # A field left blank means that the option is not given, whereas the
+        # engine would take an empty string for its value
         if not value:
             continue
         if option_types.get(label) == "None":
@@ -183,11 +180,10 @@ def _program_option_args(program: Program) -> list[str]:
 
 
 def _run_debasher_exec(program: Program, mode_flag: str) -> tuple[str, str]:
-    """
-    Save the program and run debasher_exec with `mode_flag` on it, waiting
-    for its end. Returns what it printed and the digest of the artifact
-    just written.
-    """
+    """Takes a program and a flag such as `--validate`; saves the program, runs
+    debasher_exec with the flag and waits for it. Returns what it printed and
+    the digest of the artifact just written. Raises what _prepare_exec
+    raises."""
     tool, saved = _prepare_exec(program)
     command = _debasher_exec_command(program, tool, saved.script_path, mode_flag)
 
@@ -197,12 +193,10 @@ def _run_debasher_exec(program: Program, mode_flag: str) -> tuple[str, str]:
 
 
 def _run_debasher_dir_tool(program: Program, tool_name: str, outdir: str | None = None) -> tuple[str, int]:
-    """
-    Run a DeBasher bin tool that just takes "-d <outputDir>" (e.g.
-    debasher_status, debasher_stop), on the output directory of the program
-    or on `outdir`, the run directory of a batch run of a launcher node.
-    Returns (combined output, exit code).
-    """
+    """Takes a program and the name of a tool whose only argument is "-d <dir>"
+    (debasher_status); runs it on the output directory of the program, or on
+    `outdir`. Returns what it printed, or that it was not found, and its exit
+    code."""
     tool = paths.find_bin_tool(tool_name)
     if tool is None:
         return f"Error: {tool_name} tool not found.", 1
@@ -217,18 +211,16 @@ def _run_debasher_dir_tool(program: Program, tool_name: str, outdir: str | None 
 def _run_debasher_dir_tool_in_own_session(
     program: Program, tool_name: str, extra_args: list[str] | None = None
 ) -> tuple[str, int]:
-    """
-    Run a DeBasher bin tool that takes "-d <outputDir>" and acts on a run
-    (debasher_stop, debasher_stop_resident, debasher_snapshot_resident,
-    debasher_reset_resident), in a session of its own and with its output in
-    a temporary file, so that the backend going away cannot cut it in the
-    middle. `extra_args` follow "-d <outputDir>". Returns (output, exit
-    code).
-    """
+    """Takes a program and the name of a tool that takes "-d <dir>" and acts on
+    a run (debasher_stop, for example), with `extra_args` to follow; runs it to
+    its end. Returns what it printed, cut to its first lines, or that it was not
+    found, and its exit code."""
     tool = paths.find_bin_tool(tool_name)
     if tool is None:
         return f"Error: {tool_name} tool not found.", 1
 
+    # A session of its own and a file for its output, so that the backend
+    # going away cannot cut the tool in the middle
     output, exit_code = tool_sessions.run_with_temp_output(
         [str(tool), "-d", program.outputDir, *(extra_args or [])], _debasher_env(program)
     )
@@ -236,6 +228,8 @@ def _run_debasher_dir_tool_in_own_session(
 
 
 def _get_program_state(program: Program) -> tuple[ProgramState, str]:
+    """Takes a program; returns the state of the run in its output directory and
+    what debasher_status printed."""
     output, returncode = _run_debasher_dir_tool(program, "debasher_status")
     return _STATE_BY_EXIT_CODE.get(returncode, "unfinished"), output
 
@@ -247,17 +241,11 @@ def _run_debasher_process_tool(
     task_index: int | None = None,
     extra_args: list[str] | None = None,
 ) -> str:
-    """
-    Run a DeBasher bin tool that takes "-d <outputDir> -p <processName>
-    [-t <taskIndex>]" (debasher_get_stdout, debasher_get_sched_out,
-    debasher_get_fifo_mirror). `task_index` selects one task's file for
-    an array/generator/manual process that ran as more than one task
-    (see get_process_tasks); omit it for a "standard" one-file process.
-    `extra_args` appends any further flags a specific tool needs (e.g.
-    debasher_get_fifo_mirror's "-f <fifoName>") after "-t". Returns the
-    combined output, including the tool's own "file could not be
-    found" error, e.g. for a process that hasn't produced one yet, capped at _MAX_INSPECT_LINES lines.
-    """
+    """Takes a program, the name of a tool that takes "-d <dir> -p <process> [-t
+    <task>]" and a process name, with `task_index` for one task of a process
+    that ran as several, and `extra_args` to follow; runs it. Returns what it
+    printed, its error included when there is no file to show, cut to its first
+    lines."""
     tool = paths.find_bin_tool(tool_name)
     if tool is None:
         return f"Error: {tool_name} tool not found."
@@ -273,27 +261,23 @@ def _run_debasher_process_tool(
     return _cap_lines(result.stdout + result.stderr)
 
 
-# Matches "<processName>_<idx>.stdout" / "<processName>_<idx>.sched_out" /
-# "<processName>_<idx>.opts" (see engine/debasher_lib_processes.sh's
-# _get_process_stdout_filename/_get_process_schedout_filename/
-# _get_process_opts_filename), the per-task files an array/generator/
-# manual process produces when it runs as more than one task, as
-# opposed to a "standard" process's single
-# "<processName>.stdout"/"<processName>.sched_out"/"<processName>.opts".
 def _task_indices_for_process(outdir: str, process_name: str) -> list[int]:
+    """Takes an output directory and a process name; returns, sorted, the
+    indices of the tasks of the process that left some file, or an empty list
+    for a process that ran as a single task or has not run."""
     exec_dir = Path(outdir).expanduser() / "__exec__" / process_name
 
     if not exec_dir.is_dir():
         return []
 
+    # The names that the engine gives to the files of a process that runs as
+    # several tasks are <process>_<idx>.stdout, .sched_out and .opts; one that
+    # runs as a single task has no index in them
     prefix = f"{process_name}_"
     indices: set[int] = set()
 
-    # A directory listing stays cheap even for the many thousands of
-    # files a large task array can leave behind, unlike shelling out
-    # to a DeBasher tool per task, which is what makes listing them
-    # this way (rather than, say, probing task indices one by one)
-    # the right approach at that scale.
+    # One listing stays cheap for the thousands of files of a large array,
+    # where a tool run for each task would not
     for entry in exec_dir.iterdir():
         name = entry.name
         if not name.startswith(prefix):
@@ -310,14 +294,14 @@ def _task_indices_for_process(outdir: str, process_name: str) -> list[int]:
     return sorted(indices)
 
 
-# Matches debasher_status's per-process lines (see
-# engine/debasher_status.sh's process_status_for_pfile): "PROCESS: <name>
-# ; STATUS: <status>", optionally followed by "; SCHED_IDS: ..." (not
-# requested here, but tolerated).
+# The line that debasher_status prints for each process, "PROCESS: <name> ;
+# STATUS: <status>", whatever follows.
 _PROCESS_STATUS_LINE_RE = re.compile(r"^PROCESS:\s*(\S+)\s*;\s*STATUS:\s*(\S+)")
 
 
 def _parse_process_statuses(output: str) -> dict[str, str]:
+    """Takes what debasher_status printed; returns the status of each process,
+    by name."""
     statuses: dict[str, str] = {}
     for line in output.splitlines():
         match = _PROCESS_STATUS_LINE_RE.match(line.strip())
@@ -332,22 +316,17 @@ class ListSchedulersResponse(BaseModel):
 
 @router.get("/schedulers", response_model=ListSchedulersResponse)
 def list_schedulers() -> ListSchedulersResponse:
-    """
-    List the schedulers a program can be executed with.
-
-    Stub: always returns the two schedulers DeBasher supports.
-
-    TODO: replace with real logic, e.g. checking which scheduler
-    binaries (sbatch, ...) are actually available on the host.
-    """
+    """Returns the schedulers that a program can be run with: always the two
+    that DeBasher supports."""
+    # TODO: look at which schedulers the host has (sbatch, ...)
     return ListSchedulersResponse(schedulers=["SLURM", "BUILTIN"])
 
 
 class RunProgramResponse(BaseModel):
     started: bool
-    # Only for a launch that /run waits for, that of a resident program or of
-    # a program run by Slurm: the exit code of debasher_exec and what it
-    # printed, capped at MAX_INSPECT_LINES lines.
+    # The exit code of debasher_exec and what it printed, cut to its first
+    # lines, when /run waited for it: a resident program, one run by Slurm, or
+    # a validation that failed.
     exitCode: int | None = None
     output: str | None = None
     # The digest of the artifact that the launch wrote, when it got as far
@@ -361,15 +340,17 @@ _SNAPSHOT_LOG_NAME = ".debasher_webui_snapshots.log"
 
 
 def _run_log_path(program: Program) -> Path:
+    """Takes a program; returns the path of its run log, whose directory is
+    created when missing."""
     log_path = Path(program.outputDir).expanduser() / _RUN_LOG_NAME
     log_path.parent.mkdir(parents=True, exist_ok=True)
     return log_path
 
 
 def _snapshot_period(program: Program) -> str | None:
-    """The period of the periodic snapshots of a resident program, or None
-    for none; a period that is not a positive number of seconds is refused
-    before anything is launched."""
+    """Takes a program; returns the period of its periodic snapshots, or None
+    for none. Raises HTTPException 400 for one that is not a positive number of
+    seconds."""
     period = program.executionOptions.snapshotEverySecs.strip()
     if not period:
         return None
@@ -382,12 +363,12 @@ def _snapshot_period(program: Program) -> str | None:
 
 
 def _start_periodic_snapshots(program: Program, period: str) -> None:
-    """
-    Start debasher_snapshot_resident --every <period> on the output
-    directory, detached, in a session of its own and with its output in the
-    snapshot log. The tool ends by itself once no node of the program runs,
-    whatever stopped the program, so nothing has to stop it.
-    """
+    """Takes a program and a period in seconds; starts, detached,
+    debasher_snapshot_resident --every on its output directory, with its output
+    in the snapshot log. Returns nothing; raises HTTPException 500 when the tool
+    is not found."""
+    # Nothing has to stop the tool: it ends by itself once no node of the
+    # program runs, whatever stopped the program
     tool = paths.find_bin_tool("debasher_snapshot_resident")
     if tool is None:
         raise HTTPException(status_code=500, detail="debasher_snapshot_resident tool not found.")
@@ -400,14 +381,12 @@ def _start_periodic_snapshots(program: Program, period: str) -> None:
 
 
 def _launch_and_wait(command: list[str], program: Program) -> RunProgramResponse:
-    """
-    Run debasher_exec to its end, which comes as soon as every process is
-    launched (a resident program) or submitted (Slurm), so that a launch that
-    the engine refuses is reported at once. It runs in a session of its own
-    and writes into the run log, which is read once it ends: a pipe would be
-    inherited by the processes it launches, and waiting for its end would
-    mean waiting for theirs.
-    """
+    """Takes a command of debasher_exec and its program; runs the command to its
+    end, in a session of its own. Returns whether it ended with 0, its exit code
+    and what it printed, cut to its first lines."""
+    # A file, read once debasher_exec ends: a pipe would be inherited by the
+    # processes it launches, and waiting for its end would mean waiting for
+    # theirs
     log_path = _run_log_path(program)
     exit_code = tool_sessions.run_in_own_session(command, _debasher_env(program), log_path)
     output = _cap_lines(log_path.read_text(errors="replace"))
@@ -415,11 +394,11 @@ def _launch_and_wait(command: list[str], program: Program) -> RunProgramResponse
 
 
 def _launch_resident_program(command: list[str], program: Program) -> RunProgramResponse:
-    """
-    Launch a resident program, waiting for debasher_exec. Once it has ended
-    with 0, the launch record is written, and the periodic snapshots start,
-    when the program has a period for them.
-    """
+    """Takes the command that launches a resident program, and the program; runs
+    it to its end and, when it ends with 0, writes the launch record and starts
+    the periodic snapshots. Returns what _launch_and_wait returns. Raises
+    HTTPException 400, before launching, for a wrong snapshot period."""
+    # A wrong period is refused before anything is launched
     period = _snapshot_period(program)
 
     response = _launch_and_wait(command, program)
@@ -451,6 +430,10 @@ class LaunchCheckResponse(BaseModel):
 
 
 def _launch_check(program: Program) -> LaunchCheckResponse:
+    """Takes a resident program; returns whether its output directory holds
+    program state and a launch record, and whether launching has to ask
+    first."""
+    # Without a record, the state comes from a run launched outside the web UI
     has_state = program_state.has_program_state(program.outputDir)
     record = launch_record.read(program.outputDir)
     needs_confirmation = has_state and (
@@ -466,12 +449,8 @@ def _launch_check(program: Program) -> LaunchCheckResponse:
 
 @router.post("/launch-check", response_model=LaunchCheckResponse)
 def launch_check(program: Program) -> LaunchCheckResponse:
-    """
-    Whether "Run program" on a resident program has to ask before launching:
-    the output directory holds program state, and the program differs from
-    the launch record (its descriptions left out), or there is no record, as
-    when the state comes from a run launched outside the web UI.
-    """
+    """Takes a resident program; returns whether "Run program" has to ask before
+    it launches (see _launch_check)."""
     return _launch_check(program)
 
 
@@ -482,25 +461,18 @@ LAUNCH_RECORD_CONFLICT = "launch-record"
 
 @router.post("/run", response_model=RunProgramResponse)
 def run_program(program: Program, resumeChangedProgram: bool = False) -> RunProgramResponse:
-    """
-    Launch a program run, with debasher_exec in a session of its own. A
-    general program run by the built-in scheduler is validated with
-    debasher_exec --validate, which this waits for, and then started in the
-    background, and this returns immediately: the process statuses tell
-    when it's done. With Slurm, and for a resident program, launched with
-    debasher_exec in oneshot mode, this returns once debasher_exec has
-    ended, with its exit code and output.
-
-    A resident program whose output directory holds program state, and that
-    differs from the launch record or has none, is refused with a conflict
-    whose detail has the code "launch-record", unless `resumeChangedProgram`
-    says that the user chose to resume with the changed program. The
-    frontend asks before sending the request; this checks again, since
-    another tab may have launched the program in between.
-    """
-    # Launching saves the program first (see _prepare_exec).
+    """Takes a program; saves it and launches a run of it. Returns whether the
+    run started, the digest of the save and, for a launch that this waits for,
+    the exit code and the output of debasher_exec (see _launch). Raises
+    HTTPException 409 while a run or a validation is in progress, 409 with the
+    code "launch-record" for a resident program that would resume the program
+    state of another one, unless `resumeChangedProgram`, and what _prepare_exec
+    raises."""
+    # Launching saves the program first (see _prepare_exec)
     run_guard.refuse_while_running(program, "run the program", program.homeDir)
 
+    # The frontend has asked already, but another tab may have launched the
+    # program in between
     if _is_resident(program) and not resumeChangedProgram:
         check = _launch_check(program)
         if check.needsConfirmation:
@@ -515,12 +487,11 @@ def run_program(program: Program, resumeChangedProgram: bool = False) -> RunProg
 
 
 def _launch(program: Program, tool: Path, script_path: Path) -> RunProgramResponse:
-    """
-    Launch the program saved as `script_path` with `tool`: a resident
-    program, or one run by Slurm, is waited for; a general program run by
-    the built-in scheduler is validated first and then started detached.
-    The response has no digest yet: run_program adds it.
-    """
+    """Takes a program just saved, the path of debasher_exec and that of the
+    generated script; launches the run. Returns at once for the built-in
+    scheduler, after a validation that passed; otherwise, and for a validation
+    that failed, returns the exit code and the output of debasher_exec. The
+    digest is left for run_program to add."""
     # No --wait: with the built-in scheduler it changes nothing, and with
     # Slurm it would keep debasher_exec alive for the whole run, only to wait.
     command = _debasher_exec_command(program, tool, script_path, None)
@@ -531,11 +502,10 @@ def _launch(program: Program, tool: Path, script_path: Path) -> RunProgramRespon
     if program.executionOptions.scheduler != "BUILTIN":
         return _launch_and_wait(command, program)
 
-    # With the built-in scheduler, debasher_exec is the scheduler of the run
-    # and lives as long as it, so it cannot be waited for. The program is
-    # validated first, within the request, so that a program that the engine
-    # refuses is reported at once rather than leaving the output directory as
-    # it was, which the run phase would take for the end of a run.
+    # With the built-in scheduler, debasher_exec lives as long as the run, so
+    # it cannot be waited for. The validation reports at once a program that
+    # the engine refuses, which would leave the output directory as it was,
+    # and the run phase would take that for the end of a run
     validation = _debasher_exec_command(program, tool, script_path, "--validate")
     response = _launch_and_wait(validation, program)
     if response.exitCode != 0:
@@ -556,12 +526,9 @@ class ValidateProgramResponse(BaseModel):
 
 @router.post("/validate", response_model=ValidateProgramResponse)
 def validate_program(program: Program) -> ValidateProgramResponse:
-    """
-    Validate a program (debasher_exec --validate): everything but launching
-    its processes, and, with the built-in scheduler, the resources of each
-    process against its limits. Refused while there is a run in progress,
-    since it saves the program first.
-    """
+    """Takes a program; saves it and runs debasher_exec --validate. Returns what
+    it printed and the digest of the save. Raises HTTPException 409 while a run
+    or a validation is in progress, and what _prepare_exec raises."""
     run_guard.refuse_while_running(program, "validate the program", program.homeDir)
     output, digest = _run_debasher_exec(program, "--validate")
     return ValidateProgramResponse(output=output, digest=digest)
@@ -585,14 +552,12 @@ class RunTestsResponse(BaseModel):
 
 @router.post("/run-tests", response_model=RunTestsResponse)
 def run_tests(program: Program) -> RunTestsResponse:
-    """
-    Run the business tests of a program (debasher_test on its home
-    directory) and wait for them, within RUN_TESTS_TIMEOUT_SECS. Saves the
-    program first, so that the tests run it as it is in the editor, and is
-    therefore refused while there is a run in progress, as a save is. A
-    program run with conda or docker support has its environments and
-    images prepared before the tests, as a run would.
-    """
+    """Takes a program; saves it and runs its business tests with debasher_test.
+    Returns their outcome, the last lines of what they printed and the digest of
+    the save. Raises HTTPException 409 while a run or a validation is in
+    progress, 500 when debasher_test is not found, and what
+    saving.save_or_refuse raises."""
+    # The tests run the program as it is in the editor, so it is saved first
     run_guard.refuse_while_running(program, "run the tests", program.homeDir)
     tool = paths.find_bin_tool("debasher_test")
     if tool is None:
@@ -613,8 +578,9 @@ def run_tests(program: Program) -> RunTestsResponse:
 
 
 def _environment_flags(program: Program) -> list[str]:
-    """The options with which debasher_test prepares, before the tests, the
-    conda environments and docker images that a run of the program would."""
+    """Takes a program; returns the options with which debasher_test prepares,
+    before the tests, the conda environments and docker images that a run of the
+    program would."""
     flags = []
     if program.executionOptions.condaSupport:
         flags.append("--conda-support")
@@ -630,9 +596,8 @@ class ProgramStatusResponse(BaseModel):
 
 @router.post("/status", response_model=ProgramStatusResponse)
 def get_program_status(program: Program) -> ProgramStatusResponse:
-    """
-    Get a program's status (debasher_status -d <outputDir>).
-    """
+    """Takes a program; returns the state of the run in its output directory and
+    what debasher_status printed."""
     state, output = _get_program_state(program)
     return ProgramStatusResponse(output=output, state=state)
 
@@ -666,15 +631,13 @@ class ProcessStatusesResponse(BaseModel):
 
 
 def _node_notices(program: Program) -> list[NodeNotice]:
-    """
-    The notices of every node of a resident program, from
-    debasher_inspect_resident -d <outputDir> notices, one call for the whole
-    program. A failure of the tool leaves the canvas without notices, and the
-    statuses as they are, so it gives none.
-    """
+    """Takes a resident program; returns the notices of its nodes, none when
+    debasher_inspect_resident is not found or fails."""
+    # A failure leaves the canvas without notices, and the statuses as they are
     tool = paths.find_bin_tool("debasher_inspect_resident")
     if tool is None:
         return []
+    # One call for every node
     result = subprocess.run(
         [str(tool), "-d", program.outputDir, "notices"],
         env=_debasher_env(program),
@@ -691,15 +654,12 @@ def _node_notices(program: Program) -> list[NodeNotice]:
 
 @router.post("/process-statuses", response_model=ProcessStatusesResponse)
 def get_process_statuses(program: Program) -> ProcessStatusesResponse:
-    """
-    Get each process's individual status (debasher_status -d
-    <outputDir>, parsed per-process), used to color nodes in the canvas.
-
-    Returns an empty map whenever debasher_status has nothing to report
-    (e.g. the output directory hasn't been initialized by a run yet, or
-    the tool isn't found) rather than raising, so the frontend can poll
-    this unconditionally and simply show no color in that case.
-    """
+    """Takes a program; returns the status of each process, whether there is a
+    run in progress, what debasher_status printed and, for a resident program,
+    whether there is program state and the notices of its nodes. Without a run
+    to report there are no statuses, and nothing is raised."""
+    # A tool that fails prints no line of a process, which the frontend, that
+    # asks all the time, shows as no color
     output, exit_code = _run_debasher_dir_tool(program, "debasher_status")
     statuses = _parse_process_statuses(output)
     resident = _is_resident(program)
@@ -719,20 +679,15 @@ class ProcessTasksRequest(BaseModel):
 
 
 class ProcessTasksResponse(BaseModel):
-    # Empty for a "standard" one-task process; the list of task
-    # indices found (not necessarily contiguous, a task still
-    # running, or that never produced output, leaves a gap) otherwise.
+    # Empty for a process that ran as a single task; not contiguous when some
+    # task has left no file yet.
     taskIndices: list[int]
 
 
 @router.post("/process-tasks", response_model=ProcessTasksResponse)
 def get_process_tasks(request: ProcessTasksRequest) -> ProcessTasksResponse:
-    """
-    List the task indices that have a stdout or scheduler-output file
-    for `processName`, for the "Inspect execution" menu's task picker
-    (skipped when this comes back empty, a "standard" process's
-    single file needs no index).
-    """
+    """Takes a program and a process name; returns the indices of the tasks that
+    left some file (see _task_indices_for_process)."""
     return ProcessTasksResponse(
         taskIndices=_task_indices_for_process(request.program.outputDir, request.processName)
     )
@@ -741,9 +696,8 @@ def get_process_tasks(request: ProcessTasksRequest) -> ProcessTasksResponse:
 class ProcessOutputRequest(BaseModel):
     program: Program
     processName: str
-    # Selects one task's file for an array/generator/manual process
-    # that ran as more than one task (see /process-tasks); omit for a
-    # "standard" one-file process.
+    # One task of a process that ran as several (see /process-tasks); omit for
+    # a process that ran as a single task.
     taskIndex: int | None = None
 
 
@@ -753,11 +707,9 @@ class ProcessOutputResponse(BaseModel):
 
 @router.post("/process-stdout", response_model=ProcessOutputResponse)
 def get_process_stdout(request: ProcessOutputRequest) -> ProcessOutputResponse:
-    """
-    Get a process's captured stdout (debasher_get_stdout -d <outputDir>
-    -p <processName> [-t <taskIndex>]), for the canvas's right-click
-    "Inspect execution" menu.
-    """
+    """Takes a program, a process name and, for a process that ran as several
+    tasks, a task index; returns what the process wrote into its standard
+    output, or that there is no such file."""
     output = _run_debasher_process_tool(
         request.program, "debasher_get_stdout", request.processName, request.taskIndex
     )
@@ -766,11 +718,9 @@ def get_process_stdout(request: ProcessOutputRequest) -> ProcessOutputResponse:
 
 @router.post("/process-sched-out", response_model=ProcessOutputResponse)
 def get_process_sched_out(request: ProcessOutputRequest) -> ProcessOutputResponse:
-    """
-    Get a process's scheduler output (debasher_get_sched_out -d
-    <outputDir> -p <processName> [-t <taskIndex>]), for the canvas's
-    right-click "Inspect execution" menu.
-    """
+    """Takes a program, a process name and, for a process that ran as several
+    tasks, a task index; returns the log of the task, or that there is no such
+    file."""
     output = _run_debasher_process_tool(
         request.program, "debasher_get_sched_out", request.processName, request.taskIndex
     )
@@ -780,19 +730,16 @@ def get_process_sched_out(request: ProcessOutputRequest) -> ProcessOutputRespons
 class FifoMirrorRequest(BaseModel):
     program: Program
     processName: str
-    # The fifo's name as given to debasher::define_fifo_opt (a mirrored option's
-    # own `value`, per ProgramOption.mirror), not the option's label.
+    # The name given to debasher::define_fifo_opt, the `value` of the option and
+    # not its label.
     fifoName: str
     taskIndex: int | None = None
 
 
 @router.post("/fifo-mirror", response_model=ProcessOutputResponse)
 def get_fifo_mirror(request: FifoMirrorRequest) -> ProcessOutputResponse:
-    """
-    Get a mirrored output fifo's captured content (debasher_get_fifo_mirror
-    -d <outputDir> -p <processName> -f <fifoName> [-t <taskIndex>]), for
-    the canvas's right-click "Watch FIFO" action.
-    """
+    """Takes a program, a process name and the name of one of its mirrored
+    FIFOs; returns the mirror log, or that there is no such file."""
     output = _run_debasher_process_tool(
         request.program,
         "debasher_get_fifo_mirror",
@@ -803,30 +750,24 @@ def get_fifo_mirror(request: FifoMirrorRequest) -> ProcessOutputResponse:
     return ProcessOutputResponse(output=output)
 
 
-# Bounded so a stuck write (no reader ever connects) or an empty read
-# (nothing produced yet) can't hang a request forever, the frontend's
-# "Talk to FIFOs" action just calls /fifo-read again on a timeout, so a
-# short-ish bound here just controls the retry cadence, not correctness.
+# Opening a FIFO blocks until its other end is open, so each attempt is
+# bounded, or a request could hang for ever. The frontend reads again after a
+# read that timed out, so this bound sets only how often it asks.
 _FIFO_WRITE_TIMEOUT_SECS = 8
 _FIFO_READ_TIMEOUT_SECS = 8
 
 
 def _resolve_fifo_path(program: Program, process_name: str, fifo_name: str) -> Path:
-    """
-    A fifo's real path is a fixed convention (see engine/debasher_lib_
-    opts.sh's debasher::_get_absolute_fifoname), no ".opts"/resolved-
-    value lookup needed, the same way _task_indices_for_process (above)
-    reads the "__exec__" convention directly instead of shelling out to
-    a tool.
-    """
+    """Takes a program, a process name and the name of one of its FIFOs; returns
+    the path of the FIFO in the output directory."""
+    # The convention of the engine (debasher::_get_absolute_fifoname)
     return Path(program.outputDir).expanduser() / "__fifos__" / process_name / fifo_name
 
 
 class FifoIORequest(BaseModel):
     program: Program
     processName: str
-    # The fifo's name as given to debasher::define_fifo_opt, not the option's
-    # label.
+    # The name given to debasher::define_fifo_opt, not the label of the option.
     fifoName: str
 
 
@@ -841,12 +782,9 @@ class FifoWriteResponse(BaseModel):
 
 @router.post("/fifo-write", response_model=FifoWriteResponse)
 def write_fifo(request: FifoWriteRequest) -> FifoWriteResponse:
-    """
-    Write one line to an (unconnected) input fifo, for the "Talk to
-    FIFOs" action. Opening a fifo for writing blocks until a reader
-    connects, so this is bounded by _FIFO_WRITE_TIMEOUT_SECS, a
-    timeout here means no process is currently reading that fifo.
-    """
+    """Takes a program, a process name, the name of a FIFO and a text; writes
+    the text, as one line, into the FIFO. Returns whether it did and, if not,
+    the error: no such FIFO, or no reader within _FIFO_WRITE_TIMEOUT_SECS."""
     path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
     if not path.exists():
         return FifoWriteResponse(
@@ -854,6 +792,7 @@ def write_fifo(request: FifoWriteRequest) -> FifoWriteResponse:
             error=f"Fifo not found: {path} (has the owning process started yet?)",
         )
 
+    # A timeout means that no process is reading the FIFO
     try:
         result = subprocess.run(
             ["bash", "-c", 'printf "%s\n" "$1" > "$2"', "_", request.text, str(path)],
@@ -874,20 +813,16 @@ def write_fifo(request: FifoWriteRequest) -> FifoWriteResponse:
 
 class FifoReadResponse(BaseModel):
     line: str | None = None
-    # A timeout here is the expected, common case (nothing produced yet
-    # by the owning process), the frontend just calls again, not an
-    # error.
+    # Nothing written yet, which is no error: the frontend reads again.
     timedOut: bool = False
     error: str | None = None
 
 
 @router.post("/fifo-read", response_model=FifoReadResponse)
 def read_fifo(request: FifoIORequest) -> FifoReadResponse:
-    """
-    Read one line from an (unconnected) output fifo, for the "Talk to
-    FIFOs" action. Bounded by _FIFO_READ_TIMEOUT_SECS; the frontend
-    calls this repeatedly until it gets a line or a real error.
-    """
+    """Takes a program, a process name and the name of a FIFO; reads one line
+    from the FIFO. Returns the line, that none came within
+    _FIFO_READ_TIMEOUT_SECS, or the error."""
     path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
     if not path.exists():
         return FifoReadResponse(
@@ -934,12 +869,11 @@ class ResidentFifoReadResponse(BaseModel):
 
 @router.post("/resident-fifo-write", response_model=FifoWriteResponse)
 def write_resident_fifo(request: ResidentFifoWriteRequest) -> FifoWriteResponse:
-    """
-    Write one message into an external input of a resident program, for
-    "Talk to FIFOs": the payload the user gave, wrapped in a DATA envelope
-    and written as one line, whole or not at all. The write ends once the
-    line is in the pipe, not once the node has logged it.
-    """
+    """Takes a resident program, a process name, the name of a FIFO, a payload
+    and how it is written ("json" or "text"); writes the payload into the FIFO
+    as a DATA envelope on one line, whole or not at all. Returns whether it did
+    and, if not, the error. Done once the line is in the pipe, not once the node
+    has logged it."""
     path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
     try:
         resident_fifos.write_line(path, resident_fifos.data_line(resident_fifos.payload_of(request.text, request.mode)))
@@ -950,11 +884,10 @@ def write_resident_fifo(request: ResidentFifoWriteRequest) -> FifoWriteResponse:
 
 @router.post("/resident-fifo-read", response_model=ResidentFifoReadResponse)
 def read_resident_fifo(request: FifoIORequest) -> ResidentFifoReadResponse:
-    """
-    Read the next envelope from a business output with no reader of a
-    resident program, for "Talk to FIFOs", skipping blank lines and HELLO.
-    It takes the message from the channel.
-    """
+    """Takes a resident program, a process name and the name of a FIFO; takes
+    the next envelope from the FIFO, skipping blank lines and HELLO. Returns the
+    envelope, the line as it was when it is not one, that none came in time, or
+    the error."""
     path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
     try:
         found = resident_fifos.read_envelope(path)
@@ -967,12 +900,11 @@ def read_resident_fifo(request: FifoIORequest) -> ResidentFifoReadResponse:
     return ResidentFifoReadResponse(envelope=ResidentEnvelope(type=found.type, seq=found.seq, payload=found.payload))
 
 
-# There's no "debasher_get_opts" bin tool (unlike stdout/sched-out), the
-# ".opts" file (see engine/debasher_lib_processes.sh's
-# _get_process_opts_filename and debasher_lib_args.sh's
-# _print_opts_as_qstrings) is read directly, the same way
-# _task_indices_for_process already reads __exec__ directly.
 def _get_process_opts_path(outdir: str, process_name: str, task_index: int | None) -> Path:
+    """Takes an output directory, a process name and a task index, or None for a
+    process that ran as a single task; returns the path of its ".opts" file."""
+    # No tool of the engine prints this file, whose name is the one that
+    # debasher::_get_process_opts_filename gives
     exec_dir = Path(outdir).expanduser() / "__exec__" / process_name
     if task_index is None:
         return exec_dir / f"{process_name}.opts"
@@ -981,11 +913,9 @@ def _get_process_opts_path(outdir: str, process_name: str, task_index: int | Non
 
 @router.post("/process-opts", response_model=ProcessOutputResponse)
 def get_process_opts(request: ProcessOutputRequest) -> ProcessOutputResponse:
-    """
-    Get a process's resolved command-line options, one `printf '%q'`
-    escaped option/value per line, from its ".opts" file, for the
-    canvas's right-click "Inspect execution" menu's "See options", capped at _MAX_INSPECT_LINES lines.
-    """
+    """Takes a program, a process name and, for a process that ran as several
+    tasks, a task index; returns the text of its ".opts" file, cut to its first
+    lines, or that there is no such file."""
     opts_path = _get_process_opts_path(
         request.program.outputDir, request.processName, request.taskIndex
     )
@@ -997,11 +927,10 @@ def get_process_opts(request: ProcessOutputRequest) -> ProcessOutputResponse:
     return ProcessOutputResponse(output=output)
 
 
-# Each ".opts" line is one option, `printf '%q'`-escaped and (when it
-# has a value) shell-word-split from its value, e.g. `-i input\ file`
-# or `--flag`. shlex.split undoes that quoting, giving back the actual
-# flag/value strings the process ran with.
 def _parse_opts_file(opts_path: Path) -> dict[str, str]:
+    """Takes the path of an ".opts" file; returns the value of each option, by
+    label, empty for a flag. No options for a missing file; a line that cannot
+    be split is left out."""
     if not opts_path.is_file():
         return {}
 
@@ -1009,6 +938,8 @@ def _parse_opts_file(opts_path: Path) -> dict[str, str]:
     for line in opts_path.read_text().splitlines():
         if not line.strip():
             continue
+        # An option on each line, its label and its value escaped with
+        # printf '%q', as in `-i input\ file` or `--flag`
         try:
             tokens = shlex.split(line)
         except ValueError:
@@ -1020,21 +951,15 @@ def _parse_opts_file(opts_path: Path) -> dict[str, str]:
 
 
 class ProcessResolvedOptionsResponse(BaseModel):
-    # {option label: resolved value} from the process's own ".opts"
-    # file, empty when the program hasn't produced one yet (e.g. it
-    # hasn't been run).
+    # The value of each option by label, empty when the process has not run.
     values: dict[str, str]
 
 
 @router.post("/process-resolved-options", response_model=ProcessResolvedOptionsResponse)
 def get_process_resolved_options(request: ProcessOutputRequest) -> ProcessResolvedOptionsResponse:
-    """
-    Parse a process's ".opts" file into a {label: value} map, for the
-    canvas's right-click "Inspect execution" menu's "Show inputs and
-    outputs", this is how a fifo/shared-dir/value-descriptor option's
-    actual resolved value (rather than the program model's own
-    possibly-unresolved `value` field) gets shown.
-    """
+    """Takes a program, a process name and, for a process that ran as several
+    tasks, a task index; returns the value that the process was given for each
+    option, by label, none when it has not run."""
     opts_path = _get_process_opts_path(
         request.program.outputDir, request.processName, request.taskIndex
     )
@@ -1061,6 +986,9 @@ class InspectNodeResponse(BaseModel):
 
 
 def _inspect_node_command_args(request: InspectNodeRequest) -> list[str]:
+    """Takes a request to inspect a node; returns the command of
+    debasher_inspect_resident and its arguments. Raises HTTPException 422 for
+    "checkpoint" without an epoch."""
     if request.command == "checkpoint":
         if request.epoch is None:
             raise HTTPException(status_code=422, detail="The checkpoint command needs an epoch.")
@@ -1077,15 +1005,11 @@ def _inspect_node_command_args(request: InspectNodeRequest) -> list[str]:
 
 @router.post("/inspect-node", response_model=InspectNodeResponse)
 def inspect_node(request: InspectNodeRequest) -> InspectNodeResponse:
-    """
-    What a node of a resident program keeps in its execdir, for "Show node
-    state", and the batch runs of a launcher node, for "Show batch runs":
-    debasher_inspect_resident reads them and prints them as JSON, and the
-    backend reads none of those files itself. An error of the tool (a
-    node that keeps no node state, a checkpoint that the node no longer
-    retains) comes back as `error`, without the lines with which the engine
-    reports loading the module.
-    """
+    """Takes a resident program, a process name, a task index for a process of
+    several nodes, and what to read of the node; returns what
+    debasher_inspect_resident printed, parsed, or the error. Raises what
+    _inspect_node_command_args raises."""
+    # The tool reads the files of the node, and the backend none of them
     tool = paths.find_bin_tool("debasher_inspect_resident")
     if tool is None:
         return InspectNodeResponse(error="Error: debasher_inspect_resident tool not found.")
@@ -1097,6 +1021,7 @@ def inspect_node(request: InspectNodeRequest) -> InspectNodeResponse:
 
     result = subprocess.run(command, env=_debasher_env(request.program), capture_output=True, text=True)
 
+    # The error of the tool, without what the engine says of loading the module
     if result.returncode != 0:
         messages = [line for line in result.stderr.splitlines() if not line.startswith("Loading module ")]
         error = "\n".join(messages).strip() or f"debasher_inspect_resident ended with exit code {result.returncode}."
@@ -1117,11 +1042,8 @@ class BatchRunStatusRequest(BaseModel):
 
 @router.post("/batch-run-status", response_model=ProcessOutputResponse)
 def get_batch_run_status(request: BatchRunStatusRequest) -> ProcessOutputResponse:
-    """
-    What debasher_status says of the run directory of a batch run that is a
-    whole general program, for a row of "Show batch runs". It only reads, as
-    /inspect-path does, anywhere the server's user can read.
-    """
+    """Takes a program and the run directory of a batch run that is a whole
+    general program; returns what debasher_status prints of that directory."""
     output, _ = _run_debasher_dir_tool(request.program, "debasher_status", outdir=request.runDir)
     return ProcessOutputResponse(output=_cap_lines(output))
 
@@ -1140,13 +1062,9 @@ class InspectPathResponse(BaseModel):
 
 @router.post("/inspect-path", response_model=InspectPathResponse)
 def inspect_path(request: InspectPathRequest) -> InspectPathResponse:
-    """
-    Inspect a resolved option's value as a filesystem path, for the
-    "Show inputs and outputs" modal's per-option "View" button: a file's
-    content (kind="binary" and no content when it doesn't look like
-    text; truncated with a leading warning past _MAX_INSPECT_LINES
-    lines), or a directory's listing (likewise truncated).
-    """
+    """Takes a path; returns the kind of what is there and, for a text file, its
+    content, or, for a directory, its entries, either cut to the first
+    MAX_INSPECT_LINES after a warning."""
     resolved = Path(request.path).expanduser()
 
     if resolved.is_dir():
@@ -1185,11 +1103,10 @@ class CheckProgramOptionsResponse(BaseModel):
 
 @router.post("/check-program-options", response_model=CheckProgramOptionsResponse)
 def check_program_options(program: Program) -> CheckProgramOptionsResponse:
-    """
-    Check a program's command line options (debasher_exec --check-proc-opts).
-    Refused while there is a run in progress, since it saves the program
-    first.
-    """
+    """Takes a program; saves it and runs debasher_exec --check-proc-opts.
+    Returns what it printed and the digest of the save. Raises HTTPException 409
+    while a run or a validation is in progress, and what _prepare_exec
+    raises."""
     run_guard.refuse_while_running(program, "check the program options", program.homeDir)
     output, digest = _run_debasher_exec(program, "--check-proc-opts")
     return CheckProgramOptionsResponse(output=output, digest=digest)
@@ -1204,14 +1121,11 @@ class StopProgramResponse(BaseModel):
 
 @router.post("/stop", response_model=StopProgramResponse)
 def stop_program(program: Program) -> StopProgramResponse:
-    """
-    Stop a running program. A general program is stopped with debasher_stop
-    -d <outputDir>, and a resident one in order, with debasher_stop_resident
-    -d <outputDir> and its default timeout, which this waits for: it halts
-    every node in one round and then stops them, the Supervisor first, and
-    falls back to the hard kill of debasher_stop when the round does not
-    close in time (exit code 2).
-    """
+    """Takes a program; stops it, with debasher_stop, or in order for a resident
+    one, and waits for the tool. Returns what it printed and its exit code: 2
+    for an orderly stop that fell back to the hard kill."""
+    # debasher_stop_resident halts every node in one round and then stops them,
+    # and falls back to debasher_stop when the round does not close in time
     tool = "debasher_stop_resident" if _is_resident(program) else "debasher_stop"
     output, exit_code = _run_debasher_dir_tool_in_own_session(program, tool)
     return StopProgramResponse(output=output, exitCode=exit_code)
@@ -1219,11 +1133,8 @@ def stop_program(program: Program) -> StopProgramResponse:
 
 @router.post("/kill", response_model=StopProgramResponse)
 def kill_program(program: Program) -> StopProgramResponse:
-    """
-    Kill a resident program at once with debasher_stop -d <outputDir>, the
-    hard kill, for a program known to be stuck, whose orderly stop would
-    only reach the hard kill after its timeout.
-    """
+    """Takes a resident program; kills it at once with debasher_stop. Returns
+    what the tool printed and its exit code."""
     output, exit_code = _run_debasher_dir_tool_in_own_session(program, "debasher_stop")
     return StopProgramResponse(output=output, exitCode=exit_code)
 
@@ -1235,11 +1146,8 @@ class StopProcessRequest(BaseModel):
 
 @router.post("/stop-process", response_model=ProcessOutputResponse)
 def stop_process(request: StopProcessRequest) -> ProcessOutputResponse:
-    """
-    Stop a single process (debasher_stop -d <outputDir> -p <processName>),
-    for the canvas's right-click "Stop process" action, in a session of its
-    own.
-    """
+    """Takes a program and a process name; stops every task of the process with
+    debasher_stop. Returns what the tool printed."""
     output, _ = _run_debasher_dir_tool_in_own_session(
         request.program, "debasher_stop", ["-p", request.processName]
     )
@@ -1261,22 +1169,22 @@ class RelaunchNodeResponse(BaseModel):
 
 @router.post("/restart-node", response_model=RelaunchNodeResponse)
 def restart_node(request: StopProcessRequest) -> RelaunchNodeResponse:
-    """
-    "Restart node" on a node of a resident program: debasher_stop -d
-    <outputDir> -p <processName> kills every task of the process at once, a
-    crash of the node, which resumes from its last checkpoint and its input
-    log once it is launched again. With a Supervisor, the Supervisor
-    relaunches it. Without one, the backend does, once every task is down,
-    holding the relaunch lock from the stop to the relaunch.
-    """
+    """Takes a resident program and a process name; kills every task of the
+    process and, without a Supervisor to do it, relaunches them once all are
+    down. Returns what the tools printed, the exit code of the one that failed
+    or 0, and the tasks relaunched here."""
     program = request.program
 
+    # The Supervisor relaunches the node, which resumes from its last
+    # checkpoint and its input log
     if _has_supervisor(program):
         output, exit_code = _run_debasher_dir_tool_in_own_session(
             program, "debasher_stop", ["-p", request.processName]
         )
         return RelaunchNodeResponse(output=output, exitCode=exit_code)
 
+    # The lock is held from the stop to the relaunch, so that no other tab
+    # relaunches the tasks in between
     with node_relaunch.relaunch_lock(program.outputDir):
         output, exit_code = _run_debasher_dir_tool_in_own_session(
             program, "debasher_stop", ["-p", request.processName]
@@ -1303,11 +1211,10 @@ def restart_node(request: StopProcessRequest) -> RelaunchNodeResponse:
 
 @router.post("/relaunch-node", response_model=RelaunchNodeResponse)
 def relaunch_node(request: StopProcessRequest) -> RelaunchNodeResponse:
-    """
-    "Relaunch node" on a node of a resident program without a Supervisor:
-    relaunch each task of the process that is down, and only those, with
-    debasher_launch_process, under the relaunch lock.
-    """
+    """Takes a resident program without a Supervisor and a process name;
+    relaunches the tasks of the process that are down. Returns what the tool
+    printed, its exit code and the tasks relaunched. Raises HTTPException 400
+    for any other program."""
     program = request.program
 
     if program.programType != "resident" or _has_supervisor(program):
@@ -1352,13 +1259,12 @@ _PENDING_NODES_RE = re.compile(r"^Error: no checkpoint of round \d+ or of a newe
 
 @router.post("/snapshot", response_model=SnapshotResponse)
 def take_snapshot(program: Program) -> SnapshotResponse:
-    """
-    "Take snapshot" on a live resident program: debasher_snapshot_resident
-    -d <outputDir> with its default timeout, which starts one round and
-    waits until it closes at every node or the timeout passes. Refused for
-    a non-durable program, whose nodes keep no checkpoints, as the tool
-    itself refuses it.
-    """
+    """Takes a live resident program; starts a round with
+    debasher_snapshot_resident and waits for it to close or time out. Returns
+    what the tool printed, its exit code, the epoch of the round and the nodes
+    at which it did not close. Raises HTTPException 400 for a non-durable
+    program."""
+    # The tool refuses it too: the nodes keep no checkpoints
     if program.durability == "non-durable":
         raise HTTPException(
             status_code=400,
@@ -1385,17 +1291,14 @@ class NoHoldFifosResponse(BaseModel):
 
 @router.post("/launched-with-no-hold-fifos", response_model=NoHoldFifosResponse)
 def launched_with_no_hold_fifos(program: Program) -> NoHoldFifosResponse:
-    """
-    Whether the Supervisor of a resident program was launched with
-    -no-hold-fifos, read from the options it was given, so that it is the
-    launch that counts, whoever made it, and not the program options as the
-    tab holds them now. "Restart node" warns with it that a channel whose
-    two ends are restarted together may lose what it held.
-    """
+    """Takes a resident program; returns whether its Supervisor was launched
+    with -no-hold-fifos, false for a program without one."""
     supervisor = next((p for p in program.processes if p.nodeKind == "Supervisor"), None)
     if supervisor is None:
         return NoHoldFifosResponse(launchedWithNoHoldFifos=False)
 
+    # The options that the Supervisor was given count, whoever launched it, and
+    # not the program options that the tab holds now
     opts = _parse_opts_file(_get_process_opts_path(program.outputDir, supervisor.name, None))
     return NoHoldFifosResponse(launchedWithNoHoldFifos=NO_HOLD_FIFOS_LABEL in opts)
 
@@ -1413,19 +1316,16 @@ class ResetProgramStateResponse(BaseModel):
 
 @router.post("/reset-program-state", response_model=ResetProgramStateResponse)
 def reset_program_state(request: ResetProgramStateRequest) -> ResetProgramStateResponse:
-    """
-    "Reset program state" on a resident program: debasher_reset_resident -d
-    <outputDir>, which takes the program state away, for every task of every
-    process, so that the next launch starts every node afresh. It sets the
-    state aside under __reset__/<timestamp>/ in the output directory, or
-    deletes it with `delete` (--delete). Refused while there is a run in
-    progress, which the tool refuses too.
-    """
+    """Takes a resident program; sets its program state aside with
+    debasher_reset_resident, or deletes it with `delete`. Returns what the tool
+    printed and its exit code. Raises HTTPException 400 for a general program
+    and 409 while a run is in progress."""
     program = request.program
 
     if not _is_resident(program):
         raise HTTPException(status_code=400, detail="Only a resident program has program state.")
 
+    # The tool refuses it too
     state, _ = _get_program_state(program)
     if state == "in-progress":
         raise HTTPException(
@@ -1474,13 +1374,10 @@ class ResetOutputDirResponse(BaseModel):
 
 @router.post("/reset-output-dir", response_model=ResetOutputDirResponse)
 def reset_output_dir(program: Program) -> ResetOutputDirResponse:
-    """
-    Takes a program; deletes everything inside its output directory,
-    keeping the directory itself, and returns whether it did: not when
-    there is nothing to reset or it must not be (see _find_dir_to_reset).
-    Answers 400 for a resident program, 409 while a run or a validation is
-    in progress, and 500 when an entry cannot be deleted.
-    """
+    """Takes a program; deletes everything inside its output directory and keeps
+    the directory itself. Returns whether it did (see _find_dir_to_reset).
+    Raises HTTPException 400 for a resident program, 409 while a run or a
+    validation is in progress, and 500 when an entry cannot be deleted."""
     # Emptying the directory would delete the checkpoints and input logs
     # with nothing set aside, and the run directory of a batch run of a
     # launcher node that outlives a stop, which the run guard does not see
@@ -1503,9 +1400,8 @@ def reset_output_dir(program: Program) -> ResetOutputDirResponse:
 
     try:
         for entry in dir_to_reset.iterdir():
-            # A symlink is removed as itself, never followed, so a
-            # symlink into another directory can't cause this to
-            # recurse and delete outside outputDir.
+            # A symbolic link is removed as itself and never followed, or this
+            # would delete outside the output directory
             if entry.is_symlink() or not entry.is_dir():
                 entry.unlink()
             else:

@@ -24,7 +24,8 @@ RECORD_NAME = ".debasher_webui_launch_record.json"
 
 
 def compared_script(program: Program) -> str:
-    """The generated script of `program` with every description left out."""
+    """Takes a program; returns its generated script with every description left
+    out."""
     stripped = program.model_copy(deep=True)
     stripped.description = ""
     for process in stripped.processes:
@@ -43,8 +44,8 @@ def _record_path(output_dir: str) -> Path:
 
 
 def read(output_dir: str) -> dict | None:
-    """The launch record of the output directory, or None when there is none
-    or it cannot be read."""
+    """Takes an output directory; returns its launch record, or None when there
+    is none or it cannot be read."""
     try:
         record = json.loads(_record_path(output_dir).read_text())
     except (OSError, ValueError):
@@ -53,8 +54,9 @@ def read(output_dir: str) -> dict | None:
 
 
 def differs(record: dict, program: Program, option_args: list[str]) -> bool:
-    """Whether `program`, launched with `option_args`, differs from the one
-    that left `record`."""
+    """Takes a launch record, a program and its program options as debasher_exec
+    is given them; returns whether the program differs from the one that left
+    the record."""
     return record != _record(program, option_args)
 
 
@@ -62,9 +64,8 @@ _PROGRAM_TYPE_RE = re.compile(r'^\s*debasher::program_type "resident"(?: "(?P<mo
 
 
 def durability_of_script(script: str) -> str:
-    """The durability mode that a generated script declares (see "The
-    non-durable mode" in doc/design_doc_resident.md): the second argument
-    of debasher::program_type, or "durable" without one."""
+    """Takes a generated script; returns the durability mode that it declares,
+    the second argument of debasher::program_type, or "durable" without one."""
     match = _PROGRAM_TYPE_RE.search(script)
     if match is None or match.group("mode") is None:
         return "durable"
@@ -72,10 +73,8 @@ def durability_of_script(script: str) -> str:
 
 
 def durability_changed(record: dict, program: Program) -> bool:
-    """Whether `program` declares a durability mode other than the one of
-    the program that left `record`: the engine refuses to resume the state
-    of a run in the other mode, so the user is offered a reset and not a
-    resume."""
+    """Takes a launch record and a program; returns whether the program declares
+    a durability mode other than that of the program that left the record."""
     script = record.get("script")
     if not isinstance(script, str):
         return False
@@ -83,8 +82,9 @@ def durability_changed(record: dict, program: Program) -> bool:
 
 
 def write(output_dir: str, program: Program, option_args: list[str]) -> None:
-    """Write the launch record, replacing the previous one at once, so that a
-    reader never sees half of it."""
+    """Takes an output directory, a program and its program options as
+    debasher_exec is given them; writes the launch record. Returns nothing."""
+    # Replaced at once, so that a reader never sees half of it
     path = _record_path(output_dir)
     fd, tmp_name = tempfile.mkstemp(prefix=f"{RECORD_NAME}.", dir=path.parent)
     try:

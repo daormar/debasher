@@ -9,9 +9,8 @@ export type ProcessRunStatus =
 
 // Soft node-background colors per status, chosen to stay legible
 // against the dark node text rather than to stand out.
-// "UNFINISHED_BUT_RUNNABLE" (ready to be retried after a prior failure)
-// gets its own orange, distinct from "UNFINISHED"'s red: it's not a
-// plain failure, it's failed-but-currently-runnable.
+// "UNFINISHED_BUT_RUNNABLE" is orange and not red as "UNFINISHED": the next run
+// launches the tasks left.
 const BACKGROUND_BY_STATUS: Record<ProcessRunStatus, string> = {
   "FINISHED": "#e8f5ea",
   "IN-PROGRESS": "#fdf6dc",
@@ -22,12 +21,8 @@ const BACKGROUND_BY_STATUS: Record<ProcessRunStatus, string> = {
 
 const DEFAULT_BACKGROUND = "white";
 
-/**
- * The node background color for a process's current status, or the
- * default (white) when the status is unknown/unavailable: e.g. no run
- * has ever happened in the output directory, or the last status poll
- * failed.
- */
+// Takes the status of a process, undefined when none is known; returns the
+// background color of its node, white for a status that is unknown.
 export function processNodeBackground(
   status: string | undefined
 ): string {
@@ -37,14 +32,12 @@ export function processNodeBackground(
   return DEFAULT_BACKGROUND;
 }
 
-/**
- * The status of a process of a resident program as the canvas shows it:
- * UNFINISHED_BUT_RUNNABLE is shown as UNFINISHED, since in a resident program
- * no process waits to be run later.
- */
+// Takes the status of a process of a resident program; returns the one that the
+// canvas shows.
 export function residentProcessStatus(
   status: string | undefined
 ): string | undefined {
+  // In a resident program no process waits to be run later
   return status === "UNFINISHED_BUT_RUNNABLE" ? "UNFINISHED" : status;
 }
 

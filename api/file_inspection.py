@@ -1,18 +1,14 @@
 from pathlib import Path
 
-# Applies everywhere a file's worth of text gets shown to the user:
-# stdout, scheduler output, options, "Show inputs and outputs" > "View",
-# and the program-files panel's read-only preview, so none of them can
-# ship an arbitrarily large response to the browser.
+# The most lines of a text that any inspection action and the program files
+# panel show, so that no answer to the browser is arbitrarily large.
 MAX_INSPECT_LINES = 10_000
 
 
 def looks_binary(path: Path, sample_size: int = 8192) -> bool:
-    """
-    Sniffs the first chunk of a file the same way `file`/git do: a NUL
-    byte, or a decode failure, means it isn't text worth dumping into a
-    preview.
-    """
+    """Takes the path of a file; returns whether its first `sample_size` bytes
+    do not look like text: a NUL byte, or bytes that are not UTF-8. False for a
+    file that cannot be read."""
     try:
         with path.open("rb") as f:
             chunk = f.read(sample_size)
@@ -31,12 +27,12 @@ def looks_binary(path: Path, sample_size: int = 8192) -> bool:
 
 
 def read_text_capped(path: Path, max_lines: int = MAX_INSPECT_LINES) -> str:
-    """
-    Reads at most `max_lines` lines, without loading a much larger file
-    into memory first just to find out it's too big.
-    """
+    """Takes the path of a text file; returns its first `max_lines` lines, after
+    a warning when it has more. Raises OSError when it cannot be read."""
     lines: list[str] = []
     truncated = False
+
+    # Line by line: a much larger file is never loaded into memory
 
     with path.open("r", errors="replace") as f:
         for i, line in enumerate(f):

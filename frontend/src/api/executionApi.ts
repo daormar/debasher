@@ -5,6 +5,7 @@ import { apiFetch } from "./apiFetch";
 import { postJson, readConflictDetail, readErrorDetail, throwIfFailed } from "./backendRequests";
 import { throwIfDigestConflict } from "./digestConflict";
 
+// Takes nothing; returns the schedulers that a program can be run with.
 export async function listSchedulers(): Promise<string[]> {
   const response = await apiFetch("/api/execution/schedulers");
   await throwIfFailed(response, `Failed to list schedulers (${response.status})`);
@@ -14,9 +15,9 @@ export async function listSchedulers(): Promise<string[]> {
 
 export interface RunProgramResult {
   started: boolean;
-  // Only for a resident program, whose launch the backend waits for: the
-  // exit code of debasher_exec and what it printed. Null for a general
-  // program.
+  // The exit code of debasher_exec and what it printed, when the backend
+  // waited for it: a resident program, one run by Slurm, or a validation
+  // that failed. Null otherwise.
   exitCode: number | null;
   output: string | null;
   // The digest of the artifact that the launch saved, null when
@@ -48,13 +49,12 @@ export class LaunchRecordConflict extends Error {
 // api/routers/execution.py).
 const LAUNCH_RECORD_CONFLICT_CODE = "launch-record";
 
-// Launches the run of a general program in the background and returns as
-// soon as it's started: it does not wait for the program to finish. Poll
-// getProgramState() to find out when it's done. The launch of a resident
-// program is waited for, and returns once debasher_exec has launched every
-// process, or failed to; `resumeChangedProgram` says that the user chose to
-// resume the program state with a program that differs from the launch
-// record, which /run refuses otherwise with a LaunchRecordConflict.
+// Takes a program; launches a run of it and returns the answer: for a general
+// program with the built-in scheduler as soon as it has started, otherwise once
+// debasher_exec has ended. Throws a LaunchRecordConflict when a resident
+// program would resume the program state of another one, unless
+// `resumeChangedProgram`, and a DigestConflict when someone else saved the
+// program since it was loaded.
 export async function runProgram(
   program: Program,
   resumeChangedProgram = false
@@ -84,6 +84,8 @@ export interface LaunchCheckResult {
   needsConfirmation: boolean;
 }
 
+// Takes a resident program; returns whether "Run program" has to ask before it
+// launches.
 export async function checkLaunch(program: Program): Promise<LaunchCheckResult> {
   const response = await postJson("/api/execution/launch-check", program);
   await throwIfFailed(response, `Failed to check the launch (${response.status})`);
@@ -111,8 +113,9 @@ export interface TestRun {
   digest: string;
 }
 
-// "Run tests": the business tests of the program, in its home directory,
-// after saving it. Refused while there is a run in progress.
+// Takes a program; saves it, runs its business tests and returns their outcome.
+// Throws a DigestConflict as runProgram does, and while there is a run in
+// progress.
 export async function runTests(program: Program): Promise<TestRun> {
   const response = await postJson("/api/execution/run-tests", program);
   await throwIfDigestConflict(response);
@@ -133,9 +136,8 @@ async function postForSavedOutput(path: string, program: Program, failure: strin
   return { output, digest };
 }
 
-// "Validate program" (debasher_exec --validate): everything but launching
-// the processes, and, with the built-in scheduler, the resources of each
-// process against its limits.
+// Takes a program; saves it and returns what debasher_exec --validate printed.
+// Throws what postForSavedOutput throws.
 export async function validateProgram(program: Program): Promise<SavedOutput> {
   return postForSavedOutput("/api/execution/validate", program, "Failed to validate the program");
 }
@@ -147,24 +149,21 @@ export interface ProgramStatusResult {
   state: ProgramState;
 }
 
-// Exported (not just used internally by getProgramStatus/getProgramState
-// below) so the run-completion poll in useProgramRun can get both the
-// state and the debasher_status output from one call, to show the
-// latter alongside an "unfinished" run-finished notice.
+// Takes a program; returns the state of the run in its output directory and
+// what debasher_status printed.
 export async function fetchProgramStatus(program: Program): Promise<ProgramStatusResult> {
   const response = await postJson("/api/execution/status", program);
   await throwIfFailed(response, `Failed to get program status (${response.status})`);
   return response.json();
 }
 
+// Takes a program; returns what debasher_status prints of its output directory.
 export async function getProgramStatus(program: Program): Promise<string> {
   const { output } = await fetchProgramStatus(program);
   return output;
 }
 
-// Cheap check of whether a run is still going, backed by the same
-// debasher_status call as getProgramStatus(): used to poll a
-// background run and to guard against launching a second one.
+// Takes a program; returns the state of the run in its output directory.
 export async function getProgramState(program: Program): Promise<ProgramState> {
   const { state } = await fetchProgramStatus(program);
   return state;
@@ -189,9 +188,8 @@ export interface ProcessStatusesResult {
   notices: NodeNotice[];
 }
 
-// Used to color nodes in the canvas, see useProgramRun's status polling
-// and ProcessNode's use of it, and to derive the run phase of a resident
-// program.
+// Takes a program; returns a reading of its output directory, from which the
+// canvas colors the nodes and the run phase is derived.
 export async function getProcessStatuses(program: Program): Promise<ProcessStatusesResult> {
   const response = await postJson("/api/execution/process-statuses", program);
   await throwIfFailed(response, `Failed to get process statuses (${response.status})`);
@@ -205,6 +203,10 @@ export async function getProcessStatuses(program: Program): Promise<ProcessStatu
   };
 }
 
+// Takes the path of a request about a process, the program, the process name, a
+// task index for a process that ran as several tasks, the message of an error
+// without a reason, and what else the request carries; returns the output that
+// the request answers.
 async function fetchProcessOutput(
   endpoint: string,
   program: Program,
@@ -219,10 +221,8 @@ async function fetchProcessOutput(
   return output;
 }
 
-// A process's captured stdout (the canvas's right-click "Inspect
-// execution" menu's "Show stdout"). `taskIndex` selects one task's
-// file for a process that ran as more than one task (see
-// getProcessTasks) and is omitted for a "standard" one-file process.
+// Takes a program, a process name and, for a process that ran as several tasks,
+// a task index; returns what the process wrote into its standard output.
 export async function getProcessStdout(
   program: Program,
   processName: string,
@@ -237,9 +237,8 @@ export async function getProcessStdout(
   );
 }
 
-// A process's scheduler output (the canvas's right-click "Inspect
-// execution" menu's "Show scheduler output"). See getProcessStdout
-// for `taskIndex`.
+// Takes a program, a process name and, for a process that ran as several tasks,
+// a task index; returns the log of the task.
 export async function getProcessSchedOut(
   program: Program,
   processName: string,
@@ -254,9 +253,8 @@ export async function getProcessSchedOut(
   );
 }
 
-// A process's resolved command-line options (the canvas's right-click
-// "Inspect execution" menu's "Show options"). See getProcessStdout for
-// `taskIndex`.
+// Takes a program, a process name and, for a process that ran as several tasks,
+// a task index; returns the options that the process was given, one per line.
 export async function getProcessOpts(
   program: Program,
   processName: string,
@@ -271,11 +269,9 @@ export async function getProcessOpts(
   );
 }
 
-// A mirrored output fifo's captured content (the canvas's right-click
-// "Watch FIFO" action): see api/routers/execution.py's /fifo-mirror.
-// `fifoName` is the fifo's name as given to debasher::define_fifo_opt (the
-// mirrored option's own `value`, per ProgramOption.mirror). See
-// getProcessStdout for `taskIndex`.
+// Takes a program, a process name, the name of one of its mirrored FIFOs (the
+// `value` of the option, not its label) and a task index; returns the mirror
+// log.
 export async function getFifoMirror(
   program: Program,
   processName: string,
@@ -292,12 +288,10 @@ export async function getFifoMirror(
   );
 }
 
-// Writes one line to an unconnected input fifo (the "Talk to FIFOs" action):
-// see api/routers/execution.py's /fifo-write. `fifoName` is the fifo's name as
-// given to debasher::define_fifo_opt, not the option's label. Never throws for
-// an ordinary failure (no reader connected, fifo not ready yet): that comes
-// back as `{ ok: false, error }` so the caller can show it inline instead of
-// via a thrown Error.
+// Takes a program, a process name, the name of an unconnected input FIFO (the
+// `value` of the option) and a text; writes the text into the FIFO as one line
+// and returns whether it did. A failure comes back as `error`, to be shown
+// inline, and not as an exception.
 export async function writeFifo(
   program: Program,
   processName: string,
@@ -313,13 +307,10 @@ export async function writeFifo(
   return response.json();
 }
 
-// Reads one line from an unconnected output fifo (the "Talk to FIFOs"
-// action): see api/routers/execution.py's /fifo-read, which blocks
-// server-side for a short bounded time. `timedOut: true` means nothing
-// arrived within that window (the expected, common case while
-// waiting for a response) not an error; the caller just calls again.
-// `signal` lets the caller abort an in-flight call (e.g. the dialog
-// closing) via AbortController.
+// Takes a program, a process name, the name of an unconnected output FIFO (the
+// `value` of the option) and a signal to abort the request; returns the next
+// line, `timedOut` when none came within the bound of the backend, which is no
+// error, or the error.
 export async function readFifo(
   program: Program,
   processName: string,
@@ -335,10 +326,10 @@ export async function readFifo(
   return response.json();
 }
 
-// Writes one message into an external input of a resident program ("Talk
-// to FIFOs"): the backend wraps the payload in a DATA envelope and writes it
-// as one line, whole or not at all. In JSON mode `text` is any JSON value; in
-// text mode it is sent as a string.
+// Takes a resident program, a process name, the name of an external input, a
+// payload and how it is written (any JSON value, or a text sent as a string);
+// writes it as a DATA envelope on one line, whole or not at all, and returns
+// whether it did, or the error.
 export async function writeResidentFifo(
   program: Program,
   processName: string,
@@ -355,10 +346,10 @@ export async function writeResidentFifo(
   return response.json();
 }
 
-// Reads the next envelope from a business output with no reader of a
-// resident program ("Talk to FIFOs"), skipping blank lines and HELLO. It
-// takes the message from the channel. `timedOut: true` means nothing arrived
-// within the backend's short bound: the caller reads again.
+// Takes a resident program, a process name and the name of a business output
+// with no reader; takes the next envelope from the FIFO, skipping blank lines
+// and HELLO, and returns it, `timedOut` when none came within the bound of the
+// backend, or the error.
 export async function readResidentFifo(
   program: Program,
   processName: string,
@@ -373,10 +364,9 @@ export async function readResidentFifo(
   return response.json();
 }
 
-// An {label: resolved value} map for a process's command-line options,
-// parsed from its ".opts" file (the canvas's right-click "Inspect
-// execution" menu's "Show inputs and outputs"): empty when the
-// program hasn't been run yet. See getProcessStdout for `taskIndex`.
+// Takes a program, a process name and, for a process that ran as several tasks,
+// a task index; returns the value that the process was given for each option,
+// by label, none when it has not run.
 export async function getProcessResolvedOptions(
   program: Program,
   processName: string,
@@ -388,11 +378,9 @@ export async function getProcessResolvedOptions(
   return values;
 }
 
-// What a node of a resident program keeps in its execdir, or the batch runs
-// of a launcher node, read by debasher_inspect_resident for "Show node
-// state" and "Show batch runs": what the tool printed, parsed, or the error
-// it reported (a node that keeps no node state, a checkpoint that the node
-// no longer retains).
+// Takes a resident program, a process name, a task index for a process of
+// several nodes, and what to read of the node; returns what
+// debasher_inspect_resident printed, parsed, or the error that it reported.
 export async function inspectNode<T>(
   program: Program,
   processName: string,
@@ -404,8 +392,8 @@ export async function inspectNode<T>(
   return response.json();
 }
 
-// What debasher_status says of the run directory of a batch run of a
-// launcher node that is a whole general program, for "Show batch runs".
+// Takes a program and the run directory of a batch run that is a whole general
+// program; returns what debasher_status prints of that directory.
 export async function getBatchRunStatus(program: Program, runDir: string): Promise<string> {
   const response = await postJson("/api/execution/batch-run-status", { program, runDir });
   await throwIfFailed(response, `Failed to get the status of ${runDir}.`);
@@ -419,17 +407,16 @@ export type PathInspection =
   | { kind: "directory"; entries: string[] }
   | { kind: "missing" };
 
-// Inspects a resolved option's value as a filesystem path (a file's
-// content, or a directory's listing) for the "Show inputs and
-// outputs" modal's per-option "View" button.
+// Takes a path; returns the content of the file, or the entries of the
+// directory, that is there.
 export async function inspectPath(path: string): Promise<PathInspection> {
   const response = await postJson("/api/execution/inspect-path", { path });
   await throwIfFailed(response, `Failed to inspect ${path}.`);
   return response.json();
 }
 
-// What an inspected path shows as text: a file's content, a directory's
-// listing, or why neither is shown.
+// Takes a path and what inspectPath returned for it; returns the text to show:
+// the content, the entries, or why neither is shown.
 export function pathInspectionText(path: string, result: PathInspection): string {
   return result.kind === "file"
     ? result.content
@@ -440,13 +427,9 @@ export function pathInspectionText(path: string, result: PathInspection): string
         : `Path not found: ${path}`;
 }
 
-// The task indices that have a stdout, scheduler-output, or options
-// file for `processName`: empty for a "standard" one-task process,
-// otherwise the "Inspect execution" menu shows a task picker before
-// fetching either output (see ProcessTaskPicker). Not necessarily contiguous,
-// and can run into the thousands for a large array/generator, so this
-// is the one place that count is dealt with: everything downstream
-// just gets a plain number to pass back as taskIndex.
+// Takes a program and a process name; returns the indices of the tasks that
+// left some file, none for a process that ran as a single task. They may be
+// thousands, and not contiguous.
 export async function getProcessTasks(
   program: Program,
   processName: string
@@ -457,14 +440,14 @@ export async function getProcessTasks(
   return taskIndices;
 }
 
+// Takes a program; saves it and returns what debasher_exec --check-proc-opts
+// printed. Throws what postForSavedOutput throws.
 export async function checkProgramOptions(program: Program): Promise<SavedOutput> {
   return postForSavedOutput("/api/execution/check-program-options", program, "Failed to check program options");
 }
 
-// Deletes everything inside program.outputDir. Resolves to false
-// (rather than throwing) when the backend's own guards made it a
-// no-op (e.g. outputDir is blank, or holds the home directory), so the
-// caller can tell the user that nothing was deleted.
+// Takes a program; empties its output directory and returns whether it did: not
+// when the backend found nothing to reset, or a directory that must not be.
 export async function resetOutputDir(program: Program): Promise<boolean> {
   const response = await postJson("/api/execution/reset-output-dir", program);
   await throwIfFailed(response, `Failed to reset output directory (${response.status})`);
@@ -477,9 +460,9 @@ export interface ResetProgramStateResult {
   exitCode: number;
 }
 
-// "Reset program state" on a resident program (debasher_reset_resident):
-// sets the program state aside under __reset__/<timestamp>/ in the output
-// directory, or deletes it with `deleteState`.
+// Takes a resident program and whether to delete its program state instead of
+// setting it aside; returns what debasher_reset_resident printed and its exit
+// code.
 export async function resetProgramState(
   program: Program,
   deleteState: boolean
@@ -494,6 +477,9 @@ export interface StopResult {
   exitCode: number | null;
 }
 
+// Takes the path of a request that stops a program, the program and what
+// failed, for the message of an error; returns what the tool printed and its
+// exit code.
 async function postStop(endpoint: string, program: Program, fallback: string): Promise<StopResult> {
   const response = await postJson(endpoint, program);
   await throwIfFailed(response, `${fallback} (${response.status})`);
@@ -501,16 +487,15 @@ async function postStop(endpoint: string, program: Program, fallback: string): P
   return { output, exitCode: exitCode ?? null };
 }
 
-// "Stop program": debasher_stop on a general program, and the orderly stop
-// of a resident program (debasher_stop_resident), which resolves once the
-// program has stopped, up to about the timeout of the tool: exit code 0 for
-// an orderly stop, 2 for one that fell back to the hard kill, 1 for an error
-// of usage or setup.
+// Takes a program; stops it, a resident one in order, and returns once it has
+// stopped, with what the tool printed and its exit code: 0 for a stop, 2 for an
+// orderly stop that fell back to the hard kill, 1 for an error.
 export async function stopProgram(program: Program): Promise<StopResult> {
   return postStop("/api/execution/stop", program, "Failed to stop program");
 }
 
-// The hard kill of a resident program (debasher_stop).
+// Takes a resident program; kills it at once and returns what debasher_stop
+// printed and its exit code.
 export async function killProgram(program: Program): Promise<StopResult> {
   return postStop("/api/execution/kill", program, "Failed to kill program");
 }
@@ -522,6 +507,9 @@ export interface RelaunchResult {
   relaunched: string[];
 }
 
+// Takes the path of a request that restarts or relaunches a node, the program,
+// the process name and what failed, for the message of an error; returns what
+// the tools printed, the exit code and the tasks relaunched.
 async function postNodeAction(
   endpoint: string,
   program: Program,
@@ -534,15 +522,15 @@ async function postNodeAction(
   return { output, exitCode, relaunched: relaunched ?? [] };
 }
 
-// "Restart node" on a node of a resident program (debasher_stop -p): a crash
-// of the node, which the Supervisor relaunches, or the backend in a program
-// without a Supervisor.
+// Takes a resident program and a process name; kills the tasks of the process,
+// which the Supervisor relaunches, or the backend without one. Returns what
+// postNodeAction returns.
 export async function restartNode(program: Program, processName: string): Promise<RelaunchResult> {
   return postNodeAction("/api/execution/restart-node", program, processName, "Failed to restart node");
 }
 
-// "Relaunch node" in a resident program without a Supervisor: relaunches the
-// tasks of the node that are down.
+// Takes a resident program without a Supervisor and a process name; relaunches
+// the tasks of the process that are down. Returns what postNodeAction returns.
 export async function relaunchNode(program: Program, processName: string): Promise<RelaunchResult> {
   return postNodeAction("/api/execution/relaunch-node", program, processName, "Failed to relaunch node");
 }
@@ -557,8 +545,8 @@ export interface SnapshotResult {
   pendingNodes: string[];
 }
 
-// "Take snapshot" (debasher_snapshot_resident): starts one round and
-// resolves once it has closed at every node, or its timeout has passed.
+// Takes a live resident program; starts a round and returns, once it has closed
+// at every node or timed out, how it ended.
 export async function takeSnapshot(program: Program): Promise<SnapshotResult> {
   const response = await postJson("/api/execution/snapshot", program);
   await throwIfFailed(response, `Failed to take a snapshot (${response.status})`);
@@ -566,7 +554,7 @@ export async function takeSnapshot(program: Program): Promise<SnapshotResult> {
   return { output, exitCode, epoch: epoch ?? null, pendingNodes: pendingNodes ?? [] };
 }
 
-// Whether the Supervisor of the live program was launched with
+// Takes a resident program; returns whether its Supervisor was launched with
 // -no-hold-fifos, as the options it was given say.
 export async function launchedWithNoHoldFifos(program: Program): Promise<boolean> {
   const response = await postJson("/api/execution/launched-with-no-hold-fifos", program);
@@ -575,8 +563,8 @@ export async function launchedWithNoHoldFifos(program: Program): Promise<boolean
   return launchedWithNoHoldFifos;
 }
 
-// Stop a single process (the canvas's right-click "Stop process"
-// action), see api/routers/execution.py's /stop-process.
+// Takes a program and a process name; stops every task of the process and
+// returns what debasher_stop printed.
 export async function stopProcess(program: Program, processName: string): Promise<string> {
   const response = await postJson("/api/execution/stop-process", { program, processName });
   await throwIfFailed(response, `Failed to stop process ${processName}.`);

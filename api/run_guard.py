@@ -30,17 +30,16 @@ STATUS_IN_PROGRESS = 2
 
 
 def debasher_exec_holds_lock(output_dir: str) -> bool:
-    """
-    Whether a debasher_exec holds the lock of `output_dir`, to validate,
-    prepare or run a program there. The lock is taken for an instant, as
-    debasher_status does, which a debasher_exec waits for; no lock file is
-    created where there is none.
-    """
+    """Takes an output directory; returns whether a debasher_exec holds its
+    lock, to validate, prepare or run a program there."""
     lock_path = os.path.join(os.path.expanduser(output_dir), OUTDIR_LOCK_BASENAME)
+    # Opened for reading, so that no lock file is created where there is none
     try:
         lock_file = open(lock_path, "r")
     except OSError:
         return False
+    # Taken for an instant, as debasher_status does: a debasher_exec that
+    # comes meanwhile waits for it
     with lock_file:
         try:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -51,18 +50,17 @@ def debasher_exec_holds_lock(output_dir: str) -> bool:
 
 
 def run_or_validation_in_progress(output_dir: str, debasher_mod_dir: str) -> bool:
-    """
-    Whether a run, or a validation, is in progress in `output_dir`: a
-    debasher_exec holds its lock, to run or only to validate the program, or
-    debasher_status reports a run in progress. A blank directory holds none,
-    and without debasher_status to ask only the lock tells.
-    """
+    """Takes an output directory and the DEBASHER_MOD_DIR of its program;
+    returns whether a run, or a validation, is in progress there. A blank
+    directory holds none."""
     if not output_dir.strip():
         return False
 
+    # debasher_status does not count a validation as a run; the lock does
     if debasher_exec_holds_lock(output_dir):
         return True
 
+    # Without the tool only the lock tells
     tool = paths.find_bin_tool("debasher_status")
     if tool is None:
         return False

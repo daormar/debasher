@@ -22,6 +22,9 @@ _STATE_ENTRY_RE = re.compile(r"^(checkpoints|log|halted)(_\d+)?$")
 
 
 def has_program_state(output_dir: str) -> bool:
+    """Takes an output directory; returns whether it holds program state: a
+    process with something in its output directory, or with a checkpoint, an
+    input log or a halted marker in its exec directory."""
     outdir = Path(output_dir).expanduser()
     exec_dir = outdir / _EXEC_DIRNAME
 

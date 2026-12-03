@@ -45,12 +45,15 @@ export const LAUNCHED_GENERAL_TRACKING: GeneralRunTracking = {
 // holds the lock, as under Slurm.
 const QUIET_READINGS = 2;
 
-// A stop of the tab has been answered: the next reading with no process in
-// progress settles the phase, since no next process is about to start.
+// Takes the tracking when a stop of the tab is answered; returns the one to go
+// on with, in which the next quiet reading settles the phase: no next process
+// is about to start.
 export function stoppedGeneralTracking(prev: GeneralRunTracking): GeneralRunTracking {
   return { ...prev, quietReadings: QUIET_READINGS - 1 };
 }
 
+// Takes the status of each process; returns the phase of a run that is not in
+// progress.
 function settledPhase(statuses: Record<string, string>): GeneralRunTracking["phase"] {
   const values = Object.values(statuses);
   if (values.length === 0) {
@@ -59,9 +62,9 @@ function settledPhase(statuses: Record<string, string>): GeneralRunTracking["pha
   return values.every(status => status === "FINISHED") ? "finished" : "unfinished";
 }
 
-// `runInProgress` is whether debasher_status reported the run in progress,
-// which it does while some process is in progress and also while
-// debasher_exec prepares the run, before any process is launched.
+// Takes the tracking so far and a reading, the status of each process and
+// whether debasher_status reports a run in progress; returns the tracking after
+// the reading.
 export function nextGeneralTracking(
   prev: GeneralRunTracking,
   statuses: Record<string, string>,
@@ -91,7 +94,8 @@ export function nextGeneralTracking(
 
 }
 
-// The run phase that the tab shows: a request not answered yet first.
+// Takes the tracking and the request of the tab not answered yet, or null;
+// returns the run phase that the tab shows, that of the request first.
 export function generalRunPhase(
   tracking: GeneralRunTracking,
   request: "launching" | "stopping" | null
@@ -99,9 +103,9 @@ export function generalRunPhase(
   return request ?? tracking.phase;
 }
 
-// Whether the indicator of the run is shown: while the run is launched, runs
-// or is stopped, and at its end only when the tab saw it end, so that a
-// program opened with the results of an old run shows none.
+// Takes the run phase and whether the tab saw the run end; returns whether the
+// indicator of the run is shown. The end of a run that the tab did not see is
+// not: a program may be opened with the results of an old run.
 export function showsGeneralIndicator(phase: GeneralRunPhase, sawEnd: boolean): boolean {
   if (phase === "launching" || phase === "running" || phase === "stopping") {
     return true;
@@ -109,10 +113,9 @@ export function showsGeneralIndicator(phase: GeneralRunPhase, sawEnd: boolean): 
   return (phase === "finished" || phase === "unfinished") && sawEnd;
 }
 
-// The message shown when leaving the editor while there is a run in progress,
-// which blocks nothing: the run goes on in its output directory, and this is
-// the only moment at which the web UI can say where it lives. Null when there
-// is no run in progress.
+// Takes a program and whether there is a run in progress; returns the message
+// shown when leaving the editor, which says where the run lives and how to find
+// it again, or null without a run in progress.
 export function runGoesOnMessage(
   program: { name: string; outputDir: string; programType: "general" | "resident" },
   isRunInProgress: boolean

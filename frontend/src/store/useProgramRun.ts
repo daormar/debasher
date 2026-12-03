@@ -51,16 +51,15 @@ export type WriteProgram = <T extends { digest: string | null }>(
   request: (programToWrite: Program) => Promise<T>
 ) => Promise<T>;
 
-/**
- * The run of the program in its output directory as the tab follows it: the
- * process statuses, polled while an output directory is set, the run phase
- * derived from them and from the requests of the tab not answered yet, and
- * the requests themselves (launch, stop, kill, validate, check the options,
- * and the resets). `programRef` holds the latest program, which a poll
- * sends, and `writeProgram` sends the requests that save the program.
- */
+// The run of the program in its output directory, as the tab follows it. Takes
+// the program, a ref to the latest program, which a poll sends, and the
+// function that sends the requests that save the program; returns the process
+// statuses, the run phases derived from them, and the requests that launch,
+// stop, kill, validate, check, test and reset.
 export function useProgramRun(program: Program, programRef: RefObject<Program>, writeProgram: WriteProgram) {
 
+  // Takes and returns nothing; throws when there is a run in progress in the
+  // output directory.
   async function ensureNoRunInProgress() {
 
     const state = await getProgramState(program);
@@ -89,9 +88,9 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   const [statusOutput, setStatusOutput] =
     useState("");
 
-  // Runs `action` as a request of the tab, and reads the process statuses
-  // again once it is answered, so that the phase goes on to what the request
-  // left without waiting for the next poll.
+  // Takes a request of the tab and the action that sends it; runs the action
+  // with the phase of the request shown, and returns what the action returns.
+  // Throws what it throws.
   async function withRunRequest<T>(
     request: ResidentRequest,
     action: () => Promise<T>
@@ -101,6 +100,8 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
 
     try {
       const result = await action();
+      // The phase goes on to what the request left, without waiting for the
+      // next poll
       await refreshProcessStatuses();
       return result;
     } finally {
@@ -109,6 +110,9 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
 
   }
 
+  // Takes whether a resident program resumes the state of a program that
+  // differs from it; launches a run and returns the answer. Throws when there
+  // is a run in progress, and what runProgram throws.
   async function startProgramRun(resumeChangedProgram = false) {
 
     if (program.programType === "resident") {
@@ -136,25 +140,29 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
 
   }
 
-  // "Validate program" and "Check program options", which save the program
-  // before debasher_exec runs; each answers with what it printed.
+  // "Validate program", which saves the program first. Takes nothing; returns
+  // what debasher_exec printed.
   async function validateProgram() {
     const { output } = await writeProgram(program, requestValidation);
     return output;
   }
 
+  // "Check program options", which saves the program first. Takes nothing;
+  // returns what debasher_exec printed.
   async function checkProgramOptions() {
     const { output } = await writeProgram(program, requestOptionsCheck);
     return output;
   }
 
-  // "Run tests", which saves the program before debasher_test runs its
-  // tests; answers with the test outcome and the reports of the tests.
+  // "Run tests", which saves the program first. Takes nothing; returns the test
+  // outcome and the reports of the tests.
   async function runTests() {
     const { outcome, output } = await writeProgram(program, requestTests);
     return { outcome, output };
   }
 
+  // "Stop program". Takes nothing; returns what the tool printed and its exit
+  // code.
   function stopRun() {
     return withRunRequest("stopping", async () => {
       const result = await stopProgram(program);
@@ -165,6 +173,8 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     });
   }
 
+  // "Kill program". Takes nothing; returns what the tool printed and its exit
+  // code.
   function killResidentProgram() {
     return withRunRequest("stopping", () => requestKill(program));
   }
@@ -193,6 +203,8 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   const runOutput =
     runPhase === "unfinished" ? statusOutput : null;
 
+  // Takes a reading; puts it into the state of the tab, and the run phase with
+  // it. Returns nothing.
   function applyProcessStatuses(result: ProcessStatusesResult) {
     setProcessStatuses(result.statuses);
     setIsRunInProgress(result.runInProgress);
@@ -202,25 +214,26 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     setGeneralTracking(prev => nextGeneralTracking(prev, result.statuses, result.runInProgress));
   }
 
+  // Takes a program; returns a reading of its output directory, the one with
+  // nothing to report when the request fails. Never throws.
   async function readProcessStatuses(current: Program): Promise<ProcessStatusesResult> {
     try {
       return await getProcessStatuses(current);
     } catch {
-      // Nothing to show while debasher_status can't be run (e.g. the
-      // output directory hasn't been initialized by a run yet).
+      // Nothing to show without an answer
       return NO_PROCESS_STATUSES;
     }
   }
 
-  // Reads the process statuses at once, besides the poll below, after a
-  // request that changes them. A reading for an output directory that has
-  // changed meanwhile is dropped.
+  // Takes and returns nothing; reads the process statuses at once, besides the
+  // poll, after a request that changes them.
   async function refreshProcessStatuses() {
     const current = programRef.current;
     if (!current.outputDir.trim()) {
       return;
     }
     const result = await readProcessStatuses(current);
+    // Dropped when the output directory has changed meanwhile
     if (programRef.current.outputDir === current.outputDir) {
       applyProcessStatuses(result);
     }
@@ -260,10 +273,13 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [program.outputDir, program.envVars.DEBASHER_MOD_DIR]);
 
+  // Takes whether to delete the program state instead of setting it aside;
+  // resets it and returns what the tool printed and its exit code. Throws while
+  // there is a run in progress.
   async function resetProgramState(deleteState: boolean) {
 
-    // As resetOutputDir's guard below: the state of a node that runs is
-    // not to be taken from under it. The tool refuses it too.
+    // The state of a node that runs is not to be taken from under it. The tool
+    // refuses it too.
     if (isRunInProgress) {
       throw new Error(
         "Cannot reset the program state while a run is in progress. Stop the " +
@@ -277,13 +293,12 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
 
   }
 
+  // Takes nothing; empties the output directory and returns whether anything
+  // was reset. Throws while there is a run in progress.
   async function resetOutputDir() {
 
-    // Same reasoning as ProgramContext's save() guard, and kept here for the
-    // same defense-in-depth reason: wiping outputDir out from under a
-    // run that's actually in progress (this tab's or not, per
-    // isRunInProgress) would delete files a not-yet-finished process
-    // is using.
+    // The processes of a run, whoever launched it, may still use the files. The
+    // backend refuses it too.
     if (isRunInProgress) {
       throw new Error(
         "Cannot reset the output directory while a run is in progress for " +
@@ -294,8 +309,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     const cleared = await requestOutputDirReset(program);
 
     if (cleared) {
-      // Don't wait for the next poll tick, every node's background
-      // should go back to white as soon as the reset is confirmed.
+      // The nodes lose their color at once, without waiting for the next poll
       applyProcessStatuses(NO_PROCESS_STATUSES);
     }
 
