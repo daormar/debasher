@@ -108,7 +108,7 @@ def test_a_program_with_a_process_still_without_code_gives_its_variables():
 
 
 @needs_doc_mod
-@pytest.mark.parametrize("field", ["sourceDir", "homeDir"], ids=["imported", "loaded"])
+@pytest.mark.parametrize("field", ["importDir", "homeDir"], ids=["imported", "loaded"])
 def test_the_files_that_the_module_refers_to_are_written_beside_it(tmp_path, field):
     # The engine resolves a process file and a relative external alias
     # against the directory of the module, and refuses to load it without

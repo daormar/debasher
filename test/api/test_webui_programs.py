@@ -48,7 +48,7 @@ def test_a_webui_program_loads_from_where_it_is(home_dir):
 
     assert program.homeDir == str(home_dir.resolve())
     assert program.outputDir == ""
-    assert program.sourceDir == ""
+    assert program.importDir == ""
     assert not (home_dir / persistence.METADATA_DIRNAME / persistence.PROGRAM_FILENAME).exists()
     assert not (home_dir / persistence.METADATA_DIRNAME / persistence.LOCAL_FILENAME).exists()
 

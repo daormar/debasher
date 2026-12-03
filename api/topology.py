@@ -1063,7 +1063,7 @@ def make_program(artifact: Artifact) -> Program:
         envVars=dict(topology.env),
         homeDir="",
         outputDir="",
-        sourceDir="",
+        importDir="",
         executionOptions=_make_program_execution(topology.execution),
         programOptions=dict(topology.program_options),
         sharedDirs=list(topology.shared_dirs),

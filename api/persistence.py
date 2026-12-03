@@ -305,16 +305,16 @@ def copy_ext_alias_files(program: Program, output_dir: str) -> None:
     Takes a program and the directory it is written into; copies there the
     script of each relative external alias of its processes and sequential
     processes, at the same relative path, from the program's home
-    directory, or from `program.sourceDir` for an imported program not
+    directory, or from `program.importDir` for an imported program not
     saved yet. A script that cannot be copied is skipped: returns nothing
     and raises nothing.
     """
     # The engine resolves a relative ext_alias against the directory of
     # the module that declares it, so a program saved elsewhere would lose
     # its scripts without the copy. Once the program has a home directory,
-    # its scripts are the ones there: those of sourceDir would undo what was
+    # its scripts are the ones there: those of importDir would undo what was
     # edited since
-    source_dir = program.homeDir or program.sourceDir
+    source_dir = program.homeDir or program.importDir
     if not source_dir:
         return
 

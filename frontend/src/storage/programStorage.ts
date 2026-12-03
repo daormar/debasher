@@ -166,7 +166,7 @@ export function createEmptyProgram(
     envVars: {},
     homeDir: "",
     outputDir: "",
-    sourceDir: "",
+    importDir: "",
     digest: "",
     // Matches ExecutionOptionsEditor's own displayed default, so a
     // program that's run without ever opening that dialog still gets

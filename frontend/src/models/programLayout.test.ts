@@ -36,7 +36,7 @@ function program(processes: ProgramProcess[], edges: ProgramEdge[] = []): Progra
     envVars: {},
     homeDir: "",
     outputDir: "",
-    sourceDir: "",
+    importDir: "",
     executionOptions: { scheduler: "BUILTIN" },
     programOptions: {},
     sharedDirs: [],

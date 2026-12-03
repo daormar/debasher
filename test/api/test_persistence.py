@@ -47,7 +47,7 @@ def _process(name: str, external_alias: str = "") -> ProgramProcess:
     )
 
 
-def _program(name: str, processes: list[ProgramProcess], source_dir: str = "") -> Program:
+def _program(name: str, processes: list[ProgramProcess], import_dir: str = "") -> Program:
     return Program(
         id=name,
         name=name,
@@ -59,7 +59,7 @@ def _program(name: str, processes: list[ProgramProcess], source_dir: str = "") -
         programOptions={},
         processes=processes,
         edges=[],
-        sourceDir=source_dir,
+        importDir=import_dir,
     )
 
 

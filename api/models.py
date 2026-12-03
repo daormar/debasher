@@ -354,7 +354,7 @@ class Program(BaseModel):
     # only to resolve a process's AdditionalSpecs.externalAlias (a path
     # relative to that directory) when the first save copies the aliased
     # file into the home directory (see persistence.copy_ext_alias_files).
-    sourceDir: str = ""
+    importDir: str = ""
     executionOptions: ExecutionOptions
     programOptions: dict[str, str]
     # Names of the module-level shared directories declared for this

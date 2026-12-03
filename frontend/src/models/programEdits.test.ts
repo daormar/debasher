@@ -64,7 +64,7 @@ function program(): Program {
     envVars: {},
     homeDir: "",
     outputDir: "",
-    sourceDir: "",
+    importDir: "",
     executionOptions: { scheduler: "BUILTIN" },
     programOptions: {},
     sharedDirs: [],

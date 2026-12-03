@@ -203,6 +203,10 @@ refer to it.
   its artifact, its generated script and the user files.
 - **output directory**: as defined in the design of the engine
   (`Program.outputDir`).
+- **import directory**: the directory of the module that a program was imported
+  from (`Program.importDir`), from which the first save copies the scripts of
+  the program into the home directory (see "Saving a program"). Empty for a
+  program that was not imported, and for one loaded from its home directory.
 - **program metadata**: the program model saved as JSON in
   `.debasher/program.json` under the home directory: the saved form of before
   the artifact, version 0 of it, which loading still reads and the next save
@@ -595,8 +599,8 @@ A program carries, besides its processes and edges:
   around a directory and without empty entries: an empty entry would make the
   engine look for modules in the root directory. "Add program", which appends
   the directory of the program it adds, keeps the same form.
-- `homeDir`, `outputDir`, and `sourceDir`, the directory of the module the
-  program was imported from (empty if it was not imported).
+- `homeDir`, `outputDir` and `importDir`, the home directory, the output
+  directory and the import directory.
 - `executionOptions`, the scheduler and the other flags given to
   `debasher_exec`, and `programOptions`.
 - `sharedDirs`, the shared directories the module declares. The shared
@@ -1577,14 +1581,14 @@ With the processes read, import assembles the program:
 - **Sequential processes.** Each section of a sequential process in the module
   documentation becomes one (see "Generating and importing a sequential
   process").
-- **What the module does not say.** `sourceDir` records the directory of the
-  module, so that the first save copies the files of the module's relative
-  external aliases into the home directory (`copy_ext_alias_files`). The home
-  and output directories are left empty, for the user to choose when saving and
-  running. The scheduler is `BUILTIN`, the default of a new program, so that a
-  run gets a `--sched` without the execution options being opened. There are no
-  program options, since a module declares its command line options but holds no
-  values for a run.
+- **What the module does not say.** `importDir` records the import directory, so
+  that the first save copies the files of the module's relative external aliases
+  into the home directory (`copy_ext_alias_files`). The home and output
+  directories are left empty, for the user to choose when saving and running.
+  The scheduler is `BUILTIN`, the default of a new program, so that a run gets a
+  `--sched` without the execution options being opened. There are no program
+  options, since a module declares its command line options but holds no values
+  for a run.
 
 ## What the round trip preserves
 
@@ -1848,7 +1852,7 @@ instead:
 | the copy of the text of an external alias | the script file, which the editor shows and does not write |
 | `homeDir` | the directory the program is loaded from (see "Loading a program") |
 | `outputDir` | the local state (see "The home directory") |
-| `sourceDir` | nowhere: the first save after import copies the scripts of the program from there into the home directory (see "Saving a program"); a program loaded from its home directory has none and needs none, since its scripts are in its home directory |
+| `importDir` | nowhere: the first save after import copies the scripts of the program from the import directory into the home directory (see "Saving a program"); a program loaded from its home directory has none and needs none, since its scripts are in its home directory |
 | the value of a connected input, its connection sentinel, but on `shared_dir` | nowhere: the store derives it from the connections when it loads the program (see "Connections") |
 | the code of the modes of an options handler that are not in use, and the code of a process with an alias | nowhere: lost when the program is loaded again |
 | the language of a process without code or with an alias, of an options handler in `standard` mode and of a skip method without a body | nowhere: Bash when the program is loaded again |
@@ -2152,7 +2156,7 @@ SDK or `debasher_build`, and takes these steps:
 3. It copies the script of each `ext_alias` given as a relative path into the
    directory of the save, at the same relative path: from the home directory of
    the program, or, at the first save after import, when the program has no home
-   directory yet, from its `sourceDir`. A save into the program's own home
+   directory yet, from its import directory. A save into the program's own home
    directory therefore copies no script, and leaves the scripts there as the
    user edited them.
 4. It reads the digest of the artifact, which the copied scripts are part of,
@@ -2510,7 +2514,7 @@ user loads to see how a feature works or starts a program of their own from:
 `data/webui_programs/` in the repository, installed under the data directory
 of the package. Each is a home directory with its artifact and its generated
 script. They are loaded, never imported, and so keep everything the program
-model holds. None of them has a local state or records a source directory,
+model holds. None of them has a local state or an import directory,
 since a path of the machine they were built on means nothing on another. An
 installed one is usually not writable, so the user saves it into a home
 directory of their own before changing it.

@@ -43,7 +43,7 @@ function program(changes: Partial<Program> = {}): Program {
     homeDir: HOME,
     digest: "1",
     outputDir: "/out/p",
-    sourceDir: "",
+    importDir: "",
     executionOptions: { scheduler: "BUILTIN" },
     programOptions: {},
     sharedDirs: [],

@@ -99,7 +99,7 @@ export interface Program {
   // for a program that wasn't imported). A relative
   // AdditionalSpecs.externalAlias of a process is resolved against this
   // directory when the first save copies that file into the home directory.
-  sourceDir: string;
+  importDir: string;
 
   executionOptions: ExecutionOptions;
 

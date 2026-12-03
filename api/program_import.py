@@ -750,7 +750,7 @@ def import_program_from_script(script_path: Path, debasher_mod_dir: str = "") ->
         envVars={"DEBASHER_MOD_DIR": debasher_mod_dir} if debasher_mod_dir else {},
         homeDir="",
         outputDir="",
-        sourceDir=str(script_path.resolve().parent),
+        importDir=str(script_path.resolve().parent),
         # Matches the frontend's ExecutionOptionsEditor/createEmptyProgram
         # default, so an imported program still gets a real --sched value
         # (see routers/execution.py) if it's run without ever opening

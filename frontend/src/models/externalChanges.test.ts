@@ -19,7 +19,7 @@ describe("hasUnsavedChanges", () => {
   });
 
   it("sees no change in a field that holds undefined, which the metadata cannot hold", () => {
-    expect(hasUnsavedChanges({ ...saved(), sourceDir: undefined } as unknown as Program, { ...saved(), sourceDir: undefined } as unknown as Program)).toBe(false);
+    expect(hasUnsavedChanges({ ...saved(), importDir: undefined } as unknown as Program, { ...saved(), importDir: undefined } as unknown as Program)).toBe(false);
     const withUndefined = { ...saved(), extra: undefined } as unknown as Program;
     expect(hasUnsavedChanges(withUndefined, saved())).toBe(false);
   });
