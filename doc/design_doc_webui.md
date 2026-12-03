@@ -2306,9 +2306,9 @@ of them is a change to the program. The panel keeps four guarantees:
 - Deleting, renaming or moving acts on the entry that the path names (with its
   contents, for a directory), and on nothing else: everything above the entry is
   resolved and has to stay inside the home directory, but the entry itself is
-  not followed (`resolve_entry_within`). A symbolic link is removed or moved as
-  a link, never the file or directory it points to, so removing a link to a
-  place outside the home directory leaves that place as it was. A path that
+  not followed (`resolve_user_path_nofollow`). A symbolic link is removed or
+  moved as a link, never the file or directory it points to, so removing a link
+  to a place outside the home directory leaves that place as it was. A path that
   names no entry, such as `.` or `test/..`, is refused, so the home directory
   itself is never deleted or moved.
 - The generated script and the topology file are shown, read-only: the panel

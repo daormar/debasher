@@ -31,13 +31,16 @@ def read_file_version(path: Path) -> str | None:
     return f"{status.st_mtime_ns}-{status.st_size}"
 
 
-def resolve_within(home_dir: str, rel_path: str) -> Path:
-    """Takes a home directory and a relative path; returns the path resolved
-    inside the home directory, following symbolic links, the home
-    directory itself for an empty path. Raises ValueError for a path that
-    leaves the home directory or touches a reserved name."""
+def resolve_user_path(home_dir: str, rel_path: str) -> Path:
+    """
+    Takes a home directory and a relative path; returns the resolved path
+    of the user file there, following symbolic links, the home directory
+    itself for an empty path. For reading and writing: deleting, renaming
+    or moving goes through resolve_user_path_nofollow. Answers 400 for a
+    path that leaves the home directory or touches a reserved name.
+    """
     if not home_dir.strip():
-        raise ValueError("homeDir must not be empty")
+        raise HTTPException(status_code=400, detail="homeDir must not be empty")
 
     resolved_home = Path(home_dir).expanduser().resolve()
 
@@ -45,7 +48,7 @@ def resolve_within(home_dir: str, rel_path: str) -> Path:
         return resolved_home
 
     if Path(rel_path).is_absolute():
-        raise ValueError(f"{rel_path!r} must be a relative path")
+        raise HTTPException(status_code=400, detail=f"{rel_path!r} must be a relative path")
 
     # resolve() follows the symbolic links, so a link that leads out of the
     # home directory is refused below
@@ -54,38 +57,37 @@ def resolve_within(home_dir: str, rel_path: str) -> Path:
     try:
         parts = candidate.relative_to(resolved_home).parts
     except ValueError:
-        raise ValueError(f"{rel_path!r} escapes the program's home directory")
+        raise HTTPException(status_code=400, detail=f"{rel_path!r} escapes the program's home directory")
 
     if any(persistence.is_reserved_name(part) for part in parts):
-        raise ValueError(f"{rel_path!r} refers to a reserved DeBasher file or directory")
+        raise HTTPException(status_code=400, detail=f"{rel_path!r} refers to a reserved DeBasher file or directory")
 
     return candidate
 
 
-def resolve_entry_within(home_dir: str, rel_path: str) -> Path:
+def resolve_user_path_nofollow(home_dir: str, rel_path: str) -> Path:
     """
     Takes a home directory and a relative path; returns the path of the
-    entry it names, everything above the entry resolved as resolve_within
-    does and the entry itself not followed. Raises ValueError as
-    resolve_within does, and for a path that names no entry (empty, ".",
-    "..").
+    entry it names as resolve_user_path does, but without following the
+    entry itself when it is a symbolic link. For deleting, renaming or
+    moving it. Answers 400 as resolve_user_path does, and for a path that
+    names no entry (empty, ".", "..").
     """
-    # The entry is left as it is so that deleting, renaming or moving a
-    # symbolic link acts on the link, never on what it points to; what is
-    # above it has to stay inside the home directory, so a link is only
-    # reached from inside it
+    # Following a link would delete what it points to: a link "data" to
+    # "test/data" would take that directory away with its files, and a link
+    # that points outside the home directory could never be deleted
     if not rel_path:
-        raise ValueError("path must not be empty")
+        raise HTTPException(status_code=400, detail="path must not be empty")
 
     relative = Path(rel_path)
     if relative.is_absolute():
-        raise ValueError(f"{rel_path!r} must be a relative path")
+        raise HTTPException(status_code=400, detail=f"{rel_path!r} must be a relative path")
     if relative.name in ("", ".."):
-        raise ValueError(f"{rel_path!r} does not name an entry of the program's home directory")
+        raise HTTPException(status_code=400, detail=f"{rel_path!r} does not name an entry of the program's home directory")
     if persistence.is_reserved_name(relative.name):
-        raise ValueError(f"{rel_path!r} refers to a reserved DeBasher file or directory")
+        raise HTTPException(status_code=400, detail=f"{rel_path!r} refers to a reserved DeBasher file or directory")
 
-    return resolve_within(home_dir, str(relative.parent)) / relative.name
+    return resolve_user_path(home_dir, str(relative.parent)) / relative.name
 
 
 def _entry_exists(path: Path) -> bool:
@@ -101,18 +103,13 @@ def _get_owned_names(program_name: str) -> set[str]:
     return {f"{program_name}.sh", persistence.TOPOLOGY_FILENAME}
 
 
-def _is_protected_script(target: Path, home: Path, program_name: str) -> bool:
-    """Takes a resolved path, the home directory and the program name;
-    returns True when the path is the generated script or the topology
-    file at the top of the home directory."""
-    # The editor writes both from the program, so the panel shows them and
-    # never lets the user change them
-    try:
-        parts = target.relative_to(home).parts
-    except ValueError:
-        return False
-
-    return len(parts) == 1 and parts[0] in _get_owned_names(program_name)
+def _refuse_owned_file(target: Path, home_dir: str, program_name: str, message: str) -> None:
+    """Takes a resolved path, the home directory, the program name and a
+    message; returns nothing. Answers 400 with the message when the path is
+    the generated script or the topology file."""
+    # Every save writes both from the program, over what is written here
+    if target.parent == Path(home_dir).expanduser().resolve() and target.name in _get_owned_names(program_name):
+        raise HTTPException(status_code=400, detail=message)
 
 
 class FileEntry(BaseModel):
@@ -211,11 +208,8 @@ def get_file_content(request: FileContentRequest) -> FileContentResponse:
     """Takes a home directory and a relative path; returns the text of the
     file there, up to a fixed number of lines, with its version, or only
     the kind "binary" or "missing". Answers 400 for a path that
-    resolve_within refuses, and 500 for a file that cannot be read."""
-    try:
-        resolved = resolve_within(request.homeDir, request.path)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+    resolve_user_path refuses, and 500 for a file that cannot be read."""
+    resolved = resolve_user_path(request.homeDir, request.path)
 
     if not resolved.is_file():
         return FileContentResponse(kind="missing")
@@ -243,11 +237,8 @@ class FileVersionResponse(BaseModel):
 def get_file_version(request: FileContentRequest) -> FileVersionResponse:
     """Takes a home directory and a relative path; returns the version of
     the file there (see read_file_version), without reading it. Answers
-    400 for a path that resolve_within refuses."""
-    try:
-        resolved = resolve_within(request.homeDir, request.path)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+    400 for a path that resolve_user_path refuses."""
+    resolved = resolve_user_path(request.homeDir, request.path)
 
     return FileVersionResponse(version=read_file_version(resolved))
 
@@ -262,15 +253,12 @@ class MkdirRequest(BaseModel):
 def make_directory(request: MkdirRequest) -> FileTreeResponse:
     """Takes a home directory, the program name and a relative path;
     creates the directory there, with those above it, and returns the
-    tree. Answers 400 for an empty path, one that resolve_within refuses or
-    one that already exists, and 500 when it cannot be created."""
+    tree. Answers 400 for an empty path, one that resolve_user_path refuses
+    or one that already exists, and 500 when it cannot be created."""
     if not request.path:
         raise HTTPException(status_code=400, detail="path must not be empty")
 
-    try:
-        target = resolve_within(request.homeDir, request.path)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+    target = resolve_user_path(request.homeDir, request.path)
 
     try:
         target.mkdir(parents=True, exist_ok=False)
@@ -303,6 +291,29 @@ class WriteContentResponse(FileTreeResponse):
     version: str | None = None
 
 
+def _refuse_stale_version(target: Path, request: WriteContentRequest) -> None:
+    """Takes a resolved path and the request that writes it; returns nothing.
+    Answers 409, with the code "file-version", when the request names a
+    version and the file holds another one."""
+    if request.expectedVersion is None:
+        return
+
+    current = read_file_version(target)
+    if current != request.expectedVersion:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": FILE_VERSION_CONFLICT,
+                "version": current,
+                "message": (
+                    f"{request.path!r} changed on disk since it was opened "
+                    "(another client of the backend wrote it). Open it again "
+                    "to see those changes: saving now would discard them."
+                ),
+            },
+        )
+
+
 @router.post("/write-content", response_model=WriteContentResponse)
 def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     """
@@ -310,7 +321,7 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     `create` and `expectedVersion`; writes the text into the file there,
     creating it with the directories above it when `create` is given, and
     returns the tree with the version written. Answers 400 for a path that
-    resolve_within refuses, the generated script, the topology file or a
+    resolve_user_path refuses, the generated script, the topology file or a
     directory, 404 for a file that does not exist without `create`, 409,
     with the code "file-version", for a file that holds another version
     than `expectedVersion`, and 500 when it cannot be written.
@@ -318,47 +329,34 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     if not request.path:
         raise HTTPException(status_code=400, detail="path must not be empty")
 
-    try:
-        target = resolve_within(request.homeDir, request.path)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+    target = resolve_user_path(request.homeDir, request.path)
 
-    home = Path(request.homeDir).expanduser().resolve()
-    if _is_protected_script(target, home, request.programName):
-        raise HTTPException(
-            status_code=400, detail="Cannot edit the program's generated script or its topology file: change the program in the editor or with the MCP tools, which write both"
-        )
+    _refuse_owned_file(
+        target, request.homeDir, request.programName,
+        "Cannot edit the program's generated script or its topology file: change the program in the editor "
+        "or with the MCP tools, which write both",
+    )
 
     if target.is_dir():
         raise HTTPException(status_code=400, detail=f"{request.path!r} is a directory")
+    # The panel writes only a file it opened, so a missing one was deleted
+    # meanwhile; "Add test" and the MCP server create theirs
     if not target.is_file() and not request.create:
         raise HTTPException(status_code=404, detail=f"{request.path!r} does not exist")
 
     # Compared just before the write, with no lock: a write by someone else
     # in between goes unseen
-    if request.expectedVersion is not None:
-        current = read_file_version(target)
-        if current != request.expectedVersion:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": FILE_VERSION_CONFLICT,
-                    "version": current,
-                    "message": (
-                        f"{request.path!r} changed on disk since it was opened "
-                        "(another client of the backend wrote it). Open it again "
-                        "to see those changes: saving now would discard them."
-                    ),
-                },
-            )
+    _refuse_stale_version(target, request)
 
     try:
+        # Only a file that is created may lack them
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(request.content)
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not write {request.path!r}: {e}")
 
     tree = _build_tree_response(request.homeDir, request.programName)
+    # The version goes back for the next write to name
     return WriteContentResponse(entries=tree.entries, version=read_file_version(target))
 
 
@@ -371,20 +369,17 @@ class DeleteRequest(BaseModel):
 @router.post("/delete", response_model=FileTreeResponse)
 def delete_entry(request: DeleteRequest) -> FileTreeResponse:
     """Takes a home directory, the program name and a relative path;
-    deletes the entry it names (see resolve_entry_within), a directory with
-    its contents and a link as a link, and returns the tree. Answers 400
-    for a path refused or for the generated script or the topology file,
-    404 when nothing is there, and 500 when it cannot be deleted."""
-    try:
-        target = resolve_entry_within(request.homeDir, request.path)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+    deletes the entry it names (see resolve_user_path_nofollow), a
+    directory with its contents and a link as a link, and returns the tree.
+    Answers 400 for a path refused or for the generated script or the
+    topology file, 404 when nothing is there, and 500 when it cannot be
+    deleted."""
+    target = resolve_user_path_nofollow(request.homeDir, request.path)
 
-    home = Path(request.homeDir).expanduser().resolve()
-    if _is_protected_script(target, home, request.programName):
-        raise HTTPException(
-            status_code=400, detail="Cannot delete the program's generated script or its topology file: both are written by every save"
-        )
+    _refuse_owned_file(
+        target, request.homeDir, request.programName,
+        "Cannot delete the program's generated script or its topology file: both are written by every save",
+    )
 
     if not _entry_exists(target):
         raise HTTPException(status_code=404, detail=f"{request.path!r} does not exist")
@@ -411,25 +406,20 @@ class MoveRequest(BaseModel):
 def move_entry(request: MoveRequest) -> FileTreeResponse:
     """Takes a home directory, the program name and two relative paths;
     renames or moves the entry of the first to the second (see
-    resolve_entry_within), creating the directories above it, and returns
-    the tree. Answers 400 for a path refused, the generated script or the
-    topology file at either end, or a destination that exists, 404 when
-    nothing is at the source, and 500 when it cannot be moved."""
+    resolve_user_path_nofollow), creating the directories above it, and
+    returns the tree. Answers 400 for a path refused, the generated script
+    or the topology file at either end, or a destination that exists, 404
+    when nothing is at the source, and 500 when it cannot be moved."""
     if not request.srcPath or not request.dstPath:
         raise HTTPException(status_code=400, detail="srcPath and dstPath must not be empty")
 
-    try:
-        src = resolve_entry_within(request.homeDir, request.srcPath)
-        dst = resolve_entry_within(request.homeDir, request.dstPath)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+    src = resolve_user_path_nofollow(request.homeDir, request.srcPath)
+    dst = resolve_user_path_nofollow(request.homeDir, request.dstPath)
 
-    home = Path(request.homeDir).expanduser().resolve()
-    if _is_protected_script(src, home, request.programName) or _is_protected_script(
-        dst, home, request.programName
-    ):
-        raise HTTPException(
-            status_code=400, detail="Cannot move the program's generated script or its topology file: both are written by every save"
+    for end in (src, dst):
+        _refuse_owned_file(
+            end, request.homeDir, request.programName,
+            "Cannot move the program's generated script or its topology file: both are written by every save",
         )
 
     if not _entry_exists(src):
@@ -458,16 +448,12 @@ async def upload_files(
     the home directory) and the files; writes them there, over a user file
     of the same name and creating the directory, and returns the tree.
     Answers 400 for a directory refused, a file without a name or whose
-    path resolve_within refuses, and the generated script or the topology
-    file, with nothing written, and 500 when a file cannot be written."""
+    path resolve_user_path refuses, and the generated script or the
+    topology file, with nothing written, and 500 when a file cannot be
+    written."""
     # Any type of file: this is also how the script of an external alias
     # added in the editor reaches the home directory
-    try:
-        target_dir = resolve_within(homeDir, path)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
-
-    home = Path(homeDir).expanduser().resolve()
+    target_dir = resolve_user_path(homeDir, path)
 
     destinations: list[tuple[Path, UploadFile]] = []
     for upload in files:
@@ -477,16 +463,10 @@ async def upload_files(
 
         # The file too, not only its directory: writing follows a link there,
         # which may lead outside the home directory or to the topology file
-        try:
-            dest = resolve_within(homeDir, str(Path(path) / filename))
-        except ValueError as err:
-            raise HTTPException(status_code=400, detail=str(err))
-
-        if _is_protected_script(dest, home, programName):
-            raise HTTPException(
-                status_code=400,
-                detail=f"{filename!r} would overwrite the program's generated script or its topology file",
-            )
+        dest = resolve_user_path(homeDir, str(Path(path) / filename))
+        _refuse_owned_file(
+            dest, homeDir, programName, f"{filename!r} would overwrite the program's generated script or its topology file"
+        )
 
         destinations.append((dest, upload))
 
