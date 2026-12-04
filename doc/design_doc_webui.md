@@ -2797,13 +2797,22 @@ leaving the editor, or hiding the indicator of the run. Only "Stop program"
 stops it, and "Stop process" one of its processes, besides the actions that stop
 a resident program (see "Running a resident program").
 
-- **Closing the tab** asks nothing about the run (what it does ask about is in
-  "Screens and the store"): the browser shows only a generic warning, which
-  could not say that the run goes on, and would show it every time.
-- **Leaving the editor** while there is a run in progress shows a short message,
-  which blocks nothing: the run goes on in its output directory, and is followed
-  or stopped by opening its program again. This is the only moment at which the
-  web UI can say where the run lives.
+The editor can be left in two ways, and only one of them can say that the run
+goes on:
+
+- **Closing or reloading the tab** of the browser ends the page. The only
+  warning a page can give then is that of the browser, with a generic text that
+  the page cannot change: it could not say that the run goes on, and would come
+  at every close. The tab asks nothing about the run (what it does ask about is
+  in "Screens and the store").
+- **Leaving the editor**, with "Close" in its toolbar, keeps the tab and goes
+  back to the home screen, which then shows a short message while there is a
+  run in progress: where the run goes on, and that it is followed or stopped by
+  loading its program again. The message blocks nothing, and it is the only
+  moment at which the web UI can say where the run lives.
+
+After either of them:
+
 - **Finding the run again** means loading its program from its home directory.
   The local state there (or the program metadata, for a program still saved as
   one) names the output directory, whose process statuses give the run phase.
