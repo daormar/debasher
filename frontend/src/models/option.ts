@@ -145,7 +145,7 @@ export function isFanoutOption(label: string): boolean {
 
 // A fanout/fanin option family too large to list inline, so
 // ProcessIOModal shows it as a single row with one index at a time
-// instead, see ProgramCanvas's expandFanoutOptions/MAX_FANOUT_INLINE.
+// instead, see expandFanoutOptions and MAX_FANOUT_INLINE in models/fanoutExpansion.ts.
 export interface FanoutFamily {
   option: ProgramOption;
   baseLabel: string;

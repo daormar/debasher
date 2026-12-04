@@ -1,0 +1,217 @@
+"""
+Inspecting a process and talking to its FIFOs from the web UI (see
+"Inspecting a process" and "FIFOs" in doc/design_doc_webui.md): the tasks
+of a process, taken from the names of the files that the engine leaves; the
+options of a task, from its ".opts" file; "Watch FIFO", which reads the
+mirror log and never the FIFO; and the write and the read of "Talk to
+FIFOs", each bounded, a read with nothing written being no error.
+"""
+
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+import pytest
+
+# The router under test imports fastapi, which the system Python used by
+# `make check` may not have (the API's own requirements live in the
+# project's virtualenv, see api/README.md).
+pytest.importorskip("fastapi")
+
+# The API reads and writes programs with pydantic 2 (api/requirements.txt).
+import pydantic  # noqa: E402
+
+if int(pydantic.VERSION.split(".")[0]) < 2:
+    pytest.skip(
+        f"the API needs pydantic 2, and the Python of this pytest has {pydantic.VERSION}: "
+        "create the virtual environment of api/README.md, install pytest into it, and "
+        "run ./configure PYTEST=<venv>/bin/pytest",
+        allow_module_level=True,
+    )
+
+from api import paths  # noqa: E402
+from api.models import ExecutionOptions, Program  # noqa: E402
+from api.routers import execution  # noqa: E402
+
+
+def _program(tmp_path):
+    return Program(
+        id="prg",
+        name="prg",
+        preamble="",
+        envVars={},
+        homeDir=str(tmp_path / "home"),
+        outputDir=str(tmp_path / "out"),
+        executionOptions=ExecutionOptions(scheduler="BUILTIN"),
+        programOptions={},
+        processes=[],
+        edges=[],
+    )
+
+
+def _exec_dir(tmp_path, process, *names):
+    """Creates the directory of `process` under __exec__ with the files
+    `names`; returns it."""
+    exec_dir = tmp_path / "out" / "__exec__" / process
+    exec_dir.mkdir(parents=True)
+    for name in names:
+        (exec_dir / name).write_text("")
+    return exec_dir
+
+
+def _call_within(function, secs):
+    """Takes a function and a number of seconds; calls the function in a
+    thread and returns what it returned, or fails the test when it has not
+    returned within `secs`."""
+    result = []
+    thread = threading.Thread(target=lambda: result.append(function()), daemon=True)
+    thread.start()
+    thread.join(secs)
+    assert result, f"no answer within {secs} seconds"
+    return result[0]
+
+
+def _release(fifo):
+    """Opens the other ends of `fifo` without blocking, so that a process
+    left waiting on it by a failed test goes on."""
+    try:
+        os.close(os.open(fifo, os.O_RDONLY | os.O_NONBLOCK))
+    except OSError:
+        pass
+
+
+# --- the tasks of a process -----------------------------------------------------
+
+
+def test_the_tasks_of_a_process_come_from_the_names_of_its_files(tmp_path):
+    # The files of each task carry its index; another extension, or an index
+    # that is not a number, do not make a task
+    _exec_dir(
+        tmp_path, "worker",
+        "worker_10.stdout", "worker_2.opts", "worker_0.sched_out", "worker_2.stdout",
+        "worker_3.log", "worker_x.stdout",
+    )
+
+    assert execution._list_task_indices(str(tmp_path / "out"), "worker") == [0, 2, 10]
+
+
+def test_a_process_that_ran_as_one_task_has_no_task_index(tmp_path):
+    _exec_dir(tmp_path, "step", "step.stdout", "step.opts", "step.sched_out")
+
+    assert execution._list_task_indices(str(tmp_path / "out"), "step") == []
+
+
+def test_a_process_that_has_not_run_has_no_task_index(tmp_path):
+    assert execution._list_task_indices(str(tmp_path / "out"), "step") == []
+
+
+# --- the options of a task --------------------------------------------------------
+
+
+def test_the_options_of_a_task_come_from_its_own_opts_file(tmp_path):
+    exec_dir = _exec_dir(tmp_path, "worker")
+    (exec_dir / "worker_0.opts").write_text("-n 0\n")
+    (exec_dir / "worker_1.opts").write_text("-n 1\n-f input\\ file\n--flag\n")
+    program = _program(tmp_path)
+    request = execution.ProcessOutputRequest(program=program, processName="worker", taskIndex=1)
+
+    assert execution.get_process_opts(request).output == "-n 1\n-f input\\ file\n--flag\n"
+    assert execution.get_process_resolved_options(request).values == {
+        "-n": "1", "-f": "input file", "--flag": "",
+    }
+
+
+def test_the_options_of_a_process_that_ran_as_one_task_come_from_its_opts_file(tmp_path):
+    exec_dir = _exec_dir(tmp_path, "step")
+    (exec_dir / "step.opts").write_text("-n 7\n")
+    request = execution.ProcessOutputRequest(program=_program(tmp_path), processName="step")
+
+    assert execution.get_process_resolved_options(request).values == {"-n": "7"}
+
+
+def test_a_process_that_has_not_run_has_no_options(tmp_path):
+    request = execution.ProcessOutputRequest(program=_program(tmp_path), processName="step")
+
+    assert execution.get_process_resolved_options(request).values == {}
+    assert execution.get_process_opts(request).output.startswith("Error:")
+
+
+# --- Watch FIFO -------------------------------------------------------------------
+
+_GET_FIFO_MIRROR = paths.find_bin_tool("debasher_get_fifo_mirror")
+
+
+@pytest.mark.skipif(_GET_FIFO_MIRROR is None, reason="debasher_get_fifo_mirror not installed: run make install")
+def test_watching_a_fifo_reads_its_mirror_log_and_never_the_fifo(tmp_path):
+    # A FIFO with no writer would block a read for ever: the answer comes at
+    # once, with what the mirror log holds
+    out = tmp_path / "out"
+    (out / "__fifos__" / "Step").mkdir(parents=True)
+    (out / "__fifos__" / ".mirror" / "Step").mkdir(parents=True)
+    (out / "command_line.sh").write_text("")
+    fifo = out / "__fifos__" / "Step" / "numbers"
+    os.mkfifo(fifo)
+    (out / "__fifos__" / ".mirror" / "Step" / "numbers.log").write_text("1\n2\n")
+    request = execution.FifoMirrorRequest(program=_program(tmp_path), processName="Step", fifoName="numbers")
+
+    try:
+        response = _call_within(lambda: execution.get_fifo_mirror(request), 20)
+    finally:
+        _release(fifo)
+
+    assert response.output == "1\n2\n"
+
+
+# --- Talk to FIFOs ----------------------------------------------------------------
+
+
+def _fifo(tmp_path, process, name):
+    fifo_dir = tmp_path / "out" / "__fifos__" / process
+    fifo_dir.mkdir(parents=True)
+    fifo = fifo_dir / name
+    os.mkfifo(fifo)
+    return fifo
+
+
+def test_a_write_with_no_reader_ends_within_its_bound(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_FIFO_WRITE_TIMEOUT_SECS", 0.5)
+    fifo = _fifo(tmp_path, "Step", "in")
+    request = execution.FifoWriteRequest(program=_program(tmp_path), processName="Step", fifoName="in", text="hi")
+
+    try:
+        response = _call_within(lambda: execution.write_fifo(request), 10)
+    finally:
+        _release(fifo)
+
+    assert response.ok is False
+    assert "Timed out waiting for a reader" in response.error
+
+
+def test_a_read_with_nothing_written_ends_within_its_bound_and_is_no_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_FIFO_READ_TIMEOUT_SECS", 0.5)
+    fifo = _fifo(tmp_path, "Step", "out")
+    request = execution.FifoIORequest(program=_program(tmp_path), processName="Step", fifoName="out")
+
+    try:
+        response = _call_within(lambda: execution.read_fifo(request), 10)
+    finally:
+        _release(fifo)
+
+    assert response.timedOut is True
+    assert response.error is None
+    assert response.line is None
+
+
+def test_a_line_written_by_the_process_is_read(tmp_path):
+    fifo = _fifo(tmp_path, "Step", "out")
+    writer = subprocess.Popen(["bash", "-c", 'printf "first line\\nsecond\\n" > "$1"', "_", str(fifo)])
+    request = execution.FifoIORequest(program=_program(tmp_path), processName="Step", fifoName="out")
+
+    try:
+        response = _call_within(lambda: execution.read_fifo(request), 20)
+    finally:
+        writer.wait(timeout=20)
+
+    assert response.line == "first line"
+    assert response.timedOut is False

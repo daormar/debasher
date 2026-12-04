@@ -16,6 +16,7 @@ at a time or periodically from the launch.
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -40,7 +41,7 @@ if int(pydantic.VERSION.split(".")[0]) < 2:
         allow_module_level=True,
     )
 
-from api import launch_record, node_relaunch, paths, persistence, program_state, tool_sessions  # noqa: E402
+from api import launch_record, node_relaunch, paths, persistence, program_state, run_guard, tool_sessions  # noqa: E402
 from api.models import (  # noqa: E402
     AdditionalSpecs,
     ComputationalSpecs,
@@ -255,6 +256,17 @@ def test_an_option_left_blank_is_not_given(tmp_path):
 
     assert "-n" not in command
     assert command[-2:] == ["-m", "2"]
+
+
+def test_a_flag_of_a_general_program_is_given_alone(tmp_path):
+    program = _general(tmp_path, programOptions={"-v": "true", "-n": "3"})
+    program.processes[0].options.append(
+        _option("s-v", "-v", "input", dataType="None", commandLine=True)
+    )
+
+    command = _command(program)
+
+    assert _flags(command)[-3:] == ["-v", "-n", "3"]
 
 
 # --- the session and the output of a tool -------------------------------------
@@ -509,6 +521,22 @@ def test_a_resident_launch_that_ends_with_0_has_started(tmp_path, monkeypatch):
     assert response.output == "launched\n"
 
 
+def test_debasher_exec_gets_the_module_directories_of_the_program(tmp_path, monkeypatch):
+    # The preamble loads the modules of the program from DEBASHER_MOD_DIR,
+    # whatever the environment of the server holds
+    monkeypatch.setenv("DEBASHER_MOD_DIR", "/the/server/one")
+    _fake_debasher_exec(tmp_path, monkeypatch, 'echo "modules: $DEBASHER_MOD_DIR"')
+    program = _general(
+        tmp_path,
+        envVars={"DEBASHER_MOD_DIR": "/mods/a:/mods/b"},
+        executionOptions=ExecutionOptions(scheduler="SLURM"),
+    )
+
+    response = execution.run_program(program)
+
+    assert response.output == "modules: /mods/a:/mods/b\n"
+
+
 # --- a launch with the engine ---------------------------------------------------
 
 _DEBASHER_EXEC = paths.find_bin_tool("debasher_exec")
@@ -524,6 +552,81 @@ def test_a_launch_that_the_engine_refuses_is_reported_at_once(tmp_path):
     assert response.started is False
     assert response.exitCode != 0
     assert "no round can reach Lone" in response.output
+
+
+# A stand-in for the server: a process that leads its own process group, as
+# the server does in its terminal, launches the program given as JSON, says
+# that it did, and waits to be stopped
+_SERVER = (
+    "import sys, time\n"
+    "from api.models import Program\n"
+    "from api.routers import execution\n"
+    "program = Program.model_validate_json(open(sys.argv[1]).read())\n"
+    "print('answered', execution.run_program(program).started, flush=True)\n"
+    "time.sleep(120)\n"
+)
+
+
+def _start_server(tmp_path):
+    """Takes a directory; saves in it webui_hello_world with a process that
+    lasts some seconds, and starts the stand-in of the server on it. Returns
+    the program and the server."""
+    shutil.copytree(_WEBUI_PROGRAMS_DIR / "webui_hello_world", tmp_path / "home")
+    program = persistence.load_program(str(tmp_path / "home"))
+    program.outputDir = str(tmp_path / "out")
+    program.processes[0].code = program.processes[0].code.replace("    echo", "    sleep 3\n    echo")
+    program.digest = persistence.save(program.homeDir, program).digest
+    program_file = tmp_path / "program.json"
+    program_file.write_text(program.model_dump_json())
+    server = subprocess.Popen(
+        [sys.executable, "-c", _SERVER, str(program_file)],
+        cwd=Path(__file__).resolve().parents[2],
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    return program, server
+
+
+def _stop_server(server):
+    """Sends the interrupt of a terminal to the whole group of the server, as
+    a Ctrl-C does, and waits for it to end."""
+    os.killpg(server.pid, signal.SIGINT)
+    server.wait(timeout=30)
+
+
+def _wait_while_held(program, timeout_secs=60):
+    deadline = time.monotonic() + timeout_secs
+    while run_guard.debasher_exec_holds_lock(program.outputDir):
+        assert time.monotonic() < deadline, "debasher_exec still holds the lock"
+        time.sleep(0.2)
+
+
+@_needs_engine
+def test_a_run_goes_on_when_the_server_dies(tmp_path):
+    program, server = _start_server(tmp_path)
+    assert server.stdout.readline().strip() == "answered True"
+
+    _stop_server(server)
+    _wait_while_held(program)
+
+    assert execution.get_process_statuses(program).statuses == {"hello_world": "FINISHED"}
+
+
+@_needs_engine
+def test_a_launch_whose_server_dies_during_the_validation_is_never_started(tmp_path):
+    program, server = _start_server(tmp_path)
+    # The validation holds the lock before /run answers
+    deadline = time.monotonic() + 30
+    while not run_guard.debasher_exec_holds_lock(program.outputDir):
+        assert time.monotonic() < deadline, "the validation never took the lock"
+        time.sleep(0.005)
+
+    _stop_server(server)
+    _wait_while_held(program)
+    time.sleep(2)
+
+    assert execution.get_process_statuses(program).statuses == {}
 
 
 def _wait_for_statuses(program, expected, timeout_secs=30):

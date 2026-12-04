@@ -17,7 +17,7 @@ interface Props {
   // shared-dir/fifo name rather than its real path) model value.
   resolvedValues: Record<string, string>;
   // Fanout/fanin option families too large to expand inline (see
-  // ProgramCanvas's expandFanoutOptions/MAX_FANOUT_INLINE), shown as
+  // expandFanoutOptions and MAX_FANOUT_INLINE in models/fanoutExpansion.ts), shown as
   // their own row instead, which shows one index at a time.
   families: FanoutFamily[];
   // The option channel through which the data of each option gets to the
@@ -32,7 +32,7 @@ interface Props {
 
 // The option channel through which the data of a row arrives: that of its
 // option, or, for a row of a fanout family, whose id is "<family id>:<index>"
-// (see ProgramCanvas's expandFanoutOptions and FanoutFamilyRow),
+// (see expandFanoutOptions in models/fanoutExpansion.ts, and FanoutFamilyRow),
 // that of its family.
 function rowChannel(option: ProgramOption, deliveryChannels: Map<string, OptionChannel>): OptionChannel {
   return deliveryChannels.get(option.id)
