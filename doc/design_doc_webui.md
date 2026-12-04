@@ -2676,44 +2676,77 @@ offers no other action that acts on the program.
 
 ## Inspecting a process
 
-The context menu of a canvas node inspects what its process left in the output
-directory:
+The context menu of a canvas node shows what its process did in the run in the
+output directory, during the run or after it, mostly to find out why a process
+failed. What it shows of a task comes from the files that the engine leaves for
+each process in its directory under `__exec__` (see "The output directory" in
+`doc/design_doc_engine.md`):
+
+| File | What it holds |
+|---|---|
+| `<process>.stdout` | the standard output of the process |
+| `<process>.sched_out` | under the built-in scheduler, the log of its task: its standard error and the messages of the engine; under Slurm the log is the file that Slurm writes |
+| `<process>.opts` | the options that it was given, one per line |
+
+A process with more than one task, which a process in `array`, `generator` or
+`manual` mode can be, has one set of these files per task, named
+`<process>_<index>.stdout` and so on; a process with a single task, whatever its
+mode, has no index in their names. Two actions read elsewhere: "Watch FIFO"
+reads the mirror log, and a value of "Show inputs and outputs" opens the file or
+directory that it names.
+
+**The actions.** Each of these actions reads one task:
 
 | Action | What it shows | Where it comes from |
 |---|---|---|
-| "Show options" | the options that the process was given, one per line | its `.opts` file |
-| "Show stdout" | its standard output | `debasher_get_stdout` |
-| "Show scheduler output" | the log of its task: its standard error and the messages of the engine | `debasher_get_sched_out` |
-| "Show inputs and outputs" | the value of each option, resolved | its `.opts` file, parsed |
-| "Watch FIFO" | what it writes into a FIFO (see "FIFOs") | the mirror log |
+| "Show options" | the options that the task was given | the `.opts` file |
+| "Show stdout" | the standard output of the task | `debasher_get_stdout` |
+| "Show scheduler output" | the log of the task | `debasher_get_sched_out` |
+| "Show inputs and outputs" | the value of each option, as the engine resolved it | the `.opts` file, parsed |
+| "Watch FIFO" | what the task writes into a FIFO (see "FIFOs") | the mirror log |
 
-**Several tasks.** A process that ran as several tasks has one set of files per
-task, and the user picks one. The backend lists the task indices from the names
-of the files in the process's directory under `__exec__`, which stays cheap for
-thousands of tasks.
+**Choosing the task.** The backend lists the task indices from the names of the
+files in the directory of the process, which stays cheap for thousands of
+tasks. With more than one index the user picks one, from the indices or by
+typing it; past 60 indices only the first and the last ten are offered to
+pick. With one index, or none for a process that ran as a single task or has
+not run, the action goes ahead with no choice.
 
-**Inputs and outputs.** The value shown is the one the engine resolved. For a
-FIFO, a shared directory, a process output directory or a value descriptor it is
-the path that the engine chose, not the `value` of the model. The `value` of the
-model is shown only for an option that the `.opts` file does not hold: every
-option before the process has run, and later an option that the task was not
-given. The specifications of the process and its task shaping options are left
-out. A fanout family shows an option for each index, or, when it is large, one
-index at a time. A value that names a file or a directory can be opened,
-anywhere the server's user can read:
+**Inputs and outputs.** The dialog lists the inputs and the outputs of the
+process apart, each with its value:
 
-- a file shows its content, unless it looks binary, and a directory its listing;
-- a value descriptor is a file, whatever the data type of the value it holds;
-- a FIFO cannot be opened, whether the option defines it or is an input
-  connected to it, since reading it would take its data from its reader.
+- **The value shown.** It is the value that the engine resolved, from the
+  `.opts` file: for a FIFO, a shared directory, a process output directory or
+  a value descriptor, the path that the engine chose, not the `value` of the
+  model. The `value` of the model is shown only for an option that the `.opts`
+  file does not hold: every option before the process has run, and later an
+  option that the task was not given. A fanout family shown one index at a
+  time has no such fallback.
+- **Which options.** All of them but the specifications of the process and its
+  task shaping options, which are not options of a task. A fanout family of a
+  process in `standard` mode shows one option for each index, up to ten, and
+  one index at a time past ten. Its count is the value of its count source, as
+  resolved or, before a run, as in the model; a family without a count source
+  counts the options of the family that the task was given. While the count is
+  unknown, as before a run for a family without a count source, the family
+  shows as one option.
+- **What can be opened.** A value that names a file or a directory can be
+  opened, anywhere the server's user can read: an option whose data type is
+  `file` or `dir`, and one whose data arrives through a value descriptor, a
+  shared directory or a process output directory. A file shows its content,
+  unless it looks binary, and a directory its listing. A value descriptor is
+  a file, whatever the data type of the value it holds. A FIFO is never
+  opened, whether the option defines it or is an input connected to it, since
+  reading it would take its data from its reader.
 
-**Long outputs.** Each output, each file opened and each directory listing shows
-its first 10,000 lines, with a warning when there are more.
+**Limits.**
 
-**The engine's files.** The `.opts` files, the task indices and the FIFOs of
-"Talk to FIFOs" are opened directly, not through a tool. They follow the names
-that the engine gives to its files in the output directory, and would have to
-change with them.
+- **Long outputs.** Each output, each file opened and each listing shows its
+  first 10,000 lines, with a warning when there are more.
+- **The names of the engine's files.** The `.opts` files and the task indices
+  are read directly, not through a tool, and so are the FIFOs of "Talk to
+  FIFOs". They follow the names that the engine gives to its files in the
+  output directory, and would have to change with them.
 
 ## FIFOs
 
