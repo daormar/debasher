@@ -3136,10 +3136,11 @@ first of five ways that applies; an edge from a FIFO is dashed.
   module's name;
 - as its background, the process status.
 
-An input whose value no connection can give, since script generation writes it
-before it looks at any connection (see "Connections"), or never writes it, for a
-task shaping option, has a hollow handle, which takes no connection, and a tag
-after its label that says where its value comes from:
+Some inputs get their value from elsewhere than a connection. Script generation
+writes the value of most of them before it looks at any connection (see
+"Connections"), and never writes that of a task shaping option. Such an input
+has a hollow handle, which takes no connection, and a tag after its label that
+says where its value comes from:
 
 | Tag | The input |
 |---|---|
