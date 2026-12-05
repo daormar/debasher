@@ -17,9 +17,10 @@ import { seqProcessesProblem } from "./seqProcess";
 // process, is not checked here.
 
 /**
- * The problems of applying the edits one after another to `program`, each
- * checked against the program the edits before it leave, or an empty list
- * when there are none.
+ * Takes a program and a list of edits; returns the problems of applying the
+ * edits one after another, each checked against the program that the edits
+ * before it leave, or an empty list when there are none. An edit with a
+ * problem is left out of the program that the next ones are checked against.
  */
 export function validateEdits(program: Program, edits: EditOp[]): string[] {
 
@@ -294,11 +295,11 @@ function findOptionFieldsProblem(process: ProgramProcess, option: ProgramOption)
   return null;
 }
 
-// The combinations of the options handler and of the additional methods of
-// a process that script generation refuses: a manual handler in Python,
-// whose code is a Bash function, and Conda environments or Docker images
-// given both as data and as the body of their method. Each says what to
-// change.
+// Takes a process and the changes of an edit of it; returns why script
+// generation would refuse the options handler or the additional methods that
+// the changes give, saying what to change, or null: a manual handler in
+// Python, whose code is a Bash function, and Conda environments or Docker
+// images given both as data and as the body of their method.
 function findHandlerAndMethodsProblem(process: ProgramProcess, changes: ProcessChanges): string | null {
 
   const handler = changes.optionsHandler;

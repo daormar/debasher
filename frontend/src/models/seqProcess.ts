@@ -65,12 +65,15 @@ export interface SeqProcess {
 
 }
 
-// The code a new sequential process starts with: a Bash function of its
-// name that does nothing, or no code in another language.
+// Takes the name and the language of a sequential process; returns the code
+// it starts with: a Bash function of its name that does nothing, or no code
+// in another language.
 export function defaultSeqCode(name: string, language: ProcessLanguage): string {
   return language === "bash" ? `${name}()\n{\n    :\n}` : "";
 }
 
+// Takes a name and, optionally, an id; returns a new sequential process in
+// Bash with the code it starts with and no specifications.
 export function createSeqProcess(name: string, id: string = crypto.randomUUID()): SeqProcess {
   return {
     id,
@@ -83,13 +86,11 @@ export function createSeqProcess(name: string, id: string = crypto.randomUUID())
   };
 }
 
-/**
- * The changes that renaming a sequential process, or changing its language,
- * makes: code still as it started follows the new name and language, since a
- * Bash function named after the old name would not implement it.
- */
+// Takes a sequential process and some of its fields; returns it with them
+// set, and with code still as it started following a new name or language.
 export function withSeqProcessChanges(seqProcess: SeqProcess, changes: Partial<SeqProcess>): SeqProcess {
   const changed = { ...seqProcess, ...changes };
+  // A Bash function named after the old name would not implement it
   const untouched = seqProcess.code === defaultSeqCode(seqProcess.name, seqProcess.language);
   if (untouched && changes.code === undefined && (changes.name !== undefined || changes.language !== undefined)) {
     changed.code = defaultSeqCode(changed.name, changed.language);
@@ -97,12 +98,15 @@ export function withSeqProcessChanges(seqProcess: SeqProcess, changes: Partial<S
   return changed;
 }
 
+// Takes a text; returns it with every character that a regular expression
+// reads otherwise escaped.
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// Whether Bash code defines a function with the given name, as the engine
-// needs for a sequential process without an alias.
+// Takes Bash code and a name; returns true when the code defines a function
+// of that name, as the engine needs for a sequential process without an
+// alias.
 export function definesBashFunction(code: string, name: string): boolean {
   const escaped = escapeRegExp(name);
   return new RegExp(
@@ -112,11 +116,12 @@ export function definesBashFunction(code: string, name: string): boolean {
 }
 
 /**
- * What makes the sequential processes of a program wrong before the engine
- * sees them, or null: a blank name, a name shared by two of them or by a
- * process (the engine refuses both), an alias together with an external
- * alias, and Bash code that defines no function of the name. Whether a name follows the rules of a process name is checked by
- * the backend, as for a process.
+ * Takes the sequential processes of a program and the names of its
+ * processes; returns the first problem that the engine would refuse, or
+ * null: a blank name, a name shared by two of them or by a process, an alias
+ * together with an external alias, and Bash code that defines no function
+ * of the name. Whether a name follows the rules of a process name is left
+ * to the backend, as for a process.
  */
 export function seqProcessesProblem(
   seqProcesses: SeqProcess[],
@@ -152,12 +157,14 @@ export function seqProcessesProblem(
 
 }
 
-// "OLD:NEW,OLD:NEW" as the engine writes alias_opt_map, from and to the
-// list of the model.
+// Takes the alias option map of the model; returns it as the engine writes
+// alias_opt_map, "OLD:NEW,OLD:NEW".
 export function aliasOptMapToText(mappings: AliasOptMapping[] | undefined): string {
   return (mappings ?? []).map(mapping => `${mapping.fromLabel}:${mapping.toLabel}`).join(",");
 }
 
+// Takes an alias option map as "OLD:NEW,OLD:NEW"; returns it as the list of
+// the model, blank entries left out.
 export function aliasOptMapFromText(text: string): AliasOptMapping[] {
   return text
     .split(",")

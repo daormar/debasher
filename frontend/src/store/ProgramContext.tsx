@@ -348,8 +348,9 @@ export function ProgramProvider({
   const programRef =
     useRef(program);
 
-  // Every edit is followed by normalizeProgram, which keeps the references
-  // of the connected options in step with the edges and names.
+  // Takes a function from the latest program to the next one; makes the
+  // next one, normalized, the program of the tab. Every edit goes through it,
+  // so that the rules of the model hold after each one
   function setProgram(updater: (current: Program) => Program) {
     const next = edits.normalizeProgram(updater(programRef.current));
     programRef.current = next;
@@ -364,6 +365,8 @@ export function ProgramProvider({
   const savedProgramRef =
     useRef(savedProgram);
 
+  // Takes the program as it was loaded or saved; keeps it as the one that
+  // unsaved changes are measured against
   function setSavedProgram(saved: Program) {
     savedProgramRef.current = saved;
     setSavedProgramRaw(saved);
@@ -380,12 +383,13 @@ export function ProgramProvider({
   const [diskLoads, setDiskLoads] =
     useState(0);
 
+  // Takes a home directory; saves the program into it (see saveInto)
   async function save(homeDir: string) {
     await saveInto(homeDir, program);
   }
 
-  // Saves the tab over the digest that someone else saved, which loses
-  // their changes.
+  // Saves the program of the tab over the digest that someone else saved,
+  // which loses their changes, and clears the question about it
   async function saveOverExternal() {
     if (externalDigest === null) {
       return;
@@ -395,6 +399,9 @@ export function ProgramProvider({
     askAbout(null);
   }
 
+  // Takes a home directory and the program to save; saves it there and
+  // takes the home directory and the digest of the save. Throws during a
+  // run in progress, or when the backend refuses the save
   async function saveInto(homeDir: string, toSave: Program) {
 
     // Saving regenerates the .sh script in homeDir (see
@@ -425,8 +432,8 @@ export function ProgramProvider({
     setProgram(current => ({ ...current, homeDir }));
   }
 
-  // Replaces the program of the tab with the one saved in its home
-  // directory.
+  // Replaces the program of the tab, and the one that unsaved changes are
+  // measured against, with the program saved in its home directory
   async function reloadFromDisk() {
     const loaded = await loadProgram(programRef.current.homeDir);
     setProgram(() => loaded);
@@ -442,18 +449,18 @@ export function ProgramProvider({
     reloadFromDisk,
   });
 
-  // Loads the digest that someone else saved, which loses the unsaved
-  // changes of the tab.
+  // Loads the program that someone else saved, which loses the unsaved
+  // changes of the tab, and clears the question about it
   async function loadExternal() {
     await reloadFromDisk();
     askAbout(null);
   }
 
-  // Sends a request that writes `programToWrite` into the home directory,
-  // and takes the digest it wrote. When someone else wrote the program since
-  // it was loaded, the backend refuses it, and the user chooses, as for a
-  // digest that the tab finds on its own, between loading what they wrote
-  // and saving the tab over it.
+  // Takes a program and a request that writes it into the home directory;
+  // sends the request, takes the digest it wrote, and returns its answer.
+  // A refusal because someone else wrote the program since it was loaded is
+  // thrown, after asking the user to choose between loading what they wrote
+  // and saving the tab over it, as for a digest that the tab finds on its own
   const writeProgram: WriteProgram = async (programToWrite, request) => {
     let result;
     writesRef.current.inFlight += 1;
@@ -503,12 +510,14 @@ export function ProgramProvider({
   const [selectedProcessId, setSelectedProcessId] =
     useState<string | null>(null);
 
+  // Takes the id of a process, or null; makes it the selected process
   function selectProcess(
     processId: string | null
   ) {
     setSelectedProcessId(processId);
   }
 
+  // Returns a new id for a process, an option or an edge
   const newId = () => crypto.randomUUID();
 
   // The one door through which the editor changes the program: takes edits
@@ -547,10 +556,14 @@ export function ProgramProvider({
 
   }
 
+  // Takes a name, what the library brings for it, and in a resident program
+  // the node kind and what a module brings for the node; adds a new process
   function addProcess(name: string, info: ProcessInfo | null, nodeKind?: NodeKind, nodeInfo?: NodeInfo) {
     edit({ op: "addProcess", process: createProcess(newId(), name, { info, nodeKind, nodeInfo }, newId) });
   }
 
+  // Takes a program and the directory it was loaded from; brings it in with
+  // "Add program", or says with an alert why it cannot
   function mergeProgram(loaded: Program, loadedDir: string) {
 
     const refusal = edits.findMergeRefusal(programRef.current, loaded);
@@ -592,15 +605,13 @@ export function ProgramProvider({
     edit({ op: "setEnvVar", name, value });
   }
 
+  // Takes an output directory; makes it the one of the program. Throws
+  // during a run in progress
   function setOutputDir(outputDir: string) {
 
-    // Changing outputDir while a run is going for the current one
-    // would silently redirect isRunInProgress itself, plus "Stop
-    // program"/"Get program status" (which act on the live `program`,
-    // not a snapshot), to a different directory than the one the
-    // run actually uses, making the run invisible and unstoppable
-    // from this UI. Same defense-in-depth spot as save() above and
-    // useProgramRun's resetOutputDir().
+    // Another output directory would turn the reading of the state, "Stop
+    // program" and "Get program status" away from the directory of the
+    // run, which the tab could then neither see nor stop
     if (isRunInProgress) {
       throw new Error(
         "Cannot change the output directory while a run is in progress " +
@@ -624,9 +635,9 @@ export function ProgramProvider({
     setProgramFields({ programOptions });
   }
 
-  // Removes the processes and edges deleted together on the canvas, with
-  // one confirmation for the groups they touch (see edit). Returns whether
-  // they were removed.
+  // Takes the ids of the processes and of the edges deleted together on the
+  // canvas; removes them, with one confirmation for the groups they touch
+  // (see edit), and returns whether they were removed
   function removeFromCanvas(processIds: string[], edgeIds: string[]): boolean {
 
     const removed = edit(
@@ -654,6 +665,9 @@ export function ProgramProvider({
     edit({ op: "updateProcess", processId, changes });
   }
 
+  // Takes the id of a process, its new name and, optionally, what the
+  // library brings for that name; renames the process, and replaces its
+  // description, options, language and code with what the library brings
   function renameProcess(processId: string, name: string, info?: ProcessInfo | null) {
     updateProcess(processId, {
       name,
@@ -714,8 +728,9 @@ export function ProgramProvider({
     edit({ op: "removeOption", processId, optionId });
   }
 
-  // Reorders the options drawn in one row of the process node (see
-  // reorderOptionRow).
+  // Takes the id of a process, a row of its canvas node and the ids of the
+  // options of that row in their new order; reorders them (see
+  // reorderOptionRow)
   function reorderOptionGroup(processId: string, row: "top" | "bottom", orderedIds: string[]) {
 
     const options = reorderOptionRow(programRef.current, processId, row, orderedIds);

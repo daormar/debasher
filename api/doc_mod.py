@@ -376,12 +376,12 @@ def split_seq_process_chunks(
     chunks: list[tuple[str, str]],
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """
-    Splits the (name, Markdown) pairs of parse_module_markdown into those
-    of the processes and those of the sequential processes, which
-    debasher_doc_mod --show-seq-procs prints after the processes under a
-    heading of their own (SEQ_PROCESS_DOC_HEADING_PREFIX followed by the
-    name). The name of a sequential process comes without the prefix.
+    Takes the (name, Markdown) pairs of parse_module_markdown; returns
+    those of the processes and those of the sequential processes, the
+    name of a sequential process without its prefix.
     """
+    # debasher_doc_mod --show-seq-procs prints a sequential process under a
+    # heading of its own, SEQ_PROCESS_DOC_HEADING_PREFIX and the name
     processes = []
     seq_processes = []
     for name, chunk in chunks:

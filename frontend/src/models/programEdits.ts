@@ -25,14 +25,13 @@ import type { SeqProcess } from "./seqProcess";
 // ask the user before an edit frees a group of processes added with another
 // program, which is up to the caller (see dissolveGroups).
 
-/**
- * Makes each option's `value` reflect its incoming edge (if any): connected
- * options get the "[process;option]" reference, others are cleared of any
- * stale one. Self-heals programs whose edges/values fell out of sync, e.g.
- * a file saved before this syncing existed, or a hand-edited JSON file.
- */
+// Takes a program; returns it with the value of each connected input set to
+// the connection sentinel of its source, and a stale sentinel cleared from
+// each input that no edge reaches.
 function normalizeConnectedOptionValues(source: Program): Program {
 
+  // Derived again from the edges, so that a program whose values fell out of
+  // step with its edges (edited by hand, or saved before this rule) heals
   const connectedValueByOptionKey = new Map<string, string>();
 
   for (const edge of source.edges) {
@@ -94,17 +93,16 @@ function normalizeConnectedOptionValues(source: Program): Program {
 
 }
 
-/**
- * Drops every edge that no longer joins an output to an input: one whose
- * process or option is gone, or whose option changed direction (its label
- * did, such as an input relabeled "-out..."). Such an edge stands for no
- * connection the engine could make, and script generation ignores it.
- */
+// Takes a program; returns it without the edges that no longer join an
+// output to an input, or the same object when there are none.
 function dropInvalidEdges(source: Program): Program {
 
   const option = (processId: string, optionId: string) =>
     source.processes.find(process => process.id === processId)?.options.find(o => o.id === optionId);
 
+  // An edge whose process or option is gone, or whose option changed
+  // direction with its label (an input relabeled "-out..."), stands for no
+  // connection that the engine could make
   const edges = source.edges.filter(edge =>
     option(edge.sourceProcessId, edge.sourceOptionId)?.direction === "output" &&
     option(edge.targetProcessId, edge.targetOptionId)?.direction === "input"
@@ -237,19 +235,26 @@ export type ProgramFields = Partial<Pick<
   "name" | "description" | "preamble" | "sharedDirs" | "outputDir" | "executionOptions" | "programOptions" | "durability"
 >>;
 
+// Takes a program and some of its own fields; returns the program with them
+// set.
 export function setProgramFields(program: Program, changes: ProgramFields): Program {
   return { ...program, ...changes };
 }
 
+// Takes a program, the name of an environment variable and its value;
+// returns the program with the variable set.
 export function setEnvVar(program: Program, name: string, value: string): Program {
   return { ...program, envVars: { ...program.envVars, [name]: value } };
 }
 
+// Takes a program and a process; returns the program with the process added
+// last.
 export function addProcess(program: Program, process: ProgramProcess): Program {
   return { ...program, processes: [...program.processes, process] };
 }
 
-// Removes the process with the edges left dangling by it.
+// Takes a program and the id of a process; returns the program without the
+// process and without the edges that leave it or reach it.
 export function removeProcess(program: Program, processId: string): Program {
   return {
     ...program,
@@ -260,6 +265,8 @@ export function removeProcess(program: Program, processId: string): Program {
   };
 }
 
+// Takes a program, the id of a process and an edit of a process; returns
+// the program with the edit applied to that process.
 function applyToProcess(
   program: Program,
   processId: string,
@@ -275,10 +282,14 @@ function applyToProcess(
 
 export type ProcessChanges = Partial<Omit<ProgramProcess, "id">>;
 
+// Takes a program, the id of a process and some of its fields; returns the
+// program with those fields of the process set.
 export function updateProcess(program: Program, processId: string, changes: ProcessChanges): Program {
   return applyToProcess(program, processId, process => ({ ...process, ...changes }));
 }
 
+// Takes a program, the id of a process and an option; returns the program
+// with the option added last to the process.
 export function addOption(program: Program, processId: string, option: ProgramOption): Program {
   return applyToProcess(program, processId, process => ({
     ...process,
@@ -288,6 +299,8 @@ export function addOption(program: Program, processId: string, option: ProgramOp
 
 export type OptionChanges = Partial<Omit<ProgramOption, "id">>;
 
+// Takes a program, the ids of a process and of one of its options, and some
+// fields of the option; returns the program with those fields set.
 export function updateOption(
   program: Program,
   processId: string,
@@ -302,13 +315,14 @@ export function updateOption(
   }));
 }
 
-// Removes the option with the edges left dangling by it, as removeProcess
-// does for a process: those that leave it and those that reach it. The
-// options that read it lose their reference to it (see normalizeProgram).
-// A fanout family counted by the removed option loses its count source
-// option, and then counts the tasks of the process at the other end of its
-// connections, rather than keep the id of an option that no longer exists.
+// Takes a program and the ids of a process and of one of its options;
+// returns the program without the option and without the edges that leave
+// it or reach it. The inputs that read it lose their reference to it in
+// normalizeProgram.
 export function removeOption(program: Program, processId: string, optionId: string): Program {
+  // A fanout family counted by the option loses its count source, and then
+  // counts the tasks of the process at the other end of its connections,
+  // rather than keep the id of an option that no longer exists
   const removed = applyToProcess(program, processId, process => ({
     ...process,
     options: process.options
@@ -323,7 +337,8 @@ export function removeOption(program: Program, processId: string, optionId: stri
   };
 }
 
-// Whether the edge leaves or reaches the option of the process.
+// Takes an edge and the ids of a process and of one of its options; returns
+// true when the edge leaves or reaches that option.
 function doesEdgeTouchOption(edge: ProgramEdge, processId: string, optionId: string): boolean {
   return (edge.sourceProcessId === processId && edge.sourceOptionId === optionId) ||
     (edge.targetProcessId === processId && edge.targetOptionId === optionId);
@@ -360,12 +375,14 @@ export function connect(program: Program, edge: ProgramEdge): Program {
 }
 
 /**
- * Removes the edge and clears the value of its target option, except for a
- * "shared_dir" target, whose declared directory name is independent of any
- * connection.
+ * Takes a program and the id of an edge; returns the program without the
+ * edge, and with the value of its target option cleared unless the target is
+ * on "shared_dir".
  */
 export function disconnect(program: Program, edgeId: string): Program {
 
+  // The directory that a "shared_dir" target names does not come from the
+  // connection, and stays
   const removedEdge = program.edges.find(e => e.id === edgeId);
 
   const targetOption = removedEdge && program.processes
@@ -381,9 +398,9 @@ export function disconnect(program: Program, edgeId: string): Program {
 }
 
 /**
- * Sets how the canvas draws the given edges (see EdgeDisplay). The rest of
- * each edge, and the target option's reference to its source, stay as they
- * are.
+ * Takes a program, the ids of some edges and how to draw them; returns the
+ * program with those edges drawn so (see EdgeDisplay), and nothing else of
+ * them changed.
  */
 export function setEdgeDisplay(program: Program, edgeIds: string[], display: EdgeDisplay): Program {
 
@@ -607,7 +624,8 @@ export type EditOp =
   | { op: "setSeqProcesses"; seqProcesses: SeqProcess[] }
   | { op: "addGroup"; group: MergedGroup };
 
-// Applies one edit, without normalizeProgram (see applyEdits).
+// Takes a program and one edit; returns the program with the edit applied,
+// not normalized (see applyEdits).
 export function applyEdit(program: Program, edit: EditOp): Program {
   switch (edit.op) {
     case "setProgramFields":
@@ -641,8 +659,9 @@ export function applyEdit(program: Program, edit: EditOp): Program {
   }
 }
 
-// Applies the edits one after another, then normalizeProgram once. This
-// does not dissolve the groups they touch (see findGroupsTouchedBy).
+// Takes a program and a list of edits; returns the program with the edits
+// applied one after another, normalized once at the end. The groups that the
+// edits touch are not dissolved (see findGroupsTouchedBy).
 export function applyEdits(program: Program, edits: EditOp[]): Program {
   return normalizeProgram(edits.reduce((edited, edit) => applyEdit(edited, edit), program));
 }

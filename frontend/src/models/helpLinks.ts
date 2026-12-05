@@ -12,7 +12,8 @@ export interface HelpLink {
   url: string;
 }
 
-// A page of the documentation, by the name of its source without `.rst`.
+// Takes the name of a page of rtdocs/source without `.rst`; returns its URL
+// in the published documentation.
 export function docsPageUrl(page: string): string {
   return `${DOCS_URL}${page}.html`;
 }

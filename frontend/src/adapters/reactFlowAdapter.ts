@@ -32,8 +32,8 @@ export interface ProgramProcessData {
 }
 
 /**
- * Converts the program processes into React Flow nodes, with the handles of
- * the Supervisor wiring when `showWiring` is set.
+ * Takes a program and whether the Supervisor wiring is shown; returns a
+ * canvas node for each process, with the handles of the wiring when it is.
  */
 export function programToReactFlowNodes(
   program: Program,
@@ -88,13 +88,13 @@ export interface WiringHandle {
 }
 
 /**
- * The Supervisor wiring of a resident program, as the canvas draws it: the
- * handles of each canvas node and the edges between them, read only. It is
- * derived by the same rule with which script generation derives it (see
- * api/resident_supervisor_wiring.py): from the Supervisor, the nodes and
- * which of them are initiators, and from whether a node runs as several
- * tasks, whose heartbeat channels or initiator ports the Supervisor reads or
- * writes as a fanout family. A program without a Supervisor has none.
+ * Takes a program; returns the Supervisor wiring that the canvas draws, the
+ * handles of each canvas node and the edges between them, read only, or
+ * none for a program without a Supervisor. The rule is the one of script
+ * generation (see api/resident_supervisor_wiring.py): the Supervisor, the
+ * nodes and which of them are initiators, and whether a node runs as
+ * several tasks, whose channels the Supervisor then reads or writes as a
+ * fanout family.
  */
 export function supervisorWiring(
   program: Program
@@ -178,37 +178,35 @@ export function supervisorWiring(
 
 }
 
-/**
- * The structural key of a program: for each process, its id, name and
- * options handler mode, and the id, label and direction of each option and,
- * for an input, where its value comes from when no connection can give it
- * (see getOptionValueSource), which its hollow handle and tag show.
- * It changes whenever a process is added, removed or renamed, its options
- * handler mode is switched, or an option is added, removed or edited, and
- * never when a process is moved. The canvas refreshes its list of canvas
- * nodes from the program only when it changes (see ProgramCanvas), so
- * whatever a canvas node draws from its process has to be part of it.
- *
- * In a resident program it also holds, for each process, its node kind,
- * whether it is an initiator and whether it observes the outside world,
- * for each option its sort (see nodeOptionRole) and, for a configuration
- * option, where its value comes from, which decide how its handle is drawn,
- * and whether the Supervisor wiring is shown, which adds and removes handles.
- */
-// Where the value of an input of a general program comes from when no
-// connection can give it: what its hollow handle and its tag show.
+// Takes an option of a general program; returns, for an input, where its
+// value comes from when no connection can give it (what its hollow handle
+// and its tag show), and an empty text otherwise.
 function generalOptionKey(option: ProgramOption): string {
   return option.direction === "input" ? getOptionValueSource(option) ?? "" : "";
 }
 
-// The sort of an option of a node and, for a configuration option, where its
-// value comes from: what its handle and its tag show.
+// Takes an option of a node of a resident program; returns its sort and, for
+// a configuration option, where its value comes from (what its handle and
+// its tag show).
 function residentOptionKey(option: ProgramOption): string {
   const role = nodeOptionRole(option);
   return role === "configuration" ? `${role}:${configurationSource(option)}` : role;
 }
 
+/**
+ * Takes a program and whether the Supervisor wiring is shown; returns the
+ * structural key of the program: for each process, its id, name and options
+ * handler mode, and the id, label and direction of each option with where
+ * the value of an input comes from. The canvas refreshes its canvas nodes
+ * only when the key changes (see ProgramCanvas), so whatever a canvas node
+ * draws from its process has to be part of it; moving a process leaves it
+ * as it is.
+ */
 export function canvasStructuralKey(program: Program, showWiring = false): string {
+  // A resident program adds what decides how the handles of a node are
+  // drawn: its node kind, whether it is an initiator or observes the outside
+  // world, the sort of each option, and whether the wiring is shown, which
+  // adds and removes handles
   const isResident = program.programType === "resident";
   const wiring = isResident && showWiring ? "|wiring" : "";
   return program.processes
@@ -237,11 +235,9 @@ export function canvasStructuralKey(program: Program, showWiring = false): strin
 const BACK_EDGE_MARGIN = 260;
 
 /**
- * Whether an edge points "backward": its target sitting at or above
- * its source (smaller/equal y): which a cyclic program always has at
- * least one of, since a strict top-to-bottom layering can't exist for
- * a cycle. Rendered via BackEdge instead of a plain edge; see there for
- * why a plain one would cut through intervening nodes.
+ * Takes the source and the target processes of an edge; returns true when
+ * the edge goes back up, its target at or above its source, which a cycle
+ * always has. Such an edge is drawn by BackEdge, along the detour lane.
  */
 function isBackEdge(
   sourceProcess: ProgramProcess | undefined,
@@ -283,14 +279,14 @@ export interface LabelEdgeSourceStub {
   targetProcessIds: string[];
 }
 
-// What a label edge names an option by (see edgeEndText).
+// Takes a process and one of its options, either maybe missing; returns the
+// text by which a label edge names the option (see edgeEndText).
 function optionText(process: ProgramProcess | undefined, option: ProgramOption | undefined): string {
   return edgeEndText(process?.name ?? "?", option?.label ?? "?");
 }
 
-/**
- * The data of each label edge of the program, by edge id.
- */
+// Takes a program; returns what the adapter gives each of its label edges,
+// by edge id.
 function labelEdgeData(program: Program): Map<string, LabelEdgeData> {
 
   const processById = new Map(program.processes.map(process => [process.id, process]));
@@ -347,7 +343,9 @@ function labelEdgeData(program: Program): Map<string, LabelEdgeData> {
 }
 
 /**
- * Converts program edges into React Flow edges.
+ * Takes a program; returns a canvas edge for each of its edges, with the way
+ * it is drawn: a label edge, a fanout edge, a self-loop, a back edge, or a
+ * plain edge.
  */
 export function programToReactFlowEdges(
   program: Program
@@ -486,7 +484,8 @@ export function programToReactFlowEdges(
 
 }
 
-// Whether a connection drawn on the canvas is allowed (see isValidEdge).
+// Takes a program and a connection drawn on the canvas; returns true when
+// the rules of the connections allow it (see isValidEdge).
 export function isValidProgramConnection(
   program: Program,
   connection: Connection | Edge
@@ -509,10 +508,8 @@ export function isValidProgramConnection(
 
 }
 
-/**
- * Converts a React Flow connection into
- * our domain ProgramEdge.
- */
+// Takes a connection drawn on the canvas; returns the edge of the program
+// model for it, with a new id, or null when one of its ends is missing.
 export function connectionToProgramEdge(
   connection: Connection
 ): ProgramEdge | null {
@@ -542,9 +539,7 @@ export function connectionToProgramEdge(
 
 }
 
-/**
- * Updates a node position from React Flow.
- */
+// Takes a canvas node; returns its position.
 export function nodePosition(
   node: Node
 ): Position {

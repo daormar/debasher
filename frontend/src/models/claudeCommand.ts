@@ -2,8 +2,9 @@
 // (debasher_claude), which the "Claude Code" dialog of the Help menu shows for
 // the user to run in a terminal of their own.
 
-// `word` as one word of a POSIX shell: as it is when it holds nothing that
-// the shell would read otherwise, and else between single quotes.
+// Takes a word; returns it as one word of a POSIX shell: as it is when it
+// holds nothing that the shell would read otherwise, else between single
+// quotes.
 export function shellWord(word: string): string {
   if (/^[A-Za-z0-9_/.,:=@%+-]+$/.test(word)) {
     return word;
@@ -32,8 +33,9 @@ const CONVERSATION_ARGS: Record<ClaudeConversation, string> = {
   resume: " -- --resume",
 };
 
-// The command, run through `prefix` when given, as the `docker compose exec`
-// that runs it inside the container of the backend.
+// Takes the home directory, the URL of the backend, a prefix such as the
+// `docker compose exec` that runs it inside the container of the backend,
+// and how the conversation starts; returns the command of debasher_claude.
 export function claudeCommand(
   homeDir: string,
   url: string,

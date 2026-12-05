@@ -493,10 +493,11 @@ def _refuse_bad_option_labels(program: Program) -> None:
 
 def _refuse_bad_seq_processes(program: Program) -> None:
     """
-    Refuses a program whose sequential processes the engine would refuse:
-    any in a resident program, and a name that a process and a sequential
-    process, or two sequential processes, share (see
-    debasher::add_debasher_seq_process in engine/debasher_lib_programs.sh).
+    Takes a program; returns nothing, and raises ValueError when the
+    engine would refuse its sequential processes: any in a resident
+    program, and a name that a process and a sequential process, or two
+    sequential processes, share (see debasher::add_debasher_seq_process in
+    engine/debasher_lib_programs.sh).
     """
     if not program.seqProcesses:
         return

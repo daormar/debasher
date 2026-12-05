@@ -19,7 +19,9 @@ interface Props {
   onClose: () => void;
 }
 
-// A number field of the specifications: blank leaves it unset.
+// Takes the text of a number field of the specifications; returns its
+// number, or undefined when it is blank or not a number, which leaves the
+// field unset.
 function numberOrUndefined(text: string): number | undefined {
   const trimmed = text.trim();
   if (trimmed === "") {

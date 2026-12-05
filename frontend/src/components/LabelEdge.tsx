@@ -19,6 +19,8 @@ const MAX_TEXT_LENGTH = 24;
 const COLOR = "#888";
 const SELECTED_COLOR = "var(--xy-edge-stroke-selected-default, #555)";
 
+// Takes the text of a stub; returns it cut to MAX_TEXT_LENGTH, with an
+// ellipsis when it was longer.
 function shortened(text: string): string {
   return text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH - 1)}…` : text;
 }
@@ -148,19 +150,11 @@ function LabelStub({
 
 /**
  * A label edge: instead of a line between its two handles, a stub at each
- * that names the other end, as the net labels of an electronic schematic
- * do. The stub at the target names the source; the stub at the source,
- * drawn by one label edge of the output only (see LabelEdgeData), names its
- * target, or says how many there are when there are several. A dashed stub
- * is an edge from a FIFO.
- *
- * The edge draws a faint ghost of the line that it stands for while one of
- * its stubs is under the pointer, while it is selected, and while its source
- * or its target is the selected process (see showsGhost). A double click on
- * the target stub brings the source into view, and one on the source stub
- * the targets, without zooming in. A source stub that stands for several
- * edges selects none of them, so that the delete key never removes one of
- * them that the user did not pick.
+ * that names the other end. The stub at the target names the source; the
+ * stub at the source, drawn by one label edge of the output only (see
+ * LabelEdgeData), names its target, or how many there are. A dashed stub is
+ * an edge from a FIFO; a faint ghost of the line shows while the edge has
+ * the attention of the user (see showsGhost).
  */
 export default function LabelEdge({
   id,
@@ -182,6 +176,7 @@ export default function LabelEdge({
 
   const { fitView, getZoom } = useReactFlow();
 
+  // Takes the ids of processes; brings them into view, never zooming in
   const bringIntoView = (processIds: string[]) => {
     void fitView({
       nodes: processIds.map(processId => ({ id: processId })),
@@ -243,6 +238,8 @@ export default function LabelEdge({
         onJump={() => bringIntoView([source])}
       />
 
+      {/* A source stub of several edges selects none of them, so that the
+          delete key never removes one that the user did not pick */}
       {sourceStub && (
         <LabelStub
           x={sourceX}

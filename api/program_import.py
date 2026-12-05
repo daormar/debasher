@@ -472,11 +472,11 @@ def _build_shared_dir_edges(processes: list[ProgramProcess]) -> list[ProgramEdge
 
 def _build_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_dir: str) -> SeqProcess:
     """
-    A sequential process from its section of the module documentation (see
-    doc_mod.split_seq_process_chunks), with its code replaced by its
-    verbatim source as the code of a process is, and only the
-    specifications that a sequential process has (see SeqComputationalSpecs
-    and SeqAdditionalSpecs).
+    Takes the name of a sequential process, its section of the module
+    documentation (see doc_mod.split_seq_process_chunks), the path of the
+    module and DEBASHER_MOD_DIR; returns the SeqProcess, with its code
+    replaced by its verbatim source as the code of a process is, and only
+    the specifications that a sequential process has.
     """
     info = parse_proc_info_markdown(chunk)
     comp = _build_computational_specs(info.computationalSpecs)

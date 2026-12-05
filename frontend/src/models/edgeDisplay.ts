@@ -11,13 +11,11 @@ export interface EdgeDisplayAction {
 }
 
 /**
- * The entries of the context menu of an edge. For the edge itself, the
- * other way of drawing it: as a label edge or as a line. For its output,
- * when the output has more than one edge, drawing all of them one way or
- * the other, whichever would change one of them. Opened from the source
- * stub of a label edge that stands for several edges of the output (see
- * LabelEdge), the menu is about the output only, since the user picked no
- * single edge there.
+ * Takes a program, the id of an edge and whether the menu was opened from
+ * a source stub shared by several label edges; returns the entries of the
+ * context menu of the edge: the other way of drawing the edge itself, and,
+ * when its output has more than one edge, drawing all of them one way or
+ * the other, whichever would change one of them.
  */
 export function edgeDisplayActions(
   program: Program,
@@ -33,6 +31,8 @@ export function edgeDisplayActions(
 
   const actions: EdgeDisplayAction[] = [];
 
+  // From a shared source stub the user picked no single edge, so the menu
+  // is about the output only
   if (!fromSharedSourceStub) {
     actions.push(
       isLabelEdge(edge)

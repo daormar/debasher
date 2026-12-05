@@ -30,8 +30,9 @@ function canonicalize(value: unknown): unknown {
   return value;
 }
 
-// Whether `program` holds changes that `saved`, the program as it was last
-// loaded or saved, does not: what leaving the editor would lose.
+// Takes the program of the tab and the program as it was last loaded or
+// saved; returns true when the first holds changes that the second does not
+// (what leaving the editor would lose).
 export function hasUnsavedChanges(program: Program, saved: Program): boolean {
   return getSavedContent(program) !== getSavedContent(saved);
 }

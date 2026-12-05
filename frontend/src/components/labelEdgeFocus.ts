@@ -22,11 +22,9 @@ export const LabelEdgeFocusContext = createContext<LabelEdgeFocus>({
   selectedProcessId: null,
 });
 
-/**
- * Whether a label edge draws its ghost line: while one of its stubs is
- * under the pointer, while it is selected, and while its source or its
- * target is the selected process.
- */
+// Takes where the attention of the user is and a label edge; returns true
+// when the edge draws its ghost line: one of its stubs under the pointer,
+// the edge selected, or its source or its target the selected process.
 export function showsGhost(
   focus: LabelEdgeFocus,
   edge: { id: string; source: string; target: string; sourceKey: string; selected: boolean }

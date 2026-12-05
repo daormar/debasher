@@ -33,10 +33,11 @@ export interface BackEdgeRouteData {
 }
 
 /**
- * The points of the rectilinear detour of a back edge: down from the
- * source handle, out to the lane to the right of every process in the
- * program, up, and back in to the target handle from above, which clears
- * every node's box regardless of what's between source and target.
+ * Takes the positions of the source and target handles of a back edge and
+ * what the adapter gives it; returns the points of its rectilinear detour:
+ * down from the source handle, out to the lane to the right of every
+ * process, up, and back in to the target handle from above, which clears
+ * the box of every canvas node whatever lies between source and target.
  */
 export function backEdgeRoute(
   sourceX: number,
@@ -68,12 +69,10 @@ export function backEdgeRoute(
 }
 
 /**
- * The outline of a band along `route` whose half-width goes from
- * `startHalfWidth` at its first point to `endHalfWidth` at its last, in
- * proportion to the length run: the wedge of a fanout edge, which is a
- * single quadrilateral when the route is a straight line. Each side is
- * the route shifted along its normals, joined at a corner by the miter
- * point, where both shifted segments meet.
+ * Takes a route and the half-widths of a band at its first and last points;
+ * returns the outline of the band along the route, its half-width changing
+ * in proportion to the length run: the wedge of a fanout edge, a single
+ * quadrilateral when the route is a straight line.
  */
 export function taperedBand(
   route: Point[],
@@ -118,6 +117,9 @@ export function taperedBand(
 
   const halfWidths = runs.map(run => startHalfWidth + (endHalfWidth - startHalfWidth) * (run / total));
 
+  // Each side is the route shifted along its normals, joined at a corner by
+  // the miter point, where both shifted segments meet
+
   const side = (sign: number) =>
     points.map(([x, y], i): Point => [
       x + sign * offsets[i][0] * halfWidths[i],
@@ -141,13 +143,12 @@ const LABEL_TEXT_GAP = 3;
 const LABEL_BEND = 4;
 
 /**
- * The stub of a label edge at one handle: the points of its line, out of
- * the node (up from an input along the top, down from an output along the
- * bottom), the center of the ring at its far end, and where its text
- * starts. The text runs vertically away from the node, so that the stubs
- * of neighboring handles never overlap however long their texts are.
- * `shift` moves the far end sideways, which sets apart the stubs of the
- * label edges that share one input.
+ * Takes the position of a handle, the side of the canvas node it is on, and
+ * how far to shift the far end of its stub sideways (which sets apart the
+ * stubs of the label edges into one input); returns the stub of a label edge
+ * there: the points of its line out of the node, the center of the ring at
+ * its far end, and where its text starts. The text runs away from the node,
+ * so that the stubs of neighboring handles never overlap.
  */
 export function labelStub(
   x: number,
