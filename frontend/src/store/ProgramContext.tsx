@@ -90,6 +90,9 @@ interface ProgramContextType {
   // from "launching" or "running": only then is the end shown.
   runEndSeen: boolean;
 
+  // Whether "Stop program" of this tab ended the run.
+  runStoppedByTab: boolean;
+
   // debasher_status's output from the last reading, while runPhase is
   // "unfinished"; null otherwise.
   runOutput: string | null;
@@ -479,6 +482,7 @@ export function ProgramProvider({
     runPhase,
     runOutput,
     runEndSeen,
+    runStoppedByTab,
     processStatuses,
     nodeNotices,
     residentPhase,
@@ -776,6 +780,7 @@ export function ProgramProvider({
     runTests,
 
     runEndSeen,
+    runStoppedByTab,
 
     residentPhase,
 
@@ -853,6 +858,7 @@ export function ProgramProvider({
     runPhase,
     runOutput,
     runEndSeen,
+    runStoppedByTab,
     processStatuses,
     nodeNotices,
     residentPhase,

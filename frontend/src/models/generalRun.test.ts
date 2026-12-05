@@ -71,6 +71,14 @@ describe("advanceGeneralTracking", () => {
     expect(stopped.sawEnd).toBe(true);
   });
 
+  it("tells a run that the tab stopped from one that ended with errors, until the next run", () => {
+    const running = readAll(INITIAL_GENERAL_TRACKING, [RUNNING]);
+    const stopped = readAll(markTrackingStopped(running), [FAILED]);
+    expect(stopped.stoppedByTab).toBe(true);
+    expect(readAll(stopped, [RUNNING]).stoppedByTab).toBe(false);
+    expect(readAll(running, [FAILED, FAILED]).stoppedByTab).toBe(false);
+  });
+
   it("remembers that the tab saw the run end, and only then", () => {
     expect(readAll(INITIAL_GENERAL_TRACKING, [RUNNING, DONE]).sawEnd).toBe(true);
     expect(readAll(INITIAL_GENERAL_TRACKING, [RUNNING, DONE, DONE]).sawEnd).toBe(true);

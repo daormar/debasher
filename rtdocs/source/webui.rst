@@ -518,7 +518,8 @@ The "Run" menu of the toolbar runs the program and acts on its run:
   ``debasher_exec``. A program that the engine refuses is reported at
   once, with what ``debasher_exec`` printed.
 * **Get program status** shows what ``debasher_status`` prints.
-* **Stop program** runs ``debasher_stop``.
+* **Stop program**, while a run is in progress, runs ``debasher_stop``;
+  the indicator then says that the program was stopped.
 * **Reset output directory** deletes everything inside the output
   directory. It deletes nothing, and says so, when the output directory
   does not exist, or when it is or holds your own home directory on the
@@ -544,7 +545,8 @@ scheduler output", "Show options" and "Show inputs and outputs" (where
 each file can be opened); "Watch FIFO" shows live what the process
 writes into an output FIFO whose option has "Mirror" set (nothing until
 a reader opens the FIFO); and "Stop
-process" stops that process alone. For a process that ran as several
+process", while the program runs, stops every task of that process and
+nothing else. For the other actions, on a process that ran as several
 tasks, the task is chosen first.
 
 A run belongs to its output directory, not to the browser tab: closing

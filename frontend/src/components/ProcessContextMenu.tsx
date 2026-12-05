@@ -32,16 +32,9 @@ export interface ResidentInspection {
   disabled: boolean;
 }
 
-// An action on the process itself, listed after the inspection actions:
-// "Relaunch node" (see offersRelaunchNode), and, in a destructive color,
-// "Stop process" in a general program or "Restart node" on a node of a
-// resident program (see offersRestartNode).
-export interface NodeAction {
-  label: "Stop process" | "Restart node" | "Relaunch node";
-  action: "stop" | "restart" | "relaunch";
-  disabled: boolean;
-  destructive: boolean;
-}
+// An action on the process itself (see models/nodeActions.ts)
+export type { NodeAction } from "../models/nodeActions";
+import type { NodeAction } from "../models/nodeActions";
 
 const KIND_BY_ITEM: Record<(typeof MENU_ITEMS)[number], ProcessMenuAction> = {
   "Show options": "opts",

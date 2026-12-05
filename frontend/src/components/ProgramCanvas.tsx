@@ -23,8 +23,6 @@ import { showsGeneralIndicator } from "../models/generalRun";
 import { hasSupervisor } from "../models/node";
 import { offersShowBatchRuns, offersShowNodeState, wasLaunched } from "../models/nodeState";
 import {
-  offersRelaunchNode,
-  offersRestartNode,
   relaunchOutcome,
   restartNodeWarning,
   restartsWithBothEnds,
@@ -64,13 +62,13 @@ import { LabelEdgeFocusContext } from "./labelEdgeFocus";
 import type { LabelEdgeFocus, LabelEdgeHover } from "./labelEdgeFocus";
 import EdgeContextMenu from "./EdgeContextMenu";
 import { edgeDisplayActions } from "../models/edgeDisplay";
+import { getNodeActions } from "../models/nodeActions";
 import type { EdgeDisplayAction } from "../models/edgeDisplay";
 import ConfirmDialog from "./ConfirmDialog";
 import ResidentRunIndicator from "./ResidentRunIndicator";
 import RunStatusIndicator from "./RunStatusIndicator";
 import ClaudeTerminalMini from "./ClaudeTerminalMini";
 import ProcessContextMenu, {
-  type NodeAction,
   type ProcessMenuAction,
   type ProcessOutputKind,
   type ResidentInspection,
@@ -150,6 +148,8 @@ export default function ProgramCanvas() {
     runPhase,
     runOutput,
     runEndSeen,
+    runStoppedByTab,
+    isRunInProgress,
     processStatuses,
     residentPhase,
     diskLoads,
@@ -597,9 +597,13 @@ export default function ProgramCanvas() {
       // of the named process at once, so this skips the task-index
       // flow below entirely, unlike the other actions.
       if (action === "stop") {
+        const result = await stopProcess(program, process.name);
         setProcessCommandOutput({
           title: `${process.name}: stop`,
-          output: await stopProcess(program, process.name),
+          message: result.exitCode === 0
+            ? "The process was stopped."
+            : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
+          output: result.output,
         });
         setProcessContextMenu(null);
         return;
@@ -712,29 +716,6 @@ export default function ProgramCanvas() {
 
   }
 
-  // The actions on the process itself in its context menu; those of a
-  // resident program act on a live program only.
-  function nodeActionsOf(process: ProgramProcess): NodeAction[] {
-
-    if (!isResident) {
-      return [{ label: "Stop process", action: "stop", disabled: false, destructive: true }];
-    }
-
-    const notLive = residentPhase !== "live";
-    const actions: NodeAction[] = [];
-
-    if (offersRelaunchNode(program)) {
-      actions.push({ label: "Relaunch node", action: "relaunch", disabled: notLive, destructive: false });
-    }
-
-    if (offersRestartNode(program, process)) {
-      actions.push({ label: "Restart node", action: "restart", disabled: notLive, destructive: true });
-    }
-
-    return actions;
-
-  }
-
   // "Add test": asks which file to write (see AddTestDialog), which then
   // opens in the program files panel. The file goes into the home
   // directory, so the program has to have been saved.
@@ -801,7 +782,7 @@ export default function ProgramCanvas() {
         // ProcessMenuAction.
         setProcessCommandOutput({
           title: `${process.name}: stop`,
-          output: await stopProcess(program, process.name),
+          output: (await stopProcess(program, process.name)).output,
         });
       } else {
         setProcessCommandOutput(await fetchProcessOutput(process, kind, taskIndex));
@@ -887,6 +868,7 @@ export default function ProgramCanvas() {
               <RunStatusIndicator
                 phase={runPhase}
                 output={runOutput}
+                stopped={runStoppedByTab}
                 onHide={() => setHiddenIndicator(indicatorKey)}
               />
             </Panel>
@@ -928,7 +910,7 @@ export default function ProgramCanvas() {
           residentInspections={residentInspectionsOf(processContextMenu.process)}
           onSelect={handleProcessMenuSelect}
           onClose={() => setProcessContextMenu(null)}
-          nodeActions={nodeActionsOf(processContextMenu.process)}
+          nodeActions={getNodeActions(program, processContextMenu.process, residentPhase, isRunInProgress)}
           onAddTest={
             offersAddTest(program, processContextMenu.process)
               ? () => handleAddTest(processContextMenu.process)

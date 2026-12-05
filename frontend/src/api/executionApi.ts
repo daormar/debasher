@@ -462,11 +462,11 @@ export interface StopResult {
   exitCode: number | null;
 }
 
-// Takes the path of a request that stops a program, the program and what
-// failed, for the message of an error; returns what the tool printed and its
-// exit code.
-async function postStop(endpoint: string, program: Program, fallback: string): Promise<StopResult> {
-  const response = await postJson(endpoint, program);
+// Takes the path of a request that stops a program or a process, its body and
+// what failed, for the message of an error; returns what the tool printed and
+// its exit code.
+async function postStop(endpoint: string, body: unknown, fallback: string): Promise<StopResult> {
+  const response = await postJson(endpoint, body);
   await throwIfFailed(response, `${fallback} (${response.status})`);
   const { output, exitCode } = await response.json();
   return { output, exitCode: exitCode ?? null };
@@ -549,11 +549,7 @@ export async function wasLaunchedWithNoHoldFifos(program: Program): Promise<bool
 }
 
 // Takes a program and a process name; stops every task of the process and
-// returns what debasher_stop printed.
-export async function stopProcess(program: Program, processName: string): Promise<string> {
-  return postForOutput(
-    "/api/execution/stop-process",
-    { program, processName },
-    `Failed to stop process ${processName}.`
-  );
+// returns what debasher_stop printed and its exit code.
+export async function stopProcess(program: Program, processName: string): Promise<StopResult> {
+  return postStop("/api/execution/stop-process", { program, processName }, `Failed to stop process ${processName}`);
 }

@@ -2671,7 +2671,7 @@ two overlap: a run in progress is, most of the time, a process `IN-PROGRESS`.
 |---|---|---|
 | the process statuses | the line of each process, `PROCESS: <name> ; STATUS: <status>` | the colors of the canvas nodes |
 | whether a run is in progress | the exit code of `debasher_status`: 2 for a process in progress, or for a `debasher_exec` that holds the lock for a run | the guards of the frontend, and the run phase |
-| the output of `debasher_status` | what it prints | the indicator, with `unfinished` |
+| the output of `debasher_status` | what it prints | the indicator, with `unfinished` of a run that the tab did not stop |
 
 - The canvas colors each canvas node by the status of its process:
   `FINISHED`, `IN-PROGRESS`, `UNFINISHED`, `UNFINISHED_BUT_RUNNABLE` or
@@ -2680,8 +2680,8 @@ two overlap: a run in progress is, most of the time, a process `IN-PROGRESS`.
   `debasher_exec` prepares the run and every process may still show its status
   from the run before, or `TO-DO`. It is not while a `debasher_exec` only
   validates the program. The guards of the frontend (on a save, a launch, a
-  reset of the output directory or a change of it) read this and not the run
-  phase, so they also hold for a run launched from another tab or from the
+  stop, a reset of the output directory or a change of it) read this and not the
+  run phase, so they also hold for a run launched from another tab or from the
   command line.
 
 **The run phase** (whether the run is being launched, runs, is being stopped,
@@ -2726,7 +2726,8 @@ tab:
 - `finished` and `unfinished` only when the tab saw the run end, going there
   from `launching` or `running`, so that a program opened with the results of an
   old run shows no indicator; `unfinished` comes with the output of the last
-  reading, to show why the run did not finish.
+  reading, to show why the run did not finish, unless "Stop program" of the tab
+  ended the run (see "Stopping").
 
 A run that ended before the tab saw it, such as the run of a program just
 opened, shows only the colors of the canvas nodes; "Get program status" gives
@@ -2881,9 +2882,14 @@ directory:
 | "Stop program" | Run menu | `debasher_stop` | the `debasher_exec` of the run, if it still runs, so that it launches nothing more, and then every process |
 | "Stop process" | context menu of a canvas node | `debasher_stop -p` | every task of that process; the rest of the run goes on |
 
-Both run in a session of their own, with their output in a temporary file (see
-"A run that outlives the tab"), and the frontend shows what they print. The run
-phase is `stopping` until "Stop program" is answered.
+Both are offered only while a run is in progress, and run in a session of their
+own, with their output in a temporary file (see "A run that outlives the tab").
+The frontend shows what they print, with their exit code when it is not 0. The
+run phase is `stopping` until "Stop program" is answered. The end of the run
+that follows, unless a reading first reports the run in progress again, counts
+as stopped by the tab: the indicator says "Program stopped." in place of how
+the run ended, without the output of `debasher_status`, which would only list
+what was stopped.
 
 ## A run that outlives the tab
 
@@ -3910,10 +3916,10 @@ lost, nothing reports it, and the next launch starts every node afresh. The
 indicator of a stopped program says the same of the next launch, whether the
 program stopped in order or abruptly.
 
-Both actions are offered only while there is a run in progress, where "Stop
-program" for a general program needs only an output directory. The orderly
-stop of a program with no node alive would find no reader for its triggers,
-and would end in a hard kill that kills nothing, reported as exit code 2.
+Both actions are offered only while there is a run in progress, as "Stop
+program" of a general program is (see "Stopping"). The orderly stop of a
+program with no node alive would find no reader for its triggers, and would
+end in a hard kill that kills nothing, reported as exit code 2.
 
 **Restarting a node.** "Stop process" runs `debasher_stop -p <process>`, which
 kills every task of the process at once. In a resident program that is a crash

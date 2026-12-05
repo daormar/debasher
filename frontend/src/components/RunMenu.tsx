@@ -593,6 +593,8 @@ export default function RunMenu() {
                 // Stopping a resident program, or starting a round in it,
                 // with no node alive would find no reader for its triggers.
                 (LIVE_ONLY.has(item) && isResident && residentPhase !== "live") ||
+                // Without a run there is nothing to stop
+                (item === "Stop program" && !isResident && !isRunInProgress) ||
                 // A program that is new has nothing to reset.
                 (item === "Reset program state" && residentPhase !== "stopped") ||
                 // Wiping the output directory out from under a run

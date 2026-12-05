@@ -355,3 +355,18 @@ def test_watching_a_fifo_in_a_directory_of_its_own_reads_its_mirror_log(tmp_path
     request = execution.FifoRequest(program=_program(tmp_path), processName="Step", optionLabel="-outf")
 
     assert _call_within(lambda: execution.get_fifo_mirror(request), 20).output == "1\n"
+
+
+# --- stopping a process ----------------------------------------------------------
+
+
+def test_stopping_a_process_answers_with_what_debasher_stop_printed_and_its_exit_code(tmp_path, monkeypatch):
+    tool = tmp_path / "debasher_stop"
+    tool.write_text('#!/bin/sh\necho "nosuch is not a process of the program"\nexit 1\n')
+    tool.chmod(0o755)
+    monkeypatch.setattr(paths, "find_bin_tool", lambda name: tool if name == "debasher_stop" else None)
+
+    response = execution.stop_process(execution.StopProcessRequest(program=_program(tmp_path), processName="nosuch"))
+
+    assert response.exitCode == 1
+    assert response.output == "nosuch is not a process of the program\n"

@@ -54,8 +54,8 @@ describe("RunMenu", () => {
     ]);
   });
 
-  it("offers talking to FIFOs only during a run", () => {
-    expect(findDisabledActions("idle", false)).toEqual(["Talk to FIFOs"]);
+  it("offers stopping and talking to FIFOs only during a run", () => {
+    expect(findDisabledActions("idle", false)).toEqual(["Stop program", "Talk to FIFOs"]);
   });
 
 });

@@ -20,12 +20,16 @@ export interface GeneralRunTracking {
   // Whether the tab saw the run end, going from "launching" or "running" to
   // "finished" or "unfinished": only then is the end shown.
   sawEnd: boolean;
+  // Whether "Stop program" of this tab ended the run, which then did not
+  // finish because it was stopped, not because of an error.
+  stoppedByTab: boolean;
 }
 
 export const INITIAL_GENERAL_TRACKING: GeneralRunTracking = {
   phase: "idle",
   quietReadings: 0,
   sawEnd: false,
+  stoppedByTab: false,
 };
 
 // A launch of the tab has started a run: "launching" until the first reading
@@ -38,6 +42,7 @@ export const LAUNCHED_GENERAL_TRACKING: GeneralRunTracking = {
   phase: "launching",
   quietReadings: 0,
   sawEnd: false,
+  stoppedByTab: false,
 };
 
 // How many readings in a row that do not report the run in progress it takes
@@ -51,7 +56,7 @@ const QUIET_READINGS = 2;
 // on with, in which the next quiet reading settles the phase: the stop has ended
 // debasher_exec and every process.
 export function markTrackingStopped(prev: GeneralRunTracking): GeneralRunTracking {
-  return { ...prev, quietReadings: QUIET_READINGS - 1 };
+  return { ...prev, quietReadings: QUIET_READINGS - 1, stoppedByTab: true };
 }
 
 // Takes the status of each process; returns the phase of a run that is not in
@@ -73,8 +78,9 @@ export function advanceGeneralTracking(
   runInProgress: boolean
 ): GeneralRunTracking {
 
+  // A run in progress is a run that nothing has stopped yet
   if (runInProgress) {
-    return { phase: "running", quietReadings: 0, sawEnd: false };
+    return { phase: "running", quietReadings: 0, sawEnd: false, stoppedByTab: false };
   }
 
   const quietReadings = prev.quietReadings + 1;
@@ -92,7 +98,7 @@ export function advanceGeneralTracking(
     ? settled !== "idle"
     : prev.sawEnd && settled === prev.phase;
 
-  return { phase: settled, quietReadings, sawEnd };
+  return { ...prev, phase: settled, quietReadings, sawEnd };
 
 }
 

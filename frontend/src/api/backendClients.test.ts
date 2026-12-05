@@ -79,7 +79,6 @@ describe("the requests of the clients of the backend", () => {
       { program, processName: "w", optionLabel: "-out", taskIndex: 3 },
     ],
     ["batch-run-status", () => getBatchRunStatus(PROGRAM, "/runs/1"), { program, runDir: "/runs/1" }],
-    ["stop-process", () => stopProcess(PROGRAM, "w"), { program, processName: "w" }],
   ])("ask /%s for its output, with what it needs to find it", async (path, request, body) => {
     const fetchMock = answerWith({ output: "what it printed" });
 
@@ -126,6 +125,15 @@ describe("an answer of the backend that is an error", () => {
     answerWith({ detail: "nothing there" }, 404);
     await expect(loadProgram("/d")).rejects.toThrow(NoSavedProgram);
     await expect(loadProgram("/d")).rejects.toThrow(/^Failed to load program: nothing there$/);
+  });
+
+  it("of a stop of a process carries the exit code of debasher_stop", async () => {
+    const fetchMock = answerWith({ output: "not a process", exitCode: 1 });
+
+    expect(await stopProcess(PROGRAM, "w")).toEqual({ output: "not a process", exitCode: 1 });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/execution/stop-process");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ program: PROGRAM, processName: "w" });
   });
 
   it("is returned, not thrown, by a write to a FIFO", async () => {

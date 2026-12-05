@@ -1221,14 +1221,15 @@ class StopProcessRequest(BaseModel):
     processName: str
 
 
-@router.post("/stop-process", response_model=ProcessOutputResponse)
-def stop_process(request: StopProcessRequest) -> ProcessOutputResponse:
+@router.post("/stop-process", response_model=StopProgramResponse)
+def stop_process(request: StopProcessRequest) -> StopProgramResponse:
     """Takes a program and a process name; stops every task of the process with
-    debasher_stop. Returns what the tool printed."""
-    output, _ = _run_debasher_dir_tool_in_own_session(
+    debasher_stop. Returns what the tool printed and its exit code, which tells
+    a stop from an error, such as a process that the program does not have."""
+    output, exit_code = _run_debasher_dir_tool_in_own_session(
         request.program, "debasher_stop", ["-p", request.processName]
     )
-    return ProcessOutputResponse(output=output)
+    return StopProgramResponse(output=output, exitCode=exit_code)
 
 
 def _has_supervisor(program: Program) -> bool:

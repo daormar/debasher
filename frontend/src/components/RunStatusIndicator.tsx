@@ -6,6 +6,9 @@ interface Props {
   // message when the run did not finish, so the failure can be
   // diagnosed on the spot. Ignored for any other phase.
   output?: string | null;
+  // Whether "Stop program" of this tab ended the run: the end is then a
+  // stop, not an error, and the output would only list what was stopped.
+  stopped: boolean;
   // Hides the indicator, and stops nothing: a run lives in its output
   // directory, not in the tab.
   onHide: () => void;
@@ -19,7 +22,9 @@ const MESSAGE: Record<Props["phase"], string> = {
   unfinished: "Program finished with errors.",
 };
 
-export default function RunStatusIndicator({ phase, output, onHide }: Props) {
+export default function RunStatusIndicator({ phase, output, stopped, onHide }: Props) {
+
+  const ended = phase === "finished" || phase === "unfinished";
 
   return (
 
@@ -47,7 +52,7 @@ export default function RunStatusIndicator({ phase, output, onHide }: Props) {
       >
 
         <span>
-          {MESSAGE[phase]}
+          {ended && stopped ? "Program stopped." : MESSAGE[phase]}
         </span>
 
         <button onClick={onHide}>
@@ -56,7 +61,7 @@ export default function RunStatusIndicator({ phase, output, onHide }: Props) {
 
       </div>
 
-      {phase === "unfinished" && output && (
+      {phase === "unfinished" && !stopped && output && (
 
         <pre
           style={{
