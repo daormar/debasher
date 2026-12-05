@@ -179,7 +179,7 @@ function withOutput(text: string, output: string | null | undefined, lines: numb
 const OUTPUT_LINES = 40;
 
 const lines = z.number().int().min(0).optional()
-  .describe(`How many of the last lines to show; 0 for all. By default ${OUTPUT_LINES}.`);
+  .describe(`How many of the last lines to show; 0 for all that the backend returns (its last 10,000 lines). By default ${OUTPUT_LINES}.`);
 
 const task = z.number().int().min(0).optional()
   .describe("The task of a process that runs as several tasks (see get_process_tasks).");

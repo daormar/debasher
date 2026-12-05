@@ -215,3 +215,21 @@ def test_a_line_written_by_the_process_is_read(tmp_path):
 
     assert response.line == "first line"
     assert response.timedOut is False
+
+
+# --- the cut of a long output ----------------------------------------------------
+
+
+def test_a_long_output_of_a_tool_keeps_its_end(tmp_path, monkeypatch):
+    # The error of a process, and the last lines of a FIFO, are at the end
+    tool = tmp_path / "debasher_get_stdout"
+    tool.write_text("#!/bin/sh\nseq 0 10004\n")
+    tool.chmod(0o755)
+    monkeypatch.setattr(paths, "find_bin_tool", lambda name: tool if name == "debasher_get_stdout" else None)
+    request = execution.ProcessOutputRequest(program=_program(tmp_path), processName="Step")
+
+    lines = execution.get_process_stdout(request).output.splitlines()
+
+    assert lines[0].startswith("Warning: output has more than 10000 lines, showing only the last 10000.")
+    assert lines[2] == "5"
+    assert lines[-1] == "10004"

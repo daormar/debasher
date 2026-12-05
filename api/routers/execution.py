@@ -41,24 +41,12 @@ _STATE_BY_EXIT_CODE: dict[int, ProgramState] = {
 }
 
 
-def _cap_lines(text: str, max_lines: int = file_inspection.MAX_INSPECT_LINES) -> str:
-    """Takes a text; returns it, cut to its first `max_lines` lines after a
-    warning when it has more."""
-    lines = text.splitlines(keepends=True)
-    if len(lines) <= max_lines:
-        return text
-
-    return (
-        f"Warning: output has more than {max_lines} lines, "
-        f"showing only the first {max_lines}.\n\n"
-    ) + "".join(lines[:max_lines])
-
-
 def _cap_tail_lines(text: str) -> str:
-    """Takes a text; returns it, cut to its last lines after a warning when it
-    has more than MAX_INSPECT_LINES."""
+    """Takes the output of a tool; returns it, cut to its last
+    MAX_INSPECT_LINES lines after a warning when it has more."""
     max_lines = file_inspection.MAX_INSPECT_LINES
-    # The summary of a test report comes at its end
+    # The end is what matters in the output of a tool: the error of a process,
+    # the last lines of a FIFO, the summary of a test report
     lines = text.splitlines(keepends=True)
     if len(lines) <= max_lines:
         return text
@@ -200,7 +188,7 @@ def _run_debasher_dir_tool_in_own_session(
 ) -> tuple[str, int]:
     """Takes a program and the name of a tool that takes "-d <dir>" and acts on
     a run (debasher_stop, for example), with `extra_args` to follow; runs it to
-    its end. Returns what it printed, cut to its first lines, or that it was not
+    its end. Returns what it printed, cut to its last lines, or that it was not
     found, and its exit code."""
     tool = paths.find_bin_tool(tool_name)
     if tool is None:
@@ -211,7 +199,7 @@ def _run_debasher_dir_tool_in_own_session(
     output, exit_code = tool_sessions.run_with_temp_output(
         [str(tool), "-d", program.outputDir, *(extra_args or [])], _make_debasher_env(program)
     )
-    return _cap_lines(output), exit_code
+    return _cap_tail_lines(output), exit_code
 
 
 def _get_program_state(program: Program) -> tuple[ProgramState, str]:
@@ -231,7 +219,7 @@ def _run_debasher_process_tool(
     """Takes a program, the name of a tool that takes "-d <dir> -p <process> [-t
     <task>]" and a process name, with `task_index` for one task of a process
     that ran as several, and `extra_args` to follow; runs it. Returns what it
-    printed, its error included when there is no file to show, cut to its first
+    printed, its error included when there is no file to show, cut to its last
     lines."""
     tool = paths.find_bin_tool(tool_name)
     if tool is None:
@@ -245,7 +233,7 @@ def _run_debasher_process_tool(
 
     result = subprocess.run(command, env=_make_debasher_env(program), capture_output=True, text=True)
 
-    return _cap_lines(result.stdout + result.stderr)
+    return _cap_tail_lines(result.stdout + result.stderr)
 
 
 def _list_task_indices(outdir: str, process_name: str) -> list[int]:
@@ -311,7 +299,7 @@ def list_schedulers() -> ListSchedulersResponse:
 
 class RunProgramResponse(BaseModel):
     started: bool
-    # The exit code of debasher_exec and what it printed, cut to its first
+    # The exit code of debasher_exec and what it printed, cut to its last
     # lines, when /run waited for it: a resident program, one run by Slurm, or
     # a validation that failed.
     exitCode: int | None = None
@@ -370,13 +358,13 @@ def _start_periodic_snapshots(program: Program, period: str) -> None:
 def _launch_and_wait(command: list[str], program: Program) -> RunProgramResponse:
     """Takes a command of debasher_exec and its program; runs the command to its
     end, in a session of its own. Returns whether it ended with 0, its exit code
-    and what it printed, cut to its first lines."""
+    and what it printed, cut to its last lines."""
     # A file, read once debasher_exec ends: a pipe would be inherited by the
     # processes it launches, and waiting for its end would mean waiting for
     # theirs
     log_path = _prepare_run_log_path(program)
     exit_code = tool_sessions.run_in_own_session(command, _make_debasher_env(program), log_path)
-    output = _cap_lines(log_path.read_text(errors="replace"))
+    output = _cap_tail_lines(log_path.read_text(errors="replace"))
     return RunProgramResponse(started=exit_code == 0, exitCode=exit_code, output=output)
 
 
@@ -1031,12 +1019,15 @@ def inspect_node(request: InspectNodeRequest) -> InspectNodeResponse:
     if result.returncode != 0:
         messages = [line for line in result.stderr.splitlines() if not line.startswith("Loading module ")]
         error = "\n".join(messages).strip() or f"debasher_inspect_resident ended with exit code {result.returncode}."
-        return InspectNodeResponse(error=_cap_lines(error))
+        return InspectNodeResponse(error=_cap_tail_lines(error))
 
     try:
         return InspectNodeResponse(result=json.loads(result.stdout))
     except json.JSONDecodeError:
-        return InspectNodeResponse(error=_cap_lines(f"debasher_inspect_resident printed no JSON:\n{result.stdout}"))
+        # The first line says what went wrong, and stays whatever the cut
+        return InspectNodeResponse(
+            error=f"debasher_inspect_resident printed no JSON:\n{_cap_tail_lines(result.stdout)}"
+        )
 
 
 class BatchRunStatusRequest(BaseModel):
@@ -1051,7 +1042,7 @@ def get_batch_run_status(request: BatchRunStatusRequest) -> ProcessOutputRespons
     """Takes a program and the run directory of a batch run that is a whole
     general program; returns what debasher_status prints of that directory."""
     output, _ = _run_debasher_dir_tool(request.program, "debasher_status", outdir=request.runDir)
-    return ProcessOutputResponse(output=_cap_lines(output))
+    return ProcessOutputResponse(output=_cap_tail_lines(output))
 
 
 class InspectPathRequest(BaseModel):
@@ -1192,7 +1183,7 @@ def restart_node(request: StopProcessRequest) -> RelaunchNodeResponse:
         )
 
     return RelaunchNodeResponse(
-        output=_cap_lines(output + result.output),
+        output=_cap_tail_lines(output + result.output),
         exitCode=result.exit_code,
         relaunched=result.relaunched,
     )
@@ -1218,7 +1209,7 @@ def relaunch_node(request: StopProcessRequest) -> RelaunchNodeResponse:
         )
 
     return RelaunchNodeResponse(
-        output=_cap_lines(result.output),
+        output=_cap_tail_lines(result.output),
         exitCode=result.exit_code,
         relaunched=result.relaunched,
     )

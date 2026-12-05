@@ -2795,8 +2795,14 @@ process apart, each with its value:
 
 **Limits.**
 
-- **Long outputs.** Each output, each file opened and each listing shows its
-  first 10,000 lines, with a warning when there are more.
+- **Long outputs.** The output of a tool ("Show stdout", "Show scheduler
+  output", "Watch FIFO", the error of "Inspect node", the answer of a launch that
+  the backend waits for, of a stop, a restart or a relaunch, the report of the
+  tests) shows its last 10,000 lines, where the error of a process and the
+  newest lines of a FIFO are. The `.opts` file of "Show options", a file opened
+  and a listing show their first 10,000 lines. A warning comes first when lines
+  were left out. The answers of a validation and of `debasher_status` are not
+  cut.
 - **The names of the engine's files.** The `.opts` files and the task indices
   are read directly, not through a tool, and so are the FIFOs of "Talk to
   FIFOs". They follow the names that the engine gives to its files in the
@@ -4540,9 +4546,9 @@ the background and following them. The wait is bounded: after
 is left running.
 
 The answer gives an outcome, from the exit status of `debasher_test`, and its
-output, the reports of bats and pytest. The output is capped to the same number
-of lines as that of a validation, but keeping its last lines, since the summary
-of a report comes at its end:
+output, the reports of bats and pytest, cut like the output of any other tool to
+its last 10,000 lines (see "Inspecting a process"), where the summary of a
+report is:
 
 - `passed` (0), every test passed;
 - `failed` (1), a test failed, or bats or pytest could not load a test file;
