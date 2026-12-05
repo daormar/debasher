@@ -390,7 +390,8 @@ export type PathInspection =
   | { kind: "file"; content: string }
   | { kind: "binary" }
   | { kind: "directory"; entries: string[] }
-  | { kind: "missing" };
+  | { kind: "missing" }
+  | { kind: "unreadable"; content: string };
 
 // Takes a path; returns the content of the file, or the entries of the
 // directory, that is there.
@@ -401,7 +402,8 @@ export async function inspectPath(path: string): Promise<PathInspection> {
 }
 
 // Takes a path and what inspectPath returned for it; returns the text to show:
-// the content, the entries, or why neither is shown.
+// the content, the entries, or why neither is shown, the error of a path that
+// the server could not read included.
 export function formatPathInspection(path: string, result: PathInspection): string {
   return result.kind === "file"
     ? result.content
@@ -409,7 +411,9 @@ export function formatPathInspection(path: string, result: PathInspection): stri
       ? (result.entries.length > 0 ? result.entries.join("\n") : "(empty directory)")
       : result.kind === "binary"
         ? `Warning: ${path} looks like a binary file. Content not shown.`
-        : `Path not found: ${path}`;
+        : result.kind === "unreadable"
+          ? result.content
+          : `Nothing to show at ${path}: it does not exist, or is not a regular file or a directory.`;
 }
 
 // Takes a program and a process name; returns the indices of the tasks that

@@ -370,3 +370,69 @@ def test_stopping_a_process_answers_with_what_debasher_stop_printed_and_its_exit
 
     assert response.exitCode == 1
     assert response.output == "nosuch is not a process of the program\n"
+
+
+# --- opening a path of the run ---------------------------------------------------
+
+
+def _inspect(path):
+    return execution.inspect_path(execution.InspectPathRequest(path=str(path)))
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+def test_a_directory_or_a_file_that_the_server_cannot_read_is_answered_with_its_error(tmp_path):
+    closed_dir = tmp_path / "closed"
+    closed_dir.mkdir()
+    closed_file = tmp_path / "closed.txt"
+    closed_file.write_text("secret\n")
+    closed_dir.chmod(0)
+    closed_file.chmod(0)
+
+    try:
+        answers = [_inspect(closed_dir), _inspect(closed_file)]
+    finally:
+        closed_dir.chmod(0o755)
+        closed_file.chmod(0o644)
+
+    assert [answer.kind for answer in answers] == ["unreadable", "unreadable"]
+    assert all("Permission denied" in answer.content for answer in answers)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+def test_a_file_in_a_directory_that_the_server_cannot_search_is_unreadable_and_not_missing(tmp_path):
+    closed_dir = tmp_path / "closed"
+    closed_dir.mkdir()
+    (closed_dir / "result.txt").write_text("kept\n")
+    closed_dir.chmod(0)
+
+    try:
+        answer = _inspect(closed_dir / "result.txt")
+    finally:
+        closed_dir.chmod(0o755)
+
+    assert answer.kind == "unreadable"
+
+
+def test_a_binary_file_is_not_shown(tmp_path):
+    binary = tmp_path / "data.bin"
+    binary.write_bytes(b"\x00\x01\x02")
+
+    assert _inspect(binary).kind == "binary"
+
+
+def test_a_fifo_is_never_opened(tmp_path):
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+
+    assert _call_within(lambda: _inspect(fifo), 10).kind == "missing"
+
+
+def test_a_long_listing_keeps_its_first_entries_after_a_warning(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution.file_inspection, "MAX_INSPECT_LINES", 3)
+    for name in ("a", "b", "c", "d", "e"):
+        (tmp_path / name).write_text("")
+    (tmp_path / "sub").mkdir()
+
+    entries = _inspect(tmp_path).entries
+
+    assert entries == ["Warning: directory has 6 entries, showing only the first 3.", "a", "b", "c"]

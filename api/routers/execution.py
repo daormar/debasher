@@ -1149,7 +1149,8 @@ class InspectPathRequest(BaseModel):
 
 
 class InspectPathResponse(BaseModel):
-    kind: Literal["file", "binary", "directory", "missing"]
+    kind: Literal["file", "binary", "directory", "missing", "unreadable"]
+    # The text of a file, or why the path could not be read.
     content: str | None = None
     # Directory listing entries, each name suffixed with "/" when it is
     # itself a subdirectory.
@@ -1159,36 +1160,30 @@ class InspectPathResponse(BaseModel):
 @router.post("/inspect-path", response_model=InspectPathResponse)
 def inspect_path(request: InspectPathRequest) -> InspectPathResponse:
     """Takes a path; returns the kind of what is there and, for a text file, its
-    content, or, for a directory, its entries, either cut to the first
-    MAX_INSPECT_LINES after a warning."""
+    content, or, for a directory, its entries, each cut to the first
+    MAX_INSPECT_LINES after a warning. For a path that cannot be read, returns
+    the error instead."""
     resolved = Path(request.path).expanduser()
-
-    if resolved.is_dir():
-        entries = sorted(
-            f"{entry.name}/" if entry.is_dir() else entry.name
-            for entry in resolved.iterdir()
-        )
-        if len(entries) > file_inspection.MAX_INSPECT_LINES:
-            total = len(entries)
-            entries = entries[: file_inspection.MAX_INSPECT_LINES]
-            entries.insert(
-                0,
-                f"Warning: directory has {total} entries, "
-                f"showing only the first {file_inspection.MAX_INSPECT_LINES}.",
-            )
-        return InspectPathResponse(kind="directory", entries=entries)
-
-    if resolved.is_file():
+    try:
+        # One stat for every case: a check of the kind that hid its error
+        # would take a path that cannot be read for one that is not there
+        try:
+            mode = resolved.stat().st_mode
+        except (FileNotFoundError, NotADirectoryError):
+            return InspectPathResponse(kind="missing")
+        # A directory: its entries, each subdirectory marked with "/"
+        if stat.S_ISDIR(mode):
+            return InspectPathResponse(kind="directory", entries=file_inspection.list_dir_capped(resolved))
+        # Not a regular file: reading a FIFO would block
+        if not stat.S_ISREG(mode):
+            return InspectPathResponse(kind="missing")
+        # A binary file is not shown as text
         if file_inspection.looks_binary(resolved):
             return InspectPathResponse(kind="binary")
-
-        try:
-            content = file_inspection.read_text_capped(resolved)
-        except OSError as e:
-            content = f"Error: could not read file: {e}"
-        return InspectPathResponse(kind="file", content=content)
-
-    return InspectPathResponse(kind="missing")
+        return InspectPathResponse(kind="file", content=file_inspection.read_text_capped(resolved))
+    except OSError as exc:
+        # A path that the server cannot read is answered with its error
+        return InspectPathResponse(kind="unreadable", content=f"Could not read {resolved}: {exc.strerror or exc}")
 
 
 class StopProgramResponse(BaseModel):

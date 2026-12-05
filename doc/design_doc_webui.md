@@ -2810,7 +2810,10 @@ process apart, each with its value:
   unless it looks binary, and a directory its listing. A value descriptor is
   a file, whatever the data type of the value it holds. A FIFO is never
   opened, whether the option defines it or is an input connected to it, since
-  reading it would take its data from its reader.
+  reading it would take its data from its reader; the backend, asked for a path
+  that is not a regular file or a directory, answers that there is nothing to
+  show. A path that the server cannot read, a directory included, is answered
+  with its error.
 
 **Limits.**
 

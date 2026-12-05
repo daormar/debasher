@@ -11,6 +11,9 @@ describe("formatPathInspection", () => {
   it("says why neither is shown", () => {
     expect(formatPathInspection("/d/b", { kind: "binary" }))
       .toBe("Warning: /d/b looks like a binary file. Content not shown.");
-    expect(formatPathInspection("/nope", { kind: "missing" })).toBe("Path not found: /nope");
+    expect(formatPathInspection("/nope", { kind: "missing" }))
+      .toBe("Nothing to show at /nope: it does not exist, or is not a regular file or a directory.");
+    expect(formatPathInspection("/closed", { kind: "unreadable", content: "Could not read /closed: Permission denied" }))
+      .toBe("Could not read /closed: Permission denied");
   });
 });

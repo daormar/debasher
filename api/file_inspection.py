@@ -49,3 +49,16 @@ def read_text_capped(path: Path, max_lines: int = MAX_INSPECT_LINES) -> str:
         ) + content
 
     return content
+
+
+def list_dir_capped(path: Path) -> list[str]:
+    """Takes the path of a directory; returns its entries, sorted, each
+    subdirectory with a "/" after its name, the first MAX_INSPECT_LINES after a
+    warning when there are more. Raises OSError when it cannot be listed."""
+    entries = sorted(f"{entry.name}/" if entry.is_dir() else entry.name for entry in path.iterdir())
+    if len(entries) <= MAX_INSPECT_LINES:
+        return entries
+    return [
+        f"Warning: directory has {len(entries)} entries, showing only the first {MAX_INSPECT_LINES}.",
+        *entries[:MAX_INSPECT_LINES],
+    ]
