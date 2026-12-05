@@ -314,10 +314,10 @@ refer to it.
   `models/programEdits.ts`), such as adding a process or connecting two
   options; an operation of the store applies one or more edits.
 - **run phase**: the state of the run of a program as the tab shows it
-  (`ProgramRunPhase`), derived from the process statuses, whoever launched the
-  run, and from the requests of the tab not answered yet (see "Following a
-  run"). A resident program has values of its own (see "Running a resident
-  program").
+  (`ProgramRunPhase`), derived from the readings of `debasher_status`, whoever
+  launched the run, and from the requests of the tab not answered yet (see
+  "Following a run"). A resident program has values of its own (see "Running a
+  resident program").
 - **process status**: as defined in the design of the engine, as
   `debasher_status` reports it for the output directory, whoever launched the
   run; it colors the canvas.
@@ -326,6 +326,8 @@ refer to it.
   is `IN-PROGRESS`, or a `debasher_exec` holds the lock of the output directory,
   preparing the run or, with the built-in scheduler for a general program,
   running it; one that only validates the program does not count.
+- **quiet reading**: a reading of `debasher_status` that does not report a run
+  in progress (see "Following a run").
 - **orderly stop**: the stop of a resident program with
   `debasher_stop_resident`, which, in a durable program, halts every node in one
   round before stopping it, so that the next launch resumes the program with
@@ -541,9 +543,26 @@ directory.
 Two things follow. Restarting the backend loses nothing, since there is nothing
 in it to lose, but for the sessions in the page (see below). And the backend
 does not coordinate two tabs that act on the same directories: the engine's
-files are the only truth they share, and the guards against a conflict read them
-(`/run` refuses to start when `debasher_status` reports a run in progress on
-that output directory).
+files are the only truth they share, and the guards against a conflict read
+them. `/run` refuses to start while a `debasher_exec` holds the lock of the
+output directory, or while `debasher_status` reports a run in progress there.
+
+A guard reads and then acts, with nothing held between the two, so short spans
+stay unguarded: from the guard to the moment `debasher_exec` takes the lock
+(tens of milliseconds, longer for a large program, since the save comes first)
+and, for a general program under the built-in scheduler, between the validation
+and the run, while nothing holds the lock. The engine still never runs two
+programs at once in one output directory: a second `debasher_exec` waits up to
+two seconds for the lock and then ends with its error, or, under Slurm, with the
+error of processes in progress, and most of the time that error is the answer
+of `/run`. Under the built-in scheduler, when both validations pass before
+either run takes the lock, both launches are answered "started" and only the run
+log, which the second launch empties, shows the error. Two launches with
+different changes from the same home directory are kept apart by the digest
+(see "The digest of the artifact"). What is left is an accepted limit: a launch
+with no changes, at the same moment as one with changes from another tab or
+from an agent through the MCP server, may run either version of the program
+while both are answered "started".
 
 The sessions in the page (see the Glossary and "Claude Code in the page") are
 the one exception. Unlike the processes of a run, the process of a session is a
@@ -2571,8 +2590,7 @@ in progress. The backend (`/run`) then takes three steps:
 2. It builds the command (below).
 3. It launches the run, as the scheduler requires (below).
 
-**The command.** It runs with `DEBASHER_MOD_DIR` taken from the program's
-`envVars`, and holds, in this order:
+**The command** holds, in this order:
 
 | Part | Where it comes from |
 |---|---|
@@ -2583,6 +2601,9 @@ in progress. The backend (`/run`) then takes three steps:
 
 `--wait` is never given: with the built-in scheduler it changes nothing, and
 with Slurm it would keep `debasher_exec` alive for the whole run, only to wait.
+The command runs with `DEBASHER_MOD_DIR` taken from the `envVars` of the
+program (empty when `envVars` holds none), never from the environment of the
+server.
 
 **The launch.** `debasher_exec` runs in a session of its own, with its output in
 the run log (see "A run that outlives the tab"). Whether `/run` waits for it
@@ -2626,25 +2647,33 @@ The frontend reads `debasher_status` on the output directory every five seconds,
 whenever the program has an output directory, whoever launched the run. Polling
 is deliberate: the backend has nothing that could push a change, and the engine
 records state in files. "Get program status" shows what `debasher_status` prints
-at that moment.
+at that moment. A change of the output directory starts the readings again, and
+a late answer to a reading of the previous output directory is dropped: the
+colors of the canvas and the run phase only ever come from the output directory
+of the program.
 
-A reading gives three things:
+A reading holds three things, each used by its own part of the tab. The first
+two overlap: a run in progress is, most of the time, a process `IN-PROGRESS`.
 
-- **The process statuses.** The backend parses the line of each process
-  (`PROCESS: <name> ; STATUS: <status>`), and the canvas colors each canvas node
-  by the status of its process: `FINISHED`, `IN-PROGRESS`, `UNFINISHED`,
-  `UNFINISHED_BUT_RUNNABLE` or `TO-DO`, and no color when there is nothing to
-  report.
-- **Whether there is a run in progress**, from the exit code. It is true from
-  before any process is in progress, while `debasher_exec` prepares the run and
-  every process may still show its status from the run before, or `TO-DO`. It
-  is false while a `debasher_exec` only validates the program. The guards of the
-  frontend (on a save, a launch, a reset of the output directory or a change of
-  it) read this and not the run phase, so they also hold for a run launched from
-  another tab or from the command line.
-- **The output** of `debasher_status`, shown when a run did not finish.
+| What the reading holds | Where it comes from | Who uses it |
+|---|---|---|
+| the process statuses | the line of each process, `PROCESS: <name> ; STATUS: <status>` | the colors of the canvas nodes |
+| whether a run is in progress | the exit code of `debasher_status`: 2 for a process in progress, or for a `debasher_exec` that holds the lock for a run | the guards of the frontend, and the run phase |
+| the output of `debasher_status` | what it prints | the indicator, with `unfinished` |
 
-**The run phase** is derived from the readings and from the requests of the tab
+- The canvas colors each canvas node by the status of its process:
+  `FINISHED`, `IN-PROGRESS`, `UNFINISHED`, `UNFINISHED_BUT_RUNNABLE` or
+  `TO-DO`, and no color when there is nothing to report.
+- A run is in progress from before any process is in progress, while
+  `debasher_exec` prepares the run and every process may still show its status
+  from the run before, or `TO-DO`. It is not while a `debasher_exec` only
+  validates the program. The guards of the frontend (on a save, a launch, a
+  reset of the output directory or a change of it) read this and not the run
+  phase, so they also hold for a run launched from another tab or from the
+  command line.
+
+**The run phase** (whether the run is being launched, runs, is being stopped,
+or how it ended) is derived from the readings and from the requests of the tab
 not answered yet. A request not answered yet decides the phase, whatever the
 readings say:
 
@@ -2657,10 +2686,27 @@ readings say:
 | `finished` | no run is in progress, and every process has finished |
 | `unfinished` | no run is in progress and not every process has finished, in two readings in a row |
 
-A single reading is not enough for `unfinished`: it may come in the short gap
-between one process ending and the next starting, when no `debasher_exec` holds
-the lock, as under Slurm. After a stop of the tab one reading is enough, since
-no next process is about to start.
+**Quiet readings.** A reading that does not report a run in progress is quiet.
+The phase waits for two of them at the end of `launching` and for
+`unfinished`, and for one otherwise, as for `finished` and after a stop of the
+tab:
+
+- **The end of `launching`.** With the built-in scheduler, `/run` answers once
+  `debasher_exec` is started, and a reading answered before `debasher_exec`
+  takes the lock (a few tens of milliseconds) is quiet. After an earlier run it
+  shows the statuses of that run, so a single reading would end the launch with
+  a false `unfinished` after a run that failed, or a false `finished` after one
+  that ended well; with no earlier run it would give `idle` and take the
+  indicator away.
+- **`unfinished`.** Under Slurm, `debasher_status` takes a job for ended when
+  `squeue -j` fails, and `squeue -j` fails both for a job that ended and for a
+  controller that does not answer. A moment of a stalled controller would then
+  look like the end of the run; the second quiet reading keeps that moment from
+  ending the phase. Such a false end always shows a process that did not
+  finish, so `finished` needs a single reading.
+- **After a stop of the tab.** Once "Stop program" of this tab has been
+  answered, `debasher_stop` has stopped `debasher_exec` and every process, so
+  the first quiet reading is the end of the run.
 
 **What the tab shows.** An indicator on the canvas shows the run phase:
 
@@ -2669,6 +2715,10 @@ no next process is about to start.
   from `launching` or `running`, so that a program opened with the results of an
   old run shows no indicator; `unfinished` comes with the output of the last
   reading, to show why the run did not finish.
+
+A run that ended before the tab saw it, such as the run of a program just
+opened, shows only the colors of the canvas nodes; "Get program status" gives
+the output of `debasher_status`.
 
 The "Hide" button of the indicator hides it until the run phase changes, and
 stops nothing. While the run phase is `launching` or `stopping`, the Run menu
@@ -2760,9 +2810,10 @@ from, and the two are paired: for each line written, one line is read, and the
 next one is written only then.
 
 - **What is offered.** The dialog is offered only while there is a run in
-  progress, and only for unconnected FIFOs, since reading a FIFO that another
-  process also reads would steal its data. It is the frontend that keeps both
-  rules: the backend opens the FIFO it is asked for.
+  progress, and only for unconnected FIFOs that are not part of a fanout
+  family, since reading a FIFO that another process also reads would steal its
+  data. It is the frontend that keeps these rules: the backend opens the FIFO
+  it is asked for.
 - **Finding the FIFO.** The backend follows the convention of the engine,
   `__fifos__/<process>/<fifo name>`.
 - **Bounded waits.** Opening a FIFO blocks until the other end is open, so the
@@ -3955,9 +4006,11 @@ launched the program, with values of its own:
 
 A program may stop with no action of the web UI, when its `Supervisor` gives up
 on a node, and the run phase goes from `live` to `stopped` at the next reading.
-The rule of two readings in a row does not apply: it covers the gap between one
-process ending and the next starting, and the processes of a resident program
-all start at once.
+The rule of two quiet readings in a row does not apply: it covers the moment
+after a launch, before `debasher_exec` takes the lock, and a Slurm controller
+that does not answer for a moment (see "Following a run"), while the launch of a
+resident program is waited for and the program runs under the built-in
+scheduler only.
 
 **The guards.** The guards that depend on a run in progress apply unchanged,
 since they read the engine's files (whether `debasher_status` reports a run in
@@ -4122,8 +4175,9 @@ business output with no reader, is recorded nowhere; "Talk to FIFOs" reads it.
 in what it writes and reads, since every line on a channel of a resident
 program is an envelope, a JSON object of one line (see "Control envelope" in
 `doc/design_doc_resident.md`). It is offered while the program is `live`,
-whoever launched it, and not only while a run of the tab is running, and only
-for two sorts of FIFO:
+whoever launched the program (as for a general program, where the dialog is
+offered while a run is in progress on the output directory), and only for two
+sorts of FIFO:
 
 - An external input, into which the user writes.
 - A business output with no connection, from which the user reads.
@@ -5245,9 +5299,11 @@ fails, answers with the reason as an error.
   offered.
 - **Running.** `validate_program` (validating the program and checking its
   options, as the Run menu does), `run_program`, `stop_program` (an orderly
-  stop, or a hard kill), `get_status` (the run phase and the process statuses,
-  and for a resident program the notices of its nodes and, once stopped,
-  whether it stopped in order or abruptly, with where to read the cause),
+  stop, or a hard kill), `get_status` (the process statuses; for a resident
+  program, its run phase, the notices of its nodes and, once stopped, whether
+  it stopped in order or abruptly, with where to read the cause; for a general
+  program, what a single reading says, since the run phase of a general
+  program needs earlier readings, which the MCP server does not keep),
   `get_process_output`
   (the standard output, the scheduler output, the options or the resolved
   options of a process, or of one of its tasks) and `get_process_tasks`. The
@@ -6104,18 +6160,21 @@ resident program".
   the program (see "The output directory").
 - **No change under a running program.** While there is a run in progress, the
   web UI refuses to save, to run, validate or check the options of the program,
-  to reset the output directory and to change it. The backend refuses them too,
-  whoever sends the request, and also while a `debasher_exec` only validates the
-  program on the output directory (see "Saving a program").
+  to run its tests, to reset the output directory and to change it. The backend
+  refuses them too, whoever sends the request, and also while a `debasher_exec`
+  only validates the program on the output directory (see "Saving a program").
 
 **Execution and observation**
 
 - **One run per output directory.** A run is not launched on an output
   directory with a run in progress.
-- **Nothing that happens to a tab or to the backend stops a run, or cuts a tool
-  in the middle.** A run is stopped only with "Stop program" or "Stop process",
-  and every tool that launches or stops it runs in a session of its own and
-  writes into a file (see "A run that outlives the tab").
+- **Nothing that happens to a tab or to the backend stops a run, or cuts in the
+  middle a tool that launches or stops one.** A run is stopped only with "Stop
+  program" or "Stop process", and every tool that launches or stops a run runs
+  in a session of its own and writes into a file (see "A run that outlives the
+  tab"). A validation asked for with "Validate program", or a check of the
+  program options, is not covered: it runs in the session of the server and
+  writes into a pipe, so it ends with the backend.
 - **A program that the engine refuses is reported at once.** With Slurm, `/run`
   waits for `debasher_exec`, which ends once the jobs are submitted, and with
   the built-in scheduler it validates the program first; either way it shows
@@ -6124,10 +6183,12 @@ resident program".
   a run").
 - **Any run is observed.** The process statuses, and the guards that depend on
   them, cover a run launched from another tab or from the command line.
-- **Watching a FIFO takes nothing from it.** "Watch FIFO" reads the FIFO
-  mirror, never the FIFO.
-- **Talking to a FIFO competes with nobody.** "Talk to FIFOs" only opens
-  unconnected FIFOs, and never blocks a request for more than a few seconds.
+- **Watching a FIFO takes nothing from it.** "Watch FIFO" reads the mirror log
+  of the FIFO, never the FIFO.
+- **Talking to a FIFO competes with no process of the program.** "Talk to
+  FIFOs" only opens unconnected FIFOs that are not part of a fanout family, and
+  never blocks a request for more than a few seconds. A second reader from
+  outside the program, such as another tab, does compete for the lines.
 - **Nothing is lost when the backend restarts**, since it keeps no state (see
   "The backend keeps no state"); the sessions in the page are the one
   exception.

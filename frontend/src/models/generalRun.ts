@@ -30,9 +30,10 @@ export const INITIAL_GENERAL_TRACKING: GeneralRunTracking = {
 
 // A launch of the tab has started a run: "launching" until the first reading
 // that reports the run in progress, or two readings that do not, when the run
-// ended or failed at once. Until then a reading may still show the statuses
-// of the run before, from before debasher_exec takes the lock of the output
-// directory.
+// ended or failed at once. A reading between the answer of /run and the moment
+// debasher_exec takes the lock of the output directory reports no run in
+// progress: after an earlier run, one such reading would end the launch with
+// the "finished" or "unfinished" of that run, and with none, with "idle".
 export const LAUNCHED_GENERAL_TRACKING: GeneralRunTracking = {
   phase: "launching",
   quietReadings: 0,
@@ -40,14 +41,15 @@ export const LAUNCHED_GENERAL_TRACKING: GeneralRunTracking = {
 };
 
 // How many readings in a row that do not report the run in progress it takes
-// to say that a run did not finish: a single one may also come in the short
-// gap between one process ending and the next starting, when no debasher_exec
-// holds the lock, as under Slurm.
+// to say that a run did not finish. Under Slurm, debasher_status takes a job
+// for ended when squeue fails, as it does for a controller that does not
+// answer for a moment; such a false end shows a process that did not finish,
+// so "finished" needs one reading.
 const QUIET_READINGS = 2;
 
 // Takes the tracking when a stop of the tab is answered; returns the one to go
-// on with, in which the next quiet reading settles the phase: no next process
-// is about to start.
+// on with, in which the next quiet reading settles the phase: the stop has ended
+// debasher_exec and every process.
 export function markTrackingStopped(prev: GeneralRunTracking): GeneralRunTracking {
   return { ...prev, quietReadings: QUIET_READINGS - 1 };
 }

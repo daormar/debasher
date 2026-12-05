@@ -626,7 +626,7 @@ const runningTools = [
 
   tool(
     "run_program",
-    "Saves and launches the program in its output directory. A general program runs in the background: follow it with get_status. The launch of a resident program is waited for.",
+    "Saves and launches the program in its output directory. A general program runs in the background: the answer comes once a reading shows the run launched, or after a few seconds; follow it with get_status. The launch of a resident program is waited for.",
     {
       home_dir: schemas.homeDir,
       resume_changed_program: z.boolean().optional()
@@ -707,7 +707,7 @@ const runningTools = [
 
   tool(
     "get_status",
-    "The run of the program in its output directory: its phase and the status of each process, and, for a resident program, the notices of its nodes and, once stopped, whether it stopped in order or abruptly, with where to read the cause.",
+    "The run of the program in its output directory. For a resident program: its run phase, the status of each process, the notices of its nodes and, once stopped, whether it stopped in order or abruptly, with where to read the cause. For a general program: its run state from a single reading of debasher_status (in-progress, finished or unfinished) and the status of each process. While the state is in-progress and no process is IN-PROGRESS, debasher_exec is still preparing the run, and the statuses may be those of the run before. Under Slurm, a controller that does not answer for a moment can make one reading unfinished: read again before taking unfinished for the end of the run; finished needs one reading. A program that has not run yet is unfinished too, with no process listed, and debasher_status says that the command line file is missing.",
     { home_dir: schemas.homeDir, lines },
     READS,
     async (backend, { home_dir, lines: count }) => {

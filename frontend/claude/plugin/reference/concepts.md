@@ -662,7 +662,11 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   general program runs in the background (follow it with `get_status`:
   `in-progress`, `finished`, `unfinished`; a resident one is `new`, `live` or
   `stopped`). A run is in progress from the moment `debasher_exec` starts
-  preparing it, maybe before any process runs. `stop_program` stops it.
+  preparing it, maybe before any process runs, and the statuses of the processes
+  may then still be those of the run before. Each `get_status` of a general
+  program is one reading: under Slurm, read again before taking `unfinished` for
+  the end of the run. `unfinished` also covers a program that has not run yet,
+  with no process listed. `stop_program` stops a run.
 - **While a run or a validation is in progress** in the output directory,
   saving, running, validating, running the tests and resetting the output
   directory are refused: wait for it to end, or stop it.

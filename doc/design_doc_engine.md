@@ -2949,16 +2949,20 @@ launched ones, and gives its process a process script, so that a process whose
 every task was cancelled is `UNFINISHED` too, and not `TO-DO` (see "Tasks that
 will not be launched"). An id runs when the process that it names still runs,
 for the built-in scheduler (see "The built-in scheduler"), or when Slurm still
-lists the job, for the Slurm scheduler. The id of a task that has its completion
-marker is not asked about: the task has ended, and this keeps a system process
-that got the same process id from making the process look `IN-PROGRESS`, even
-where the start times cannot tell them apart. `UNFINISHED_BUT_RUNNABLE` is the
-state of an array that the built-in scheduler was launching a few tasks at a
-time, under a throttle or a budget of CPUs and memory, when its run stopped, and
-the next run launches the tasks that are left. During a run, it is also the
-state of an array whose remaining tasks still wait for their dependencies, such
-as counterparts that still run under `aftercorr`. Under the Slurm scheduler the
-tasks of an array are submitted together, and the state does not arise.
+lists the job, for the Slurm scheduler. A `squeue -j` that fails counts as a job
+no longer listed, whether the job ended or the controller did not answer, so a
+moment of a stalled controller makes every running process read `UNFINISHED`
+(none reads `FINISHED` for it, since that takes its completion markers). The id
+of a task that has its completion marker is not asked about: the task has ended,
+and this keeps a system process that got the same process id from making the
+process look `IN-PROGRESS`, even where the start times cannot tell them apart.
+`UNFINISHED_BUT_RUNNABLE` is the state of an array that the built-in scheduler
+was launching a few tasks at a time, under a throttle or a budget of CPUs and
+memory, when its run stopped, and the next run launches the tasks that are left.
+During a run, it is also the state of an array whose remaining tasks still wait
+for their dependencies, such as counterparts that still run under `aftercorr`.
+Under the Slurm scheduler the tasks of an array are submitted together, and the
+state does not arise.
 
 A process script alone does not make a process launched. The scheduler writes
 the process script before it launches the process and records its id, and a run
@@ -3923,6 +3927,16 @@ and tests.
   before the other could have the resources of both reserved, or both could be
   launched in the same round in dependency order, so that the other end always
   fits.
+- **Validating a chain of FIFOs against the budget.** The validation checks each
+  process alone against the budget of the built-in scheduler, as the scheduler
+  does before its first round. A chain of FIFOs whose tasks need more than the
+  budget together passes the validation, and the run stops at the first round in
+  which the chain is a candidate, which finds candidates but can choose none of
+  them. Whether a chain fits does not depend on the state of the run, and the
+  validation already prepares the FIFOs of every task, so `--validate` could
+  check each chain against the budget. Before that, it remains to be seen
+  whether a throttle across a chain can leave a later round with candidates and
+  no choice.
 
 ## Dependencies between processes and tasks
 

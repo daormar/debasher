@@ -111,8 +111,9 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   }
 
   // Takes whether a resident program resumes the state of a program that
-  // differs from it; launches a run and returns the answer. Throws when there
-  // is a run in progress, and what runProgram throws.
+  // differs from it, false for a general program; launches the program and
+  // returns the answer of /run. Throws when there is a run in progress, and
+  // what runProgram throws.
   async function startProgramRun(resumeChangedProgram = false) {
 
     if (program.programType === "resident") {
@@ -130,6 +131,9 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     try {
       await ensureNoRunInProgress();
       const result = await writeProgram(program, runProgram);
+      // Only a run that started is followed as launched: the tracking starts
+      // again at "launching", with no quiet reading counted, so that the
+      // readings that may still show the run before do not end it
       if (result.started) {
         setGeneralTracking(LAUNCHED_GENERAL_TRACKING);
       }
