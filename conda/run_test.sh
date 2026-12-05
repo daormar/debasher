@@ -79,7 +79,7 @@ if [ "${ok}" = yes ]; then
     [ "${status}" = 401 ] || ok=no
     curl -fsS -X POST -H 'Content-Type: application/json' \
          -H "Authorization: Bearer ${token}" \
-         -d "{\"inputDir\": \"${datadir}/webui_programs/webui_running_sum\"}" \
+         -d "{\"homeDir\": \"${datadir}/webui_programs/webui_running_sum\"}" \
          "http://127.0.0.1:${port}/api/programs/load" |
         grep -q '"name":"webui_running_sum"' || ok=no
 fi
