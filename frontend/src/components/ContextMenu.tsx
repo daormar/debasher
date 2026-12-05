@@ -1,5 +1,6 @@
 import { useRef } from "react";
 
+import { MENU_PANEL_STYLE } from "./menuStyles";
 import { useClickOutside } from "./useClickOutside";
 
 export interface ContextMenuItem {
@@ -35,14 +36,8 @@ export default function ContextMenu({ x, y, items, onClose }: Props) {
         position: "fixed",
         top: y,
         left: x,
-        background: "#fff",
-        border: "1px solid #ccc",
-        borderRadius: 4,
-        boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
-        display: "flex",
-        flexDirection: "column",
+        ...MENU_PANEL_STYLE,
         minWidth: 200,
-        zIndex: 1000,
       }}
     >
 

@@ -19,6 +19,7 @@ import ResetOutputDirConfirm from "./ResetOutputDirConfirm";
 import TalkToFifosDialog from "./TalkToFifosDialog";
 import ResidentTalkDialog from "./ResidentTalkDialog";
 import { useClickOutside } from "./useClickOutside";
+import { MENU_PANEL_STYLE } from "./menuStyles";
 
 const MENU_ITEMS = [
   "Set output directory",
@@ -557,14 +558,8 @@ export default function RunMenu() {
             top: "100%",
             left: 0,
             marginTop: 4,
-            background: "#fff",
-            border: "1px solid #ccc",
-            borderRadius: 4,
-            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
-            display: "flex",
-            flexDirection: "column",
+            ...MENU_PANEL_STYLE,
             minWidth: 200,
-            zIndex: 1000,
           }}
         >
 

@@ -6,6 +6,7 @@ import type { HelpLink } from "../models/helpLinks";
 import CitationDialog from "./CitationDialog";
 import ClaudeCodeDialog from "./ClaudeCodeDialog";
 import { useClickOutside } from "./useClickOutside";
+import { MENU_PANEL_STYLE } from "./menuStyles";
 
 const ITEM_STYLE: CSSProperties = {
   textAlign: "left",
@@ -94,14 +95,8 @@ export default function HelpMenu({ homeDir, unsavedChanges }: Props) {
             // left so that it stays inside the window.
             right: 0,
             marginTop: 4,
-            background: "#fff",
-            border: "1px solid #ccc",
-            borderRadius: 4,
-            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
-            display: "flex",
-            flexDirection: "column",
+            ...MENU_PANEL_STYLE,
             minWidth: 220,
-            zIndex: 1000,
           }}
         >
 

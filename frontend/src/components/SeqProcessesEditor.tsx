@@ -5,7 +5,12 @@ import { useProgram } from "../store/ProgramContext";
 import { validateProcessName } from "../api/processApi";
 import { languageExtensions, PROCESS_LANGUAGES } from "./codeLanguages";
 import type { ProcessLanguage } from "../models/process";
-import type { SeqProcess, SeqProcessScheduler } from "../models/seqProcess";
+import type {
+  SeqAdditionalSpecs,
+  SeqComputationalSpecs,
+  SeqProcess,
+  SeqProcessScheduler,
+} from "../models/seqProcess";
 import {
   parseAliasOptMap,
   formatAliasOptMap,
@@ -57,6 +62,22 @@ export default function SeqProcessesEditor({ onClose }: Props) {
     setDrafts(current =>
       current.map(draft => (draft.id === selectedId ? applySeqProcessChanges(draft, changes) : draft))
     );
+  }
+
+  // Takes some computational specifications; sets them on the selected
+  // sequential process, the others kept
+  function updateComputationalSpecs(changes: Partial<SeqComputationalSpecs>) {
+    if (selected) {
+      update({ computationalSpecs: { ...selected.computationalSpecs, ...changes } });
+    }
+  }
+
+  // Takes some additional specifications; sets them on the selected
+  // sequential process, the others kept
+  function updateAdditionalSpecs(changes: Partial<SeqAdditionalSpecs>) {
+    if (selected) {
+      update({ additionalSpecs: { ...selected.additionalSpecs, ...changes } });
+    }
   }
 
   // The same function while the same sequential process is selected: a new
@@ -206,12 +227,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                   value={selected.additionalSpecs.sched ?? ""}
                   title="Where debasher::seq_execute runs its steps: in the shell of the task, or on Slurm through srun"
                   onChange={event =>
-                    update({
-                      additionalSpecs: {
-                        ...selected.additionalSpecs,
-                        sched: (event.target.value || undefined) as SeqProcessScheduler | undefined,
-                      },
-                    })
+                    updateAdditionalSpecs({ sched: (event.target.value || undefined) as SeqProcessScheduler | undefined })
                   }
                   style={{ width: 170 }}
                 >
@@ -225,12 +241,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                 <input
                   value={selected.computationalSpecs.cpus?.toString() ?? ""}
                   onChange={event =>
-                    update({
-                      computationalSpecs: {
-                        ...selected.computationalSpecs,
-                        cpus: parseOptionalNumber(event.target.value),
-                      },
-                    })
+                    updateComputationalSpecs({ cpus: parseOptionalNumber(event.target.value) })
                   }
                   style={{ width: 80 }}
                 />
@@ -240,12 +251,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                 <input
                   value={selected.computationalSpecs.mem?.toString() ?? ""}
                   onChange={event =>
-                    update({
-                      computationalSpecs: {
-                        ...selected.computationalSpecs,
-                        mem: parseOptionalNumber(event.target.value),
-                      },
-                    })
+                    updateComputationalSpecs({ mem: parseOptionalNumber(event.target.value) })
                   }
                   style={{ width: 100 }}
                 />
@@ -256,12 +262,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                   value={selected.computationalSpecs.time ?? ""}
                   placeholder="hh:mm:ss"
                   onChange={event =>
-                    update({
-                      computationalSpecs: {
-                        ...selected.computationalSpecs,
-                        time: event.target.value.trim() || undefined,
-                      },
-                    })
+                    updateComputationalSpecs({ time: event.target.value.trim() || undefined })
                   }
                   style={{ width: 100 }}
                 />
@@ -274,12 +275,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                 <input
                   value={selected.additionalSpecs.alias ?? ""}
                   onChange={event =>
-                    update({
-                      additionalSpecs: {
-                        ...selected.additionalSpecs,
-                        alias: event.target.value.trim() || undefined,
-                      },
-                    })
+                    updateAdditionalSpecs({ alias: event.target.value.trim() || undefined })
                   }
                 />
               </label>
@@ -288,12 +284,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                 <input
                   value={selected.additionalSpecs.externalAlias ?? ""}
                   onChange={event =>
-                    update({
-                      additionalSpecs: {
-                        ...selected.additionalSpecs,
-                        externalAlias: event.target.value.trim() || undefined,
-                      },
-                    })
+                    updateAdditionalSpecs({ externalAlias: event.target.value.trim() || undefined })
                   }
                 />
               </label>
@@ -303,12 +294,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                   value={formatAliasOptMap(selected.additionalSpecs.aliasOptMap)}
                   placeholder="-old:-new,..."
                   onChange={event =>
-                    update({
-                      additionalSpecs: {
-                        ...selected.additionalSpecs,
-                        aliasOptMap: parseAliasOptMap(event.target.value),
-                      },
-                    })
+                    updateAdditionalSpecs({ aliasOptMap: parseAliasOptMap(event.target.value) })
                   }
                 />
               </label>

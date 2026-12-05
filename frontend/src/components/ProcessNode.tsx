@@ -384,6 +384,28 @@ export default function ProcessNode({
   const borderColor = selected ? SELECTED_NODE_COLOR : groupBorderColor ?? "#999";
   const borderStyle = isManual ? "dashed" : "solid";
 
+  // Takes a row of the canvas node and its options; returns the row of their
+  // handles, with the handles of the Supervisor wiring of that row after them
+  const renderHandleRow = (row: "top" | "bottom", options: ProgramOption[]) => (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        flexWrap: "wrap",
+        gap: 16,
+        ...(row === "top" ? { marginBottom: 8 } : { marginTop: 8 }),
+      }}
+    >
+
+      {options.map(option => optionHandle(option, row))}
+
+      {data.wiringHandles
+        .filter(handle => handle.row === row)
+        .map(handle => <WiringHandleView key={handle.id} handle={handle} />)}
+
+    </div>
+  );
+
   return (
 
     <div
@@ -403,23 +425,7 @@ export default function ProcessNode({
 
       {/* Inputs, plus any output flipped here by a mutual-FIFO cycle, along the top edge */}
 
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          flexWrap: "wrap",
-          gap: 16,
-          marginBottom: 8,
-        }}
-      >
-
-        {topOptions.map(option => optionHandle(option, "top"))}
-
-        {data.wiringHandles
-          .filter(handle => handle.row === "top")
-          .map(handle => <WiringHandleView key={handle.id} handle={handle} />)}
-
-      </div>
+      {renderHandleRow("top", topOptions)}
 
 
       {isResident ? (
@@ -470,23 +476,7 @@ export default function ProcessNode({
 
       {/* Outputs, plus any input flipped here by a mutual-FIFO cycle, along the bottom edge */}
 
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          flexWrap: "wrap",
-          gap: 16,
-          marginTop: 8,
-        }}
-      >
-
-        {bottomOptions.map(option => optionHandle(option, "bottom"))}
-
-        {data.wiringHandles
-          .filter(handle => handle.row === "bottom")
-          .map(handle => <WiringHandleView key={handle.id} handle={handle} />)}
-
-      </div>
+      {renderHandleRow("bottom", bottomOptions)}
 
 
     </div>
