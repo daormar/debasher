@@ -740,7 +740,7 @@ export default function ProgramCanvas() {
 
   // The inspection actions of a node of a resident program, enabled once the
   // node has been launched, whatever the run phase.
-  function residentInspectionsOf(process: ProgramProcess): ResidentInspection[] {
+  function listResidentInspections(process: ProgramProcess): ResidentInspection[] {
 
     if (!isResident) {
       return [];
@@ -900,7 +900,7 @@ export default function ProgramCanvas() {
           y={processContextMenu.y}
           isPending={isProcessOutputPending}
           isResident={isResident}
-          residentInspections={residentInspectionsOf(processContextMenu.process)}
+          residentInspections={listResidentInspections(processContextMenu.process)}
           onSelect={handleProcessMenuSelect}
           onClose={() => setProcessContextMenu(null)}
           nodeActions={getNodeActions(program, processContextMenu.process, residentPhase, isRunInProgress)}

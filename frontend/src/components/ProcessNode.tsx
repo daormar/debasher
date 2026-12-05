@@ -327,7 +327,7 @@ export default function ProcessNode({
   // A business output with no connection is read outside the program. It
   // depends on the edges, which are not part of the structural key, so it
   // is read here from the store rather than from the canvas node's data.
-  function outsideMark(option: ProgramOption): "externalInput" | "readOutside" | undefined {
+  function getOutsideMark(option: ProgramOption): "externalInput" | "readOutside" | undefined {
     if (!isResident) {
       return undefined;
     }
@@ -346,7 +346,7 @@ export default function ProcessNode({
   // configuration option; in a general one, for an input of the command line,
   // of the process specifications or a flag, which script generation writes
   // before it looks at any connection.
-  function valueSource(option: ProgramOption): string | undefined {
+  function getValueSource(option: ProgramOption): string | undefined {
     if (isResident) {
       return nodeOptionRole(option) === "configuration" ? configurationSource(option) : undefined;
     }
@@ -356,9 +356,9 @@ export default function ProcessNode({
   // In a resident program only a business output and an input that a
   // connection can reach take a connection; an option with a hollow handle
   // takes none in either type of program.
-  function optionHandle(option: ProgramOption, row: "top" | "bottom") {
+  function renderOptionHandle(option: ProgramOption, row: "top" | "bottom") {
     const role = isResident ? nodeOptionRole(option) : null;
-    const source = valueSource(option);
+    const source = getValueSource(option);
     return (
       <OptionHandle
         key={option.id}
@@ -366,7 +366,7 @@ export default function ProcessNode({
         row={row}
         isFanout={isStandard && isFanoutOption(option.label)}
         connectable={!source && (!role || role === "businessOutput" || role === "businessInput")}
-        outsideMark={outsideMark(option)}
+        outsideMark={getOutsideMark(option)}
         valueSource={source}
       />
     );
@@ -397,7 +397,7 @@ export default function ProcessNode({
       }}
     >
 
-      {options.map(option => optionHandle(option, row))}
+      {options.map(option => renderOptionHandle(option, row))}
 
       {data.wiringHandles
         .filter(handle => handle.row === row)

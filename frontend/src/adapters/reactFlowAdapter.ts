@@ -115,7 +115,7 @@ export function deriveSupervisorWiring(
 
   const maxProcessX = Math.max(...program.processes.map(process => process.position.x));
 
-  function wiringEdge(id: string, source: ProgramProcess, sourceHandle: string, target: ProgramProcess, targetHandle: string, familyEnd: "source" | "target"): Edge {
+  function makeWiringEdge(id: string, source: ProgramProcess, sourceHandle: string, target: ProgramProcess, targetHandle: string, familyEnd: "source" | "target"): Edge {
     const isFanout = isFanoutPartnerMode(familyEnd === "source" ? target : source);
     const detour = isBackEdge(source, target)
       ? { detourX: maxProcessX + BACK_EDGE_MARGIN, sourceLeftRank: 0, targetLeftRank: 0 }
@@ -148,7 +148,7 @@ export function deriveSupervisorWiring(
       { id: `wiring:hb:${node.id}`, row: "top", type: "target", label: node.name, tag: "heartbeat", kind: "heartbeat" }
     );
 
-    edges.push(wiringEdge(`wiring:hb:${node.id}`, node, "wiring:hb", supervisor, `wiring:hb:${node.id}`, "target"));
+    edges.push(makeWiringEdge(`wiring:hb:${node.id}`, node, "wiring:hb", supervisor, `wiring:hb:${node.id}`, "target"));
 
     if (node.initiator) {
 
@@ -160,7 +160,7 @@ export function deriveSupervisorWiring(
         { id: `wiring:trigger:${node.id}`, row: "bottom", type: "source", label: node.name, tag: "initiator", kind: "trigger" }
       );
 
-      edges.push(wiringEdge(`wiring:trigger:${node.id}`, supervisor, `wiring:trigger:${node.id}`, node, "wiring:trigger", "source"));
+      edges.push(makeWiringEdge(`wiring:trigger:${node.id}`, supervisor, `wiring:trigger:${node.id}`, node, "wiring:trigger", "source"));
 
     }
 
