@@ -47,17 +47,17 @@ claiming that something is duplicated or missing.
 - names that do not say what a thing is, or that disagree with the names the
   rest of the code (and the design documents under `doc/`) use for the same
   concept;
-- a new function whose name is a noun rather than a verb (see "Style:
-  function names with a verb" in `CLAUDE.md`), outside the exceptions that
-  rule lists;
+- a new function whose name is a noun rather than a verb (see "Function
+  names with a verb" in the "Style" section of `CLAUDE.md`), outside the
+  exceptions that rule lists;
 - comments that restate the code, are out of date after the change, or are
   missing where the code does something non-obvious (a guarantee, a race, a
   portability constraint);
-- docstrings out of balance with the comments of the body (see "Style:
-  docstrings and comments in the code" in `CLAUDE.md`): a long docstring that
-  explains every step, or the reasons of the caller, over a body with no
-  comment, where a short docstring and brief comments next to each step
-  would read better.
+- docstrings out of balance with the comments of the body (see "Docstrings
+  and comments in the code" in the "Style" section of `CLAUDE.md`): a long
+  docstring that explains every step, or the reasons of the caller, over a
+  body with no comment, where a short docstring and brief comments next to
+  each step would read better.
 
 ### Duplication and factoring
 

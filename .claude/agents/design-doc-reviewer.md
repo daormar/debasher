@@ -24,7 +24,7 @@ add`, `git commit`, `git checkout`, `git stash`, ...). Read-only git commands
   the whole section when a heading changed. Report only problems in changed
   text, except for broken references that a change caused elsewhere (see
   "Cross-references").
-- `doc/design_docs_glossary_es.md` is a local Spanish companion and is not
+- Other files under `doc/` (generated PDFs, untracked notes) are not
   reviewed.
 
 ## Rules to check
@@ -117,8 +117,7 @@ that tells the story of switching to it is not.
 ### 7. English only
 
 The documents are in English. No Spanish words or glosses, including in the
-glossary (Spanish equivalents belong in the untracked
-`doc/design_docs_glossary_es.md`).
+glossary.
 
 ### 8. Code and document together
 

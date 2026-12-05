@@ -31,8 +31,8 @@ report it, except in the text you propose, which has to follow it (see
    untracked source files of `git status --short` (ignore build products: an
    extensionless file with a same-named `.sh`/`.in`/`.ac` sibling,
    `Makefile.in`, `configure`, `autom4te.cache/`, `.venv/`, `frontend/dist/`,
-   `rtdocs/build/`, `__pycache__/`, and the untracked `doc/*.pdf` and
-   `doc/review_log_*.md`).
+   `rtdocs/build/`, `__pycache__/`, and any untracked file under `doc/`
+   other than a design document, such as a generated PDF or a private note).
 2. If the working tree is clean, the change is the last commit (`git show
    HEAD`), or the range the task names.
 
