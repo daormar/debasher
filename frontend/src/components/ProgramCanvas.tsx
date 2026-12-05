@@ -44,12 +44,12 @@ import {
 
 import { useProgram } from "../store/ProgramContext";
 import {
-  programToReactFlowNodes,
-  programToReactFlowEdges,
-  connectionToProgramEdge,
+  convertProgramToReactFlowNodes,
+  convertProgramToReactFlowEdges,
+  convertConnectionToProgramEdge,
   isValidProgramConnection,
-  canvasStructuralKey,
-  supervisorWiring,
+  computeCanvasStructuralKey,
+  deriveSupervisorWiring,
 } from "../adapters/reactFlowAdapter";
 import { computeFlippedOptionIds } from "../models/optionLayout";
 import Dialog, { DialogButtons } from "./Dialog";
@@ -61,7 +61,7 @@ import LabelEdge from "./LabelEdge";
 import { LabelEdgeFocusContext } from "./labelEdgeFocus";
 import type { LabelEdgeFocus, LabelEdgeHover } from "./labelEdgeFocus";
 import EdgeContextMenu from "./EdgeContextMenu";
-import { edgeDisplayActions } from "../models/edgeDisplay";
+import { listEdgeDisplayActions } from "../models/edgeDisplay";
 import { getNodeActions } from "../models/nodeActions";
 import type { EdgeDisplayAction } from "../models/edgeDisplay";
 import ConfirmDialog from "./ConfirmDialog";
@@ -179,7 +179,7 @@ export default function ProgramCanvas() {
 
   // "Business" nodes: recalculated whenever program changes.
   const nodes = useMemo(
-    () => programToReactFlowNodes(program, showWiring),
+    () => convertProgramToReactFlowNodes(program, showWiring),
     [program, showWiring]
   );
 
@@ -187,8 +187,8 @@ export default function ProgramCanvas() {
   // program, derived from it as its handles are.
   const edges = useMemo(
     () => [
-      ...programToReactFlowEdges(program),
-      ...(showWiring ? supervisorWiring(program).edges : []),
+      ...convertProgramToReactFlowEdges(program),
+      ...(showWiring ? deriveSupervisorWiring(program).edges : []),
     ],
     [program, showWiring]
   );
@@ -226,9 +226,9 @@ export default function ProgramCanvas() {
   const [localNodes, setLocalNodes] = useState(nodes);
 
   // Everything but the positions that the canvas nodes draw from their
-  // processes (see canvasStructuralKey).
+  // processes (see computeCanvasStructuralKey).
   const structuralKey = useMemo(
-    () => canvasStructuralKey(program, showWiring),
+    () => computeCanvasStructuralKey(program, showWiring),
     [program, showWiring]
   );
 
@@ -313,7 +313,7 @@ export default function ProgramCanvas() {
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      const edge = connectionToProgramEdge(connection);
+      const edge = convertConnectionToProgramEdge(connection);
       if (edge) {
         connect(edge);
       }
@@ -368,7 +368,7 @@ export default function ProgramCanvas() {
         event.target instanceof Element &&
         !!event.target.closest('[data-label-edge-end="source"]');
       const sourceStub = (edge.data as { sourceStub?: { targetTexts: string[] } } | undefined)?.sourceStub;
-      const actions = edgeDisplayActions(
+      const actions = listEdgeDisplayActions(
         program,
         edge.id,
         fromSourceStub && (sourceStub?.targetTexts.length ?? 0) > 1

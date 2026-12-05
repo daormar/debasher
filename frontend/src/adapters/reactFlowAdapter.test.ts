@@ -6,11 +6,11 @@ import type { ProgramEdge } from "../models/edge";
 import { emptyNodeCode } from "../models/node";
 import { createEmptyProgram } from "../storage/programStorage";
 import {
-  canvasStructuralKey,
+  computeCanvasStructuralKey,
   isValidProgramConnection,
-  programToReactFlowEdges,
-  programToReactFlowNodes,
-  supervisorWiring,
+  convertProgramToReactFlowEdges,
+  convertProgramToReactFlowNodes,
+  deriveSupervisorWiring,
 } from "./reactFlowAdapter";
 import { computeFlippedOptionIds } from "../models/optionLayout";
 
@@ -169,39 +169,39 @@ describe("isValidProgramConnection", () => {
   });
 });
 
-describe("canvasStructuralKey", () => {
-  const key = canvasStructuralKey(program([counter, sink]));
+describe("computeCanvasStructuralKey", () => {
+  const key = computeCanvasStructuralKey(program([counter, sink]));
 
   it("stays the same when a process is moved", () => {
     const moved = { ...sink, position: { x: 300, y: 400 } };
-    expect(canvasStructuralKey(program([counter, moved]))).toBe(key);
+    expect(computeCanvasStructuralKey(program([counter, moved]))).toBe(key);
   });
 
   it("changes when a process is renamed or its options handler mode is switched", () => {
-    expect(canvasStructuralKey(program([counter, { ...sink, name: "drain" }]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([counter, { ...sink, name: "drain" }]))).not.toBe(key);
     const array = { ...sink, optionsHandler: { ...sink.optionsHandler, mode: "array" as const } };
-    expect(canvasStructuralKey(program([counter, array]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([counter, array]))).not.toBe(key);
   });
 
   it("changes when an option is added, removed or relabeled", () => {
     const added = { ...sink, options: [...sink.options, option("sink-n", "-n")] };
-    expect(canvasStructuralKey(program([counter, added]))).not.toBe(key);
-    expect(canvasStructuralKey(program([counter, { ...sink, options: [] }]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([counter, added]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([counter, { ...sink, options: [] }]))).not.toBe(key);
     const relabeled = { ...sink, options: [option("sink-in", "-inf")] };
-    expect(canvasStructuralKey(program([counter, relabeled]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([counter, relabeled]))).not.toBe(key);
   });
 
   it("changes when an input comes to take its value from the command line", () => {
     const fromCommandLine = { ...sink, options: [option("sink-in", "-in", { commandLine: true })] };
-    expect(canvasStructuralKey(program([counter, fromCommandLine]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([counter, fromCommandLine]))).not.toBe(key);
   });
 
   it("changes when a process is added or removed", () => {
-    expect(canvasStructuralKey(program([counter]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([counter]))).not.toBe(key);
   });
 });
 
-describe("canvasStructuralKey in a resident program", () => {
+describe("computeCanvasStructuralKey in a resident program", () => {
   const relay: ProgramProcess = {
     ...process("relay", [
       option("relay-in", "-inf"),
@@ -216,23 +216,23 @@ describe("canvasStructuralKey in a resident program", () => {
     return { ...program(processes), programType: "resident", edges };
   }
 
-  const key = canvasStructuralKey(resident([relay]));
+  const key = computeCanvasStructuralKey(resident([relay]));
 
   it("changes when a node becomes an initiator or starts to observe the outside world", () => {
-    expect(canvasStructuralKey(resident([{ ...relay, initiator: true }]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(resident([{ ...relay, initiator: true }]))).not.toBe(key);
     const observing = { ...relay, nodeCode: { ...emptyNodeCode(), observe: "self.poll()" } };
-    expect(canvasStructuralKey(resident([observing]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(resident([observing]))).not.toBe(key);
   });
 
   it("changes when the value of a configuration option comes from elsewhere", () => {
     const fromCommandLine = { ...relay, options: [option("relay-n", "-n", { commandLine: true }), relay.options[1]] };
     const fromSpec = { ...relay, options: [option("relay-n", "-n", { fromProcessSpec: true, value: "cpus" }), relay.options[1]] };
-    expect(canvasStructuralKey(resident([fromCommandLine]))).not.toBe(canvasStructuralKey(resident([fromSpec])));
+    expect(computeCanvasStructuralKey(resident([fromCommandLine]))).not.toBe(computeCanvasStructuralKey(resident([fromSpec])));
   });
 
   it("changes when an option changes its sort", () => {
     const configured = { ...relay, options: [option("relay-in", "-inf", { commandLine: true }), relay.options[1]] };
-    expect(canvasStructuralKey(resident([configured]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(resident([configured]))).not.toBe(key);
   });
 
   it("stays the same when a connection is made", () => {
@@ -243,22 +243,22 @@ describe("canvasStructuralKey in a resident program", () => {
       targetProcessId: "relay",
       targetOptionId: "relay-in",
     };
-    expect(canvasStructuralKey(resident([relay], [loop]))).toBe(key);
+    expect(computeCanvasStructuralKey(resident([relay], [loop]))).toBe(key);
   });
 
   it("stays as in a general program when the program is general", () => {
-    expect(canvasStructuralKey(program([relay]))).not.toBe(key);
-    expect(canvasStructuralKey(program([{ ...relay, initiator: true }]))).toBe(canvasStructuralKey(program([relay])));
+    expect(computeCanvasStructuralKey(program([relay]))).not.toBe(key);
+    expect(computeCanvasStructuralKey(program([{ ...relay, initiator: true }]))).toBe(computeCanvasStructuralKey(program([relay])));
   });
 });
 
-describe("programToReactFlowEdges", () => {
+describe("convertProgramToReactFlowEdges", () => {
   function edge(id: string, source: string, sourceOption: string, target: string, targetOption: string): ProgramEdge {
     return { id, sourceProcessId: source, sourceOptionId: sourceOption, targetProcessId: target, targetOptionId: targetOption };
   }
 
   it("draws a self-loop next to its node, not along the lane of the back edges", () => {
-    const [loop] = programToReactFlowEdges({
+    const [loop] = convertProgramToReactFlowEdges({
       ...program([counter, sink]),
       edges: [edge("loop", "counter", "counter-outself", "counter", "counter-self")],
     });
@@ -268,7 +268,7 @@ describe("programToReactFlowEdges", () => {
 
   it("still draws an edge back up to another process along the lane", () => {
     const up = process("up", [option("up-in", "-in"), option("up-outf", "-outf", { channel: "fifo", value: "up_out" })], 400);
-    const [back] = programToReactFlowEdges({
+    const [back] = convertProgramToReactFlowEdges({
       ...program([counter, up]),
       edges: [edge("back", "up", "up-outf", "counter", "counter-self")],
     });
@@ -282,10 +282,10 @@ describe("programToReactFlowEdges", () => {
     ], 400);
     const worker = { ...process("worker", [option("worker-in", "-inf")]), optionsHandler: { mode: "array" as const } };
     const edges = [edge("fan", "scatter", "scatter-out", "worker", "worker-in")];
-    const [up] = programToReactFlowEdges({ ...program([scatter, worker]), edges });
+    const [up] = convertProgramToReactFlowEdges({ ...program([scatter, worker]), edges });
     expect(up.type).toBe("fanout");
     expect(up.data).toMatchObject({ narrowEnd: "source", detourX: 260 });
-    const [down] = programToReactFlowEdges({ ...program([{ ...scatter, position: { x: 0, y: 0 } }, { ...worker, position: { x: 0, y: 400 } }]), edges });
+    const [down] = convertProgramToReactFlowEdges({ ...program([{ ...scatter, position: { x: 0, y: 0 } }, { ...worker, position: { x: 0, y: 400 } }]), edges });
     expect(down.type).toBe("fanout");
     expect(down.data).not.toHaveProperty("detourX");
   });
@@ -297,7 +297,7 @@ describe("programToReactFlowEdges", () => {
       option("twice-outa", "-outa", { channel: "fifo", value: "twice_a" }),
       option("twice-outb", "-outb", { channel: "fifo", value: "twice_b" }),
     ]);
-    const [outer, inner] = programToReactFlowEdges({
+    const [outer, inner] = convertProgramToReactFlowEdges({
       ...program([twice]),
       edges: [
         edge("outer", "twice", "twice-outa", "twice", "twice-a"),
@@ -309,7 +309,7 @@ describe("programToReactFlowEdges", () => {
   });
 });
 
-describe("programToReactFlowEdges with label edges", () => {
+describe("convertProgramToReactFlowEdges with label edges", () => {
   function edge(id: string, source: string, sourceOption: string, target: string, targetOption: string): ProgramEdge {
     return {
       id,
@@ -326,7 +326,7 @@ describe("programToReactFlowEdges with label edges", () => {
   const other = process("other", [option("other-out", "-out")]);
 
   it("draws a label edge whatever route a line would take, a self-loop included", () => {
-    const [loop] = programToReactFlowEdges({
+    const [loop] = convertProgramToReactFlowEdges({
       ...program([counter, sink]),
       edges: [edge("loop", "counter", "counter-outself", "counter", "counter-self")],
     });
@@ -335,7 +335,7 @@ describe("programToReactFlowEdges with label edges", () => {
   });
 
   it("names every target of an output in one source stub, drawn by its first label edge", () => {
-    const edges = programToReactFlowEdges({
+    const edges = convertProgramToReactFlowEdges({
       ...program([counter, left, right]),
       edges: [
         edge("toLeft", "counter", "counter-outsink", "left", "left-in"),
@@ -352,7 +352,7 @@ describe("programToReactFlowEdges with label edges", () => {
   });
 
   it("sets apart the label edges into one input", () => {
-    const edges = programToReactFlowEdges({
+    const edges = convertProgramToReactFlowEdges({
       ...program([counter, other, left]),
       edges: [
         edge("first", "counter", "counter-outsink", "left", "left-in"),
@@ -364,7 +364,7 @@ describe("programToReactFlowEdges with label edges", () => {
   });
 });
 
-describe("supervisorWiring", () => {
+describe("deriveSupervisorWiring", () => {
   function residentNode(id: string, fields: Partial<ProgramProcess> = {}, y = 0): ProgramProcess {
     return { ...process(id, [], y), language: "python", nodeKind: "FBPProcess", nodeCode: emptyNodeCode(), ...fields };
   }
@@ -378,12 +378,12 @@ describe("supervisorWiring", () => {
   }
 
   it("draws nothing in a program without a Supervisor, nor in a general one", () => {
-    expect(supervisorWiring(resident([first, second]))).toEqual({ handles: {}, edges: [] });
-    expect(supervisorWiring(program([first, second, sup]))).toEqual({ handles: {}, edges: [] });
+    expect(deriveSupervisorWiring(resident([first, second]))).toEqual({ handles: {}, edges: [] });
+    expect(deriveSupervisorWiring(program([first, second, sup]))).toEqual({ handles: {}, edges: [] });
   });
 
   it("gives every node a heartbeat channel and every initiator a control port", () => {
-    const { handles } = supervisorWiring(resident([first, second, sup]));
+    const { handles } = deriveSupervisorWiring(resident([first, second, sup]));
     expect(handles.first.map(h => h.kind)).toEqual(["heartbeat", "trigger"]);
     expect(handles.second.map(h => h.kind)).toEqual(["heartbeat"]);
     expect(handles.sup.map(h => `${h.row}:${h.label} ${h.tag}`)).toEqual([
@@ -395,7 +395,7 @@ describe("supervisorWiring", () => {
   });
 
   it("draws the edges read only, one fanout edge for a node of several tasks", () => {
-    const { edges } = supervisorWiring(resident([first, second, sup]));
+    const { edges } = deriveSupervisorWiring(resident([first, second, sup]));
     expect(edges.map(e => `${e.source}->${e.target}`)).toEqual(["first->sup", "sup->first", "second->sup"]);
     expect(edges.every(e => e.selectable === false && e.deletable === false)).toBe(true);
     const fromArray = edges.find(e => e.source === "second")!;
@@ -405,7 +405,7 @@ describe("supervisorWiring", () => {
 
   it("sends to the tasks of an initiator of several tasks as a fanout family", () => {
     const arrayInitiator = { ...second, initiator: true };
-    const { edges } = supervisorWiring(resident([arrayInitiator, sup]));
+    const { edges } = deriveSupervisorWiring(resident([arrayInitiator, sup]));
     const trigger = edges.find(e => e.source === "sup")!;
     expect(trigger.type).toBe("fanout");
     expect(trigger.data).toMatchObject({ narrowEnd: "source" });
@@ -413,10 +413,10 @@ describe("supervisorWiring", () => {
 
   it("gives the canvas nodes their handles only while the wiring is shown", () => {
     const withWiring = resident([first, second, sup]);
-    expect(programToReactFlowNodes(withWiring).every(n => n.data.wiringHandles.length === 0)).toBe(true);
-    expect(programToReactFlowNodes(withWiring, true).find(n => n.id === "sup")!.data.wiringHandles).toHaveLength(4);
-    expect(canvasStructuralKey(withWiring, true)).not.toBe(canvasStructuralKey(withWiring));
-    expect(canvasStructuralKey(program([first]), true)).toBe(canvasStructuralKey(program([first])));
+    expect(convertProgramToReactFlowNodes(withWiring).every(n => n.data.wiringHandles.length === 0)).toBe(true);
+    expect(convertProgramToReactFlowNodes(withWiring, true).find(n => n.id === "sup")!.data.wiringHandles).toHaveLength(4);
+    expect(computeCanvasStructuralKey(withWiring, true)).not.toBe(computeCanvasStructuralKey(withWiring));
+    expect(computeCanvasStructuralKey(program([first]), true)).toBe(computeCanvasStructuralKey(program([first])));
   });
 });
 

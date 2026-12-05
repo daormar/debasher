@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DEFAULT_WEBUI_INFO, getWebuiInfo } from "../api/webuiApi";
 import type { WebuiInfo } from "../api/webuiApi";
-import { CLAUDE_CONVERSATIONS, CLAUDE_SKILLS, claudeCommand } from "../models/claudeCommand";
+import { CLAUDE_CONVERSATIONS, CLAUDE_SKILLS, buildClaudeCommand } from "../models/claudeCommand";
 import type { ClaudeConversation } from "../models/claudeCommand";
 import { isSessionActive, useClaudeTerminal } from "../store/ClaudeTerminalContext";
 import { copyOrSelect } from "../utils/clipboard";
@@ -73,7 +73,7 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
 
   const commandRef = useRef<HTMLTextAreaElement>(null);
 
-  const command = homeDir ? claudeCommand(homeDir, url.trim(), info?.claudeCodePrefix ?? null, conversation) : "";
+  const command = homeDir ? buildClaudeCommand(homeDir, url.trim(), info?.claudeCodePrefix ?? null, conversation) : "";
 
   // The box of the command is as tall as the command, whatever its length
   // and the width of the dialog, so that none of it is hidden.

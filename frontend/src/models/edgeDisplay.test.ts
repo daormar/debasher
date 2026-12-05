@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ProgramEdge } from "./edge";
-import { edgeDisplayActions } from "./edgeDisplay";
+import { listEdgeDisplayActions } from "./edgeDisplay";
 import type { ProgramOption } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
@@ -55,35 +55,35 @@ function programWith(edges: ProgramEdge[]): Program {
   };
 }
 
-const labels = (actions: ReturnType<typeof edgeDisplayActions>) => actions.map(action => action.label);
+const labels = (actions: ReturnType<typeof listEdgeDisplayActions>) => actions.map(action => action.label);
 
-describe("edgeDisplayActions", () => {
+describe("listEdgeDisplayActions", () => {
 
   it("offers the other way of drawing a lone edge, and nothing for its output", () => {
-    expect(edgeDisplayActions(programWith([edge("e1", "b")]), "e1")).toEqual([
+    expect(listEdgeDisplayActions(programWith([edge("e1", "b")]), "e1")).toEqual([
       { label: "Show as label", edgeIds: ["e1"], display: "label" },
     ]);
-    expect(labels(edgeDisplayActions(programWith([edge("e1", "b", "label")]), "e1"))).toEqual(["Show as line"]);
+    expect(labels(listEdgeDisplayActions(programWith([edge("e1", "b", "label")]), "e1"))).toEqual(["Show as line"]);
   });
 
   it("offers to draw every edge of the output one way when one of them is drawn the other", () => {
     const mixed = programWith([edge("e1", "b"), edge("e2", "c", "label")]);
-    expect(edgeDisplayActions(mixed, "e1")).toEqual([
+    expect(listEdgeDisplayActions(mixed, "e1")).toEqual([
       { label: "Show as label", edgeIds: ["e1"], display: "label" },
       { label: "Show the 2 edges of a -out as labels", edgeIds: ["e1", "e2"], display: "label" },
       { label: "Show the 2 edges of a -out as lines", edgeIds: ["e1", "e2"], display: "line" },
     ]);
     const allLabels = programWith([edge("e1", "b", "label"), edge("e2", "c", "label")]);
-    expect(labels(edgeDisplayActions(allLabels, "e2"))).toEqual(["Show as line", "Show the 2 edges of a -out as lines"]);
+    expect(labels(listEdgeDisplayActions(allLabels, "e2"))).toEqual(["Show as line", "Show the 2 edges of a -out as lines"]);
   });
 
   it("offers only the actions on the output from a source stub shared by several edges", () => {
     const allLabels = programWith([edge("e1", "b", "label"), edge("e2", "c", "label")]);
-    expect(labels(edgeDisplayActions(allLabels, "e1", true))).toEqual(["Show the 2 edges of a -out as lines"]);
+    expect(labels(listEdgeDisplayActions(allLabels, "e1", true))).toEqual(["Show the 2 edges of a -out as lines"]);
   });
 
   it("offers nothing for an edge that is not in the program", () => {
-    expect(edgeDisplayActions(programWith([]), "wiring:hb:x")).toEqual([]);
+    expect(listEdgeDisplayActions(programWith([]), "wiring:hb:x")).toEqual([]);
   });
 
 });

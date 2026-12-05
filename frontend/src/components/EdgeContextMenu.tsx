@@ -9,7 +9,7 @@ interface Props {
   onClose: () => void;
 }
 
-// The context menu of an edge of the canvas (see edgeDisplayActions).
+// The context menu of an edge of the canvas (see listEdgeDisplayActions).
 export default function EdgeContextMenu({ x, y, actions, onSelect, onClose }: Props) {
   const items = actions.map(action => ({ label: action.label, onSelect: () => onSelect(action) }));
   return <ContextMenu x={x} y={y} items={items} onClose={onClose} />;

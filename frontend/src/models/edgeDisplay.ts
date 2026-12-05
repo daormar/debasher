@@ -17,7 +17,7 @@ export interface EdgeDisplayAction {
  * when its output has more than one edge, drawing all of them one way or
  * the other, whichever would change one of them.
  */
-export function edgeDisplayActions(
+export function listEdgeDisplayActions(
   program: Program,
   edgeId: string,
   fromSharedSourceStub = false

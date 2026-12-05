@@ -9,7 +9,7 @@ import type { ExecutionOptions, Program } from "./program";
 import type { EditOp, OptionChanges, ProcessChanges, ProgramFields } from "./programEdits";
 import { applyEdit } from "./programEdits";
 import type { SeqProcess } from "./seqProcess";
-import { createSeqProcess, withSeqProcessChanges } from "./seqProcess";
+import { createSeqProcess, applySeqProcessChanges } from "./seqProcess";
 
 // Edits written with names instead of ids, as an agent writes them: a process
 // or a sequential process by its name, an option by its process and its
@@ -181,7 +181,7 @@ function edgeBetween(program: Program, from: OptionRef, to: OptionRef): ProgramE
 }
 
 function seqProcessWithChanges(seqProcess: SeqProcess, changes: NamedSeqProcessChanges): SeqProcess {
-  return withSeqProcessChanges(seqProcess, withNestedFields(seqProcess, changes, NESTED_SEQ_PROCESS_FIELDS));
+  return applySeqProcessChanges(seqProcess, withNestedFields(seqProcess, changes, NESTED_SEQ_PROCESS_FIELDS));
 }
 
 function resolveOne(program: Program, named: NamedEdit, newId: () => string): EditOp {

@@ -67,7 +67,7 @@ export function layoutProcesses(program: Program): Program {
 // Takes a program; returns where a process added to it goes: to the right of
 // the rightmost process, at the height of the first layer, so that it
 // overlaps none.
-export function nextFreePosition(program: Program): Position {
+export function findNextFreePosition(program: Program): Position {
   if (program.processes.length === 0) {
     return { x: START_X, y: START_Y };
   }

@@ -14,13 +14,13 @@ export interface HelpLink {
 
 // Takes the name of a page of rtdocs/source without `.rst`; returns its URL
 // in the published documentation.
-export function docsPageUrl(page: string): string {
+export function getDocsPageUrl(page: string): string {
   return `${DOCS_URL}${page}.html`;
 }
 
 export const DOCS_LINKS: HelpLink[] = [
   { label: "Technical documentation", url: DOCS_URL },
-  { label: "Using the web interface", url: docsPageUrl("webui") },
+  { label: "Using the web interface", url: getDocsPageUrl("webui") },
 ];
 
 export const PROJECT_LINKS: HelpLink[] = [

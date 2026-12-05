@@ -68,7 +68,7 @@ export interface SeqProcess {
 // Takes the name and the language of a sequential process; returns the code
 // it starts with: a Bash function of its name that does nothing, or no code
 // in another language.
-export function defaultSeqCode(name: string, language: ProcessLanguage): string {
+export function makeDefaultSeqCode(name: string, language: ProcessLanguage): string {
   return language === "bash" ? `${name}()\n{\n    :\n}` : "";
 }
 
@@ -80,7 +80,7 @@ export function createSeqProcess(name: string, id: string = crypto.randomUUID())
     name,
     description: "",
     language: "bash",
-    code: defaultSeqCode(name, "bash"),
+    code: makeDefaultSeqCode(name, "bash"),
     computationalSpecs: {},
     additionalSpecs: {},
   };
@@ -88,12 +88,12 @@ export function createSeqProcess(name: string, id: string = crypto.randomUUID())
 
 // Takes a sequential process and some of its fields; returns it with them
 // set, and with code still as it started following a new name or language.
-export function withSeqProcessChanges(seqProcess: SeqProcess, changes: Partial<SeqProcess>): SeqProcess {
+export function applySeqProcessChanges(seqProcess: SeqProcess, changes: Partial<SeqProcess>): SeqProcess {
   const changed = { ...seqProcess, ...changes };
   // A Bash function named after the old name would not implement it
-  const untouched = seqProcess.code === defaultSeqCode(seqProcess.name, seqProcess.language);
+  const untouched = seqProcess.code === makeDefaultSeqCode(seqProcess.name, seqProcess.language);
   if (untouched && changes.code === undefined && (changes.name !== undefined || changes.language !== undefined)) {
-    changed.code = defaultSeqCode(changed.name, changed.language);
+    changed.code = makeDefaultSeqCode(changed.name, changed.language);
   }
   return changed;
 }
@@ -123,7 +123,7 @@ export function definesBashFunction(code: string, name: string): boolean {
  * of the name. Whether a name follows the rules of a process name is left
  * to the backend, as for a process.
  */
-export function seqProcessesProblem(
+export function findSeqProcessesProblem(
   seqProcesses: SeqProcess[],
   processNames: string[]
 ): string | null {
@@ -159,13 +159,13 @@ export function seqProcessesProblem(
 
 // Takes the alias option map of the model; returns it as the engine writes
 // alias_opt_map, "OLD:NEW,OLD:NEW".
-export function aliasOptMapToText(mappings: AliasOptMapping[] | undefined): string {
+export function formatAliasOptMap(mappings: AliasOptMapping[] | undefined): string {
   return (mappings ?? []).map(mapping => `${mapping.fromLabel}:${mapping.toLabel}`).join(",");
 }
 
 // Takes an alias option map as "OLD:NEW,OLD:NEW"; returns it as the list of
 // the model, blank entries left out.
-export function aliasOptMapFromText(text: string): AliasOptMapping[] {
+export function parseAliasOptMap(text: string): AliasOptMapping[] {
   return text
     .split(",")
     .map(pair => pair.trim())

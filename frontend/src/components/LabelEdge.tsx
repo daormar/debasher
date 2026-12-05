@@ -3,7 +3,7 @@ import { Position, getBezierPath, useReactFlow } from "@xyflow/react";
 import type { EdgeProps } from "@xyflow/react";
 
 import type { LabelEdgeData } from "../adapters/reactFlowAdapter";
-import { LABEL_RING_RADIUS, labelStub } from "./edgeRoutes";
+import { LABEL_RING_RADIUS, computeLabelStub } from "./edgeRoutes";
 import { LabelEdgeFocusContext, showsGhost } from "./labelEdgeFocus";
 import type { LabelEdgeHover } from "./labelEdgeFocus";
 
@@ -21,7 +21,7 @@ const SELECTED_COLOR = "var(--xy-edge-stroke-selected-default, #555)";
 
 // Takes the text of a stub; returns it cut to MAX_TEXT_LENGTH, with an
 // ellipsis when it was longer.
-function shortened(text: string): string {
+function shortenText(text: string): string {
   return text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH - 1)}…` : text;
 }
 
@@ -92,7 +92,7 @@ function LabelStub({
     };
   }, [selectable]);
 
-  const { line, ring, textAt } = labelStub(x, y, side, shift);
+  const { line, ring, textAt } = computeLabelStub(x, y, side, shift);
 
   return (
     <g
@@ -141,7 +141,7 @@ function LabelStub({
         paintOrder="stroke"
         pointerEvents="all"
       >
-        {shortened(text)}
+        {shortenText(text)}
       </text>
     </g>
   );

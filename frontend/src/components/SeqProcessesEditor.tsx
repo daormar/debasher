@@ -7,11 +7,11 @@ import { languageExtensions, PROCESS_LANGUAGES } from "./codeLanguages";
 import type { ProcessLanguage } from "../models/process";
 import type { SeqProcess, SeqProcessScheduler } from "../models/seqProcess";
 import {
-  aliasOptMapFromText,
-  aliasOptMapToText,
+  parseAliasOptMap,
+  formatAliasOptMap,
   createSeqProcess,
-  seqProcessesProblem,
-  withSeqProcessChanges,
+  findSeqProcessesProblem,
+  applySeqProcessChanges,
 } from "../models/seqProcess";
 import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
@@ -22,7 +22,7 @@ interface Props {
 // Takes the text of a number field of the specifications; returns its
 // number, or undefined when it is blank or not a number, which leaves the
 // field unset.
-function numberOrUndefined(text: string): number | undefined {
+function parseOptionalNumber(text: string): number | undefined {
   const trimmed = text.trim();
   if (trimmed === "") {
     return undefined;
@@ -55,7 +55,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
 
   function update(changes: Partial<SeqProcess>) {
     setDrafts(current =>
-      current.map(draft => (draft.id === selectedId ? withSeqProcessChanges(draft, changes) : draft))
+      current.map(draft => (draft.id === selectedId ? applySeqProcessChanges(draft, changes) : draft))
     );
   }
 
@@ -65,7 +65,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
   const handleCodeChange = useCallback(
     (value: string) =>
       setDrafts(current =>
-        current.map(draft => (draft.id === selectedId ? withSeqProcessChanges(draft, { code: value }) : draft))
+        current.map(draft => (draft.id === selectedId ? applySeqProcessChanges(draft, { code: value }) : draft))
       ),
     [selectedId]
   );
@@ -94,7 +94,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
 
     const trimmed = drafts.map(draft => ({ ...draft, name: draft.name.trim() }));
 
-    const problem = seqProcessesProblem(
+    const problem = findSeqProcessesProblem(
       trimmed,
       program.processes.map(process => process.name)
     );
@@ -228,7 +228,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                     update({
                       computationalSpecs: {
                         ...selected.computationalSpecs,
-                        cpus: numberOrUndefined(event.target.value),
+                        cpus: parseOptionalNumber(event.target.value),
                       },
                     })
                   }
@@ -243,7 +243,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
                     update({
                       computationalSpecs: {
                         ...selected.computationalSpecs,
-                        mem: numberOrUndefined(event.target.value),
+                        mem: parseOptionalNumber(event.target.value),
                       },
                     })
                   }
@@ -300,13 +300,13 @@ export default function SeqProcessesEditor({ onClose }: Props) {
               <label style={{ ...fieldStyle, flex: 1 }}>
                 Option map of the alias
                 <input
-                  value={aliasOptMapToText(selected.additionalSpecs.aliasOptMap)}
+                  value={formatAliasOptMap(selected.additionalSpecs.aliasOptMap)}
                   placeholder="-old:-new,..."
                   onChange={event =>
                     update({
                       additionalSpecs: {
                         ...selected.additionalSpecs,
-                        aliasOptMap: aliasOptMapFromText(event.target.value),
+                        aliasOptMap: parseAliasOptMap(event.target.value),
                       },
                     })
                   }

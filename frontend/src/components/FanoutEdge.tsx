@@ -1,7 +1,7 @@
 import type { EdgeProps } from "@xyflow/react";
 
 import { WIRING_EDGE_COLOR } from "../adapters/reactFlowAdapter";
-import { backEdgeRoute, taperedBand } from "./edgeRoutes";
+import { computeBackEdgeRoute, computeTaperedBand } from "./edgeRoutes";
 import type { BackEdgeRouteData, Point } from "./edgeRoutes";
 
 // Half-widths (px) at the narrow ("standard" family option) and wide
@@ -40,7 +40,7 @@ export default function FanoutEdge({
   const narrowEnd = fanoutData?.narrowEnd ?? "source";
   const isFifo = fanoutData?.isFifo ?? false;
   // An edge of the Supervisor wiring keeps the color and the dots of the
-  // other edges of the wiring (see supervisorWiring).
+  // other edges of the wiring (see deriveSupervisorWiring).
   const isWiring = fanoutData?.wiring ?? false;
 
   // Standard/FIFO edges pick up ReactFlow's built-in selected-edge
@@ -60,11 +60,11 @@ export default function FanoutEdge({
   // detour of a back edge when the adapter gives one, a straight line
   // otherwise. The wedge is drawn along it.
   const route: Point[] = fanoutData?.detourX !== undefined
-    ? backEdgeRoute(sourceX, sourceY, targetX, targetY, fanoutData)
+    ? computeBackEdgeRoute(sourceX, sourceY, targetX, targetY, fanoutData)
     : [[sourceX, sourceY], [targetX, targetY]];
 
   const wedgePoints = (sourceHW: number, targetHW: number) =>
-    taperedBand(route, sourceHW, targetHW)
+    computeTaperedBand(route, sourceHW, targetHW)
       .map(([x, y]) => `${x},${y}`)
       .join(" ");
 

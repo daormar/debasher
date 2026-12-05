@@ -3146,7 +3146,7 @@ nobody chose:
   order in the program. The number of passes is bounded, so a cycle ends with
   some layering rather than none, and a self-loop, which says nothing about the
   order of two processes, is left out.
-- `nextFreePosition` gives the place to the right of the rightmost process,
+- `findNextFreePosition` gives the place to the right of the rightmost process,
   where "Add program" moves the processes it brings, as a block that keeps their
   layout.
 
@@ -3190,7 +3190,7 @@ from the target stub, every target from the source stub.
 delete key then removes like any other, except the source stub shared by
 several label edges, which selects none, so that the delete key never removes
 an edge that the user did not pick. The context menu of an edge
-(`edgeDisplayActions`) offers:
+(`listEdgeDisplayActions`) offers:
 
 - the other way of drawing the edge itself;
 - when its output has more than one edge, drawing all of them as lines or all
@@ -3218,7 +3218,7 @@ in three cases:
 
 | Case | Positions |
 |---|---|
-| the program's structural key changes (`canvasStructuralKey`): for each process its id, name and mode, and for each option its id, label and direction and, for an input, where its value comes from when no connection can give it | kept from the list |
+| the program's structural key changes (`computeCanvasStructuralKey`): for each process its id, name and mode, and for each option its id, label and direction and, for an input, where its value comes from when no connection can give it | kept from the list |
 | the set of moved handles changes | kept from the list |
 | the program was loaded again from its home directory (see "The digest of the artifact") | taken from the store, since someone else saved them, a moved process included |
 
@@ -5415,10 +5415,11 @@ user accepts it, which needs no other code. A saved edit answers with the
 digest it wrote and the same lines.
 
 A process added by an agent has no position chosen by hand. The MCP server
-places it with `nextFreePosition`, each process that a call adds after the ones
-before it, and a program that it imports with `layoutProcesses`, so that the
-canvas shows every process apart (see "From the store to the canvas"); an agent
-can move a process afterwards, or lay out the whole program again in layers.
+places it with `findNextFreePosition`, each process that a call adds after the
+ones before it, and a program that it imports with `layoutProcesses`, so that
+the canvas shows every process apart (see "From the store to the canvas"); an
+agent can move a process afterwards, or lay out the whole program again in
+layers.
 
 ## The MCP tools
 

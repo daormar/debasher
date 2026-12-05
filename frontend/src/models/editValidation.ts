@@ -8,7 +8,7 @@ import { findOptionLabelProblem, findProcessNameProblem } from "./process";
 import type { Program } from "./program";
 import type { EditOp, ProcessChanges } from "./programEdits";
 import { applyEdit } from "./programEdits";
-import { seqProcessesProblem } from "./seqProcess";
+import { findSeqProcessesProblem } from "./seqProcess";
 
 // The checks that the dialogs and the canvas of the editor make before an
 // edit, gathered for code that builds edits without them (a tool that edits
@@ -84,7 +84,7 @@ function findEditProblem(program: Program, edit: EditOp): string | null {
     }
 
     case "setSeqProcesses":
-      return seqProcessesProblem(edit.seqProcesses, program.processes.map(process => process.name));
+      return findSeqProcessesProblem(edit.seqProcesses, program.processes.map(process => process.name));
 
     // What "Add program" brings is checked before the edit is built (see
     // findMergeRefusal).

@@ -7,7 +7,7 @@ import type { ProgramOption } from "./option";
 import type { Position } from "./position";
 import type { GroupSource, ProgramProcess } from "./process";
 import type { Program } from "./program";
-import { nextFreePosition } from "./programLayout";
+import { findNextFreePosition } from "./programLayout";
 import { DEFAULT_SCHEDULER } from "./program";
 import type { SeqProcess } from "./seqProcess";
 
@@ -97,15 +97,15 @@ function normalizeConnectedOptionValues(source: Program): Program {
 // output to an input, or the same object when there are none.
 function dropInvalidEdges(source: Program): Program {
 
-  const option = (processId: string, optionId: string) =>
+  const findOption = (processId: string, optionId: string) =>
     source.processes.find(process => process.id === processId)?.options.find(o => o.id === optionId);
 
   // An edge whose process or option is gone, or whose option changed
   // direction with its label (an input relabeled "-out..."), stands for no
   // connection that the engine could make
   const edges = source.edges.filter(edge =>
-    option(edge.sourceProcessId, edge.sourceOptionId)?.direction === "output" &&
-    option(edge.targetProcessId, edge.targetOptionId)?.direction === "input"
+    findOption(edge.sourceProcessId, edge.sourceOptionId)?.direction === "output" &&
+    findOption(edge.targetProcessId, edge.targetOptionId)?.direction === "input"
   );
 
   return edges.length === source.edges.length ? source : { ...source, edges };
@@ -158,15 +158,15 @@ export function dissolveGroups(source: Program, groupIds: Set<string>): Program 
     return source;
   }
 
-  const inGroup = (groupId?: string) => groupId !== undefined && groupIds.has(groupId);
+  const isInGroup = (groupId?: string) => groupId !== undefined && groupIds.has(groupId);
 
   return {
     ...source,
     processes: source.processes.map(process =>
-      inGroup(process.groupSource?.groupId) ? { ...process, groupSource: undefined } : process
+      isInGroup(process.groupSource?.groupId) ? { ...process, groupSource: undefined } : process
     ),
     seqProcesses: (source.seqProcesses ?? []).map(seqProcess =>
-      inGroup(seqProcess.groupSource?.groupId) ? { ...seqProcess, groupSource: undefined } : seqProcess
+      isInGroup(seqProcess.groupSource?.groupId) ? { ...seqProcess, groupSource: undefined } : seqProcess
     ),
   };
 
@@ -515,7 +515,7 @@ export function prepareMerge(
       };
 
   // Places the merged batch where a process added to the program goes (see
-  // nextFreePosition), preserving the relative layout its processes had in
+  // findNextFreePosition), preserving the relative layout its processes had in
   // `loaded`: there's no bounding-box UI to keep in sync (see ProcessNode's
   // per-group color instead), just a one-off offset at merge time.
   const loadedMinX = loaded.processes.reduce(
@@ -523,7 +523,7 @@ export function prepareMerge(
     Infinity
   );
 
-  const offsetX = loadedMinX === Infinity ? 0 : nextFreePosition(program).x - loadedMinX;
+  const offsetX = loadedMinX === Infinity ? 0 : findNextFreePosition(program).x - loadedMinX;
 
   const idMap = new Map<string, string>();
 

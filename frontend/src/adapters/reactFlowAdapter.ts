@@ -26,7 +26,7 @@ export interface ProgramProcessData {
   process: ProgramProcess;
   flippedOptionIds: Set<string>;
   // The handles of the Supervisor wiring on this canvas node, while the
-  // wiring is shown (see supervisorWiring).
+  // wiring is shown (see deriveSupervisorWiring).
   wiringHandles: WiringHandle[];
   [key: string]: unknown;
 }
@@ -35,14 +35,14 @@ export interface ProgramProcessData {
  * Takes a program and whether the Supervisor wiring is shown; returns a
  * canvas node for each process, with the handles of the wiring when it is.
  */
-export function programToReactFlowNodes(
+export function convertProgramToReactFlowNodes(
   program: Program,
   showWiring = false
 ): Node<ProgramProcessData>[] {
 
   const flippedOptionIds = computeFlippedOptionIds(program);
 
-  const wiringHandles = showWiring ? supervisorWiring(program).handles : {};
+  const wiringHandles = showWiring ? deriveSupervisorWiring(program).handles : {};
 
   return program.processes.map(process => ({
 
@@ -96,7 +96,7 @@ export interface WiringHandle {
  * several tasks, whose channels the Supervisor then reads or writes as a
  * fanout family.
  */
-export function supervisorWiring(
+export function deriveSupervisorWiring(
   program: Program
 ): { handles: Record<string, WiringHandle[]>; edges: Edge[] } {
 
@@ -181,14 +181,14 @@ export function supervisorWiring(
 // Takes an option of a general program; returns, for an input, where its
 // value comes from when no connection can give it (what its hollow handle
 // and its tag show), and an empty text otherwise.
-function generalOptionKey(option: ProgramOption): string {
+function getGeneralOptionKey(option: ProgramOption): string {
   return option.direction === "input" ? getOptionValueSource(option) ?? "" : "";
 }
 
 // Takes an option of a node of a resident program; returns its sort and, for
 // a configuration option, where its value comes from (what its handle and
 // its tag show).
-function residentOptionKey(option: ProgramOption): string {
+function getResidentOptionKey(option: ProgramOption): string {
   const role = nodeOptionRole(option);
   return role === "configuration" ? `${role}:${configurationSource(option)}` : role;
 }
@@ -202,7 +202,7 @@ function residentOptionKey(option: ProgramOption): string {
  * draws from its process has to be part of it; moving a process leaves it
  * as it is.
  */
-export function canvasStructuralKey(program: Program, showWiring = false): string {
+export function computeCanvasStructuralKey(program: Program, showWiring = false): string {
   // A resident program adds what decides how the handles of a node are
   // drawn: its node kind, whether it is an initiator or observes the outside
   // world, the sort of each option, and whether the wiring is shown, which
@@ -212,7 +212,7 @@ export function canvasStructuralKey(program: Program, showWiring = false): strin
   return program.processes
     .map(process => {
       const options = process.options
-        .map(o => `${o.id}:${o.label}:${o.direction}:${isResident ? residentOptionKey(o) : generalOptionKey(o)}`)
+        .map(o => `${o.id}:${o.label}:${o.direction}:${isResident ? getResidentOptionKey(o) : getGeneralOptionKey(o)}`)
         .join(",");
       const key = `${process.id}:${process.name}:${process.optionsHandler.mode}:${options}`;
       return isResident
@@ -281,17 +281,17 @@ export interface LabelEdgeSourceStub {
 
 // Takes a process and one of its options, either maybe missing; returns the
 // text by which a label edge names the option (see edgeEndText).
-function optionText(process: ProgramProcess | undefined, option: ProgramOption | undefined): string {
+function formatOptionText(process: ProgramProcess | undefined, option: ProgramOption | undefined): string {
   return edgeEndText(process?.name ?? "?", option?.label ?? "?");
 }
 
 // Takes a program; returns what the adapter gives each of its label edges,
 // by edge id.
-function labelEdgeData(program: Program): Map<string, LabelEdgeData> {
+function buildLabelEdgeData(program: Program): Map<string, LabelEdgeData> {
 
   const processById = new Map(program.processes.map(process => [process.id, process]));
 
-  const optionOf = (processId: string, optionId: string) =>
+  const findOption = (processId: string, optionId: string) =>
     processById.get(processId)?.options.find(option => option.id === optionId);
 
   const labelEdges = program.edges.filter(isLabelEdge);
@@ -313,18 +313,18 @@ function labelEdgeData(program: Program): Map<string, LabelEdgeData> {
     const sourceKey = `${edge.sourceProcessId}:${edge.sourceOptionId}`;
     const siblings = bySource.get(sourceKey)!;
     const intoTarget = byTarget.get(`${edge.targetProcessId}:${edge.targetOptionId}`)!;
-    const sourceOption = optionOf(edge.sourceProcessId, edge.sourceOptionId);
+    const sourceOption = findOption(edge.sourceProcessId, edge.sourceOptionId);
 
     data.set(edge.id, {
       sourceKey,
-      sourceText: optionText(processById.get(edge.sourceProcessId), sourceOption),
+      sourceText: formatOptionText(processById.get(edge.sourceProcessId), sourceOption),
       ...(siblings[0] === edge
         ? {
             sourceStub: {
               targetTexts: siblings.map(sibling =>
-                optionText(
+                formatOptionText(
                   processById.get(sibling.targetProcessId),
-                  optionOf(sibling.targetProcessId, sibling.targetOptionId)
+                  findOption(sibling.targetProcessId, sibling.targetOptionId)
                 )
               ),
               targetProcessIds: siblings.map(sibling => sibling.targetProcessId),
@@ -347,11 +347,11 @@ function labelEdgeData(program: Program): Map<string, LabelEdgeData> {
  * it is drawn: a label edge, a fanout edge, a self-loop, a back edge, or a
  * plain edge.
  */
-export function programToReactFlowEdges(
+export function convertProgramToReactFlowEdges(
   program: Program
 ): Edge[] {
 
-  const labelData = labelEdgeData(program);
+  const labelData = buildLabelEdgeData(program);
 
   // Computed once per call (not per edge): every back edge shares the
   // same detour lane, positioned clear of every process in the
@@ -510,7 +510,7 @@ export function isValidProgramConnection(
 
 // Takes a connection drawn on the canvas; returns the edge of the program
 // model for it, with a new id, or null when one of its ends is missing.
-export function connectionToProgramEdge(
+export function convertConnectionToProgramEdge(
   connection: Connection
 ): ProgramEdge | null {
 
@@ -540,7 +540,7 @@ export function connectionToProgramEdge(
 }
 
 // Takes a canvas node; returns its position.
-export function nodePosition(
+export function getNodePosition(
   node: Node
 ): Position {
 

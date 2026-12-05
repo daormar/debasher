@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ProgramEdge } from "./edge";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
-import { layoutProcesses, nextFreePosition } from "./programLayout";
+import { layoutProcesses, findNextFreePosition } from "./programLayout";
 
 function process(name: string, x = 0): ProgramProcess {
   return {
@@ -96,11 +96,11 @@ describe("layoutProcesses", () => {
 
 });
 
-describe("nextFreePosition", () => {
+describe("findNextFreePosition", () => {
 
   it("is to the right of the rightmost process, or where the first one goes", () => {
-    expect(nextFreePosition(program([]))).toEqual({ x: 100, y: 100 });
-    expect(nextFreePosition(program([process("a", 40), process("b", 300)]))).toEqual({ x: 520, y: 100 });
+    expect(findNextFreePosition(program([]))).toEqual({ x: 100, y: 100 });
+    expect(findNextFreePosition(program([process("a", 40), process("b", 300)]))).toEqual({ x: 520, y: 100 });
   });
 
 });

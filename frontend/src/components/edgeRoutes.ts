@@ -39,7 +39,7 @@ export interface BackEdgeRouteData {
  * process, up, and back in to the target handle from above, which clears
  * the box of every canvas node whatever lies between source and target.
  */
-export function backEdgeRoute(
+export function computeBackEdgeRoute(
   sourceX: number,
   sourceY: number,
   targetX: number,
@@ -74,7 +74,7 @@ export function backEdgeRoute(
  * in proportion to the length run: the wedge of a fanout edge, a single
  * quadrilateral when the route is a straight line.
  */
-export function taperedBand(
+export function computeTaperedBand(
   route: Point[],
   startHalfWidth: number,
   endHalfWidth: number
@@ -120,13 +120,13 @@ export function taperedBand(
   // Each side is the route shifted along its normals, joined at a corner by
   // the miter point, where both shifted segments meet
 
-  const side = (sign: number) =>
+  const shiftRoute = (sign: number) =>
     points.map(([x, y], i): Point => [
       x + sign * offsets[i][0] * halfWidths[i],
       y + sign * offsets[i][1] * halfWidths[i],
     ]);
 
-  return [...side(1), ...side(-1).reverse()];
+  return [...shiftRoute(1), ...shiftRoute(-1).reverse()];
 
 }
 
@@ -138,7 +138,7 @@ export const LABEL_RING_RADIUS = 2.5;
 // Gap (px) between the ring and the text of a label edge.
 const LABEL_TEXT_GAP = 3;
 
-// Length (px) along which a stub that is shifted sideways (see labelStub)
+// Length (px) along which a stub that is shifted sideways (see computeLabelStub)
 // first runs straight out of its handle, before it bends.
 const LABEL_BEND = 4;
 
@@ -150,7 +150,7 @@ const LABEL_BEND = 4;
  * its far end, and where its text starts. The text runs away from the node,
  * so that the stubs of neighboring handles never overlap.
  */
-export function labelStub(
+export function computeLabelStub(
   x: number,
   y: number,
   side: "top" | "bottom",

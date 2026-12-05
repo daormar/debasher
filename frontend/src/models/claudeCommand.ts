@@ -5,7 +5,7 @@
 // Takes a word; returns it as one word of a POSIX shell: as it is when it
 // holds nothing that the shell would read otherwise, else between single
 // quotes.
-export function shellWord(word: string): string {
+export function quoteShellWord(word: string): string {
   if (/^[A-Za-z0-9_/.,:=@%+-]+$/.test(word)) {
     return word;
   }
@@ -36,13 +36,13 @@ const CONVERSATION_ARGS: Record<ClaudeConversation, string> = {
 // Takes the home directory, the URL of the backend, a prefix such as the
 // `docker compose exec` that runs it inside the container of the backend,
 // and how the conversation starts; returns the command of debasher_claude.
-export function claudeCommand(
+export function buildClaudeCommand(
   homeDir: string,
   url: string,
   prefix: string | null = null,
   conversation: ClaudeConversation = "new",
 ): string {
-  const command = `debasher_claude --home-dir ${shellWord(homeDir)} --url ${shellWord(url)}${CONVERSATION_ARGS[conversation]}`;
+  const command = `debasher_claude --home-dir ${quoteShellWord(homeDir)} --url ${quoteShellWord(url)}${CONVERSATION_ARGS[conversation]}`;
   return prefix ? `${prefix} ${command}` : command;
 }
 

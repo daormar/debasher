@@ -1,7 +1,7 @@
 import { BaseEdge } from "@xyflow/react";
 import type { EdgeProps } from "@xyflow/react";
 
-import { backEdgeRoute } from "./edgeRoutes";
+import { computeBackEdgeRoute } from "./edgeRoutes";
 import type { BackEdgeRouteData } from "./edgeRoutes";
 
 /**
@@ -14,7 +14,7 @@ import type { BackEdgeRouteData } from "./edgeRoutes";
  * lane to the right of every process in the program (data.detourX,
  * computed once in reactFlowAdapter.ts from all processes' positions),
  * which clears every node's box regardless of what's between source
- * and target (see backEdgeRoute).
+ * and target (see computeBackEdgeRoute).
  */
 export default function BackEdge({
   id,
@@ -27,7 +27,7 @@ export default function BackEdge({
   markerEnd,
 }: EdgeProps) {
 
-  const [first, ...rest] = backEdgeRoute(
+  const [first, ...rest] = computeBackEdgeRoute(
     sourceX,
     sourceY,
     targetX,

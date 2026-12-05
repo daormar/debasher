@@ -5,7 +5,7 @@ import type { ProcessInfo } from "../../src/models/process";
 import type { Program } from "../../src/models/program";
 import type { EditOp } from "../../src/models/programEdits";
 import { applyEdit, applyEdits, dissolveGroups, findGroupsTouchedBy, normalizeProgram } from "../../src/models/programEdits";
-import { nextFreePosition } from "../../src/models/programLayout";
+import { findNextFreePosition } from "../../src/models/programLayout";
 import type { NamedEdit } from "../../src/models/programRefs";
 import { resolveNamedEdits } from "../../src/models/programRefs";
 import type { Backend } from "./backend";
@@ -126,7 +126,7 @@ function placeAddedProcesses(program: Program, named: NamedEdit[], edits: EditOp
   return edits.map((edit, index) => {
     const source = named[index];
     const placed = edit.op === "addProcess" && source.op === "addProcess" && !source.position
-      ? { ...edit, process: { ...edit.process, position: nextFreePosition(current) } }
+      ? { ...edit, process: { ...edit.process, position: findNextFreePosition(current) } }
       : edit;
     current = applyEdit(current, placed);
     return placed;

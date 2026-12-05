@@ -518,7 +518,7 @@ export function ProgramProvider({
   }
 
   // Returns a new id for a process, an option or an edge
-  const newId = () => crypto.randomUUID();
+  const makeId = () => crypto.randomUUID();
 
   // The one door through which the editor changes the program: takes edits
   // as plain data and applies them with edits.applyEdit, the function that
@@ -559,7 +559,7 @@ export function ProgramProvider({
   // Takes a name, what the library brings for it, and in a resident program
   // the node kind and what a module brings for the node; adds a new process
   function addProcess(name: string, info: ProcessInfo | null, nodeKind?: NodeKind, nodeInfo?: NodeInfo) {
-    edit({ op: "addProcess", process: createProcess(newId(), name, { info, nodeKind, nodeInfo }, newId) });
+    edit({ op: "addProcess", process: createProcess(makeId(), name, { info, nodeKind, nodeInfo }, makeId) });
   }
 
   // Takes a program and the directory it was loaded from; brings it in with
@@ -573,7 +573,7 @@ export function ProgramProvider({
       return;
     }
 
-    edit({ op: "addGroup", group: edits.prepareMerge(programRef.current, loaded, loadedDir, newId) });
+    edit({ op: "addGroup", group: edits.prepareMerge(programRef.current, loaded, loadedDir, makeId) });
 
   }
 
@@ -673,7 +673,7 @@ export function ProgramProvider({
       name,
       ...(info && {
         description: info.description,
-        options: info.options.map(option => createOptionFromInfo(option, newId())),
+        options: info.options.map(option => createOptionFromInfo(option, makeId())),
         language: info.language,
         code: info.code,
       }),
@@ -717,7 +717,7 @@ export function ProgramProvider({
   }
 
   function addOption(processId: string, label: string) {
-    edit({ op: "addOption", processId, option: createOption(newId(), label) });
+    edit({ op: "addOption", processId, option: createOption(makeId(), label) });
   }
 
   function updateOption(processId: string, optionId: string, changes: edits.OptionChanges) {
