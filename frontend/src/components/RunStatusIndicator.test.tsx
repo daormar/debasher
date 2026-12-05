@@ -21,4 +21,14 @@ describe("RunStatusIndicator", () => {
     expect(screen.getByText(/STATUS: UNFINISHED/)).toBeInTheDocument();
   });
 
+  it("says where the run log is when a run ended with errors, and not after a stop", () => {
+    const { rerender } = render(
+      <RunStatusIndicator phase="unfinished" stopped={false} runLogPath="/out/.debasher_webui_run.log" onHide={() => {}} />
+    );
+    expect(screen.getByText("What debasher_exec printed is in /out/.debasher_webui_run.log.")).toBeInTheDocument();
+
+    rerender(<RunStatusIndicator phase="unfinished" stopped runLogPath="/out/.debasher_webui_run.log" onHide={() => {}} />);
+    expect(screen.queryByText(/What debasher_exec printed/)).toBeNull();
+  });
+
 });

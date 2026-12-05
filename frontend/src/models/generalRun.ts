@@ -11,6 +11,10 @@ export type GeneralRunPhase =
   | "launching"
   | "stopping";
 
+// The run log that the backend writes in the output directory, with what
+// debasher_exec printed (_RUN_LOG_NAME in api/routers/execution.py).
+export const RUN_LOG_NAME = ".debasher_webui_run.log";
+
 // What the readings leave: the phase they derive, and what the next reading
 // needs to know.
 export interface GeneralRunTracking {
@@ -23,6 +27,8 @@ export interface GeneralRunTracking {
   // Whether "Stop program" of this tab ended the run, which then did not
   // finish because it was stopped, not because of an error.
   stoppedByTab: boolean;
+  // Whether this tab launched the run, whose output the run log then holds.
+  launchedByTab: boolean;
 }
 
 export const INITIAL_GENERAL_TRACKING: GeneralRunTracking = {
@@ -30,6 +36,7 @@ export const INITIAL_GENERAL_TRACKING: GeneralRunTracking = {
   quietReadings: 0,
   sawEnd: false,
   stoppedByTab: false,
+  launchedByTab: false,
 };
 
 // A launch of the tab has started a run: "launching" until the first reading
@@ -43,6 +50,7 @@ export const LAUNCHED_GENERAL_TRACKING: GeneralRunTracking = {
   quietReadings: 0,
   sawEnd: false,
   stoppedByTab: false,
+  launchedByTab: true,
 };
 
 // How many readings in a row that do not report the run in progress it takes
@@ -78,9 +86,17 @@ export function advanceGeneralTracking(
   runInProgress: boolean
 ): GeneralRunTracking {
 
-  // A run in progress is a run that nothing has stopped yet
+  // A run in progress is a run that nothing has stopped yet, and one that
+  // starts after the end of another is not one that the tab launched
   if (runInProgress) {
-    return { phase: "running", quietReadings: 0, sawEnd: false, stoppedByTab: false };
+    const sameRun = prev.phase === "launching" || prev.phase === "running";
+    return {
+      phase: "running",
+      quietReadings: 0,
+      sawEnd: false,
+      stoppedByTab: false,
+      launchedByTab: sameRun && prev.launchedByTab,
+    };
   }
 
   const quietReadings = prev.quietReadings + 1;

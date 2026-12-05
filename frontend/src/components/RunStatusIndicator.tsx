@@ -9,6 +9,10 @@ interface Props {
   // Whether "Stop program" of this tab ended the run: the end is then a
   // stop, not an error, and the output would only list what was stopped.
   stopped: boolean;
+  // The run log of the output directory, named when the run did not finish:
+  // debasher_exec writes there why, as a first round that could choose no
+  // task, which debasher_status does not say.
+  runLogPath?: string;
   // Hides the indicator, and stops nothing: a run lives in its output
   // directory, not in the tab.
   onHide: () => void;
@@ -22,7 +26,7 @@ const MESSAGE: Record<Props["phase"], string> = {
   unfinished: "Program finished with errors.",
 };
 
-export default function RunStatusIndicator({ phase, output, stopped, onHide }: Props) {
+export default function RunStatusIndicator({ phase, output, stopped, runLogPath, onHide }: Props) {
 
   const ended = phase === "finished" || phase === "unfinished";
 
@@ -80,6 +84,12 @@ export default function RunStatusIndicator({ phase, output, stopped, onHide }: P
           {output}
         </pre>
 
+      )}
+
+      {phase === "unfinished" && !stopped && runLogPath && (
+        <span style={{ fontSize: 12, color: "#555" }}>
+          What debasher_exec printed is in {runLogPath}.
+        </span>
       )}
 
     </div>

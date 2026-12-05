@@ -79,6 +79,14 @@ describe("advanceGeneralTracking", () => {
     expect(readAll(running, [FAILED, FAILED]).stoppedByTab).toBe(false);
   });
 
+  it("remembers that the tab launched the run, until a run that it did not launch", () => {
+    const launched = readAll(LAUNCHED_GENERAL_TRACKING, [RUNNING, FAILED, FAILED]);
+    expect(launched.launchedByTab).toBe(true);
+    expect(readAll(INITIAL_GENERAL_TRACKING, [RUNNING, FAILED, FAILED]).launchedByTab).toBe(false);
+    // A run launched from the command line once the run of the tab ended
+    expect(readAll(launched, [RUNNING, FAILED, FAILED]).launchedByTab).toBe(false);
+  });
+
   it("remembers that the tab saw the run end, and only then", () => {
     expect(readAll(INITIAL_GENERAL_TRACKING, [RUNNING, DONE]).sawEnd).toBe(true);
     expect(readAll(INITIAL_GENERAL_TRACKING, [RUNNING, DONE, DONE]).sawEnd).toBe(true);

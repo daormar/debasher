@@ -2637,8 +2637,10 @@ it was, which the run phase would take for the end of a run.
   of the processes it runs again, and so shows in the run phase as
   `unfinished`, and in the run log.
 
-Beyond a failed launch, nothing in the web UI shows the run log; it is there
-for diagnosis by hand.
+Beyond a failed launch, nothing in the web UI shows the run log, which is there
+for diagnosis by hand. The indicator of a run that the tab launched with the
+built-in scheduler, and that did not finish, names the path of the run log (see
+"Following a run").
 
 **Checking without running.** "Validate program" and "Check program options"
 save the program as a launch does, run to the end within the request, and show
@@ -2727,15 +2729,19 @@ tab:
   from `launching` or `running`, so that a program opened with the results of an
   old run shows no indicator; `unfinished` comes with the output of the last
   reading, to show why the run did not finish, unless "Stop program" of the tab
-  ended the run (see "Stopping").
+  ended the run (see "Stopping"). When the tab launched the run with the
+  built-in scheduler, the indicator also names the path of the run log, which
+  holds what `debasher_status` does not say, such as a first round that could
+  choose no task.
 
 A run that ended before the tab saw it, such as the run of a program just
 opened, shows only the colors of the canvas nodes; "Get program status" gives
 the output of `debasher_status`.
 
 The "Hide" button of the indicator hides it until the run phase changes, and
-stops nothing. While the run phase is `launching` or `stopping`, the Run menu
-offers no other action that acts on the program.
+stops nothing: the next phase shows again, even one hidden before. While the run
+phase is `launching` or `stopping`, the Run menu offers no other action that
+acts on the program.
 
 ## Inspecting a process
 
@@ -3914,7 +3920,10 @@ resumes from its checkpoint and its input log and a gap in the FIFOs is
 reported; in a non-durable one, what the nodes held and what the FIFOs held is
 lost, nothing reports it, and the next launch starts every node afresh. The
 indicator of a stopped program says the same of the next launch, whether the
-program stopped in order or abruptly.
+program stopped in order or abruptly. The "Hide" button of this indicator
+follows the rule of the general indicator (see "Following a run"): what the
+indicator shows is the run phase and, for `stopped`, whether the program
+stopped in order, and a change of either shows the indicator again.
 
 Both actions are offered only while there is a run in progress, as "Stop
 program" of a general program is (see "Stopping"). The orderly stop of a

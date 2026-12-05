@@ -19,7 +19,7 @@ import type { ProgramProcess } from "../models/process";
 import type { ProgramOption, FanoutFamily, OptionChannel } from "../models/option";
 import { getDeliveryChannel } from "../models/dataTypes";
 import { expandFanoutOptions } from "../models/fanoutExpansion";
-import { showsGeneralIndicator } from "../models/generalRun";
+import { RUN_LOG_NAME, showsGeneralIndicator } from "../models/generalRun";
 import { hasSupervisor } from "../models/node";
 import { offersShowBatchRuns, offersShowNodeState, wasLaunched } from "../models/nodeState";
 import {
@@ -67,6 +67,7 @@ import type { EdgeDisplayAction } from "../models/edgeDisplay";
 import ConfirmDialog from "./ConfirmDialog";
 import ResidentRunIndicator from "./ResidentRunIndicator";
 import RunStatusIndicator from "./RunStatusIndicator";
+import { useDismissal } from "./useDismissal";
 import ClaudeTerminalMini from "./ClaudeTerminalMini";
 import ProcessContextMenu, {
   type ProcessMenuAction,
@@ -149,6 +150,7 @@ export default function ProgramCanvas() {
     runOutput,
     runEndSeen,
     runStoppedByTab,
+    runLaunchedByTab,
     isRunInProgress,
     processStatuses,
     residentPhase,
@@ -159,14 +161,14 @@ export default function ProgramCanvas() {
 
   const inOrder = stoppedInOrder(processStatuses);
 
-  // The indicator of the run, hidden by its Hide button until the run phase
-  // changes: what it shows is then new.
-  const indicatorKey = isResident
+  // What the indicator of the run shows: its Hide button hides it until that
+  // changes, since what it shows is then new
+  const indicatorShows = isResident
     ? (residentPhase === "stopped" ? `stopped:${inOrder}` : residentPhase)
     : runPhase;
 
-  const [hiddenIndicator, setHiddenIndicator] =
-    useState<string | null>(null);
+  const [indicatorDismissed, dismissIndicator] =
+    useDismissal(indicatorShows);
 
   // Whether the Supervisor wiring of a resident program is shown. It belongs
   // to the tab, like the selection, and is not saved.
@@ -863,25 +865,31 @@ export default function ProgramCanvas() {
           </Panel>
 
           {!isResident && runPhase !== "idle" && showsGeneralIndicator(runPhase, runEndSeen) &&
-            hiddenIndicator !== indicatorKey && (
+            !indicatorDismissed && (
             <Panel position="bottom-right" style={RUN_INDICATOR_PANEL_STYLE}>
               <RunStatusIndicator
                 phase={runPhase}
                 output={runOutput}
                 stopped={runStoppedByTab}
-                onHide={() => setHiddenIndicator(indicatorKey)}
+                // The run log holds the output of the run only when this tab
+                // launched it with the built-in scheduler; under Slurm it holds
+                // what the submission printed
+                runLogPath={runLaunchedByTab && program.executionOptions.scheduler === "BUILTIN"
+                  ? `${program.outputDir.replace(/\/+$/, "")}/${RUN_LOG_NAME}`
+                  : undefined}
+                onHide={dismissIndicator}
               />
             </Panel>
           )}
 
           {isResident && residentPhase !== "new" &&
-            hiddenIndicator !== indicatorKey && (
+            !indicatorDismissed && (
             <Panel position="bottom-right" style={RUN_INDICATOR_PANEL_STYLE}>
               <ResidentRunIndicator
                 phase={residentPhase}
                 inOrder={inOrder}
                 durable={program.durability !== "non-durable"}
-                onHide={() => setHiddenIndicator(indicatorKey)}
+                onHide={dismissIndicator}
               />
             </Panel>
           )}
