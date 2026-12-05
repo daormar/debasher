@@ -2985,141 +2985,185 @@ process statuses shows the run as it is.
 
 The frontend has two screens: the home screen, which creates, loads or imports a
 program, and the editor. Opening a program in the editor creates a store with it
-(`ProgramProvider` in `store/ProgramContext.tsx`), and leaving the editor
-discards the store, which stops nothing (see "A run that outlives the tab"). The
-store holds the program, the selected process, the run phase with the last
-output of `debasher_status`, and the process statuses with whether the last
-reading of `debasher_status` reports a run in progress. What follows the run
-(the polling of the process statuses, the run phase derived from them, and the
-requests to launch, stop or kill it and to reset the output directory or the
-program state) is kept apart from the edits of the program, in
-`store/useProgramRun.ts`. The dialogs edit a draft of their own and hand it to
-the store only when the user accepts it.
+(`ProgramProvider` in `store/ProgramContext.tsx`); leaving the editor discards
+the store, which stops nothing (see "A run that outlives the tab"). The store
+holds:
 
-Every change to the program goes through an operation of the store
-(`addProcess`, `connect`, `updateOption`, ...), and every operation passes its
-result through the same normalization (`normalizeProgram`), which drops the
-edges that no longer join an output to an input (one whose process or option is
-gone, or whose option changed direction with its label), derives the connection
-sentinels from the edges, sets the data type that an option channel or a
-connection fixes (see "Data type and option channel") and restores the default
-scheduler if it is blank. The rules of "Connections" therefore hold after every
-change, not only when the program is saved. Removing a process or an option
-removes the edges that leave it or reach it, and with them the connection
-sentinel of each input option that read it. An operation that would change a
-process of a group first asks the user, and dissolves the whole group if the
-user agrees (see "Groups"); if not, the program is left as it was. One action of
-the user asks once, for all the groups it touches: deleting a selection on the
-canvas removes its processes and edges in one operation, asked before the canvas
-drops anything, so a declined deletion leaves them drawn; renaming a process
-along with the definition that a loaded module provides for the new name is one
-operation too. Every operation applies to the latest program, not to the one of
-the last render, so the operations of one event build on each other, and once
-the first has dissolved a group the next ones do not ask again.
+- the program, and the program as it was last loaded or saved;
+- the selected process;
+- what follows the run, kept apart from the edits, in `store/useProgramRun.ts`:
+  the polling of the process statuses, the run phase derived from them, and the
+  last output of `debasher_status`, whether a run is in progress, and the
+  requests to launch, stop or kill the run, to validate the program, check its
+  options or run its tests, and to reset the output directory or the program
+  state.
 
-The operations rest on plain functions of the program model, in
-`models/programEdits.ts`: each takes a program and returns the edited one
-without changing its input, and depends on nothing outside the model, neither
-React nor the browser. The normalization lives there too, and so does the rule
-of which groups an operation touches. What the store adds around them is what
-needs the tab: asking the user before a group is dissolved, generating the ids
-of new processes, options and edges, and keeping the result as the program of
-the tab. Code outside the store that edits a program is to reuse these
-functions, so that it obeys the same rules as the editor.
+A dialog edits a draft of its own and hands it to the store only when the user
+accepts it.
 
-Each operation of the store is expressed as one or more edits, plain data
-(`EditOp`) with everything they need, the ids of what they add included. A
+**Operations and edits.** Every change to the program goes through an operation
+of the store (`addProcess`, `connect`, `updateOption`, ...). Each operation is
+one or more edits, plain data (`EditOp`) with everything they need, the ids of
+what they add included, applied by the plain functions of the program model in
+`models/programEdits.ts`. Each function takes a program and returns the edited
+one without changing its input, and depends on nothing outside the model,
+neither React nor the browser. What the store adds around them needs the tab:
+asking the user before a group is dissolved, generating the ids, and keeping
+the result as the program of the tab. Code outside the store that edits a
+program reuses these functions, and so obeys the same rules as the editor. A
 list of edits can be built in one place, shown, and applied in another as one
-change (`applyEdits`, which normalizes once at the end). `findGroupsTouchedBy`
-tells which groups a list of edits touches, which have to be dissolved
-(`dissolveGroups`) before it is applied; the store asks the user about them
-first. `validateEdits` (`models/editValidation.ts`) checks a list of edits,
-each against the program that the edits before it leave, with the rules that
-the dialogs and the canvas apply, through the same functions: the names of
-processes, the labels of options, the single Supervisor of a resident program,
-the sequential processes, the rules of "Connections" (`isValidEdge` in
-`models/connections.ts`, which the canvas applies while an edge is drawn), and
-that the ids an edit refers to exist and those it adds are free. Whether the
-engine accepts the name of a process is left to the backend, and what "Add
-program" brings is checked before its edit is built (`findMergeRefusal`).
+change (`applyEdits`).
 
-The store keeps no history, so there is no undo, but it keeps the program as it
-was last loaded or saved, and the program holds unsaved changes when it differs
-from it in anything but the digest and the home directory (`hasUnsavedChanges`
-in `models/externalChanges.ts`, which compares their program models, whatever
-the order of the keys of an object). What a save keeps is the program it wrote,
-not the one the tab holds when the save is answered, since the user may have
-kept editing meanwhile. Leaving the editor with "Close", or closing or reloading
-the tab of the browser, asks first when the program holds unsaved changes or has
-a session of Claude Code in the page, which leaving the editor ends (see "The
-terminal panel").
+**Normalization.** Every operation passes its result through `normalizeProgram`
+(`applyEdits` does it once at the end), so the rules of "Connections" hold after
+every change, not only when the program is saved. It:
+
+1. drops the edges that no longer join an output to an input (one whose process
+   or option is gone, or whose option changed direction with its label);
+2. puts every connected input on the option channel that its connection gives
+   it;
+3. derives the connection sentinels from the edges;
+4. sets the data type that an option channel or a connection fixes (see "Data
+   type and option channel");
+5. gives a missing durability mode its default, `durable`, and a blank
+   scheduler the default scheduler.
+
+Removing a process or an option removes the edges that leave it or reach it,
+and with them the connection sentinel of each input that read the removed
+process or option.
+
+**Groups.** An operation that would change a process or a sequential process of
+a group first asks the user, and dissolves the whole group if the user agrees;
+if not, the program is left as it was (see "Groups"). `findGroupsTouchedBy`
+tells which groups a list of edits touches, and `dissolveGroups` dissolves them
+before the list is applied. One action of the user asks once, for all the
+groups it touches: deleting a selection on the canvas removes its processes and
+edges in one operation, asked before the canvas drops anything, so a declined
+deletion leaves them drawn; renaming a process along with the definition that a
+loaded module provides for the new name is one operation too. Every operation
+applies to the latest program, not to the one of the last render, so the
+operations of one event build on each other, and once the first has dissolved a
+group the next ones do not ask again.
+
+**Checking a list of edits.** `validateEdits` (`models/editValidation.ts`)
+checks a list of edits for code that builds them without the dialogs and the
+canvas. Each edit is checked against the program that the edits before it
+leave; an edit refused is left out, and the next ones are checked without it.
+It refuses:
+
+| What | How |
+|---|---|
+| a name of a process or a sequential process, a label of an option, a second Supervisor, a list of sequential processes that their dialog would refuse (see "Sequential processes in the editor") | the functions that the dialogs use |
+| a connection | `isValidEdge` (`models/connections.ts`), which the canvas applies while an edge is drawn, plus a flag as the source and, in a resident program, an input on another option channel than `none` |
+| fields of an option that make no sense together; a data type, option channel or shared directory of a connected input other than those that its option channel or its connection fix | checks of its own, of what the dialogs do not offer |
+| a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program | checks of its own, of what script generation refuses |
+| an id that an edit refers to and does not exist, or that it adds and is taken | checks of its own |
+
+Whether the engine accepts the name of a process is left to the backend, and
+what "Add program" brings is checked before its edit is built
+(`findMergeRefusal`). `validateEdits` does not refuse sequential processes in a
+resident program, which the editor does not offer and script generation refuses
+when the program is saved. The editor compares the names of processes and
+sequential processes without regard to case; script generation compares them
+exactly.
+
+**Unsaved changes.** The store keeps no history, so there is no undo. The
+program holds unsaved changes when it differs from the program as it was last
+loaded or saved in anything but the digest and the home directory
+(`hasUnsavedChanges` in `models/externalChanges.ts`). The comparison ignores
+the order of the keys of an object and leaves out a field that holds
+`undefined`, since a saved program cannot hold one. What a save
+keeps as saved is the program it wrote, not the one the tab holds when the save
+is answered, since the user may have kept editing meanwhile. Leaving the editor
+with "Close", or closing or reloading the tab of the browser, asks first when
+the program holds unsaved changes or has a session of Claude Code in the page,
+which leaving the editor ends (see "The terminal panel").
 
 ## From the store to the canvas
 
 `adapters/reactFlowAdapter.ts` turns the program into what the canvas library
 (React Flow) draws. Each process becomes a canvas node, with the process's id
 and position, and a handle for each option, with the option's id: the inputs
-along the top and the outputs along the bottom, except the pair of handles
-that the canvas moves to keep a short edge between two processes that answer
-each other (see "Connections"). Each edge becomes a canvas edge between two
-handles, drawn in one of five ways: a plain edge; a back edge, routed along a
-lane to the right of every process; a self-loop, routed around the right side
-of its own process, clear of its box, as "The canvas of a resident program"
-describes; a fanout edge, a wedge narrow at the end of the fanout family,
-which follows the route of a back edge when its target sits at or above its
-source; or, whatever its route would be, a label edge (see "Label edges"). An
-edge from a FIFO is dashed.
+along the top and the outputs along the bottom, except the pair of handles that
+the canvas moves to keep a short edge between two processes that answer each
+other (see "Connections").
 
-A canvas node shows the process's name and options, its options handler mode (a
-double border for `array` and `generator`, a dashed one for `manual`), its group
-(a border color derived from the `groupId`, and a badge with the module's name),
-and, as its background, the process status. An input whose value no connection
-can give, since script generation writes it before it looks at any connection
-(see "Connections"), or never writes it, for a task shaping option, has a hollow
-handle, which takes no connection, and a tag after its label that says where its
-value comes from: `shaping` for a task shaping option, `cmdline` for any other
-command line option, a flag included, `spec` for an option taken from the
-process specifications, and `flag` for a flag that the module always gives.
+**Edges.** Each edge becomes a canvas edge between two handles, drawn in the
+first of five ways that applies; an edge from a FIFO is dashed.
 
-The canvas has a legend, which the user can fold. It says what each process
-status means (see "Process status" in `doc/design_doc_engine.md`), and what the
-canvas draws to tell processes and edges apart: the borders of a canvas node, a
-hollow handle and its tag, an edge from a file or a value and one from a FIFO, a
-fanout edge, the route of an edge that goes back up and of a self-loop, a label
-edge, and the label of a fanout family. The legend sits in the top right corner
-and stops above the minimap in the bottom right one: a legend taller than the
-room between them scrolls inside, while the button that folds it stays in view.
+| Drawing | When |
+|---|---|
+| label edge (see "Label edges") | the edge says so, whatever its route would be |
+| fanout edge: a wedge, narrow at the end of the fanout family | one end is a fanout family; it follows the route of a back edge when it goes back up |
+| self-loop, around the right side of its own process, clear of its box (see "The canvas of a resident program") | source and target are the same process |
+| back edge, along a lane to the right of every process | the target sits at or above the source, unless the canvas moved their handles to face each other (see "Connections") |
+| plain edge | otherwise |
 
-Of what the canvas shows, only the positions and which edges are label edges
-belong to the program model and are saved. The selection, the part of the
-canvas in view (fitted to the program when the editor opens), whether the
-legend is folded and the colors are not.
+**Canvas nodes.** A canvas node shows:
 
-Where the program brings processes whose position nobody chose, a function of
-the model chooses it (`models/programLayout.ts`). The processes of an imported
-program, whose module says nothing about positions, are placed in layers by the
-depth of their connections (`layoutProcesses`): a process that feeds another is
-placed above it, so that edges run down the canvas, from the outputs along the
-bottom of a canvas node to the inputs along the top of the next, and the
-processes of one layer are placed side by side, in their order in the program.
-The number of passes is bounded, so a cycle ends with some layering rather than
-none, and a self-loop, which says nothing about the order of two processes, is
-left out. `nextFreePosition` gives the place to the right of the rightmost
-process, where "Add program" moves the processes it brings, as a block that
-keeps their layout. A process that the user adds in the editor is the exception:
-it starts at a fixed place of the canvas, and the user drags it.
+- the process's name and options;
+- its options handler mode: a double border for `array` and `generator`, a
+  dashed one for `manual`;
+- its group: a border color derived from the `groupId`, and a badge with the
+  module's name;
+- as its background, the process status.
+
+An input whose value no connection can give, since script generation writes it
+before it looks at any connection (see "Connections"), or never writes it, for a
+task shaping option, has a hollow handle, which takes no connection, and a tag
+after its label that says where its value comes from:
+
+| Tag | The input |
+|---|---|
+| `shaping` | a task shaping option |
+| `cmdline` | any other command line option, a flag included |
+| `spec` | an option taken from the process specifications |
+| `flag` | a flag that the module always gives |
+
+**The legend.** The canvas has a legend, which the user can fold. It says what
+each process status means (see "Process status" in `doc/design_doc_engine.md`),
+and what the canvas draws to tell processes and edges apart: the borders of a
+canvas node, a hollow handle and its tag, an edge from a file or a value and one
+from a FIFO, a fanout edge, the route of an edge that goes back up and of a
+self-loop, a label edge, and the label of a fanout family. The legend sits in
+the top right corner and stops above the minimap in the bottom right one: a
+legend taller than the room between them scrolls inside, while the button that
+folds it stays in view.
+
+**What is saved.** Of what the canvas shows, only the positions and which edges
+are label edges belong to the program model and are saved. The selection, the
+part of the canvas in view (fitted to the program when the editor opens),
+whether the legend is folded and the colors are not.
+
+**Positions nobody chose.** Two functions of the model
+(`models/programLayout.ts`) choose the position of the processes whose position
+nobody chose:
+
+- `layoutProcesses` places the processes of an imported program, whose module
+  says nothing about positions, in layers by the depth of their connections: a
+  process that feeds another is placed above it, so that edges run down the
+  canvas, and the processes of one layer are placed side by side, in their
+  order in the program. The number of passes is bounded, so a cycle ends with
+  some layering rather than none, and a self-loop, which says nothing about the
+  order of two processes, is left out.
+- `nextFreePosition` gives the place to the right of the rightmost process,
+  where "Add program" moves the processes it brings, as a block that keeps their
+  layout.
+
+A process that the user adds in the editor starts at a fixed place of the
+canvas, and the user drags it.
 
 ## Label edges
 
-Moving processes and reordering options does not always remove the crossings
-of a program's edges: some graphs have no drawing in the plane without one
-(three processes that each feed the same three others, for instance). For the
-edges that still cross, the canvas can draw a label edge instead of a line, as
-the net labels of an electronic schematic do: a short stub at each handle, a
-ring at its far end, and a text that names the option at the other end as
+Moving processes and reordering options does not always remove the crossings of
+a program's edges: some graphs have no drawing in the plane without one (three
+processes that each feed the same three others, for instance). For the edges
+that still cross, the canvas can draw a label edge instead of a line, as the net
+labels of an electronic schematic do: a short stub at each handle, a ring at its
+far end, and a text that names the option at the other end as
 `<process> <option>`. The text runs vertically away from the node, so that the
-stubs of neighboring handles never overlap however long their texts are; a
-long text is cut, and the tooltip of the stub has it whole.
+stubs of neighboring handles never overlap however long their texts are; a long
+text is cut, and the tooltip of the stub has it whole.
 
 Each edge says how it is drawn (`ProgramEdge.display`: `line`, the default for
 an edge saved without it, or `label`), so the edges of one output may mix both.
@@ -3132,23 +3176,29 @@ Changing it does not dissolve a group, since it is no part of what
 would draw several stubs on top of each other at its handle, so only one of
 them, the first in the program, draws the stub at the source, which names its
 target, or says how many there are when there are several (`3 inputs`), with
-the list in its tooltip. An input with fan-in (see "Connections") draws one
-stub per label edge, side by side.
+the list in its tooltip. An input with fan-in (see "Connections") draws one stub
+per label edge, side by side.
 
 **Finding the other end.** A label edge draws a faint ghost of the line it
 stands for while one of its stubs is under the pointer, while it is selected,
-and while its source or its target is the selected process. Hovering the
-source stub shared by several label edges shows the ghosts of all of them. A
-double click on a stub brings the other end into view, never zooming in: the
-source from the target stub, every target from the source stub.
+and while its source or its target is the selected process. Hovering the source
+stub shared by several label edges shows the ghosts of all of them. A double
+click on a stub brings the other end into view, never zooming in: the source
+from the target stub, every target from the source stub.
 
 **Selecting and changing it.** A click on a stub selects its edge, which the
 delete key then removes like any other, except the source stub shared by
 several label edges, which selects none, so that the delete key never removes
-an edge that the user did not pick. The context menu of an edge switches it
-between a line and a label edge and, when its output has more than one edge,
-switches all of them at once. Opened from a shared source stub, the menu only
-has the entry that switches every edge of the output.
+an edge that the user did not pick. The context menu of an edge
+(`edgeDisplayActions`) offers:
+
+- the other way of drawing the edge itself;
+- when its output has more than one edge, drawing all of them as lines or all
+  as label edges, each entry offered only when it would change at least one of
+  them.
+
+Opened from a shared source stub, the menu has only the entries for the whole
+output.
 
 **Connecting by name.** An edge between two processes far apart on the canvas
 can be made without drawing it across: the inspector offers, on each input that
@@ -3160,50 +3210,58 @@ the input). The new edge is a label edge unless the user asks for a line.
 
 ## Keeping the canvas in step with the store
 
-The canvas library draws from its own list of canvas nodes, which it updates
-on every frame of a drag. The canvas keeps that list, writes each new position
-into the store as the drag goes, and refreshes the list from the store only
-when the program's structural key changes (for each process: its id, name and
-mode, and the id, label and direction of each option, and for an input, where
-its value comes from when no connection can give it) or when the set of moved
-handles changes, keeping the positions that the list already has. Refreshing
-it on every change of the store would fight with the drag. After the program
-was loaded again from its home directory (see "The digest of the artifact"),
-the list takes the positions from the store instead, since they are those
-that someone else saved, a moved process included.
+The canvas library draws from its own list of canvas nodes, which it updates on
+every frame of a drag. The canvas keeps that list and writes each new position
+into the store as the drag goes. Refreshing the list on every change of the
+store would fight with the drag, so the canvas refreshes it from the store only
+in three cases:
+
+| Case | Positions |
+|---|---|
+| the program's structural key changes (`canvasStructuralKey`): for each process its id, name and mode, and for each option its id, label and direction and, for an input, where its value comes from when no connection can give it | kept from the list |
+| the set of moved handles changes | kept from the list |
+| the program was loaded again from its home directory (see "The digest of the artifact") | taken from the store, since someone else saved them, a moved process included |
 
 The rule that follows is that whatever a canvas node draws from its process
 must be part of the structural key; otherwise the canvas node keeps drawing an
 old value until the next structural change. The group is not part of it today,
-so a dissolved group keeps its color and its badge on the canvas until then
-(see "Future work"). The process status does not go through that list: each
-canvas node reads it from the store. Neither do the edges, which are derived
-again from the store on every change.
+so a dissolved group keeps its color and its badge on the canvas until then (see
+"Future work"). The process status does not go through that list: each canvas
+node reads it from the store. Neither do the edges, which are derived again
+from the store on every change.
 
 ## The Help menu
 
-The Help menu, at the right of the toolbar of the editor, before "Close", links
-to the documentation of DeBasher (its contents and the page on the web UI) and
-to the repository (the source code and its issues). It also opens "How to cite
-DeBasher", a dialog with a link to the article that describes DeBasher and its
-reference, as text and as BibTeX, each with a "Copy" that behaves as the one of
-the prompt panel when the browser refuses the clipboard (see "The prompt
-panel"), and "Claude Code", a dialog with the command that starts Claude Code on
-the program where the backend offers it (see "Claude Code on a program"). The
-links and the reference are data, in `models/helpLinks.ts`, and the command and
-the skills it lists in `models/claudeCommand.ts`. Every link opens in a new tab
-of the browser, with no access back to the tab of the editor, so that the editor
-stays as it is, with any unsaved changes (see "Screens and the store").
+The Help menu, at the right of the toolbar of the editor, before "Close",
+offers:
+
+- links to the documentation of DeBasher (its contents and the page on the web
+  UI) and to the repository (the source code and its issues);
+- "How to cite DeBasher", a dialog with a link to the article that describes
+  DeBasher and its reference, as text and as BibTeX, each with a "Copy" that
+  behaves as the one of the prompt panel when the browser refuses the clipboard
+  (see "The prompt panel");
+- "Claude Code", a dialog that gives the command that starts Claude Code on the
+  program, where the backend offers that command (see "Claude Code on a
+  program"), or opens Claude Code in the terminal panel (see "The terminal
+  panel").
+
+The links and the reference are data, in `models/helpLinks.ts`, and the command
+and the skills it lists in `models/claudeCommand.ts`. Every link opens in a new
+tab of the browser, with no access back to the tab of the editor, so that the
+editor stays as it is, with any unsaved changes (see "Screens and the store").
 
 A link to a page of the documentation of DeBasher names a page of
-`rtdocs/source` by the name of its source, and the tests of the frontend check
-that the page exists in the repository, where the sources of the documentation
-of DeBasher are present (they are not distributed with the package), so that a
-renamed page breaks a test instead of a link. They check as well that the
-reference is the one that `README.md` asks to cite. The links lead to the
-published documentation of DeBasher (its latest version), not to that of the
-version that serves the web UI, so a link may lead to pages newer than the
-installed version (see "Future work").
+`rtdocs/source` by the name of its source. The tests of the frontend check:
+
+- that the page exists in the repository, where the sources of the
+  documentation are present (they are not distributed with the package), so
+  that a renamed page breaks a test instead of a link;
+- that the reference is the one that `README.md` asks to cite.
+
+The links lead to the published documentation of DeBasher (its latest version),
+not to that of the version that serves the web UI, so a link may lead to pages
+newer than the installed version (see "Future work").
 
 # Sequential processes in the web UI
 
@@ -3213,7 +3271,8 @@ it can be written in another language, be an alias, or ask Slurm for resources
 of its own (see "Sequential processes" in `doc/design_doc_engine.md`). A program
 whose processes run sequential processes keeps them through the web UI: this
 section describes how a sequential process enters the program model, how it is
-generated and imported, and where the editor shows it.
+generated and imported, and where the editor shows it. A resident program has
+no sequential processes (see "The program model of a resident program").
 
 ## Sequential processes in the program model
 
@@ -3223,48 +3282,59 @@ be run by any process of the program. A sequential process has an `id`, a
 `name`, a `description`, its code (`language` and `code`, as a process has
 them), its specifications and, when it came with "Add program", a
 `groupSource`. It has no options, no options handler, no additional methods and
-no position: the engine calls nothing of it but its process function, and it
-is not part of the dependency graph that the canvas draws.
+no position: the engine calls nothing of it but its process function, and it is
+not part of the dependency graph that the canvas draws.
 
 Its name follows the rules of a process name, and is unique across the processes
 and the sequential processes of the program, as the engine requires. Its
-specifications are those of a process that the engine accepts on a sequential
-process: the computational specifications `cpus`, `mem` and `time`, each
-optional, and the additional specifications `alias`, `externalAlias`,
-`aliasOptMap` and `sched`, the scheduler of its steps (`BUILTIN` or `SLURM`, or
-none, which the engine takes as the built-in scheduler). The model has no place
-for `processdeps` and `force`, which the engine refuses on a sequential process,
-and, as for a process, none for `nodes`, `account` and `partition`.
+specifications are those that the engine accepts on a sequential process, each
+optional:
+
+| Kind | Specifications |
+|---|---|
+| computational | `cpus`, `mem`, `time` |
+| additional | `alias`, `externalAlias`, `aliasOptMap`, and `sched`, the scheduler of its steps (`BUILTIN` or `SLURM`, or none, which the engine takes as the built-in scheduler) |
+
+The model has no place for `processdeps` and `force`, which the engine refuses
+on a sequential process, and, as for a process, none for `nodes`, `account` and
+`partition`.
 
 ## Generating and importing a sequential process
 
 **Script generation.** After the functions of the processes, the generated
 module holds, for each sequential process in the order of the model, its
 `_document` function and its code, written as the code of a process is: a Bash
-function as it is, and code in another language as a heredoc function
-`<name>_heredoc_<suffix>`. A sequential process with an alias gets no code of
-its own, the code of the function it runs is written as for a process, and the
-check of "Code that a loaded module already provides" applies to it as to a
-process. `<name>_program` then has one `debasher::add_debasher_seq_process` for
-each sequential process, after the `debasher::add_debasher_process` lines, with
-its specifications. Script generation refuses a program in which a sequential
-process and a process, or two sequential processes, share a name. When the
-module is generated to read its environment variables (see "Environment
-variables of a program"), a sequential process without code gets a function that
-does nothing, like a process. Saving copies the file of a relative
-`externalAlias` of a sequential process into the home directory, under the same
-conditions as that of a process (see "Saving a program").
+function as it is, and code in another language as an external alias of its
+process file (see "Embedded code and external aliases"). Besides:
+
+- a sequential process with an alias gets no code of its own, the code of the
+  function it runs is written as for a process, and the check of "Code that a
+  loaded module already provides" applies to it as to a process;
+- `<name>_program` has one `debasher::add_debasher_seq_process` for each
+  sequential process, after the `debasher::add_debasher_process` lines, with
+  its specifications;
+- when the module is generated to read its environment variables (see
+  "Environment variables of a program"), a sequential process without code gets
+  a function that does nothing, like a process;
+- saving copies the file of a relative `externalAlias` of a sequential process
+  into the home directory, under the same conditions as that of a process (see
+  "Saving a program").
+
+Script generation refuses a program in which a sequential process and a
+process, or two sequential processes, share a name. It also refuses a resident
+program with sequential processes.
 
 **The module documentation.** `debasher_doc_mod` has the flag
 `--show-seq-procs`, which import adds to the flags it always gives. With it,
 after the processes, the module documentation has one section for each
-sequential process that the `_program` method adds, under a heading of its own
-(`Sequential Process: <name>`), which the parser of the module documentation
-tells apart from that of a process, since a process name has no blank. The
-section holds what the other flags ask for and a sequential process has: its
-description, its implementation (its code and language, or the target of its
-alias) and its specifications. The engine finds the sequential processes in the
-same `_program` run that gives the processes, so nothing new has to load.
+sequential process that the `_program` method adds, in the order of their
+names, under a heading of its own (`Sequential Process: <name>`), which the
+parser of the module documentation tells apart from that of a process, since a
+process name has no blank. The section holds what the other flags ask for and a
+sequential process has: its description, its implementation (its code and
+language, or the target of its alias) and its specifications. The engine finds
+the sequential processes in the same `_program` run that gives the processes,
+so nothing new has to load.
 
 The code of a process includes the functions of the same file that it calls
 (see "What the engine reports"), and a process that runs a step names its
@@ -3275,14 +3345,14 @@ without declaring it as a sequential process is still included in the code of
 that process, as any other function it calls.
 
 **Import.** Each section of a sequential process becomes a `SeqProcess`, with
-its code replaced by its verbatim source as the code of a process is (see
-"What the engine reports"), and the specifications that the model does not
-hold dropped. The round trip keeps the sequential processes, their code and the
-specifications that the model holds, in both directions.
-`test/api/test_round_trip.py` imports every module of `data/programs/`, and
-checks besides that the import of `debasher_cycle_dyn_sched.sh` has its
-sequential process, since a fixed point alone would not catch one lost on
-every import.
+its code replaced by its verbatim source as the code of a process is (see "What
+the engine reports"), and the specifications that the model does not hold
+dropped. The round trip keeps the sequential processes, their code and the
+specifications that the model holds, in both directions, but not their order:
+import gives them in the order of their names. `test/api/test_round_trip.py`
+imports every module of `data/programs/`, and checks besides that the import of
+`debasher_cycle_dyn_sched.sh` has its sequential process, since a fixed point
+alone would not catch one lost on every import.
 
 **Groups.** "Add program" brings the sequential processes of the other program
 with its processes, marked with the same `groupSource`, and `groupSize` counts
@@ -3302,22 +3372,32 @@ their connections, and a sequential process has neither. The toolbar opens a
 directories and the environment variables, which lists them and adds, renames or
 removes one. The one selected in the list is edited beside it: its name,
 description and specifications, its alias and the scheduler of its steps
-included, and its code in the same code editor as the code of a process. As
-every dialog, it edits a draft of the whole list, and hands it to the store when
-the user accepts it, once the draft is checked: no name blank, none shared by
-two sequential processes or by a process, each one valid as a process name, none
-with both an alias and an external alias, and none in Bash, without an alias or
-an external alias, whose code defines no function of its name, which the engine
-would refuse. A new sequential process starts with a Bash function of its name
-that does nothing, and this code follows its name and its language (no code in
-another language) until it is edited. Accepting a draft that changes or removes
-a sequential process of a group first asks to dissolve the group.
+included, and its code, in an editor that highlights its language, without the
+prompt panel of the code of a process. For one with an alias or an external
+alias, a note that its own code is not used takes the place of the editor.
+
+A new sequential process starts with a Bash function of its name that does
+nothing, and this code follows its name and its language (no code in another
+language) until it is edited. As every dialog, the dialog of sequential
+processes edits a draft of the whole list, and hands the draft to the store when
+the user accepts it, once the draft is checked. The check refuses:
+
+- a blank name;
+- a name shared by two sequential processes, or by a sequential process and a
+  process;
+- a new or changed name that is not valid as a process name, which the backend
+  checks;
+- a sequential process with both an alias and an external alias;
+- one in Bash, without an alias or an external alias, whose code defines no
+  function of its name, which the engine would refuse.
+
+Accepting a draft that changes or removes a sequential process of a group first
+asks to dissolve the group.
 
 The web UI does not read the code of the processes, and so does not know which
 of them run which sequential process: renaming or removing a sequential process
 leaves the calls to `seq_execute` that name it as they are, and the program
-fails when such a call runs. A resident program has no sequential processes
-(see "The program model of a resident program").
+fails when such a call runs.
 
 # Resident programs in the web UI
 
@@ -6582,4 +6662,10 @@ programs too.
   `<process>_generate_opts`. The first check would apply only when the value is
   a plain word, since a Bash word is known only once it is expanded; the last
   would keep an unfinished function from being saved, starting with the empty
-  code that the editor opens with.
+  code that the editor opens with. Two partial measures exist: the editor of an
+  option offers, for an option on `shared_dir`, only the declared directories
+  and the one that the option holds, so in the browser an undeclared directory
+  gets through only when its declaration was later removed, or as the value
+  that the option held on another option channel before it was switched to
+  `shared_dir`; and the description of `value` in the schema of the MCP server
+  tells an agent the first two rules, without enforcing them.
