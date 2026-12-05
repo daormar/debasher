@@ -3103,12 +3103,18 @@ which leaving the editor ends (see "The terminal panel").
 
 ## From the store to the canvas
 
-`adapters/reactFlowAdapter.ts` turns the program into what the canvas library
-(React Flow) draws. Each process becomes a canvas node, with the process's id
-and position, and a handle for each option, with the option's id: the inputs
-along the top and the outputs along the bottom, except the pair of handles that
-the canvas moves to keep a short edge between two processes that answer each
-other (see "Connections").
+The canvas draws the program as a graph: a canvas node for each process, and
+an edge for each connection between two options. The program model knows
+nothing of the library that draws the canvas (React Flow); an adapter,
+`adapters/reactFlowAdapter.ts`, turns the program into what the library draws.
+This section says what that is, what a canvas node shows, what is saved of the
+canvas, and where a process goes when nobody chose its position.
+
+**Handles.** Each process becomes a canvas node, with the process's id and
+position, and a handle for each option, with the option's id: the inputs along
+the top and the outputs along the bottom, except the pair of handles that the
+canvas moves to keep a short edge between two processes that answer each other
+(see "Connections").
 
 **Edges.** Each edge becomes a canvas edge between two handles, drawn in the
 first of five ways that applies; an edge from a FIFO is dashed.
