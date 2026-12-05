@@ -114,12 +114,13 @@ function dropInvalidEdges(source: Program): Program {
 
 /**
  * Takes a program; returns it brought in line with the rules of the model,
- * or the same object when it already is: the edges that join no output to
- * an input dropped, every connected input put on the channel that its
- * connection gives it, the connection sentinels derived again from the
- * edges and the names, the data types that a channel or a connection fixes
- * set, and a missing durability mode or scheduler given its default. It
- * repairs a program saved against those rules, such as one edited by hand.
+ * or the same object when it already is. From the edges, the one source of
+ * truth about what is connected: the edges that join no output to an input
+ * dropped, every connected input put on the channel and given the
+ * connection sentinel that its connection gives it, a stale sentinel
+ * cleared, and the data types that a connection or a channel fixes set.
+ * Besides, a missing durability mode or scheduler given its default, for a
+ * program saved before the field existed or edited by hand.
  */
 export function normalizeProgram(source: Program): Program {
 

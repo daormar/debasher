@@ -3027,17 +3027,24 @@ change (`applyEdits`).
 
 **Normalization.** Every operation passes its result through `normalizeProgram`
 (`applyEdits` does it once at the end), so the rules of "Connections" hold after
-every change, not only when the program is saved. It:
+every change, not only when the program is saved. The edges are the one source
+of truth about what is connected, and the normalization derives again from them
+everything that depends on a connection, in this order:
 
-1. drops the edges that no longer join an output to an input (one whose process
-   or option is gone, or whose option changed direction with its label);
-2. puts every connected input on the option channel that its connection gives
-   it;
-3. derives the connection sentinels from the edges;
-4. sets the data type that an option channel or a connection fixes (see "Data
-   type and option channel");
-5. gives a missing durability mode its default, `durable`, and a blank
-   scheduler the default scheduler.
+1. it drops the edges that no longer join an output to an input (one whose
+   process or option is gone, or whose option changed direction with its
+   label);
+2. it puts every connected input on the option channel that its connection
+   gives it;
+3. it sets the connection sentinel of every connected input, and clears a
+   stale one from an input that no edge reaches;
+4. it sets the data type that a connection fixes, and the one that an option
+   channel fixes, on a connected option or not (see "Data type and option
+   channel").
+
+Besides, it repairs a program saved before a field existed, or edited by hand:
+a missing durability mode gets its default, `durable`, and a blank scheduler
+the default scheduler.
 
 Removing a process or an option removes the edges that leave it or reach it,
 and with them the connection sentinel of each input that read the removed
