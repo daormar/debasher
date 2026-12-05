@@ -84,6 +84,65 @@ describe("useProgramRun", () => {
     expect(result.current.processStatuses).toEqual({});
   });
 
+  it("keeps what it showed when a reading fails, and still sees the run end", async () => {
+    const running = { ...NOTHING, statuses: { step: "IN-PROGRESS" }, runInProgress: true };
+    requests.getProcessStatuses
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce(running)
+      .mockRejectedValueOnce(new Error("the backend is down"))
+      .mockResolvedValue({ ...NOTHING, statuses: { step: "FINISHED" } });
+    const { result } = renderRun("/out");
+
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(result.current.runPhase).toBe("running");
+    expect(result.current.isRunInProgress).toBe(true);
+    expect(result.current.processStatuses).toEqual({ step: "IN-PROGRESS" });
+
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(result.current.runPhase).toBe("finished");
+    expect(result.current.runEndSeen).toBe(true);
+  });
+
+  it("asks for the next reading five seconds after the answer of the one before", async () => {
+    // The first reading takes eight seconds to be answered
+    requests.getProcessStatuses
+      .mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(NOTHING), 8000)));
+    renderRun("/out");
+
+    await act(() => vi.advanceTimersByTimeAsync(12999));
+    expect(requests.getProcessStatuses).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(requests.getProcessStatuses).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads again once the token is no longer refused", async () => {
+    requests.isTokenRefused.mockReturnValue(true);
+    renderRun("/out");
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+
+    requests.isTokenRefused.mockReturnValue(false);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(requests.getProcessStatuses).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows nothing of the output directory before while the new one does not answer", async () => {
+    requests.getProcessStatuses
+      .mockResolvedValueOnce({ ...NOTHING, statuses: { step: "IN-PROGRESS" }, runInProgress: true })
+      .mockRejectedValue(new Error("the backend is down"));
+    const { result, rerender, programRef } = renderRun("/before");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.isRunInProgress).toBe(true);
+
+    programRef.current = { ...programRef.current, outputDir: "/now" };
+    rerender({ program: programRef.current });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(result.current.processStatuses).toEqual({});
+    expect(result.current.isRunInProgress).toBe(false);
+  });
+
   it("reads nothing against a refused token", async () => {
     requests.isTokenRefused.mockReturnValue(true);
     renderRun("/out");

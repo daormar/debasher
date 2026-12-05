@@ -36,10 +36,10 @@ const NO_PROCESS_STATUSES: ProcessStatusesResult = {
   notices: [],
 };
 
-// How often to poll debasher_status for the process statuses, from which
-// the canvas colors the nodes and the run phase is derived, in
-// milliseconds. Runs continuously whenever an output directory is set,
-// whoever launched the run in it.
+// How long after the answer of a reading of debasher_status the next one is
+// asked for, in milliseconds. The readings give the process statuses, from
+// which the canvas colors the nodes and the run phase is derived, and go on
+// whenever an output directory is set, whoever launched the run in it.
 const PROCESS_STATUS_POLL_INTERVAL_MS = 5000;
 
 // The function through which the store sends every request that writes the
@@ -218,14 +218,15 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     setGeneralTracking(prev => advanceGeneralTracking(prev, result.statuses, result.runInProgress));
   }
 
-  // Takes a program; returns a reading of its output directory, the one with
-  // nothing to report when the request fails. Never throws.
-  async function readProcessStatuses(current: Program): Promise<ProcessStatusesResult> {
+  // Takes a program; returns a reading of its output directory, or null when
+  // the request fails. Never throws.
+  async function readProcessStatuses(current: Program): Promise<ProcessStatusesResult | null> {
     try {
       return await getProcessStatuses(current);
     } catch {
-      // Nothing to show without an answer
-      return NO_PROCESS_STATUSES;
+      // A failure says nothing of the run: a backend that restarts, or a
+      // request lost, must not clear what the tab shows nor end the phase
+      return null;
     }
   }
 
@@ -237,43 +238,66 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
       return;
     }
     const result = await readProcessStatuses(current);
-    // Dropped when the output directory has changed meanwhile
-    if (programRef.current.outputDir === current.outputDir) {
+    // Dropped when it failed, or when the output directory has changed
+    // meanwhile
+    if (result !== null && programRef.current.outputDir === current.outputDir) {
       applyProcessStatuses(result);
     }
   }
 
+  // The poll of the process statuses, while the program has an output
+  // directory. React runs this effect again only when the output directory or
+  // DEBASHER_MOD_DIR change, the two things a reading depends on; the other
+  // edits of the program reach the reading through programRef, without
+  // restarting the poll.
   useEffect(() => {
 
-    // Another output directory holds another run.
+    // Another output directory holds another run: nothing of the one before
+    // is shown, even while the new one does not answer. The tracking is set
+    // after the empty reading, which counts as no reading of the new one
+    applyProcessStatuses(NO_PROCESS_STATUSES);
     setGeneralTracking(INITIAL_GENERAL_TRACKING);
 
     if (!program.outputDir.trim()) {
-      applyProcessStatuses(NO_PROCESS_STATUSES);
       return;
     }
 
+    // Set by the cleanup below: a reading still on its way then changes
+    // nothing, and no next reading is asked for
     let cancelled = false;
+    let timer: number | undefined;
 
     async function poll() {
-      // Against a refused token every poll would only be refused again.
-      if (isTokenRefused()) {
-        return;
+      // Against a refused token a reading would only be refused again; the
+      // chain goes on, so that the readings come back once "Retry" clears
+      // the refusal
+      if (!isTokenRefused()) {
+        const result = await readProcessStatuses(programRef.current);
+        if (cancelled) {
+          return;
+        }
+        // A failed reading changes nothing
+        if (result !== null) {
+          applyProcessStatuses(result);
+        }
       }
-      const result = await readProcessStatuses(programRef.current);
-      if (!cancelled) {
-        applyProcessStatuses(result);
-      }
+      // The next reading five seconds after this one is answered, so that a
+      // slow reading never overlaps the next
+      timer = window.setTimeout(poll, PROCESS_STATUS_POLL_INTERVAL_MS);
     }
 
+    // The first reading at once, not five seconds later
     poll();
-    const timer = window.setInterval(poll, PROCESS_STATUS_POLL_INTERVAL_MS);
 
+    // The cleanup, which React calls before it runs the effect again and when
+    // the tab leaves the editor: stops this round of readings
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
 
+    // Only what a reading depends on restarts the poll (see above): the whole
+    // program would restart it at every edit
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [program.outputDir, program.envVars.DEBASHER_MOD_DIR]);
 

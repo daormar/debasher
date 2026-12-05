@@ -2643,14 +2643,18 @@ what the engine prints:
 
 ## Following a run
 
-The frontend reads `debasher_status` on the output directory every five seconds,
-whenever the program has an output directory, whoever launched the run. Polling
-is deliberate: the backend has nothing that could push a change, and the engine
+The frontend reads `debasher_status` on the output directory whenever the
+program has an output directory, whoever launched the run: the first reading at
+once, and each later reading five seconds after the previous reading is
+answered, so that a slow reading never overlaps the next reading. Polling is
+deliberate: the backend has nothing that could push a change, and the engine
 records state in files. "Get program status" shows what `debasher_status` prints
-at that moment. A change of the output directory starts the readings again, and
-a late answer to a reading of the previous output directory is dropped: the
-colors of the canvas and the run phase only ever come from the output directory
-of the program.
+at that moment. A reading that fails, as when the backend restarts, changes
+nothing: the tab keeps what it showed until a reading is answered. A change of
+the output directory, or of `DEBASHER_MOD_DIR`, clears what the tab showed and
+starts the readings again, and a late answer to a reading of the previous output
+directory is dropped: the colors of the canvas and the run phase only ever come
+from the output directory of the program.
 
 A reading holds three things, each used by its own part of the tab. The first
 two overlap: a run in progress is, most of the time, a process `IN-PROGRESS`.
@@ -2679,7 +2683,7 @@ readings say:
 
 | Run phase | When |
 |---|---|
-| `idle` | no run is in progress, and no process has a status to report: the output directory holds no run, or could not be read |
+| `idle` | no run is in progress, and no process has a status to report: the output directory holds no run, or `debasher_status` could not read it |
 | `launching` | a request of the tab to launch the program has not been answered; then, if the run started, until the first reading that reports a run in progress, or two readings that do not, when the run ended or failed at once |
 | `running` | the reading reports a run in progress |
 | `stopping` | a request of the tab to stop the program has not been answered |
