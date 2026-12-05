@@ -70,7 +70,10 @@ import RunStatusIndicator from "./RunStatusIndicator";
 import { useDismissal } from "./useDismissal";
 import ClaudeTerminalMini from "./ClaudeTerminalMini";
 import ProcessContextMenu, {
+  isProcessAction,
+  type ProcessAction,
   type ProcessMenuAction,
+  type TaskAction,
   type ProcessOutputKind,
   type ResidentInspection,
 } from "./ProcessContextMenu";
@@ -403,7 +406,7 @@ export default function ProgramCanvas() {
   // more than one task (see ProcessTaskPicker), populated only after
   // getProcessTasks comes back with more than one index.
   const [processTaskPicker, setProcessTaskPicker] =
-    useState<{ process: ProgramProcess; kind: ProcessMenuAction; taskIndices: number[] } | null>(null);
+    useState<{ process: ProgramProcess; action: TaskAction; taskIndices: number[] } | null>(null);
 
   const [isTaskPickerPending, setTaskPickerPending] =
     useState(false);
@@ -583,6 +586,9 @@ export default function ProgramCanvas() {
 
   }
 
+  // Takes the action chosen in the context menu of a process; runs it on the
+  // process, or on one of its tasks, asking which one when the process ran as
+  // several; shows the outcome in a dialog and closes the menu. Returns nothing.
   async function handleProcessMenuSelect(action: ProcessMenuAction) {
 
     if (!processContextMenu) {
@@ -595,79 +601,77 @@ export default function ProgramCanvas() {
 
     try {
 
-      // debasher_stop -p has no per-task variant, it stops every task
-      // of the named process at once, so this skips the task-index
-      // flow below entirely, unlike the other actions.
-      if (action === "stop") {
-        const result = await stopProcess(program, process.name);
-        setProcessCommandOutput({
-          title: `${process.name}: stop`,
-          message: result.exitCode === 0
-            ? "The process was stopped."
-            : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
-          output: result.output,
-        });
-        setProcessContextMenu(null);
+      // An action on the process itself reads no task
+      if (isProcessAction(action)) {
+        await runProcessAction(process, action);
         return;
       }
 
-      if (action === "restart") {
-        await askRestartNode(process);
-        setProcessContextMenu(null);
-        return;
-      }
-
-      if (action === "batch-runs") {
-        setBatchRunsOf(process);
-        setProcessContextMenu(null);
-        return;
-      }
-
-      if (action === "relaunch") {
-        const result = await relaunchNode(program, process.name);
-        setProcessCommandOutput({
-          title: `${process.name}: relaunch`,
-          message: relaunchOutcome(result.relaunched, result.exitCode),
-          output: result.output,
-        });
-        setProcessContextMenu(null);
-        return;
-      }
-
-      // A "standard" process has no per-task files at all (empty list,
-      // so taskIndices[0] is undefined, the plain no-task-index
-      // request) and a process that only ever ran as one task doesn't
-      // need picking either; anything more brings up the picker rather
-      // than guessing which task the user wants.
+      // No index (a process that ran as one task) or a single one: that task,
+      // with no picker; more than one: the user chooses
       const taskIndices = await getProcessTasks(program, process.name);
 
       if (taskIndices.length > 1) {
-        setProcessTaskPicker({ process, kind: action, taskIndices });
-        setProcessContextMenu(null);
+        setProcessTaskPicker({ process, action, taskIndices });
         return;
       }
 
-      if (action === "io") {
-        setProcessIO(await fetchProcessIO(process, taskIndices[0]));
-      } else if (action === "node-state") {
-        setNodeState({ process, taskIndex: taskIndices[0] });
-      } else if (action === "watch-fifo") {
-        openFifoWatch(process, taskIndices[0]);
-      } else {
-        setProcessCommandOutput(await fetchProcessOutput(process, action, taskIndices[0]));
-      }
-      setProcessContextMenu(null);
+      await showTaskAction(process, action, taskIndices[0]);
 
     } catch (err) {
       setProcessCommandOutput({
         title: process.name,
         output: err instanceof Error ? err.message : "Failed to inspect process execution.",
       });
-      setProcessContextMenu(null);
     } finally {
+      setProcessContextMenu(null);
       setProcessOutputPending(false);
     }
 
+  }
+
+  // Takes a process and an action on the process itself; runs it and shows
+  // the outcome. Returns nothing; throws what the request throws.
+  async function runProcessAction(process: ProgramProcess, action: ProcessAction) {
+
+    // debasher_stop -p stops every task of the process at once
+    if (action === "stop") {
+      const result = await stopProcess(program, process.name);
+      setProcessCommandOutput({
+        title: `${process.name}: stop`,
+        message: result.exitCode === 0
+          ? "The process was stopped."
+          : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
+        output: result.output,
+      });
+    } else if (action === "restart") {
+      await askRestartNode(process);
+    } else if (action === "relaunch") {
+      const result = await relaunchNode(program, process.name);
+      setProcessCommandOutput({
+        title: `${process.name}: relaunch`,
+        message: relaunchOutcome(result.relaunched, result.exitCode),
+        output: result.output,
+      });
+    } else {
+      setBatchRunsOf(process);
+    }
+
+  }
+
+  // Takes a process, an action on a task and the index of the task, undefined
+  // for a process that ran as one task; shows what the action reads of that
+  // task. Returns nothing; throws what the request throws.
+  async function showTaskAction(process: ProgramProcess, action: TaskAction, taskIndex?: number) {
+    if (action === "io") {
+      setProcessIO(await fetchProcessIO(process, taskIndex));
+    } else if (action === "node-state") {
+      setNodeState({ process, taskIndex });
+    } else if (action === "watch-fifo") {
+      openFifoWatch(process, taskIndex);
+    } else {
+      setProcessCommandOutput(await fetchProcessOutput(process, action, taskIndex));
+    }
   }
 
   // "Restart node" asks first, with a warning that says what the restart
@@ -763,32 +767,13 @@ export default function ProgramCanvas() {
       return;
     }
 
-    const { process, kind } = processTaskPicker;
+    const { process, action } = processTaskPicker;
 
     setTaskPickerPending(true);
     setTaskPickerError(null);
 
     try {
-      if (kind === "io") {
-        setProcessIO(await fetchProcessIO(process, taskIndex));
-      } else if (kind === "node-state") {
-        setNodeState({ process, taskIndex });
-      } else if (kind === "watch-fifo") {
-        openFifoWatch(process, taskIndex);
-      } else if (kind === "batch-runs") {
-        setBatchRunsOf(process);
-      } else if (kind === "stop" || kind === "restart" || kind === "relaunch") {
-        // Unreachable in practice, handleProcessMenuSelect handles
-        // these actions before ever reaching the task picker,
-        // kept here only so this switch stays exhaustive over
-        // ProcessMenuAction.
-        setProcessCommandOutput({
-          title: `${process.name}: stop`,
-          output: (await stopProcess(program, process.name)).output,
-        });
-      } else {
-        setProcessCommandOutput(await fetchProcessOutput(process, kind, taskIndex));
-      }
+      await showTaskAction(process, action, taskIndex);
       setProcessTaskPicker(null);
     } catch (err) {
       setTaskPickerError(err instanceof Error ? err.message : "Failed to get process output.");
@@ -954,7 +939,7 @@ export default function ProgramCanvas() {
       {processTaskPicker && (
         <ProcessTaskPicker
           processName={processTaskPicker.process.name}
-          kindLabel={MENU_ACTION_LABEL[processTaskPicker.kind]}
+          kindLabel={MENU_ACTION_LABEL[processTaskPicker.action]}
           taskIndices={processTaskPicker.taskIndices}
           isPending={isTaskPickerPending}
           error={taskPickerError}

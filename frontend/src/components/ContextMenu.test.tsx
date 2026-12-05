@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import EdgeContextMenu from "./EdgeContextMenu";
-import ProcessContextMenu from "./ProcessContextMenu";
+import ProcessContextMenu, { isProcessAction } from "./ProcessContextMenu";
 
 afterEach(cleanup);
 
@@ -130,6 +130,15 @@ describe("ProcessContextMenu", () => {
     expect(screen.getByRole("button", { name: "Show batch runs" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Stop process" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Show options" })).toBeEnabled();
+  });
+
+});
+
+describe("isProcessAction", () => {
+
+  it("tells the actions on the process itself, which read no task, from those on a task", () => {
+    expect((["stop", "restart", "relaunch", "batch-runs"] as const).every(isProcessAction)).toBe(true);
+    expect((["stdout", "sched-out", "opts", "io", "watch-fifo", "node-state"] as const).some(isProcessAction)).toBe(false);
   });
 
 });

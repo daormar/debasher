@@ -21,8 +21,22 @@ export type ProcessOutputKind = "stdout" | "sched-out" | "opts";
 // program without a Supervisor.
 // "node-state" opens NodeStateModal and "batch-runs" BatchRunsModal, on a
 // node of a resident program.
-export type ProcessMenuAction =
-  ProcessOutputKind | "io" | "watch-fifo" | "node-state" | "batch-runs" | "stop" | "restart" | "relaunch";
+export type ProcessMenuAction = ProcessAction | TaskAction;
+
+// The actions on the process itself, which read no task.
+export type ProcessAction = "stop" | "restart" | "relaunch" | "batch-runs";
+
+// The actions that read one task of the process, which is asked for when the
+// process ran as several.
+export type TaskAction = ProcessOutputKind | "io" | "watch-fifo" | "node-state";
+
+const PROCESS_ACTIONS: readonly ProcessMenuAction[] = ["stop", "restart", "relaunch", "batch-runs"];
+
+// Takes an action of the menu; returns whether it acts on the process itself
+// and reads no task.
+export function isProcessAction(action: ProcessMenuAction): action is ProcessAction {
+  return PROCESS_ACTIONS.includes(action);
+}
 
 // An inspection action of a node of a resident program, listed after the
 // others: "Show node state" and, on a launcher node, "Show batch runs".

@@ -476,21 +476,30 @@ def _launch(program: Program, tool: Path, script_path: Path) -> RunProgramRespon
 
     if _is_resident(program):
         return _launch_resident_program(command, program)
-
     if program.executionOptions.scheduler != "BUILTIN":
         return _launch_and_wait(command, program)
+    return _launch_with_built_in_scheduler(program, tool, script_path, command)
 
-    # With the built-in scheduler, debasher_exec lives as long as the run, so
-    # it cannot be waited for. The validation reports at once a program that
-    # the engine refuses, which would leave the output directory as it was,
-    # and the run phase would take that for the end of a run
+
+def _launch_with_built_in_scheduler(
+    program: Program, tool: Path, script_path: Path, command: list[str]
+) -> RunProgramResponse:
+    """Takes a general program just saved, the path of debasher_exec, that of
+    the generated script and the command of the run; validates the program,
+    waiting for it, and then starts the run detached. Returns as soon as the
+    run has started, or the exit code and the output of a validation that
+    failed."""
+    # debasher_exec lives as long as the run, so it cannot be waited for. The
+    # validation reports at once a program that the engine refuses, which
+    # would leave the output directory as it was, and the run phase would take
+    # that for the end of a run
     validation = _make_debasher_exec_command(program, tool, script_path, "--validate")
     response = _launch_and_wait(validation, program)
     if response.exitCode != 0:
         return response
 
-    # Then it is started detached, in a session of its own, so that a signal
-    # that stops the server does not cut the run.
+    # Detached, in a session of its own, so that a signal that stops the
+    # server does not cut the run
     tool_sessions.start_detached(command, _make_debasher_env(program), _prepare_run_log_path(program))
 
     return RunProgramResponse(started=True)
