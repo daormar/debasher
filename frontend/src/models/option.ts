@@ -183,6 +183,10 @@ export function getCommandLineOptions(
 // handle of such an option with it.
 export type OptionValueSource = "shaping" | "cmdline" | "spec" | "flag";
 
+// Takes an option; returns where its value comes from (see
+// OptionValueSource), or null when the value is its own or that of a
+// connection. A task shaping option is checked before the command line, since
+// it is one too.
 export function getOptionValueSource(option: ProgramOption): OptionValueSource | null {
   if (option.taskShaping) {
     return "shaping";

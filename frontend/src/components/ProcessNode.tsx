@@ -341,24 +341,28 @@ export default function ProcessNode({
     return undefined;
   }
 
-  // Where the value of an option comes from when no connection can give it,
-  // which its hollow handle is tagged with: in a resident program, for every
-  // configuration option; in a general one, for an input of the command line,
-  // of the process specifications or a flag, which script generation writes
-  // before it looks at any connection.
+  // Takes an option of the process; returns where its value comes from when
+  // no connection can give it, the tag of its hollow handle, or undefined
+  // when it has a filled handle
   function getValueSource(option: ProgramOption): string | undefined {
+    // In a resident program, every configuration option has one; in a
+    // general one, an input of the command line, of the process
+    // specifications or a flag, which script generation writes before it
+    // looks at any connection
     if (isResident) {
       return nodeOptionRole(option) === "configuration" ? configurationSource(option) : undefined;
     }
     return option.direction === "input" ? getOptionValueSource(option) ?? undefined : undefined;
   }
 
-  // In a resident program only a business output and an input that a
-  // connection can reach take a connection; an option with a hollow handle
-  // takes none in either type of program.
+  // Takes an option of the process and the row of the canvas node it is
+  // drawn in; returns its handle with its label, its tag and its marks
   function renderOptionHandle(option: ProgramOption, row: "top" | "bottom") {
     const role = isResident ? nodeOptionRole(option) : null;
     const source = getValueSource(option);
+    // An option with a hollow handle takes no connection in either type of
+    // program; in a resident program, only a business output and a business
+    // input take one
     return (
       <OptionHandle
         key={option.id}
