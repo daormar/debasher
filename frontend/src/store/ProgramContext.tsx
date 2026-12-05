@@ -463,6 +463,11 @@ export function ProgramProvider({
   // and saving the tab over it, as for a digest that the tab finds on its own
   const writeProgram: WriteProgram = async (programToWrite, request) => {
     let result;
+    // inFlight is the number of writes of the tab not answered yet. While it
+    // is above zero, the poll of the digest on disk (useExternalChanges)
+    // reads nothing, and it drops a reading during which a write started: the
+    // reading may find the digest of a write of the tab, not yet taken, and
+    // ask about it as a save made elsewhere
     writesRef.current.inFlight += 1;
     try {
       result = await request(programToWrite);
@@ -472,6 +477,11 @@ export function ProgramProvider({
       }
       throw err;
     } finally {
+      // answered is the number of writes of the tab answered so far, failed
+      // or not. The poll notes it before it reads the disk and compares it
+      // after: when it changed, a write started and was answered during the
+      // reading, which inFlight, back at zero, no longer shows, and the poll
+      // drops what it read
       writesRef.current.inFlight -= 1;
       writesRef.current.answered += 1;
     }
