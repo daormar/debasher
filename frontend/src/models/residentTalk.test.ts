@@ -45,6 +45,23 @@ describe("talkCandidates", () => {
   });
 });
 
+describe("talkCandidates of a node with several tasks", () => {
+  it("offers nothing of a node of an array or a generator, whose FIFOs differ by task", () => {
+    const program = {
+      processes: [
+        {
+          name: "Pool",
+          optionsHandler: { mode: "array" },
+          options: [option("-requests", { channel: "fifo", fifoTag: "external" }), option("-outlog", { channel: "fifo" })],
+        },
+      ],
+      edges: [],
+    } as unknown as Program;
+
+    expect(talkCandidates(program)).toEqual({ inputs: [], outputs: [] });
+  });
+});
+
 describe("draftPayload", () => {
   it("parses JSON mode and keeps text mode as a string", () => {
     expect(draftPayload('{"a":\n 1}', "json")).toEqual({ a: 1 });

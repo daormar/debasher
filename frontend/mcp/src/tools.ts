@@ -939,7 +939,7 @@ const residentTools = [
 
   tool(
     "list_fifos",
-    "The FIFOs of a resident program that write_fifo and read_fifo talk to: its external inputs, and its business outputs with no connection.",
+    "The FIFOs of a resident program that write_fifo and read_fifo talk to: its external inputs, and its business outputs with no connection. The FIFOs of a node of an array or a generator, which differ by task, are not listed, and write_fifo and read_fifo cannot reach them.",
     { home_dir: schemas.homeDir },
     READS,
     async (backend, { home_dir }) => {
@@ -971,7 +971,7 @@ const residentTools = [
       const program = await programWithOutputDir(backend, home_dir);
       requireResident(program, "Talking to FIFOs");
       const input = talkCandidate(talkCandidates(program).inputs, process, option, "an external input");
-      const result = await backend.writeResidentFifo(program, process, input.option.value, message, mode ?? "json");
+      const result = await backend.writeResidentFifo(program, { processName: process, optionLabel: input.option.label }, message, mode ?? "json");
       if (!result.ok) {
         throw new Refusal(result.error ?? "The message was not written.");
       }
@@ -988,7 +988,7 @@ const residentTools = [
       const program = await programWithOutputDir(backend, home_dir);
       requireResident(program, "Talking to FIFOs");
       const output = talkCandidate(talkCandidates(program).outputs, process, option, "a business output with no connection");
-      const read = await backend.readResidentFifo(program, process, output.option.value);
+      const read = await backend.readResidentFifo(program, { processName: process, optionLabel: output.option.label });
       if (read.error) {
         throw new Refusal(read.error);
       }

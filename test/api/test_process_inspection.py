@@ -142,18 +142,33 @@ def test_a_process_that_has_not_run_has_no_options(tmp_path):
 _GET_FIFO_MIRROR = paths.find_bin_tool("debasher_get_fifo_mirror")
 
 
+def _defined_fifo(tmp_path, process, label, name, task=None):
+    """Creates the FIFO `name` of `process` under __fifos__ and the .opts file
+    of the task `task` (None for a process that ran as one task), which gives
+    the option `label` the path of the FIFO, as define_fifo_opt does; returns
+    the path of the FIFO."""
+    fifo_dir = tmp_path / "out" / "__fifos__" / process
+    fifo_dir.mkdir(parents=True, exist_ok=True)
+    fifo = fifo_dir / name
+    os.mkfifo(fifo)
+    exec_dir = tmp_path / "out" / "__exec__" / process
+    exec_dir.mkdir(parents=True, exist_ok=True)
+    opts = exec_dir / (f"{process}.opts" if task is None else f"{process}_{task}.opts")
+    with opts.open("a") as f:
+        f.write(f"{label} {fifo}\n")
+    return fifo
+
+
 @pytest.mark.skipif(_GET_FIFO_MIRROR is None, reason="debasher_get_fifo_mirror not installed: run make install")
 def test_watching_a_fifo_reads_its_mirror_log_and_never_the_fifo(tmp_path):
     # A FIFO with no writer would block a read for ever: the answer comes at
     # once, with what the mirror log holds
     out = tmp_path / "out"
-    (out / "__fifos__" / "Step").mkdir(parents=True)
     (out / "__fifos__" / ".mirror" / "Step").mkdir(parents=True)
     (out / "command_line.sh").write_text("")
-    fifo = out / "__fifos__" / "Step" / "numbers"
-    os.mkfifo(fifo)
+    fifo = _defined_fifo(tmp_path, "Step", "-outf", "numbers")
     (out / "__fifos__" / ".mirror" / "Step" / "numbers.log").write_text("1\n2\n")
-    request = execution.FifoMirrorRequest(program=_program(tmp_path), processName="Step", fifoName="numbers")
+    request = execution.FifoRequest(program=_program(tmp_path), processName="Step", optionLabel="-outf")
 
     try:
         response = _call_within(lambda: execution.get_fifo_mirror(request), 20)
@@ -163,21 +178,39 @@ def test_watching_a_fifo_reads_its_mirror_log_and_never_the_fifo(tmp_path):
     assert response.output == "1\n2\n"
 
 
+@pytest.mark.skipif(_GET_FIFO_MIRROR is None, reason="debasher_get_fifo_mirror not installed: run make install")
+def test_watching_a_fifo_of_a_task_reads_the_mirror_log_of_the_name_that_the_task_gave_it(tmp_path):
+    # The name of a FIFO of an array differs by task, from an expression of
+    # its value that only the task expands
+    out = tmp_path / "out"
+    (out / "__fifos__" / ".mirror" / "worker").mkdir(parents=True)
+    (out / "command_line.sh").write_text("")
+    for task in (0, 1):
+        _defined_fifo(tmp_path, "worker", "-outf", f"part_{task}", task)
+        (out / "__fifos__" / ".mirror" / "worker" / f"part_{task}.log").write_text(f"from task {task}\n")
+    request = execution.FifoRequest(program=_program(tmp_path), processName="worker", optionLabel="-outf", taskIndex=1)
+
+    response = _call_within(lambda: execution.get_fifo_mirror(request), 20)
+
+    assert response.output == "from task 1\n"
+
+
+def test_a_fifo_that_the_run_has_not_defined_yet_is_said_so(tmp_path):
+    request = execution.FifoRequest(program=_program(tmp_path), processName="Step", optionLabel="-outf")
+
+    assert "has not defined" in execution.get_fifo_mirror(request).output
+    assert "has not defined" in execution.read_fifo(request).error
+    write = execution.FifoWriteRequest(program=_program(tmp_path), processName="Step", optionLabel="-inf", text="hi")
+    assert "has not defined" in execution.write_fifo(write).error
+
+
 # --- Talk to FIFOs ----------------------------------------------------------------
-
-
-def _fifo(tmp_path, process, name):
-    fifo_dir = tmp_path / "out" / "__fifos__" / process
-    fifo_dir.mkdir(parents=True)
-    fifo = fifo_dir / name
-    os.mkfifo(fifo)
-    return fifo
 
 
 def test_a_write_with_no_reader_ends_within_its_bound(tmp_path, monkeypatch):
     monkeypatch.setattr(execution, "_FIFO_WRITE_TIMEOUT_SECS", 0.5)
-    fifo = _fifo(tmp_path, "Step", "in")
-    request = execution.FifoWriteRequest(program=_program(tmp_path), processName="Step", fifoName="in", text="hi")
+    fifo = _defined_fifo(tmp_path, "Step", "-inf", "in")
+    request = execution.FifoWriteRequest(program=_program(tmp_path), processName="Step", optionLabel="-inf", text="hi")
 
     try:
         response = _call_within(lambda: execution.write_fifo(request), 10)
@@ -190,8 +223,8 @@ def test_a_write_with_no_reader_ends_within_its_bound(tmp_path, monkeypatch):
 
 def test_a_read_with_nothing_written_ends_within_its_bound_and_is_no_error(tmp_path, monkeypatch):
     monkeypatch.setattr(execution, "_FIFO_READ_TIMEOUT_SECS", 0.5)
-    fifo = _fifo(tmp_path, "Step", "out")
-    request = execution.FifoIORequest(program=_program(tmp_path), processName="Step", fifoName="out")
+    fifo = _defined_fifo(tmp_path, "Step", "-outf", "out")
+    request = execution.FifoRequest(program=_program(tmp_path), processName="Step", optionLabel="-outf")
 
     try:
         response = _call_within(lambda: execution.read_fifo(request), 10)
@@ -204,9 +237,9 @@ def test_a_read_with_nothing_written_ends_within_its_bound_and_is_no_error(tmp_p
 
 
 def test_a_line_written_by_the_process_is_read(tmp_path):
-    fifo = _fifo(tmp_path, "Step", "out")
+    fifo = _defined_fifo(tmp_path, "Step", "-outf", "out")
     writer = subprocess.Popen(["bash", "-c", 'printf "first line\\nsecond\\n" > "$1"', "_", str(fifo)])
-    request = execution.FifoIORequest(program=_program(tmp_path), processName="Step", fifoName="out")
+    request = execution.FifoRequest(program=_program(tmp_path), processName="Step", optionLabel="-outf")
 
     try:
         response = _call_within(lambda: execution.read_fifo(request), 20)
@@ -215,6 +248,25 @@ def test_a_line_written_by_the_process_is_read(tmp_path):
 
     assert response.line == "first line"
     assert response.timedOut is False
+
+
+def test_a_line_is_written_into_the_fifo_that_the_task_gave_the_option(tmp_path):
+    for task in (0, 1):
+        _defined_fifo(tmp_path, "worker", "-inf", f"in_{task}", task)
+    fifo = tmp_path / "out" / "__fifos__" / "worker" / "in_1"
+    reader = subprocess.Popen(["bash", "-c", 'IFS= read -r line < "$1" && printf "%s" "$line"', "_", str(fifo)],
+                              stdout=subprocess.PIPE, text=True)
+    request = execution.FifoWriteRequest(
+        program=_program(tmp_path), processName="worker", optionLabel="-inf", taskIndex=1, text="to task 1"
+    )
+
+    try:
+        response = _call_within(lambda: execution.write_fifo(request), 20)
+    finally:
+        _release(tmp_path / "out" / "__fifos__" / "worker" / "in_0")
+
+    assert response.ok is True
+    assert reader.communicate(timeout=20)[0] == "to task 1"
 
 
 # --- the cut of a long output ----------------------------------------------------
@@ -262,3 +314,41 @@ def test_the_values_of_an_opts_file_come_back_as_bash_wrote_them(tmp_path, local
     opts.write_text(subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout)
 
     assert execution._parse_opts_file(opts) == _VALUES
+
+
+def test_a_path_that_is_not_a_fifo_is_never_written_nor_read(tmp_path):
+    # Any option of a task has a path in its .opts file, a file it writes
+    # included: talking to it would empty that file
+    exec_dir = tmp_path / "out" / "__exec__" / "Step"
+    exec_dir.mkdir(parents=True)
+    result = tmp_path / "out" / "Step" / "result.txt"
+    result.parent.mkdir(parents=True)
+    result.write_text("kept\n")
+    (exec_dir / "Step.opts").write_text(f"-outfile {result}\n")
+    write = execution.FifoWriteRequest(program=_program(tmp_path), processName="Step", optionLabel="-outfile", text="x")
+    read = execution.FifoRequest(program=_program(tmp_path), processName="Step", optionLabel="-outfile")
+
+    assert "not a FIFO" in execution.write_fifo(write).error
+    assert "not a FIFO" in execution.read_fifo(read).error
+    assert result.read_text() == "kept\n"
+
+
+def test_a_fifo_of_a_process_with_several_tasks_asked_with_no_task_says_to_name_one(tmp_path):
+    for task in (0, 1):
+        _defined_fifo(tmp_path, "worker", "-inf", f"in_{task}", task)
+    request = execution.FifoRequest(program=_program(tmp_path), processName="worker", optionLabel="-inf")
+
+    assert "runs as several tasks" in execution.read_fifo(request).error
+
+
+@pytest.mark.skipif(_GET_FIFO_MIRROR is None, reason="debasher_get_fifo_mirror not installed: run make install")
+def test_watching_a_fifo_in_a_directory_of_its_own_reads_its_mirror_log(tmp_path):
+    out = tmp_path / "out"
+    (out / "__fifos__" / "Step" / "sub").mkdir(parents=True)
+    (out / "__fifos__" / ".mirror" / "Step" / "sub").mkdir(parents=True)
+    (out / "command_line.sh").write_text("")
+    _defined_fifo(tmp_path, "Step", "-outf", "sub/numbers")
+    (out / "__fifos__" / ".mirror" / "Step" / "sub" / "numbers.log").write_text("1\n")
+    request = execution.FifoRequest(program=_program(tmp_path), processName="Step", optionLabel="-outf")
+
+    assert _call_within(lambda: execution.get_fifo_mirror(request), 20).output == "1\n"

@@ -54,7 +54,7 @@ describe("the requests of the clients of the backend", () => {
     const fetchMock = answerWith({ line: "a" });
     const { signal } = new AbortController();
 
-    expect(await readFifo(PROGRAM, "w", "out", signal)).toEqual({ line: "a" });
+    expect(await readFifo(PROGRAM, { processName: "w", optionLabel: "-out" }, signal)).toEqual({ line: "a" });
 
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal);
   });
@@ -75,8 +75,8 @@ describe("the requests of the clients of the backend", () => {
     ["process-opts", () => getProcessOpts(PROGRAM, "w", 3), { program, processName: "w", taskIndex: 3 }],
     [
       "fifo-mirror",
-      () => getFifoMirror(PROGRAM, "w", "out", 3),
-      { program, processName: "w", fifoName: "out", taskIndex: 3 },
+      () => getFifoMirror(PROGRAM, { processName: "w", optionLabel: "-out", taskIndex: 3 }),
+      { program, processName: "w", optionLabel: "-out", taskIndex: 3 },
     ],
     ["batch-run-status", () => getBatchRunStatus(PROGRAM, "/runs/1"), { program, runDir: "/runs/1" }],
     ["stop-process", () => stopProcess(PROGRAM, "w"), { program, processName: "w" }],
@@ -130,7 +130,7 @@ describe("an answer of the backend that is an error", () => {
 
   it("is returned, not thrown, by a write to a FIFO", async () => {
     answerWith({ detail: "no reader" }, 400);
-    expect(await writeFifo(PROGRAM, "w", "in", "a")).toEqual({ ok: false, error: "no reader" });
+    expect(await writeFifo(PROGRAM, { processName: "w", optionLabel: "-in" }, "a")).toEqual({ ok: false, error: "no reader" });
   });
 
 });

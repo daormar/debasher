@@ -3,6 +3,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 from typing import Any, Literal
@@ -721,25 +722,72 @@ def get_process_sched_out(request: ProcessOutputRequest) -> ProcessOutputRespons
     return ProcessOutputResponse(output=output)
 
 
-class FifoMirrorRequest(BaseModel):
+class FifoRequest(BaseModel):
     program: Program
     processName: str
-    # The name given to debasher::define_fifo_opt, the `value` of the option and
-    # not its label.
-    fifoName: str
+    # The label of the FIFO option, to which the task gave the path of the FIFO.
+    optionLabel: str
+    # One task of a process that ran as several (see /process-tasks); omit for
+    # a process that ran as a single task.
     taskIndex: int | None = None
 
 
+class FifoUnavailable(Exception):
+    """A FIFO that a request names and that cannot be used; the message says
+    why."""
+
+
+def _find_fifo_path(request: FifoRequest) -> Path:
+    """Takes a request that names a FIFO by its process, option and task;
+    returns the path that the task gave the option. Raises FifoUnavailable
+    when no task is named for a process that runs as several, or when the task
+    has not defined the FIFO yet."""
+    # The value of the option in the program may be an expression that only
+    # the task expands, as the name of a FIFO of an array, which differs by
+    # task: the .opts file of the task holds the path as the task gave it
+    if request.taskIndex is None and _list_task_indices(request.program.outputDir, request.processName):
+        raise FifoUnavailable(
+            f"{request.processName} runs as several tasks: name the task whose FIFO {request.optionLabel} to use."
+        )
+    opts_path = _get_process_opts_path(request.program.outputDir, request.processName, request.taskIndex)
+    value = _parse_opts_file(opts_path).get(request.optionLabel, "")
+    if not value:
+        task = "" if request.taskIndex is None else f" (task {request.taskIndex})"
+        raise FifoUnavailable(
+            f"The run has not defined the FIFO of {request.processName}{task} {request.optionLabel} yet."
+        )
+    return Path(value)
+
+
+def _find_existing_fifo(request: FifoRequest) -> Path:
+    """Takes a request that names a FIFO by its process, option and task;
+    returns its path, to write or read it. Raises FifoUnavailable as
+    _find_fifo_path does, and when there is no FIFO at that path."""
+    path = _find_fifo_path(request)
+    if not path.exists():
+        raise FifoUnavailable(f"Fifo not found: {path} (has the owning process started yet?)")
+    # Any option of a task has a value in its .opts file: writing a file that
+    # the task writes, or reading it, would take it from the task
+    if not stat.S_ISFIFO(path.stat().st_mode):
+        raise FifoUnavailable(f"{path} is not a FIFO.")
+    return path
+
+
 @router.post("/fifo-mirror", response_model=ProcessOutputResponse)
-def get_fifo_mirror(request: FifoMirrorRequest) -> ProcessOutputResponse:
-    """Takes a program, a process name and the name of one of its mirrored
-    FIFOs; returns the mirror log, or that there is no such file."""
+def get_fifo_mirror(request: FifoRequest) -> ProcessOutputResponse:
+    """Takes a program and a mirrored FIFO, by its process, option and task;
+    returns the mirror log, or why there is none."""
+    try:
+        path = _find_fifo_path(request)
+    except FifoUnavailable as exc:
+        return ProcessOutputResponse(output=f"Error: {exc}")
+
+    # The tool names a FIFO by its name under the directory of its process,
+    # which already tells the tasks apart: no task index
+    fifo_dir = Path(request.program.outputDir) / "__fifos__" / request.processName
+    fifo_name = str(path.relative_to(fifo_dir)) if path.is_relative_to(fifo_dir) else path.name
     output = _run_debasher_process_tool(
-        request.program,
-        "debasher_get_fifo_mirror",
-        request.processName,
-        request.taskIndex,
-        extra_args=["-f", request.fifoName],
+        request.program, "debasher_get_fifo_mirror", request.processName, extra_args=["-f", fifo_name]
     )
     return ProcessOutputResponse(output=output)
 
@@ -751,21 +799,7 @@ _FIFO_WRITE_TIMEOUT_SECS = 8
 _FIFO_READ_TIMEOUT_SECS = 8
 
 
-def _resolve_fifo_path(program: Program, process_name: str, fifo_name: str) -> Path:
-    """Takes a program, a process name and the name of one of its FIFOs; returns
-    the path of the FIFO in the output directory."""
-    # The convention of the engine (debasher::_get_absolute_fifoname)
-    return Path(program.outputDir) / "__fifos__" / process_name / fifo_name
-
-
-class FifoIORequest(BaseModel):
-    program: Program
-    processName: str
-    # The name given to debasher::define_fifo_opt, not the label of the option.
-    fifoName: str
-
-
-class FifoWriteRequest(FifoIORequest):
+class FifoWriteRequest(FifoRequest):
     text: str
 
 
@@ -776,15 +810,14 @@ class FifoWriteResponse(BaseModel):
 
 @router.post("/fifo-write", response_model=FifoWriteResponse)
 def write_fifo(request: FifoWriteRequest) -> FifoWriteResponse:
-    """Takes a program, a process name, the name of a FIFO and a text; writes
-    the text, as one line, into the FIFO. Returns whether it did and, if not,
-    the error: no such FIFO, or no reader within _FIFO_WRITE_TIMEOUT_SECS."""
-    path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
-    if not path.exists():
-        return FifoWriteResponse(
-            ok=False,
-            error=f"Fifo not found: {path} (has the owning process started yet?)",
-        )
+    """Takes a program, a FIFO by its process, option and task, and a text;
+    writes the text, as one line, into the FIFO. Returns whether it did and, if
+    not, the error: a FIFO that cannot be used (see _find_existing_fifo), or no
+    reader within _FIFO_WRITE_TIMEOUT_SECS."""
+    try:
+        path = _find_existing_fifo(request)
+    except FifoUnavailable as exc:
+        return FifoWriteResponse(ok=False, error=str(exc))
 
     # A timeout means that no process is reading the FIFO
     try:
@@ -813,15 +846,14 @@ class FifoReadResponse(BaseModel):
 
 
 @router.post("/fifo-read", response_model=FifoReadResponse)
-def read_fifo(request: FifoIORequest) -> FifoReadResponse:
-    """Takes a program, a process name and the name of a FIFO; reads one line
-    from the FIFO. Returns the line, that none came within
+def read_fifo(request: FifoRequest) -> FifoReadResponse:
+    """Takes a program and a FIFO by its process, option and task; reads one
+    line from the FIFO. Returns the line, that none came within
     _FIFO_READ_TIMEOUT_SECS, or the error."""
-    path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
-    if not path.exists():
-        return FifoReadResponse(
-            error=f"Fifo not found: {path} (has the owning process started yet?)"
-        )
+    try:
+        path = _find_existing_fifo(request)
+    except FifoUnavailable as exc:
+        return FifoReadResponse(error=str(exc))
 
     try:
         result = subprocess.run(
@@ -839,7 +871,7 @@ def read_fifo(request: FifoIORequest) -> FifoReadResponse:
     return FifoReadResponse(line=result.stdout)
 
 
-class ResidentFifoWriteRequest(FifoIORequest):
+class ResidentFifoWriteRequest(FifoRequest):
     text: str
     # "json": `text` is any JSON value, the payload; "text": `text` is sent
     # as a JSON string.
@@ -863,12 +895,15 @@ class ResidentFifoReadResponse(BaseModel):
 
 @router.post("/resident-fifo-write", response_model=FifoWriteResponse)
 def write_resident_fifo(request: ResidentFifoWriteRequest) -> FifoWriteResponse:
-    """Takes a resident program, a process name, the name of a FIFO, a payload
-    and how it is written ("json" or "text"); writes the payload into the FIFO
-    as a DATA envelope on one line, whole or not at all. Returns whether it did
-    and, if not, the error. Done once the line is in the pipe, not once the node
-    has logged it."""
-    path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
+    """Takes a resident program, a FIFO by its process, option and task, a
+    payload and how it is written ("json" or "text"); writes the payload into
+    the FIFO as a DATA envelope on one line, whole or not at all. Returns
+    whether it did and, if not, the error. Done once the line is in the pipe,
+    not once the node has logged it."""
+    try:
+        path = _find_existing_fifo(request)
+    except FifoUnavailable as exc:
+        return FifoWriteResponse(ok=False, error=str(exc))
     try:
         resident_fifos.write_line(path, resident_fifos.data_line(resident_fifos.payload_of(request.text, request.mode)))
     except resident_fifos.FifoError as exc:
@@ -877,12 +912,15 @@ def write_resident_fifo(request: ResidentFifoWriteRequest) -> FifoWriteResponse:
 
 
 @router.post("/resident-fifo-read", response_model=ResidentFifoReadResponse)
-def read_resident_fifo(request: FifoIORequest) -> ResidentFifoReadResponse:
-    """Takes a resident program, a process name and the name of a FIFO; takes
-    the next envelope from the FIFO, skipping blank lines and HELLO. Returns the
-    envelope, the line as it was when it is not one, that none came in time, or
-    the error."""
-    path = _resolve_fifo_path(request.program, request.processName, request.fifoName)
+def read_resident_fifo(request: FifoRequest) -> ResidentFifoReadResponse:
+    """Takes a resident program and a FIFO by its process, option and task;
+    takes the next envelope from the FIFO, skipping blank lines and HELLO.
+    Returns the envelope, the line as it was when it is not one, that none came
+    in time, or the error."""
+    try:
+        path = _find_existing_fifo(request)
+    except FifoUnavailable as exc:
+        return ResidentFifoReadResponse(error=str(exc))
     try:
         found = resident_fifos.read_envelope(path)
     except resident_fifos.FifoError as exc:

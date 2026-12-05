@@ -2812,32 +2812,48 @@ process apart, each with its value:
   were left out. The answers of a validation and of `debasher_status` are not
   cut.
 - **The names of the engine's files.** The `.opts` files and the task indices
-  are read directly, not through a tool, and so are the FIFOs of "Talk to
-  FIFOs". They follow the names that the engine gives to its files in the
-  output directory, and would have to change with them. The backend also reads
-  each line of an `.opts` file as Bash reads the words that `printf '%q'`
-  writes, a word quoted as `$'...'` included (a value with a control character
-  or, in the C locale, a letter that is not ASCII), and would have to change
-  with the way the engine quotes that file.
+  are read directly, not through a tool, and the FIFOs of "Watch FIFO" and "Talk
+  to FIFOs" are found through the `.opts` files. The backend follows the names
+  that the engine gives to these files in the output directory
+  (`<process>.opts`, `<process>_<index>.opts`), and would have to change with
+  them. The backend also reads each line of an `.opts` file as Bash reads the
+  words that `printf '%q'` writes, a word quoted as `$'...'` included (a value
+  with a control character or, in the C locale, a letter that is not ASCII), and
+  would have to change with the way the engine quotes that file.
 
 ## FIFOs
 
 **Watch FIFO** shows what a process writes into a FIFO defined with
 `--mirror`. It reads the mirror log with `debasher_get_fifo_mirror` every two
-seconds, and so never takes anything from the FIFO's real reader.
+seconds, and so never takes anything from the FIFO's real reader. For a process
+that runs as several tasks, it asks which task, as the other actions of the
+context menu do.
 
 **Talk to FIFOs** lets a person act as the other end of the unconnected FIFOs of
 a running program. The user picks an input to write into and an output to read
 from, and the two are paired: for each line written, one line is read, and the
-next one is written only then.
+next one is written only then. A FIFO of a process that runs as several tasks
+is offered once for each task that has started when the dialog opens, since
+each task gives the FIFO a name of its own; the dialog is opened again to see
+the tasks that started later.
 
 - **What is offered.** The dialog is offered only while there is a run in
   progress, and only for unconnected FIFOs that are not part of a fanout
   family, since reading a FIFO that another process also reads would steal its
   data. It is the frontend that keeps these rules: the backend opens the FIFO
-  it is asked for.
-- **Finding the FIFO.** The backend follows the convention of the engine,
-  `__fifos__/<process>/<fifo name>`.
+  it is asked for, and refuses a path that is not a FIFO.
+- **Finding the FIFO.** "Watch FIFO" and "Talk to FIFOs" name a FIFO by its
+  process, the label of its option and the task; the dialog that talks to a
+  resident program, and the MCP tools that do, name it by its process and the
+  label only. The backend takes the path of the FIFO from the `.opts` file of
+  that task, which holds the value that the task gave the option: the value in
+  the program model may be an expression that only the task expands, such as
+  the name of a FIFO of an array, which differs by task. "Watch FIFO" passes
+  the name of the FIFO under the directory of its process to
+  `debasher_get_fifo_mirror`, with no task index, since that name already tells
+  the tasks apart. The backend answers with an error that names the cause when
+  no task is named for a process that runs as several, and when no `.opts` file
+  of the task holds the option.
 - **Bounded waits.** Opening a FIFO blocks until the other end is open, so the
   backend bounds each attempt to eight seconds. A write that times out means
   that no process is reading. A read that times out only means that nothing has
@@ -4203,6 +4219,11 @@ sorts of FIFO:
 
 - An external input, into which the user writes.
 - A business output with no connection, from which the user reads.
+
+The dialog names a FIFO by its process and its label, with no task, so it
+offers nothing of a node of an array or a generator, whose FIFOs differ by task
+(see "FIFOs"). The MCP tools that talk to a resident program list and reach the
+same FIFOs.
 
 The control ports, the manual trigger port of the `Supervisor` and the rest of
 the Supervisor wiring are not offered. Their commands have actions of their

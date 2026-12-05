@@ -12,6 +12,7 @@ import { createEmptyProgram } from "../storage/programStorage";
 const fifoRequests = vi.hoisted(() => ({
   writeFifo: vi.fn(),
   readFifo: vi.fn(),
+  getProcessTasks: vi.fn(),
 }));
 
 vi.mock("../api/executionApi", () => fifoRequests);
@@ -33,7 +34,7 @@ function renderDialog(process: ProgramProcess, edges: ProgramEdge[] = []) {
 
 describe("TalkToFifosDialog", () => {
 
-  it("offers the unconnected FIFOs of each direction, and starts with one of each", () => {
+  it("offers the unconnected FIFOs of each direction, and starts with one of each", async () => {
     const process = {
       ...createProcess("p", "echo", {}, () => "o"),
       options: [
@@ -47,6 +48,7 @@ describe("TalkToFifosDialog", () => {
       </ProgramProvider>
     );
 
+    await screen.findByRole("option", { name: "echo: -inf" });
     const [input, output] = screen.getAllByRole("combobox") as HTMLSelectElement[];
     expect([...input.options].map(option => option.text)).toEqual(["(select input fifo)", "echo: -inf"]);
     expect([...output.options].map(option => option.text)).toEqual(["(select output fifo)", "echo: -outf"]);
@@ -61,7 +63,38 @@ describe("TalkToFifosDialog", () => {
     expect(screen.getByText(/Output:/)).toHaveTextContent("Output: echo -outf");
   });
 
-  it("leaves out a connected FIFO and a fanout family", () => {
+  it("offers a FIFO of an array once for each of its tasks, and talks to the task chosen", async () => {
+    const worker = {
+      ...createProcess("w", "worker", {}, () => "o"),
+      optionsHandler: { mode: "array" as const },
+      options: [
+        createOption("in", "-inf", { channel: "fifo", value: "in_${task_idx}" }),
+        createOption("out", "-outf", { direction: "output", channel: "fifo", value: "out_${task_idx}" }),
+      ],
+    };
+    fifoRequests.getProcessTasks.mockResolvedValue([0, 1]);
+    fifoRequests.writeFifo.mockResolvedValue({ ok: true });
+    fifoRequests.readFifo.mockResolvedValue({ line: "done" });
+    renderDialog(worker);
+
+    await screen.findByRole("option", { name: "worker (task 1): -inf" });
+    const [input, output] = screen.getAllByRole("combobox") as HTMLSelectElement[];
+    expect([...input.options].map(option => option.text)).toEqual([
+      "(select input fifo)", "worker (task 0): -inf", "worker (task 1): -inf",
+    ]);
+    fireEvent.change(input, { target: { value: "in:1" } });
+    fireEvent.change(output, { target: { value: "out:1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.change(screen.getByPlaceholderText(/Enter to send/), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(fifoRequests.readFifo).toHaveBeenCalled());
+    expect(fifoRequests.getProcessTasks).toHaveBeenCalledWith(expect.anything(), "worker");
+    expect(fifoRequests.writeFifo.mock.calls[0][1]).toEqual({ processName: "worker", optionLabel: "-inf", taskIndex: 1 });
+    expect(fifoRequests.readFifo.mock.calls[0][1]).toEqual({ processName: "worker", optionLabel: "-outf", taskIndex: 1 });
+  });
+
+  it("leaves out a connected FIFO and a fanout family", async () => {
     const process = {
       ...createProcess("p", "echo", {}, () => "o"),
       options: [
@@ -77,6 +110,7 @@ describe("TalkToFifosDialog", () => {
     };
     renderDialog(process, [edge]);
 
+    await screen.findByRole("option", { name: "echo: -inf" });
     const [input, output] = screen.getAllByRole("combobox") as HTMLSelectElement[];
     expect([...input.options].map(option => option.text)).toEqual(["(select input fifo)", "echo: -inf"]);
     expect([...output.options].map(option => option.text)).toEqual(["(select output fifo)", "echo: -outf"]);
@@ -91,20 +125,21 @@ describe("TalkToFifosDialog", () => {
       ],
     };
     const calls: string[] = [];
-    fifoRequests.writeFifo.mockImplementation(async (_program, _process, fifo, text) => {
-      calls.push(`write ${fifo} ${text}`);
+    fifoRequests.writeFifo.mockImplementation(async (_program, fifo, text) => {
+      calls.push(`write ${fifo.processName} ${fifo.optionLabel} ${text}`);
       return { ok: true };
     });
     fifoRequests.readFifo
-      .mockImplementationOnce(async (_program, _process, fifo) => {
-        calls.push(`read ${fifo}`);
+      .mockImplementationOnce(async (_program, fifo) => {
+        calls.push(`read ${fifo.processName} ${fifo.optionLabel}`);
         return { timedOut: true };
       })
-      .mockImplementationOnce(async (_program, _process, fifo) => {
-        calls.push(`read ${fifo}`);
+      .mockImplementationOnce(async (_program, fifo) => {
+        calls.push(`read ${fifo.processName} ${fifo.optionLabel}`);
         return { line: "got hello" };
       });
     renderDialog(process);
+    await screen.findByRole("option", { name: "echo: -inf" });
     const [input, output] = screen.getAllByRole("combobox") as HTMLSelectElement[];
     fireEvent.change(input, { target: { value: "in" } });
     fireEvent.change(output, { target: { value: "out" } });
@@ -114,7 +149,7 @@ describe("TalkToFifosDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     await waitFor(() => expect(screen.getAllByRole("textbox")[0]).toHaveValue("> hello\ngot hello"));
-    expect(calls).toEqual(["write in_fifo hello", "read out_fifo", "read out_fifo"]);
+    expect(calls).toEqual(["write echo -inf hello", "read echo -outf", "read echo -outf"]);
     expect(screen.queryByText(/timed out/i)).toBeNull();
   });
 

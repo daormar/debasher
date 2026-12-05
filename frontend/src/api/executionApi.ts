@@ -258,93 +258,91 @@ export async function getProcessOpts(
   );
 }
 
-// Takes a program, a process name, the name of one of its mirrored FIFOs (the
-// `value` of the option, not its label) and a task index; returns the mirror
-// log.
-export async function getFifoMirror(
-  program: Program,
-  processName: string,
-  fifoName: string,
-  taskIndex?: number
-): Promise<string> {
+// A FIFO of a run, by the process, the label of its option and, for a process
+// that ran as several tasks, the task: the backend takes its path from what the
+// task gave the option, since the value of the option may be an expression that
+// only the task expands.
+export interface FifoRef {
+  processName: string;
+  optionLabel: string;
+  taskIndex?: number;
+}
+
+// Takes a FIFO; returns how it is named in a message.
+function describeFifo(fifo: FifoRef): string {
+  const task = fifo.taskIndex === undefined ? "" : ` (task ${fifo.taskIndex})`;
+  return `${fifo.processName}${task} ${fifo.optionLabel}`;
+}
+
+// Takes a program and one of its mirrored FIFOs; returns the mirror log.
+export async function getFifoMirror(program: Program, fifo: FifoRef): Promise<string> {
   return postForOutput(
     "/api/execution/fifo-mirror",
-    { program, processName, taskIndex, fifoName },
-    `Failed to get mirrored fifo output for ${processName}.`
+    { program, ...fifo },
+    `Failed to get mirrored fifo output for ${describeFifo(fifo)}.`
   );
 }
 
-// Takes a program, a process name, the name of an unconnected input FIFO (the
-// `value` of the option) and a text; writes the text into the FIFO as one line
-// and returns whether it did. A failure comes back as `error`, to be shown
-// inline, and not as an exception.
+// Takes a program, an unconnected input FIFO and a text; writes the text into
+// the FIFO as one line and returns whether it did. A failure comes back as
+// `error`, to be shown inline, and not as an exception.
 export async function writeFifo(
   program: Program,
-  processName: string,
-  fifoName: string,
+  fifo: FifoRef,
   text: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const response = await postJson("/api/execution/fifo-write", { program, processName, fifoName, text });
+  const response = await postJson("/api/execution/fifo-write", { program, ...fifo, text });
 
   if (!response.ok) {
-    return { ok: false, error: await readErrorDetail(response, `Failed to write to ${fifoName}.`) };
+    return { ok: false, error: await readErrorDetail(response, `Failed to write to ${describeFifo(fifo)}.`) };
   }
 
   return response.json();
 }
 
-// Takes a program, a process name, the name of an unconnected output FIFO (the
-// `value` of the option) and a signal to abort the request; returns the next
-// line, `timedOut` when none came within the bound of the backend, which is no
-// error, or the error.
+// Takes a program, an unconnected output FIFO and a signal to abort the
+// request; returns the next line, `timedOut` when none came within the bound
+// of the backend, which is no error, or the error.
 export async function readFifo(
   program: Program,
-  processName: string,
-  fifoName: string,
+  fifo: FifoRef,
   signal?: AbortSignal
 ): Promise<{ line?: string; timedOut?: boolean; error?: string }> {
-  const response = await postJson("/api/execution/fifo-read", { program, processName, fifoName }, signal);
+  const response = await postJson("/api/execution/fifo-read", { program, ...fifo }, signal);
 
   if (!response.ok) {
-    return { error: await readErrorDetail(response, `Failed to read from ${fifoName}.`) };
+    return { error: await readErrorDetail(response, `Failed to read from ${describeFifo(fifo)}.`) };
   }
 
   return response.json();
 }
 
-// Takes a resident program, a process name, the name of an external input, a
-// payload and how it is written (any JSON value, or a text sent as a string);
-// writes it as a DATA envelope on one line, whole or not at all, and returns
-// whether it did, or the error.
+// Takes a resident program, an external input, a payload and how it is written
+// (any JSON value, or a text sent as a string); writes it as a DATA envelope on
+// one line, whole or not at all, and returns whether it did, or the error.
 export async function writeResidentFifo(
   program: Program,
-  processName: string,
-  fifoName: string,
+  fifo: FifoRef,
   text: string,
   mode: TalkMode
 ): Promise<{ ok: boolean; error?: string }> {
-  const response = await postJson("/api/execution/resident-fifo-write", { program, processName, fifoName, text, mode });
+  const response = await postJson("/api/execution/resident-fifo-write", { program, ...fifo, text, mode });
 
   if (!response.ok) {
-    return { ok: false, error: await readErrorDetail(response, `Failed to write to ${fifoName}.`) };
+    return { ok: false, error: await readErrorDetail(response, `Failed to write to ${describeFifo(fifo)}.`) };
   }
 
   return response.json();
 }
 
-// Takes a resident program, a process name and the name of a business output
-// with no reader; takes the next envelope from the FIFO, skipping blank lines
-// and HELLO, and returns it, `timedOut` when none came within the bound of the
-// backend, or the error.
-export async function readResidentFifo(
-  program: Program,
-  processName: string,
-  fifoName: string
-): Promise<ResidentFifoRead> {
-  const response = await postJson("/api/execution/resident-fifo-read", { program, processName, fifoName });
+// Takes a resident program and a business output with no reader; takes the
+// next envelope from the FIFO, skipping blank lines and HELLO, and returns it,
+// `timedOut` when none came within the bound of the backend, or the error.
+export async function readResidentFifo(program: Program, fifo: FifoRef): Promise<ResidentFifoRead> {
+  const response = await postJson("/api/execution/resident-fifo-read", { program, ...fifo });
 
   if (!response.ok) {
-    return { error: await readErrorDetail(response, `Failed to read from ${fifoName}.`) };
+    return { error: await readErrorDetail(response, `Failed to read from ${describeFifo(fifo)}.`) };
   }
 
   return response.json();

@@ -1051,7 +1051,7 @@ def _running_sum(tmp_path):
 def _read_next(program):
     """The next envelope of the output read outside the program, reading
     again while nothing arrives, as the frontend does."""
-    request = execution.FifoIORequest(program=program, processName="Accumulate", fifoName="sum")
+    request = execution.FifoRequest(program=program, processName="Accumulate", optionLabel="-outsum")
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         response = execution.read_resident_fifo(request)
@@ -1071,7 +1071,7 @@ def test_messages_are_written_into_an_external_input_and_read_from_an_output(tmp
         written = [
             execution.write_resident_fifo(
                 execution.ResidentFifoWriteRequest(
-                    program=program, processName="Accumulate", fifoName="numbers", text=text
+                    program=program, processName="Accumulate", optionLabel="-numbers", text=text
                 )
             )
             for text in ("1", "2", "3")
@@ -1099,7 +1099,7 @@ def test_text_that_is_not_json_is_never_written(tmp_path):
 
         response = execution.write_resident_fifo(
             execution.ResidentFifoWriteRequest(
-                program=program, processName="Accumulate", fifoName="numbers", text="one"
+                program=program, processName="Accumulate", optionLabel="-numbers", text="one"
             )
         )
         log = _inspect(program, "Accumulate", "log").result

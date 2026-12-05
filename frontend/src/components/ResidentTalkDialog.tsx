@@ -74,7 +74,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
     void (async () => {
       await readInFlight.current;
       while (!stopped) {
-        const reading = readResidentFifo(program, output.processName, output.option.value);
+        const reading = readResidentFifo(program, { processName: output.processName, optionLabel: output.option.label });
         readInFlight.current = reading;
         let read;
         try {
@@ -115,7 +115,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
     setError(null);
 
     try {
-      const result = await writeResidentFifo(program, input.processName, input.option.value, draft, mode);
+      const result = await writeResidentFifo(program, { processName: input.processName, optionLabel: input.option.label }, draft, mode);
       if (result.ok) {
         setTranscript(current => [...current, { kind: "written", port: portOf(input), payload }]);
         setDraft("");

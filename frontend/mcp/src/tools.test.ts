@@ -776,11 +776,11 @@ describe("talking to a resident program", () => {
     expect(resets).toBe(0);
   });
 
-  it("writes only into an external input, by the name of its FIFO", async () => {
+  it("writes only into an external input, named by its process and option", async () => {
     const writes: string[] = [];
     const backend = fakeBackend([resident()], {
-      writeResidentFifo: async (_program, processName, fifoName, message) => {
-        writes.push(`${processName} ${fifoName} ${message}`);
+      writeResidentFifo: async (_program, fifo, message) => {
+        writes.push(`${fifo.processName} ${fifo.optionLabel} ${message}`);
         return { ok: true };
       },
     });
@@ -789,7 +789,7 @@ describe("talking to a resident program", () => {
     await expect(call(backend, "write_fifo", { home_dir: HOME, process: "n", option: "-outd", message: "1" }))
       .rejects.toThrow("not an external input");
 
-    expect(writes).toEqual(['n in_fifo {"a": 1}']);
+    expect(writes).toEqual(['n -in {"a": 1}']);
   });
 
   it("shows what it reads from an output", async () => {

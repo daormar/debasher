@@ -615,8 +615,9 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   dimmed while the node does not run.
 - **Talking to a live program.** An external input (`fifoTag: "external"`) and a
   business output with no connection are written and read from outside with
-  `list_fifos`, `write_fifo` and `read_fifo`, in resident programs only. A
-  script that writes into an external input itself writes one line per message,
+  `list_fifos`, `write_fifo` and `read_fifo`, in resident programs only, and not
+  for a node of an array or a generator, whose FIFOs differ by task. A script
+  that writes into an external input itself writes one line per message,
   `{"type": "DATA", "payload": <value>}`, in one write, as strict JSON in UTF-8
   (no NaN or Infinity): a line that is not UTF-8 or not JSON ends the node with
   an error, unless a HELLO follows it (a Supervisor relaunches the node, without

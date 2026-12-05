@@ -435,7 +435,7 @@ export default function ProgramCanvas() {
   const [fifoWatch, setFifoWatch] = useState<{
     title: string;
     processName: string;
-    fifoName: string;
+    optionLabel: string;
     taskIndex?: number;
   } | null>(null);
 
@@ -555,7 +555,7 @@ export default function ProgramCanvas() {
       setFifoWatch({
         title: `${process.name}: ${mirroredOptions[0].label} (fifo)`,
         processName: process.name,
-        fifoName: mirroredOptions[0].value,
+        optionLabel: mirroredOptions[0].label,
         taskIndex,
       });
     } else {
@@ -573,7 +573,7 @@ export default function ProgramCanvas() {
     setFifoWatch({
       title: `${fifoPicker.process.name}: ${option.label} (fifo)`,
       processName: fifoPicker.process.name,
-      fifoName: option.value,
+      optionLabel: option.label,
       taskIndex: fifoPicker.taskIndex,
     });
 
@@ -1055,7 +1055,7 @@ export default function ProgramCanvas() {
           title={fifoWatch.title}
           program={program}
           processName={fifoWatch.processName}
-          fifoName={fifoWatch.fifoName}
+          optionLabel={fifoWatch.optionLabel}
           taskIndex={fifoWatch.taskIndex}
           onClose={() => setFifoWatch(null)}
         />

@@ -16,9 +16,9 @@ interface Props {
   title: string;
   program: Program;
   processName: string;
-  // The fifo's name as given to debasher::define_fifo_opt (the mirrored
-  // option's own `value`), not the option's label.
-  fifoName: string;
+  // The label of the mirrored option: the backend takes the name of the FIFO
+  // from what the task gave the option.
+  optionLabel: string;
   taskIndex?: number;
   onClose: () => void;
 }
@@ -27,7 +27,7 @@ export default function FifoWatchModal({
   title,
   program,
   processName,
-  fifoName,
+  optionLabel,
   taskIndex,
   onClose,
 }: Props) {
@@ -51,7 +51,7 @@ export default function FifoWatchModal({
         return;
       }
       try {
-        const result = await getFifoMirror(program, processName, fifoName, taskIndex);
+        const result = await getFifoMirror(program, { processName, optionLabel, taskIndex });
         if (!cancelled) {
           setOutput(result);
           setError(null);
@@ -71,7 +71,7 @@ export default function FifoWatchModal({
       window.clearInterval(timer);
     };
 
-  }, [program, processName, fifoName, taskIndex]);
+  }, [program, processName, optionLabel, taskIndex]);
 
   // Keeps the view pinned to the newest lines as they arrive, matching
   // what a `tail -f` reader of this fifo would expect to see.

@@ -527,7 +527,9 @@ The "Run" menu of the toolbar runs the program and acts on its run:
 * **Talk to FIFOs**, while the program runs, lets you act as the other
   end of its FIFOs that no process reads or writes: what you type is
   written into an input FIFO, and each line written is paired with the
-  line read back from an output FIFO.
+  line read back from an output FIFO. A FIFO of a process that runs as
+  several tasks is listed once for each of its tasks that had started
+  when the dialog was opened.
 
 Every five seconds the web interface reads ``debasher_status`` on the
 output directory and colors each process by its status: green when it

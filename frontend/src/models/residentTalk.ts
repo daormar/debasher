@@ -12,14 +12,19 @@ export interface TalkCandidate {
   option: ProgramOption;
 }
 
-// The FIFOs it offers: the external inputs, into which the user writes, and
-// the business outputs with no connection, from which the user reads. The
-// control ports and the rest of the Supervisor wiring are not in the
-// program model, and so are never offered.
+// Takes a resident program; returns the FIFOs that it offers: the external
+// inputs, into which the user writes, and the business outputs with no
+// connection, from which the user reads. The control ports and the rest of the
+// Supervisor wiring are not in the program model, and so are never offered.
 export function talkCandidates(program: Program): { inputs: TalkCandidate[]; outputs: TalkCandidate[] } {
   const inputs: TalkCandidate[] = [];
   const outputs: TalkCandidate[] = [];
   for (const process of program.processes) {
+    // Each task of a node of an array or a generator gives its FIFOs names of
+    // its own, and a FIFO is asked for here with no task
+    if ((process.optionsHandler?.mode ?? "standard") !== "standard") {
+      continue;
+    }
     for (const option of process.options) {
       const candidate = { id: option.id, processName: process.name, option };
       if (nodeOptionRole(option) === "externalInput") {

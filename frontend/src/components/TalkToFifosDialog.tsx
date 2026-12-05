@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { isFanoutOption, type ProgramOption } from "../models/option";
-import { readFifo, writeFifo } from "../api/executionApi";
+import type { ProgramProcess } from "../models/process";
+import { getProcessTasks, readFifo, writeFifo, type FifoRef } from "../api/executionApi";
 import { useProgram } from "../store/ProgramContext";
 import Dialog, { DialogButtons } from "./Dialog";
 
@@ -10,18 +11,20 @@ interface Props {
 }
 
 interface FifoCandidate {
+  // The id of the option, followed by ":<task index>" for a task of a process
+  // that runs as several.
   id: string;
   processName: string;
   option: ProgramOption;
+  taskIndex?: number;
 }
 
-// Only ordinary "standard"-mode fifo options with no connection either
-// way are safe to open directly: a fanout family or an already-
-// connected option would compete with a real producer/consumer for
-// data. No mirroring is needed here: unlike "Watch FIFO", these fifos
-// are required to have no edge at all.
+// Takes the processes of the program, its connections and a direction; returns
+// the FIFOs of that direction that the dialog may open, one per option. A
+// FIFO is left out when the program itself writes or reads it, since the
+// dialog would compete with that process for the data.
 function collectCandidates(
-  processes: { name: string; options: ProgramOption[] }[],
+  processes: ProgramProcess[],
   edges: { sourceOptionId: string; targetOptionId: string }[],
   direction: "input" | "output"
 ): FifoCandidate[] {
@@ -34,6 +37,7 @@ function collectCandidates(
       if (option.channel !== "fifo" || option.direction !== direction) {
         continue;
       }
+      // A fanout family is connected to the tasks at its other end
       if (isFanoutOption(option.label)) {
         continue;
       }
@@ -53,6 +57,33 @@ function collectCandidates(
 
   return candidates;
 
+}
+
+// Takes the candidates of one direction and the task indices of the processes
+// that run as several tasks, by name; returns the candidates with one entry for
+// each task of such a process, whose FIFOs have a name of their own per task.
+function expandCandidatesByTask(
+  candidates: FifoCandidate[],
+  taskIndices: Record<string, number[]>
+): FifoCandidate[] {
+  return candidates.flatMap(candidate => {
+    const indices = taskIndices[candidate.processName] ?? [];
+    if (indices.length === 0) {
+      return [candidate];
+    }
+    return indices.map(taskIndex => ({ ...candidate, id: `${candidate.option.id}:${taskIndex}`, taskIndex }));
+  });
+}
+
+// Takes a candidate; returns the FIFO that it names, as the backend takes it.
+function getFifoRef(candidate: FifoCandidate): FifoRef {
+  return { processName: candidate.processName, optionLabel: candidate.option.label, taskIndex: candidate.taskIndex };
+}
+
+// Takes a candidate; returns how the dialog names it.
+function describeCandidate(candidate: FifoCandidate): string {
+  const task = candidate.taskIndex === undefined ? "" : ` (task ${candidate.taskIndex})`;
+  return `${candidate.processName}${task}: ${candidate.option.label}`;
 }
 
 // A choice among the FIFOs of one direction, by the id of its option, "" for
@@ -81,7 +112,7 @@ function FifoSelect({ label, placeholder, candidates, value, onChange }: {
         </option>
         {candidates.map(candidate => (
           <option key={candidate.id} value={candidate.id}>
-            {candidate.processName}: {candidate.option.label}
+            {describeCandidate(candidate)}
           </option>
         ))}
       </select>
@@ -93,11 +124,59 @@ export default function TalkToFifosDialog({ onClose }: Props) {
 
   const { program } = useProgram();
 
+  const optionCandidates = {
+    input: collectCandidates(program.processes, program.edges, "input"),
+    output: collectCandidates(program.processes, program.edges, "output"),
+  };
+
+  // The task indices of each process with a candidate that runs as several
+  // tasks, asked once when the dialog opens; null until they come
+  const [taskIndices, setTaskIndices] =
+    useState<Record<string, number[]> | null>(null);
+
+  const [tasksError, setTasksError] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+
+    // Set when the dialog closes: what comes later changes nothing
+    let cancelled = false;
+
+    // A process of one task has FIFOs of one name; one that runs as several
+    // gives each task names of its own
+    const names = new Set(
+      [...optionCandidates.input, ...optionCandidates.output].map(candidate => candidate.processName)
+    );
+    const severalTasks = program.processes.filter(
+      process => names.has(process.name) && process.optionsHandler.mode !== "standard"
+    );
+
+    Promise.all(severalTasks.map(async process => [process.name, await getProcessTasks(program, process.name)] as const))
+      .then(entries => {
+        if (!cancelled) {
+          setTaskIndices(Object.fromEntries(entries));
+        }
+      })
+      .catch(err => {
+        if (!cancelled) {
+          setTasksError(err instanceof Error ? err.message : "Failed to list the tasks of the processes.");
+          setTaskIndices({});
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+
+    // Asked once, for the program as the dialog opened on it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const inputCandidates =
-    collectCandidates(program.processes, program.edges, "input");
+    taskIndices === null ? [] : expandCandidatesByTask(optionCandidates.input, taskIndices);
 
   const outputCandidates =
-    collectCandidates(program.processes, program.edges, "output");
+    taskIndices === null ? [] : expandCandidatesByTask(optionCandidates.output, taskIndices);
 
   const [inputOptionId, setInputOptionId] =
     useState("");
@@ -161,7 +240,7 @@ export default function TalkToFifosDialog({ onClose }: Props) {
     setTranscript(current => [...current, `> ${text}`]);
 
     const writeResult = await writeFifo(
-      program, inputCandidate!.processName, inputCandidate!.option.value, text
+      program, getFifoRef(inputCandidate!), text
     );
 
     if (!writeResult.ok) {
@@ -179,7 +258,7 @@ export default function TalkToFifosDialog({ onClose }: Props) {
       // calling until a real line or a real error comes back.
       for (;;) {
         const result = await readFifo(
-          program, outputCandidate!.processName, outputCandidate!.option.value, controller.signal
+          program, getFifoRef(outputCandidate!), controller.signal
         );
 
         if (result.error) {
@@ -272,7 +351,19 @@ export default function TalkToFifosDialog({ onClose }: Props) {
             onChange={setOutputOptionId}
           />
 
-          {(inputCandidates.length === 0 || outputCandidates.length === 0) && (
+          {taskIndices === null && (
+            <p style={{ fontSize: 13, color: "#888" }}>
+              Listing the tasks of the processes...
+            </p>
+          )}
+
+          {tasksError && (
+            <p style={{ margin: 0, color: "#c0392b", fontSize: 13 }}>
+              {tasksError}
+            </p>
+          )}
+
+          {taskIndices !== null && (inputCandidates.length === 0 || outputCandidates.length === 0) && (
             <p style={{ fontSize: 13, color: "#888" }}>
               No unconnected input/output fifo options were found: a fifo only
               qualifies if no edge connects it to another process either way.
