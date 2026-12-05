@@ -2147,7 +2147,11 @@ the topology file, since they say how the program is run, and the SDK and
 import set them. An execution option or an environment variable that does not
 suit another machine, such as the Slurm scheduler where there is no Slurm, or a
 `DEBASHER_MOD_DIR` that does not exist there, does not stop the program from
-loading: the user changes that value before running the program.
+loading: the user changes that value before running the program. The dialog of
+the execution options offers Slurm only where the backend finds `sbatch`, as
+the engine chooses when no scheduler is given. A scheduler of the program that
+the dialog does not offer stays shown, marked as not found on this machine, and
+the engine refuses a run with it.
 
 ## Saving a program
 

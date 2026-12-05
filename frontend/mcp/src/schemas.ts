@@ -152,7 +152,7 @@ export const seqProcessChanges = z.object({
 }).strict();
 
 export const executionOptions = z.object({
-  scheduler: z.string().optional().describe('"BUILTIN" or "SLURM".'),
+  scheduler: z.string().optional().describe('"BUILTIN" or "SLURM"; SLURM only where sbatch is found on the machine of the backend, or the engine refuses the run.'),
   builtinSchedCpus: z.string().optional(),
   builtinSchedMem: z.string().optional(),
   dfltNodes: z.string().optional(),

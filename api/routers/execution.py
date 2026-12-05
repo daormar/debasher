@@ -292,10 +292,12 @@ class ListSchedulersResponse(BaseModel):
 
 @router.get("/schedulers", response_model=ListSchedulersResponse)
 def list_schedulers() -> ListSchedulersResponse:
-    """Returns the schedulers that a program can be run with: always the two
-    that DeBasher supports."""
-    # TODO: look at which schedulers the host has (sbatch, ...)
-    return ListSchedulersResponse(schedulers=["SLURM", "BUILTIN"])
+    """Takes nothing; returns the schedulers that a program can be run with on
+    this machine: Slurm when sbatch is found, and the built-in scheduler
+    always."""
+    # As debasher::_determine_scheduler chooses when no scheduler is given
+    schedulers = ["SLURM"] if shutil.which("sbatch") else []
+    return ListSchedulersResponse(schedulers=[*schedulers, "BUILTIN"])
 
 
 class RunProgramResponse(BaseModel):

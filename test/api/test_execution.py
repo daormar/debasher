@@ -286,6 +286,18 @@ def test_a_flag_of_a_general_program_is_given_alone(tmp_path):
     assert _flags(command)[-3:] == ["-v", "-n", "3"]
 
 
+# --- the schedulers offered ----------------------------------------------------
+
+
+def test_slurm_is_offered_only_where_sbatch_is_found(monkeypatch):
+    # As the engine chooses when no scheduler is given
+    monkeypatch.setattr(execution.shutil, "which", lambda name: None)
+    assert execution.list_schedulers().schedulers == ["BUILTIN"]
+
+    monkeypatch.setattr(execution.shutil, "which", lambda name: "/usr/bin/sbatch" if name == "sbatch" else None)
+    assert execution.list_schedulers().schedulers == ["SLURM", "BUILTIN"]
+
+
 # --- the session and the output of a tool -------------------------------------
 
 _REPORT_SESSION_AND_OUTPUT = (

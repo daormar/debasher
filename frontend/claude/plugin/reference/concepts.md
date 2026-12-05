@@ -140,17 +140,17 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   name of a process or sequential process of the program, nor that name
   without a final `_document`, `_program`, `_shared_dirs` or
   `_program_type`.
-- **Execution options.** `scheduler` is `BUILTIN` (the default, on this
-  machine) or `SLURM`; `builtinSchedCpus` and `builtinSchedMem` bound the
-  built-in scheduler; `dfltThrottle` bounds the tasks of an array running at
-  once (not below the number of tasks of a process with a FIFO between two of
-  its own tasks, see "FIFOs between processes of several tasks");
-  `condaSupport` and `dockerSupport` enable the environments that processes
-  declare, for this program's run only: the batch runs of a launcher node take
-  theirs from its `batch_conda_support` and `batch_docker_support` (see
-  "Specifications of a node" below); `rerunOutdatedProcs` runs again the
-  processes that finished before
-  the last change of the generated script (see "Running and following").
+- **Execution options.** `scheduler` is `BUILTIN` (the default, on this machine)
+  or `SLURM`, which needs `sbatch` on the machine of the run; `builtinSchedCpus`
+  and `builtinSchedMem` bound the built-in scheduler; `dfltThrottle` bounds the
+  tasks of an array running at once (not below the number of tasks of a process
+  with a FIFO between two of its own tasks, see "FIFOs between processes of
+  several tasks"); `condaSupport` and `dockerSupport` enable the environments
+  that processes declare, for this program's run only: the batch runs of a
+  launcher node take theirs from its `batch_conda_support` and
+  `batch_docker_support` (see "Specifications of a node" below);
+  `rerunOutdatedProcs` runs again the processes that finished before the last
+  change of the generated script (see "Running and following").
 - **Program options.** The values of the command-line options for the next
   run, by label; setting them replaces them all. An empty value leaves the
   option out, as not given. A value cannot start with `-` or `--` followed by

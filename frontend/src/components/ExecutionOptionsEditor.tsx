@@ -213,6 +213,17 @@ export default function ExecutionOptionsEditor({ onClose }: Props) {
               </option>
             ))}
 
+            {/* The scheduler that the program has stays shown, as on a
+                program saved on a cluster and opened elsewhere: launching it
+                here fails with the error of the engine */}
+            {!isLoading && !schedulers.includes(program.executionOptions.scheduler) && (
+              <option value={program.executionOptions.scheduler}>
+                {program.executionOptions.scheduler}
+                {/* Without an answer nothing is known of this machine */}
+                {!error && " (not found on this machine)"}
+              </option>
+            )}
+
           </select>
 
           <DialogError message={error} />

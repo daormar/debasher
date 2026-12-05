@@ -1,13 +1,18 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ExecutionOptionsEditor from "./ExecutionOptionsEditor";
 import { ProgramProvider, useProgram } from "../store/ProgramContext";
 import { createEmptyProgram } from "../storage/programStorage";
 
-vi.mock("../api/executionApi", () => ({
-  listSchedulers: async () => ["BUILTIN", "SLURM"],
-}));
+// The schedulers that the backend finds on this machine, set by each test
+const requests = vi.hoisted(() => ({ listSchedulers: vi.fn() }));
+
+vi.mock("../api/executionApi", () => requests);
+
+beforeEach(() => {
+  requests.listSchedulers.mockResolvedValue(["BUILTIN", "SLURM"]);
+});
 
 afterEach(cleanup);
 
@@ -17,6 +22,31 @@ function SavedDurability() {
 }
 
 describe("ExecutionOptionsEditor", () => {
+
+  it("keeps the scheduler of the program when this machine does not have it", async () => {
+    requests.listSchedulers.mockResolvedValue(["BUILTIN"]);
+    const program = createEmptyProgram("p");
+    render(
+      <ProgramProvider initialProgram={{ ...program, executionOptions: { ...program.executionOptions, scheduler: "SLURM" } }}>
+        <ExecutionOptionsEditor onClose={() => {}} />
+      </ProgramProvider>
+    );
+
+    await screen.findByRole("option", { name: "SLURM (not found on this machine)" });
+    expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("SLURM");
+  });
+
+  it("does not say that the scheduler of the program is missing when the list could not be asked", async () => {
+    requests.listSchedulers.mockRejectedValue(new Error("Failed to list schedulers."));
+    render(
+      <ProgramProvider initialProgram={createEmptyProgram("p")}>
+        <ExecutionOptionsEditor onClose={() => {}} />
+      </ProgramProvider>
+    );
+
+    await screen.findByText("Failed to list schedulers.");
+    expect(screen.getByRole("option", { name: "BUILTIN" })).toBeInTheDocument();
+  });
 
   it("keeps the fields of every scheduler in place, showing only those of the one chosen", async () => {
     render(

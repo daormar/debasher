@@ -492,9 +492,10 @@ Running a General Program
 
 The "Run" menu of the toolbar runs the program and acts on its run:
 
-* **Set output directory**, **Set execution options** (the scheduler
-  and the other options of ``debasher_exec``) and **Set program
-  options** (the values of the command line options).
+* **Set output directory**, **Set execution options** (the scheduler,
+  Slurm only where ``sbatch`` is found, and the other options of
+  ``debasher_exec``) and **Set program options** (the values of the
+  command line options).
 * **Check program options** and **Validate program** run
   ``debasher_exec --check-proc-opts`` and ``debasher_exec --validate``
   (see the :ref:`exec` Section), and show what they print.
