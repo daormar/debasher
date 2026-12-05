@@ -9,14 +9,14 @@ export function getSavedContent(program: Program): string {
   const kept: Partial<Program> = { ...program };
   delete kept.digest;
   delete kept.homeDir;
-  return JSON.stringify(canonicalize(kept));
+  return JSON.stringify(sortKeysDroppingUndefined(kept));
 }
 
 // Takes a value of JSON; returns it with the keys of every object sorted
 // and the keys that hold undefined left out, arrays kept in their order.
-function canonicalize(value: unknown): unknown {
+function sortKeysDroppingUndefined(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map(canonicalize);
+    return value.map(sortKeysDroppingUndefined);
   }
   if (value !== null && typeof value === "object") {
     const record = value as Record<string, unknown>;
@@ -24,7 +24,7 @@ function canonicalize(value: unknown): unknown {
       Object.keys(record)
         .filter(key => record[key] !== undefined)
         .sort()
-        .map(key => [key, canonicalize(record[key])])
+        .map(key => [key, sortKeysDroppingUndefined(record[key])])
     );
   }
   return value;
