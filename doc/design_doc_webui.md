@@ -2981,6 +2981,17 @@ process statuses shows the run as it is.
 
 # Frontend state and the canvas
 
+The frontend keeps the program being edited in a store, and every change goes
+through an operation of the store; the canvas draws the program from the store
+and changes it through those operations too, the positions that the user drags
+included. This section says how the store holds and changes the program
+("Screens and the store"), how the program becomes what the canvas draws ("From
+the store to the canvas"), how an edge can be drawn as a stub at each end
+instead of a line ("Label edges"), how the canvas keeps its own list of canvas
+nodes in step with the store ("Keeping the canvas in step with the store"), and
+what the Help menu offers ("The Help menu"). What changes on the canvas of a
+resident program is in "The canvas of a resident program".
+
 ## Screens and the store
 
 The frontend has two screens: the home screen, which creates, loads or imports a
