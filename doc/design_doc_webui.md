@@ -3194,11 +3194,17 @@ far end, and a text that names the option at the other end as
 stubs of neighboring handles never overlap however long their texts are; a long
 text is cut, and the tooltip of the stub has it whole.
 
-Each edge says how it is drawn (`ProgramEdge.display`: `line`, the default for
-an edge saved without it, or `label`), so the edges of one output may mix both.
-It is part of the program model and is saved, but it only changes the drawing:
-script generation ignores it, and so does every check of the connections.
-Changing it does not dissolve a group, since it is no part of what
+Each edge says how it is drawn, in `ProgramEdge.display`: `line`, a line
+between its two handles, which is the default for an edge saved without it, or
+`label`, a label edge. The display belongs to the edge, not to its output: of
+the edges that leave one output, those that would cross others can be label
+edges while the rest stay lines. The topology file keeps the display per input,
+so the edges into one input are saved alike: when they mix both, they come back
+as label edges (see "The topology file").
+
+The display is part of the program model and is saved, but it only changes the
+drawing: script generation ignores it, and so does every check of the
+connections. Changing it does not dissolve a group, since it is no part of what
 `add_debasher_program` declares.
 
 **The stubs of an output and of an input.** An output with several label edges
