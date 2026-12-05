@@ -88,7 +88,8 @@ def refuse_while_running(program: Program, action: str, home_dir: str | None = N
             status_code=409,
             detail=(
                 f"Cannot {action} while a run or a validation is in progress for "
-                f"this output directory. Wait for it to finish, or stop it first."
+                f"this output directory. Wait for it to finish, or stop the run "
+                f"first (a validation cannot be stopped)."
             ),
         )
 
@@ -112,6 +113,6 @@ def refuse_while_running(program: Program, action: str, home_dir: str | None = N
                 f"Cannot {action} while a run or a validation is in progress in "
                 f"{saved}, the output directory that the saved program names: it "
                 f"reads the script that this would write. Wait for it to finish, "
-                f"or stop it first."
+                f"or stop the run first (a validation cannot be stopped)."
             ),
         )

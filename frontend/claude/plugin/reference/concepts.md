@@ -589,25 +589,25 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   program again.
 - **Running.** Always the built-in scheduler; `run_program` waits for the launch
   and resumes the saved program state (a non-durable program has none to resume:
-  every launch starts its nodes afresh); `stop_program` stops in order (a
-  non-durable program without a halt); `snapshot`, `inspect_node`,
-  `restart_node` and `reset_program_state` act on its state (`inspect_node`
-  shows no checkpoint or input log of a non-durable node). `reset_output_dir` is
-  refused on a resident program: start afresh with `reset_program_state`, which
-  sets the program state aside (or deletes it with `delete`). The batch runs of
-  a launcher node go on after `stop_program`, and `reset_program_state` refuses
-  while one runs, naming its run directory: follow them with `inspect_node`
-  (`what: runs`) until they end, or offer the user to stop each one with
-  `debasher_stop -d <run directory>`. `restart_node` kills a live node, as in a
-  crash, and has it relaunched from its last checkpoint (with its initial state
-  in a non-durable program); `relaunch_node` relaunches a node that is down in a
-  program without a Supervisor; it rewrites the scheduler output of each task,
-  where the cause of its crash is, so read that first (`get_process_output`,
-  `kind: scheduler`), as before `restart_node` without a Supervisor. Every node
-  runs at once: when the `cpus` or `mem` of all the nodes together exceed
-  `builtinSchedCpus` or `builtinSchedMem`, the launch is refused before any node
-  starts; raise those limits, leave them empty, or lower the specifications of
-  the nodes.
+  every launch starts its nodes afresh); `stop_program`, while the program is
+  `live`, stops it in order (a non-durable program without a halt), and refuses
+  otherwise; `snapshot`, `inspect_node`, `restart_node` and
+  `reset_program_state` act on its state (`inspect_node` shows no checkpoint or
+  input log of a non-durable node). `reset_output_dir` is refused on a resident
+  program: start afresh with `reset_program_state`, which sets the program state
+  aside (or deletes it with `delete`). The batch runs of a launcher node go on
+  after `stop_program`, and `reset_program_state` refuses while one runs, naming
+  its run directory: follow them with `inspect_node` (`what: runs`) until they
+  end, or offer the user to stop each one with `debasher_stop -d <run
+  directory>`. `restart_node` kills a live node, as in a crash, and has it
+  relaunched from its last checkpoint (with its initial state in a non-durable
+  program); `relaunch_node` relaunches a node that is down in a program without
+  a Supervisor; it rewrites the scheduler output of each task, where the cause
+  of its crash is, so read that first (`get_process_output`, `kind: scheduler`),
+  as before `restart_node` without a Supervisor. Every node runs at once: when
+  the `cpus` or `mem` of all the nodes together exceed `builtinSchedCpus` or
+  `builtinSchedMem`, the launch is refused before any node starts; raise those
+  limits, leave them empty, or lower the specifications of the nodes.
 - **Notices of a live program.** `get_status` lists the notices of the
   nodes, and `inspect_node` (`summary`) the one of a node. The canvas marks
   a node that has one, an "i" in a blue circle for `info` and an "!" in an
@@ -667,10 +667,12 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   may then still be those of the run before. Each `get_status` of a general
   program is one reading: under Slurm, read again before taking `unfinished` for
   the end of the run. `unfinished` also covers a program that has not run yet,
-  with no process listed. `stop_program` stops a run.
+  with no process listed. `stop_program` stops a run in progress, and refuses
+  when no run is in progress, as the web UI offers no stop in that case.
 - **While a run or a validation is in progress** in the output directory,
   saving, running, validating, running the tests and resetting the output
-  directory are refused: wait for it to end, or stop it.
+  directory are refused: wait for it to end, or stop a run with `stop_program`
+  (a validation cannot be stopped).
 - **Running a general program again on the same output directory** resumes
   it: it launches what did not finish (for an array, the tasks that did not
   finish) and leaves alone what finished, except a process with `force`, one

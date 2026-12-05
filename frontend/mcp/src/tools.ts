@@ -678,17 +678,26 @@ const runningTools = [
 
   tool(
     "stop_program",
-    "Stops the run of the program. A durable resident program stops in order, every node halting in the same round; a non-durable one stops without a halt, and its next launch starts every node afresh; kill ends it at once instead, which needs confirm.",
+    "Stops the run of the program: of a general program whose get_status says in-progress, or of a resident program that is live; refused otherwise, as the Run menu offers no stop then. A durable resident program stops in order, every node halting in the same round; a non-durable one stops without a halt, and its next launch starts every node afresh; kill ends it at once instead, which needs confirm.",
     { home_dir: schemas.homeDir, kill: z.boolean().optional(), confirm },
     DELETES,
     async (backend, { home_dir, kill, confirm: confirmed }) => {
       const program = await programWithOutputDir(backend, home_dir);
+      // As in the web UI, which offers to stop only a run in progress, or a
+      // resident program that is live
       if (program.programType !== "resident") {
+        if ((await backend.fetchProgramStatus(program)).state !== "in-progress") {
+          throw new Refusal("No run is in progress in the output directory, so there is nothing to stop. Under Slurm, check with get_status again before taking that for the end of the run; a validation cannot be stopped: wait for it to end.");
+        }
         const { output, exitCode } = await backend.stopProgram(program);
         const answer = exitCode === 0
           ? "Stopped."
           : `The stop of some process failed (debasher_stop ended with exit code ${exitCode}). Check the run with get_status, and call stop_program again or stop what still runs.`;
         return withOutput(answer, output, OUTPUT_LINES);
+      }
+      const { statuses, hasProgramState } = await backend.getProcessStatuses(program);
+      if (residentRunPhase(statuses, hasProgramState, null) !== "live") {
+        throw new Refusal("The program is not live, so there is nothing to stop. A batch run of a launcher node is not stopped by stop_program: follow it with inspect_node (what: runs), or have the user run `debasher_stop -d <run directory>`.");
       }
       if (kill) {
         if (!confirmed) {

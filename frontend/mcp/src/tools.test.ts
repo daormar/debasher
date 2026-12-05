@@ -216,11 +216,16 @@ describe("the code prompt", () => {
 
 describe("stopping a run", () => {
 
+  const IN_PROGRESS = { fetchProgramStatus: async () => ({ state: "in-progress" as const, output: "" }) };
+  const LIVE = {
+    getProcessStatuses: async () => ({ statuses: { n: "IN-PROGRESS" }, runInProgress: true, hasProgramState: true, notices: [], output: "" }),
+  };
+
   it("says that a general program stopped, or that the stop of some process failed", async () => {
-    const stopped = fakeBackend([program()], { stopProgram: async () => ({ output: "", exitCode: 0 }) });
+    const stopped = fakeBackend([program()], { ...IN_PROGRESS, stopProgram: async () => ({ output: "", exitCode: 0 }) });
     expect(await text(stopped, "stop_program", { home_dir: HOME })).toContain("Stopped.");
 
-    const failed = fakeBackend([program()], { stopProgram: async () => ({ output: "Error while stopping", exitCode: 1 }) });
+    const failed = fakeBackend([program()], { ...IN_PROGRESS, stopProgram: async () => ({ output: "Error while stopping", exitCode: 1 }) });
     const answer = await text(failed, "stop_program", { home_dir: HOME });
     expect(answer).toContain("The stop of some process failed (debasher_stop ended with exit code 1)");
     expect(answer).not.toContain("Stopped.");
@@ -228,12 +233,35 @@ describe("stopping a run", () => {
 
   it("says that a resident program was killed, or that the kill of some node failed", async () => {
     const resident = program({ programType: "resident", processes: [] });
-    const killed = fakeBackend([resident], { killProgram: async () => ({ output: "", exitCode: 0 }) });
+    const killed = fakeBackend([resident], { ...LIVE, killProgram: async () => ({ output: "", exitCode: 0 }) });
     expect(await text(killed, "stop_program", { home_dir: HOME, kill: true, confirm: true })).toContain("Killed.");
 
-    const failed = fakeBackend([resident], { killProgram: async () => ({ output: "", exitCode: 1 }) });
+    const failed = fakeBackend([resident], { ...LIVE, killProgram: async () => ({ output: "", exitCode: 1 }) });
     expect(await text(failed, "stop_program", { home_dir: HOME, kill: true, confirm: true }))
       .toContain("The kill of some node failed (debasher_stop ended with exit code 1)");
+  });
+
+  it("stops nothing when there is no run to stop, as the web UI offers none", async () => {
+    let stops = 0;
+    const stop = async () => { stops += 1; return { output: "", exitCode: 0 }; };
+    const general = fakeBackend([program()], {
+      fetchProgramStatus: async () => ({ state: "finished" as const, output: "" }),
+      stopProgram: stop,
+    });
+    await expect(call(general, "stop_program", { home_dir: HOME })).rejects.toThrow("No run is in progress in the output directory, so there is nothing to stop. Under Slurm, check with get_status again");
+
+    const resident = program({ programType: "resident", processes: [] });
+    const stoppedResident = fakeBackend([resident], {
+      getProcessStatuses: async () => ({ statuses: { n: "FINISHED" }, runInProgress: false, hasProgramState: true, notices: [], output: "" }),
+      stopProgram: stop,
+      killProgram: stop,
+    });
+    await expect(call(stoppedResident, "stop_program", { home_dir: HOME }))
+      .rejects.toThrow("The program is not live, so there is nothing to stop. A batch run of a launcher node");
+    await expect(call(stoppedResident, "stop_program", { home_dir: HOME, kill: true, confirm: true }))
+      .rejects.toThrow("not live");
+
+    expect(stops).toBe(0);
   });
 });
 
@@ -690,12 +718,14 @@ describe("talking to a resident program", () => {
   });
 
   it("says that a stopped non-durable program starts afresh, in its status and after a stop", async () => {
+    let node = "FINISHED";
     const backend = fakeBackend([resident({ durability: "non-durable" })], {
-      getProcessStatuses: async () => ({ statuses: { n: "FINISHED" }, runInProgress: false, hasProgramState: true, notices: [], output: "" }),
+      getProcessStatuses: async () => ({ statuses: { n: node }, runInProgress: node === "IN-PROGRESS", hasProgramState: true, notices: [], output: "" }),
       stopProgram: async () => ({ output: "", exitCode: 0 }),
     });
 
     expect(await text(backend, "get_status", { home_dir: HOME })).toContain("starts every node with its initial state");
+    node = "IN-PROGRESS";
     expect(await text(backend, "stop_program", { home_dir: HOME })).toContain("with no halt");
   });
 
