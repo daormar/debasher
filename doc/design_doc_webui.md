@@ -313,6 +313,10 @@ refer to it.
 - **edit**: one change of a program as plain data (`EditOp` in
   `models/programEdits.ts`), such as adding a process or connecting two
   options; an operation of the store applies one or more edits.
+- **normalization**: what the store does to a program after every edit and
+  when a program is loaded (`normalizeProgram`): it derives again from the
+  edges what depends on a connection, and repairs a program saved before a
+  field existed or edited by hand (see "Screens and the store").
 - **run phase**: the state of the run of a program as the tab shows it
   (`ProgramRunPhase`), derived from the readings of `debasher_status`, whoever
   launched the run, and from the requests of the tab not answered yet (see
