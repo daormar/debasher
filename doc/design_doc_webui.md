@@ -3062,13 +3062,13 @@ canvas. Each edit is checked against the program that the edits before it
 leave; an edit refused is left out, and the next ones are checked without it.
 It refuses:
 
-| What | How |
+| What is refused | Checked by |
 |---|---|
-| a name of a process or a sequential process, a label of an option, a second Supervisor, a list of sequential processes that their dialog would refuse (see "Sequential processes in the editor") | the functions that the dialogs use |
-| a connection | `isValidEdge` (`models/connections.ts`), which the canvas applies while an edge is drawn, plus a flag as the source and, in a resident program, an input on another option channel than `none` |
-| fields of an option that make no sense together; a data type, option channel or shared directory of a connected input other than those that its option channel or its connection fix | checks of its own, of what the dialogs do not offer |
-| a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program | checks of its own, of what script generation refuses |
-| an id that an edit refers to and does not exist, or that it adds and is taken | checks of its own |
+| a name of a process or a sequential process, a label of an option, a second Supervisor, a list of sequential processes that their dialog would refuse (see "Sequential processes in the editor") | the same functions as the dialogs |
+| a connection | `isValidEdge` (`models/connections.ts`), as the canvas while an edge is drawn, plus a flag as the source and, in a resident program, an input on another option channel than `none` |
+| fields of an option that make no sense together; a data type, option channel or shared directory of a connected input other than those that its option channel or its connection fix | functions of `validateEdits` alone, since the dialogs do not offer these combinations |
+| a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program | functions of `validateEdits` alone, ahead of script generation, which refuses them too |
+| an id that an edit refers to and does not exist, or that it adds and is taken | functions of `validateEdits` alone, since the dialogs make the ids themselves |
 
 Whether the engine accepts the name of a process is left to the backend, and
 what "Add program" brings is checked before its edit is built
