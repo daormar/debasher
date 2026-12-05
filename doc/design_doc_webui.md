@@ -2858,6 +2858,18 @@ the tasks that started later.
   backend bounds each attempt to eight seconds. A write that times out means
   that no process is reading. A read that times out only means that nothing has
   been written yet, and the frontend tries again.
+- **One open for each line.** Each line written opens the FIFO and closes it,
+  and so does each line read. The process at the other end has to open its
+  FIFO again for each line, as the process `echo_fifo` of
+  `data/programs/debasher_echo_fifo.sh` does with
+  `while IFS= read -r line < "${inf}"`. A process that reads its input in one
+  loop gets the end of the file once the first line has been written, and ends;
+  the next write then times out with an error that says so. A conversation that
+  needs the FIFOs open between two lines is one with a resident program (see
+  "Observing and talking to a live program").
+- **A dialog closed during a read.** Closing the dialog aborts the pending
+  request of the browser, but the read of the backend goes on until its bound:
+  a line that arrives meanwhile is taken from the FIFO and shown to nobody.
 
 ## Stopping
 

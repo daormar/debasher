@@ -828,8 +828,15 @@ def write_fifo(request: FifoWriteRequest) -> FifoWriteResponse:
             timeout=_FIFO_WRITE_TIMEOUT_SECS,
         )
     except subprocess.TimeoutExpired:
+        # Each line opens and closes the FIFO: a process that reads it in one
+        # loop gets the end of the file after the first line, and ends
         return FifoWriteResponse(
-            ok=False, error="Timed out waiting for a reader on the input fifo."
+            ok=False,
+            error=(
+                "Timed out waiting for a reader on the input FIFO. If an earlier line went through, "
+                "the process may have ended when its input was closed: Talk to FIFOs opens and closes "
+                "the FIFO for each line, so the process has to open it again for each one."
+            ),
         )
 
     if result.returncode != 0:

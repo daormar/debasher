@@ -529,7 +529,10 @@ The "Run" menu of the toolbar runs the program and acts on its run:
   written into an input FIFO, and each line written is paired with the
   line read back from an output FIFO. A FIFO of a process that runs as
   several tasks is listed once for each of its tasks that had started
-  when the dialog was opened.
+  when the dialog was opened. Each line opens and closes the FIFO, so the
+  process at the other end has to open its FIFO again for each line, as
+  ``while IFS= read -r line < "${fifo}"`` does: a process that reads its
+  input in one loop ends after the first line.
 
 Every five seconds the web interface reads ``debasher_status`` on the
 output directory and colors each process by its status: green when it

@@ -219,6 +219,9 @@ def test_a_write_with_no_reader_ends_within_its_bound(tmp_path, monkeypatch):
 
     assert response.ok is False
     assert "Timed out waiting for a reader" in response.error
+    # A process that read the line before in one loop ended when the write
+    # closed the FIFO: the error says so, and what the process has to do
+    assert "open it again for each" in response.error
 
 
 def test_a_read_with_nothing_written_ends_within_its_bound_and_is_no_error(tmp_path, monkeypatch):
