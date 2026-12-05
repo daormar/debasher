@@ -520,10 +520,10 @@ export function ProgramProvider({
   // Returns a new id for a process, an option or an edge
   const makeId = () => crypto.randomUUID();
 
-  // The one door through which the editor changes the program: takes edits
-  // as plain data and applies them with edits.applyEdit, the function that
-  // the MCP server uses too, in one change of the program; returns whether
-  // they were applied.
+  // Takes edits as plain data; applies them in one change of the program,
+  // after asking the user about the groups they touch and dissolving them,
+  // and returns whether they were applied (false when the user declines).
+  // Every operation of the store goes through it
   function edit(...ops: edits.EditOp[]): boolean {
 
     // An edit of a group, which debasher::add_debasher_program would declare
@@ -545,8 +545,8 @@ export function ProgramProvider({
       }
     }
 
-    // Applies the edits, after dissolving the groups that they touch, if
-    // any, in one change, so that both go in or neither does
+    // The dissolution and the edits in one change, so that both go in or
+    // neither does; applyEdit is the function that the MCP server uses too
     setProgram(current => ops.reduce(
       (edited, op) => edits.applyEdit(edited, op),
       edits.dissolveGroups(current, new Set(groups.keys()))
