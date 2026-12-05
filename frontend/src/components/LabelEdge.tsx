@@ -26,14 +26,11 @@ function shortenText(text: string): string {
 }
 
 /**
- * One stub of a label edge: a short line out of its handle, a ring, and
- * its text, which runs away from the node, on a white halo that keeps it
- * legible over a line or another stub that it crosses. Hovering it sets `hover`, and a
- * double click calls `onJump`. The double click is caught before it bubbles
- * up to the canvas, which would otherwise zoom in on it too. A stub that is
- * not `selectable` catches the click as well, before the canvas selects the
- * edge with it. `end` says which end of the edge it is, for the context
- * menu of the canvas (see ProgramCanvas).
+ * Takes where a handle is and what its stub says and does (`hover` to set
+ * under the pointer, `onJump` on a double click, whether a click selects
+ * the edge, and `end`, which end of the edge it is, for the context menu of
+ * the canvas); returns one stub of a label edge: a short line out of the
+ * handle, a ring, and its text, which runs away from the node.
  */
 function LabelStub({
   x,
@@ -70,6 +67,9 @@ function LabelStub({
   const onJumpRef = useRef(onJump);
   onJumpRef.current = onJump;
 
+  // The double click is caught before it bubbles up to the canvas, which
+  // would zoom in on it too; the click of a stub that is not selectable, before
+  // the canvas selects the edge with it
   useEffect(() => {
     const group = groupRef.current;
     if (!group) {
@@ -128,6 +128,7 @@ function LabelStub({
         strokeWidth={1.5}
         pointerEvents="all"
       />
+      {/* On a white halo that keeps it legible over a line or another stub */}
       <text
         x={textAt[0]}
         y={textAt[1]}
@@ -149,12 +150,12 @@ function LabelStub({
 }
 
 /**
- * A label edge: instead of a line between its two handles, a stub at each
- * that names the other end. The stub at the target names the source; the
- * stub at the source, drawn by one label edge of the output only (see
- * LabelEdgeData), names its target, or how many there are. A dashed stub is
- * an edge from a FIFO; a faint ghost of the line shows while the edge has
- * the attention of the user (see showsGhost).
+ * Takes the props that the canvas gives an edge, with the data of a label
+ * edge (see LabelEdgeData); returns the edge drawn as a stub at each handle
+ * instead of a line: the stub at the target names the source, the one at
+ * the source, drawn by one label edge of the output only, names its target
+ * or how many there are, and a faint ghost of the line shows while the edge
+ * has the attention of the user (see showsGhost).
  */
 export default function LabelEdge({
   id,
