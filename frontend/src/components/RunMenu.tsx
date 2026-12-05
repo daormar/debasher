@@ -320,17 +320,20 @@ export default function RunMenu() {
 
   }
 
-  // The orderly stop of a resident program lasts until the program has
-  // stopped, up to about the timeout of the tool: the menu closes, the run
-  // phase shows the program as stopping, and the outcome comes in a modal.
+  // "Stop program". Takes and returns nothing; stops the program and shows the
+  // outcome in a dialog, with what the tool printed, or the error.
   async function handleStop() {
 
+    // The stop may last, an orderly stop of a resident program up to about the
+    // timeout of the tool: the run phase shows the program as stopping meanwhile
     setOpen(false);
 
     try {
       const result = await stopRun();
       setCommandOutput({
         title: "Stop program",
+        // A resident program says how it stopped: in order, or by the hard
+        // kill that the orderly stop fell back to
         message: isResident
           ? orderlyStopOutcome(result.exitCode, durable)
           : result.exitCode === 0

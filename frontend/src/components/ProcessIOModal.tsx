@@ -30,29 +30,30 @@ interface Props {
   onClose: () => void;
 }
 
-// The option channel through which the data of a row arrives: that of its
-// option, or, for a row of a fanout family, whose id is "<family id>:<index>"
-// (see expandFanoutOptions in models/fanoutExpansion.ts, and FanoutFamilyRow),
-// that of its family.
+// Takes the option of a row and the delivery channel of each option, by id;
+// returns the option channel through which the data of the row arrives: that of
+// its option, or, for a row of a fanout family, that of its family.
 function rowChannel(option: ProgramOption, deliveryChannels: Map<string, OptionChannel>): OptionChannel {
   return deliveryChannels.get(option.id)
+    // A row of a family has the id "<family id>:<index>" (see
+    // expandFanoutOptions in models/fanoutExpansion.ts)
     ?? deliveryChannels.get(option.id.replace(/:\d+$/, ""))
     ?? option.channel;
 }
 
-// A fifo's value is only ever shown as a path (no content view, for
-// now): reading a fifo isn't safe the way reading a regular file is.
-// Anything else backed by a real path on disk gets a "View" button, wired
-// up in ProgramCanvas to /api/execution/inspect-path: a "file" or "dir"
-// option, a "shared_dir" or "process_outdir" option, which always names a
-// directory, and an option written or read through a value descriptor,
-// a regular file that holds the value, whatever the data type of that
-// value.
+// Takes an option and the delivery channel of each option, by id; returns
+// whether its value can be opened: a file or a directory by its data type, or
+// by its channel (a value descriptor, a shared directory, the output directory
+// of the process), never a FIFO.
 function optionHasPathButton(option: ProgramOption, deliveryChannels: Map<string, OptionChannel>): boolean {
   const channel = rowChannel(option, deliveryChannels);
+  // Reading a FIFO would take its data from its reader, or block
   if (channel === "fifo") {
     return false;
   }
+  // A value descriptor is a regular file that holds the value, whatever the
+  // data type of that value; a shared directory and the output directory of
+  // the process always name a directory
   return option.dataType === "file" || option.dataType === "dir" ||
     channel === "value_desc" || channel === "shared_dir" || channel === "process_outdir";
 }

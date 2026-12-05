@@ -229,12 +229,10 @@ export default function TalkToFifosDialog({ onClose }: Props) {
     }
   }
 
-  // One write+read round trip for a single fifo line: called once per
-  // line of the (possibly multi-line, Shift+Enter-separated) draft, in
-  // order, so a pasted/typed paragraph plays out as one send+response
-  // pair per line, same as typing them one at a time would. Returns
-  // false to stop processing further lines (write failed, read failed,
-  // or the dialog was closed mid-read).
+  // Takes one line of the draft; writes it into the input FIFO and reads the
+  // line that answers it from the output FIFO, adding both to the transcript.
+  // Returns whether the next line may be sent: false when the write or the
+  // read failed, or the dialog was closed during the read.
   async function sendLine(text: string): Promise<boolean> {
 
     setTranscript(current => [...current, `> ${text}`]);
@@ -248,14 +246,14 @@ export default function TalkToFifosDialog({ onClose }: Props) {
       return false;
     }
 
+    // Aborted when the dialog closes, so that no read is left waiting
     const controller = new AbortController();
     abortRef.current = controller;
 
     try {
-      // Each call blocks server-side for a short bounded time (see
-      // api/routers/execution.py's _FIFO_READ_TIMEOUT_SECS): a
-      // "timedOut" result just means nothing arrived yet, so keep
-      // calling until a real line or a real error comes back.
+      // Each read waits a bounded time in the backend, and one that comes
+      // back with nothing only means that nothing was written yet: read again
+      // for as long as the dialog is open
       for (;;) {
         const result = await readFifo(
           program, getFifoRef(outputCandidate!), controller.signal
@@ -272,6 +270,7 @@ export default function TalkToFifosDialog({ onClose }: Props) {
         }
       }
     } catch (err) {
+      // The dialog was closed: nothing to say
       if (err instanceof DOMException && err.name === "AbortError") {
         return false;
       }

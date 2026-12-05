@@ -492,13 +492,11 @@ export default function ProgramCanvas() {
 
   }
 
-  // Excludes only fromProcessSpec options, a resource spec (cpus, mem, ...),
-  // shown instead in the inspector's "Specifications" section. commandLine is
-  // NOT the right filter here: it means "settable on the overall program's own
-  // command line" (debasher::opt_is_cmdline), not "is an input/output", an
-  // auto-computed option like "-outf" (debasher::define_opt, not
-  // debasher::define_cmdline_opt) has commandLine=false but is still a real
-  // output.
+  // "Show inputs and outputs". Takes a process and the index of the task,
+  // undefined for a process that ran as one task; returns what the dialog
+  // shows: the options of the task with the value that it was given for each,
+  // the fanout families too large to list, and the delivery channel of each
+  // option. Throws what the request throws.
   async function fetchProcessIO(
     process: ProgramProcess,
     taskIndex?: number
@@ -512,7 +510,9 @@ export default function ProgramCanvas() {
 
     const resolvedValues = await getProcessResolvedOptions(program, process.name, taskIndex);
 
-    // A task shaping option is no option of any task either
+    // A specification (cpus, mem, ...) is shown in the "Specifications" of
+    // the inspector, and a task shaping option is no option of any task.
+    // Not commandLine: an output such as "-outf" is no command line option
     const candidates = process.options.filter(o => !o.fromProcessSpec && !o.taskShaping);
 
     // The channel through which the data of each option gets to the
@@ -541,10 +541,10 @@ export default function ProgramCanvas() {
 
   }
 
-  // Shared by handleProcessMenuSelect and handleTaskPickerConfirm's own
-  // "watch-fifo" branch. No network call needed to find the candidate
-  // options, process.options (with channel/direction/mirror already
-  // resolved) is loaded client-side, same data fetchProcessIO reads.
+  // "Watch FIFO". Takes a process and the index of the task, undefined for a
+  // process that ran as one task; opens the dialog on its mirrored output
+  // FIFO, asks which one when it has several, or says that it has none.
+  // Returns nothing.
   function openFifoWatch(process: ProgramProcess, taskIndex?: number) {
 
     const mirroredOptions = process.options.filter(

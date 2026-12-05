@@ -34,16 +34,14 @@ class ToolTimedOut(Exception):
 def run_in_own_session(
     command: list[str], env: dict[str, str], output_path: Path, timeout: float | None = None
 ) -> int:
-    """
-    Run `command` in a session of its own, with its standard output and
-    error written into `output_path`, and wait for it to end. Returns its
-    exit code; what it printed is left in `output_path` for the caller to
-    read. With `timeout`, a tool that has not ended after that many seconds
-    is killed with its whole process group, which its own session makes it
-    the leader of, so that nothing it started is left running, and
-    subprocess.TimeoutExpired is raised.
-    """
+    """Takes a command, its environment, the file for its output and an
+    optional limit in seconds; runs the command in a session of its own and
+    waits for its end. Returns its exit code, leaving what it printed in
+    `output_path`. Raises subprocess.TimeoutExpired when the limit passes,
+    after the command and what it started have been killed."""
     with open(output_path, "w") as output:
+        # A session of its own: a signal meant for the server reaches neither
+        # the tool nor what the tool launches
         process = subprocess.Popen(
             command,
             env=env,
@@ -55,6 +53,8 @@ def run_in_own_session(
         try:
             return process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
+            # The tool leads the process group of its session: killing the
+            # group leaves nothing that it started running
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -64,11 +64,9 @@ def run_in_own_session(
 
 
 def start_detached(command: list[str], env: dict[str, str], output_path: Path) -> None:
-    """
-    Start `command` in a session of its own, with its standard output and
-    error written into `output_path`, and return without waiting for it:
-    the backend keeps nothing of it.
-    """
+    """Takes a command, its environment and the file for its output; starts
+    the command in a session of its own and returns at once. Returns nothing:
+    the backend keeps nothing of it."""
     with open(output_path, "w") as output:
         subprocess.Popen(
             command,
@@ -83,16 +81,13 @@ def start_detached(command: list[str], env: dict[str, str], output_path: Path) -
 def run_with_temp_output(
     command: list[str], env: dict[str, str], timeout: float | None = None
 ) -> tuple[str, int]:
-    """
-    Run `command` as run_in_own_session does, with its output in a
-    temporary file of its own, since two tabs may run the same tool at the
-    same time. Returns what it printed and its exit code, and deletes the
-    file. A file that is not deleted, because the backend went away before
-    the tool ended, stays in the temporary directory of the system, with no
-    other effect. With `timeout`, a tool that has not ended in time is
-    killed as run_in_own_session says, and ToolTimedOut is raised with
-    what it had printed.
-    """
+    """Takes a command, its environment and an optional limit in seconds;
+    runs the command to its end as run_in_own_session does. Returns what it
+    printed and its exit code. Raises ToolTimedOut, with what it had printed,
+    when the limit passes, after the command and what it started have been
+    killed."""
+    # A temporary file of its own, since two tabs may run the same tool at
+    # the same time
     fd, name = tempfile.mkstemp(prefix="debasher_webui_", suffix=".log")
     os.close(fd)
     output_path = Path(name)
@@ -104,4 +99,7 @@ def run_with_temp_output(
             raise ToolTimedOut(output_path.read_text(errors="replace")) from None
         return output_path.read_text(errors="replace"), exit_code
     finally:
+        # A file left behind, by a backend that went away before the tool
+        # ended, stays in the temporary directory of the system, with no other
+        # effect
         output_path.unlink(missing_ok=True)

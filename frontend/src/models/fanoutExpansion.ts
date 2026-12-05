@@ -19,16 +19,11 @@ function countIndexedOptions(base: string, resolvedValues: Record<string, string
   return count;
 }
 
-// On a "standard"-mode process, a fanout/fanin option's label (e.g.
-// "-outf-ith", "-ind-ith", see isFanoutOption) is only a template: the
-// process actually runs with one concrete option per index ("-outf0",
-// "-outf1", ..., "-ind0", "-ind1", ...), as many as its
-// countSourceOptionId sibling's value (e.g. "-w") or, without one, as many
-// as the task received (see countIndexedOptions). Splits each template into either its
-// expanded indexed rows (looked up in resolvedValues the same way as
-// any other option) when there are few enough, or a FanoutFamily for
-// ProcessIOModal to render as a single row that shows one index at a
-// time.
+// Takes the options of a "standard" process and the value that a task was given
+// for each option, by label; returns the options with each fanout family
+// expanded into one row per member ("-outf0", "-outf1", ...), and apart, the
+// families too large to list, which "Show inputs and outputs" shows as one row.
+// A family whose count is unknown keeps its template row.
 export function expandFanoutOptions(
   options: ProgramOption[],
   resolvedValues: Record<string, string>

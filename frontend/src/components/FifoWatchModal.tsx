@@ -41,17 +41,34 @@ export default function FifoWatchModal({
   const textareaRef =
     useRef<HTMLTextAreaElement>(null);
 
+  // The program as it is now, which a reading sends: the other edits of the
+  // program reach the reading through it, without restarting the readings
+  const programRef =
+    useRef(program);
+
+  useEffect(() => {
+    programRef.current = program;
+  });
+
+  // The readings of the mirror log, every two seconds while the dialog is
+  // open. React runs this effect again only when what names the FIFO changes:
+  // the output directory, DEBASHER_MOD_DIR, the process, the option, the task.
   useEffect(() => {
 
+    // Set by the cleanup below, which React calls when the dialog closes and
+    // before it runs this effect again: a reading still on its way then
+    // changes nothing, and the next round of readings has its own
     let cancelled = false;
 
+    // Takes and returns nothing; shows the mirror log as it is now, or the
+    // error of the reading, keeping the text shown until then.
     async function poll() {
       // Against a refused token every poll would only be refused again.
       if (isTokenRefused()) {
         return;
       }
       try {
-        const result = await getFifoMirror(program, { processName, optionLabel, taskIndex });
+        const result = await getFifoMirror(programRef.current, { processName, optionLabel, taskIndex });
         if (!cancelled) {
           setOutput(result);
           setError(null);
@@ -63,15 +80,21 @@ export default function FifoWatchModal({
       }
     }
 
+    // The first reading at once, not two seconds later
     poll();
     const timer = window.setInterval(poll, FIFO_WATCH_POLL_INTERVAL_MS);
 
+    // The cleanup: stops this round of readings and drops what they still
+    // bring
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
 
-  }, [program, processName, optionLabel, taskIndex]);
+    // Only what names the FIFO restarts the readings (see above): the whole
+    // program would restart them at every edit
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [program.outputDir, program.envVars.DEBASHER_MOD_DIR, processName, optionLabel, taskIndex]);
 
   // Keeps the view pinned to the newest lines as they arrive, matching
   // what a `tail -f` reader of this fifo would expect to see.
