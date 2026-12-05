@@ -1831,10 +1831,10 @@ values.
 
 The task turns its option list back into an array of words and passes it as the
 arguments of the process function, and of the `_skip`, `_reset_outfiles` and
-`_post` methods. It also writes the options it received, quoted and one option
-per line, to `<process>.opts` in its exec directory, or `<process>_<index>.opts`
-for a task of an array process, for a person or a tool to inspect; the engine
-never reads that file back.
+`_post` methods. It also writes the options it received, one option per line
+and quoted as `printf '%q'` of Bash quotes a word, to `<process>.opts` in its
+exec directory, or `<process>_<index>.opts` for a task of an array process, for
+a person or a tool to inspect; the engine never reads that file back.
 
 `program.opts` gives, for every process, its number of tasks and the options of
 its first ten tasks. It is what a run compares with the one of the previous run

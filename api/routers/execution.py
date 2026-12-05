@@ -921,6 +921,58 @@ def get_process_opts(request: ProcessOutputRequest) -> ProcessOutputResponse:
     return ProcessOutputResponse(output=output)
 
 
+# A word quoted by Bash as $'...', which printf '%q' writes for a value with a
+# control character or, in the C locale, a letter that is not ASCII; not one
+# whose "$" is escaped, which is part of a value
+_ANSI_C_WORD_RE = re.compile(r"(?<!\\)\$'((?:[^'\\]|\\.)*)'", re.DOTALL)
+
+# The escapes of $'...' that stand for one character
+_ANSI_C_ESCAPES = {
+    "a": 0x07, "b": 0x08, "e": 0x1B, "E": 0x1B, "f": 0x0C, "n": 0x0A, "r": 0x0D,
+    "t": 0x09, "v": 0x0B, "\\": 0x5C, "'": 0x27, '"': 0x22, "?": 0x3F,
+}
+
+
+def _decode_ansi_c(body: str) -> str:
+    """Takes the text between the quotes of a $'...' word; returns the value
+    that Bash gives it."""
+    # Bytes first: an octal or hexadecimal escape is one byte, and a letter
+    # that is not ASCII may be written as several
+    value = bytearray()
+    i = 0
+    while i < len(body):
+        if body[i] != "\\" or i + 1 == len(body):
+            value += body[i].encode()
+            i += 1
+            continue
+        escape = body[i + 1]
+        octal = re.match(r"[0-7]{1,3}", body[i + 1:])
+        hexadecimal = re.match(r"x([0-9a-fA-F]{1,2})", body[i + 1:])
+        if escape in _ANSI_C_ESCAPES:
+            value.append(_ANSI_C_ESCAPES[escape])
+            i += 2
+        elif octal:
+            value.append(int(octal.group(), 8) & 0xFF)
+            i += 1 + len(octal.group())
+        elif hexadecimal:
+            value.append(int(hexadecimal.group(1), 16))
+            i += 1 + len(hexadecimal.group())
+        else:
+            # An escape that Bash leaves as it is
+            value += body[i:i + 2].encode()
+            i += 2
+    return value.decode(errors="replace")
+
+
+def _split_bash_words(line: str) -> list[str]:
+    """Takes a line written with printf '%q'; returns its words as Bash reads
+    them. Raises ValueError for a line that cannot be split."""
+    # shlex knows the quotes and the backslashes of printf '%q', not $'...':
+    # each such word is quoted again in a form that shlex reads
+    requoted = _ANSI_C_WORD_RE.sub(lambda match: shlex.quote(_decode_ansi_c(match.group(1))), line)
+    return shlex.split(requoted)
+
+
 def _parse_opts_file(opts_path: Path) -> dict[str, str]:
     """Takes the path of an ".opts" file; returns the value of each option, by
     label, empty for a flag. No options for a missing file; a line that cannot
@@ -935,7 +987,7 @@ def _parse_opts_file(opts_path: Path) -> dict[str, str]:
         # An option on each line, its label and its value escaped with
         # printf '%q', as in `-i input\ file` or `--flag`
         try:
-            tokens = shlex.split(line)
+            tokens = _split_bash_words(line)
         except ValueError:
             continue
         if tokens:

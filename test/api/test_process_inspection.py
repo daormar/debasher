@@ -233,3 +233,32 @@ def test_a_long_output_of_a_tool_keeps_its_end(tmp_path, monkeypatch):
     assert lines[0].startswith("Warning: output has more than 10000 lines, showing only the last 10000.")
     assert lines[2] == "5"
     assert lines[-1] == "10004"
+
+
+# --- the values of an .opts file, as Bash wrote them -----------------------------
+
+_VALUES = {
+    "-tab": "tab\there",
+    "-newline": "two\nlines",
+    "-quote": "it's \"quoted\"",
+    "-backslash": "back\\slash",
+    "-control": "ctl\x01x",
+    "-escape": "esc\x1bx",
+    "-letter": "ñandú",
+    "-blank": "with blank",
+    "-dollar": "$'not ansi'",
+}
+
+
+@pytest.mark.parametrize("locale", ["C.UTF-8", "C"])
+def test_the_values_of_an_opts_file_come_back_as_bash_wrote_them(tmp_path, locale):
+    # The engine writes each value with printf '%q', which quotes a value
+    # with a control character as $'...', and, in the C locale, a letter
+    # that is not ASCII as its bytes in octal
+    script = "".join(f"printf '%s %q\\n' {label} \"${{V{i}}}\"\n" for i, label in enumerate(_VALUES))
+    env = {"LC_ALL": locale, "PATH": os.environ["PATH"]}
+    env.update({f"V{i}": value for i, value in enumerate(_VALUES.values())})
+    opts = tmp_path / "step.opts"
+    opts.write_text(subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout)
+
+    assert execution._parse_opts_file(opts) == _VALUES

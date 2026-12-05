@@ -2814,7 +2814,11 @@ process apart, each with its value:
 - **The names of the engine's files.** The `.opts` files and the task indices
   are read directly, not through a tool, and so are the FIFOs of "Talk to
   FIFOs". They follow the names that the engine gives to its files in the
-  output directory, and would have to change with them.
+  output directory, and would have to change with them. The backend also reads
+  each line of an `.opts` file as Bash reads the words that `printf '%q'`
+  writes, a word quoted as `$'...'` included (a value with a control character
+  or, in the C locale, a letter that is not ASCII), and would have to change
+  with the way the engine quotes that file.
 
 ## FIFOs
 
