@@ -25,7 +25,7 @@ def has_program_state(output_dir: str) -> bool:
     """Takes an output directory; returns whether it holds program state: a
     process with something in its output directory, or with a checkpoint, an
     input log or a halted marker in its exec directory."""
-    outdir = Path(output_dir).expanduser()
+    outdir = Path(output_dir)
     exec_dir = outdir / _EXEC_DIRNAME
 
     if not exec_dir.is_dir():

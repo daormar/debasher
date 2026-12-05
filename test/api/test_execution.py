@@ -258,6 +258,23 @@ def test_an_option_left_blank_is_not_given(tmp_path):
     assert command[-2:] == ["-m", "2"]
 
 
+def test_an_output_directory_with_a_tilde_reaches_every_part_expanded(tmp_path, monkeypatch):
+    # The tools of the engine get the path with no shell to expand it, while
+    # the backend reads the files of the run in the home of the user
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    request = _general(tmp_path).model_dump()
+    request["outputDir"] = "~/runs/out"
+    program = Program.model_validate(request)
+
+    command = _command(program)
+
+    expanded = str(tmp_path / "user" / "runs" / "out")
+    assert command[command.index("--outdir") + 1] == expanded
+    assert execution._get_process_opts_path(program.outputDir, "Step", None) == (
+        tmp_path / "user" / "runs" / "out" / "__exec__" / "Step" / "Step.opts"
+    )
+
+
 def test_a_flag_of_a_general_program_is_given_alone(tmp_path):
     program = _general(tmp_path, programOptions={"-v": "true", "-n": "3"})
     program.processes[0].options.append(

@@ -32,7 +32,7 @@ STATUS_IN_PROGRESS = 2
 def debasher_exec_holds_lock(output_dir: str) -> bool:
     """Takes an output directory; returns whether a debasher_exec holds its
     lock, to validate, prepare or run a program there."""
-    lock_path = os.path.join(os.path.expanduser(output_dir), OUTDIR_LOCK_BASENAME)
+    lock_path = os.path.join(output_dir, OUTDIR_LOCK_BASENAME)
     # Opened for reading, so that no lock file is created where there is none
     try:
         lock_file = open(lock_path, "r")

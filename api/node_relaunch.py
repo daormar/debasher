@@ -54,7 +54,7 @@ class RelaunchResult:
 
 
 def _tasks(output_dir: str, process_name: str) -> list[Task]:
-    exec_dir = Path(output_dir).expanduser() / "__exec__" / process_name
+    exec_dir = Path(output_dir) / "__exec__" / process_name
     if not exec_dir.is_dir():
         return []
 
@@ -107,7 +107,7 @@ def _task_label(process_name: str, task: Task) -> str:
 @contextmanager
 def relaunch_lock(output_dir: str) -> Iterator[None]:
     """Hold the relaunch lock of the output directory."""
-    lock_path = Path(output_dir).expanduser() / RELAUNCH_LOCK_NAME
+    lock_path = Path(output_dir) / RELAUNCH_LOCK_NAME
     with open(lock_path, "a") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         try:

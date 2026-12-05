@@ -40,7 +40,7 @@ def _make_record(program: Program, option_args: list[str]) -> dict:
 
 
 def _get_record_path(output_dir: str) -> Path:
-    return Path(output_dir).expanduser() / RECORD_NAME
+    return Path(output_dir) / RECORD_NAME
 
 
 def read(output_dir: str) -> dict | None:

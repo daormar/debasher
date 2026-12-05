@@ -147,8 +147,11 @@ def read_saved_output_dir(home_dir: str) -> str:
     has none."""
     state = read_local_state(home_dir)
     if "outputDir" in state:
-        return str(state.get("outputDir") or "")
-    return str((read_raw_metadata(home_dir) or {}).get("outputDir", "") or "")
+        saved = str(state.get("outputDir") or "")
+    else:
+        saved = str((read_raw_metadata(home_dir) or {}).get("outputDir", "") or "")
+    # Expanded as the output directory of a request is (see Program)
+    return os.path.expanduser(saved)
 
 
 # --- the artifact on disk ------------------------------------------------------
@@ -238,8 +241,9 @@ def load_program(home_dir: str) -> Program:
         topology_text, artifact = saved
         program = topology.make_program(artifact)
         program.homeDir = str(home)
-        # From the local state, which the artifact does not carry
-        program.outputDir = str(read_local_state(str(home)).get("outputDir") or "")
+        # From the local state, which the artifact does not carry, expanded as
+        # the output directory of a request is (see Program)
+        program.outputDir = os.path.expanduser(str(read_local_state(str(home)).get("outputDir") or ""))
         # For the next write to name
         program.digest = compute_artifact_digest(topology_text, artifact.files)
         return program

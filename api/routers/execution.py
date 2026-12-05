@@ -240,7 +240,7 @@ def _list_task_indices(outdir: str, process_name: str) -> list[int]:
     """Takes an output directory and a process name; returns, sorted, the
     indices of the tasks of the process that left some file, or an empty list
     for a process that ran as a single task or has not run."""
-    exec_dir = Path(outdir).expanduser() / "__exec__" / process_name
+    exec_dir = Path(outdir) / "__exec__" / process_name
 
     if not exec_dir.is_dir():
         return []
@@ -317,7 +317,7 @@ _SNAPSHOT_LOG_NAME = ".debasher_webui_snapshots.log"
 def _prepare_run_log_path(program: Program) -> Path:
     """Takes a program; returns the path of its run log, whose directory is
     created when missing."""
-    log_path = Path(program.outputDir).expanduser() / _RUN_LOG_NAME
+    log_path = Path(program.outputDir) / _RUN_LOG_NAME
     log_path.parent.mkdir(parents=True, exist_ok=True)
     return log_path
 
@@ -351,7 +351,7 @@ def _start_periodic_snapshots(program: Program, period: str) -> None:
     tool_sessions.start_detached(
         [str(tool), "-d", program.outputDir, "--every", period],
         _make_debasher_env(program),
-        Path(program.outputDir).expanduser() / _SNAPSHOT_LOG_NAME,
+        Path(program.outputDir) / _SNAPSHOT_LOG_NAME,
     )
 
 
@@ -755,7 +755,7 @@ def _resolve_fifo_path(program: Program, process_name: str, fifo_name: str) -> P
     """Takes a program, a process name and the name of one of its FIFOs; returns
     the path of the FIFO in the output directory."""
     # The convention of the engine (debasher::_get_absolute_fifoname)
-    return Path(program.outputDir).expanduser() / "__fifos__" / process_name / fifo_name
+    return Path(program.outputDir) / "__fifos__" / process_name / fifo_name
 
 
 class FifoIORequest(BaseModel):
@@ -899,7 +899,7 @@ def _get_process_opts_path(outdir: str, process_name: str, task_index: int | Non
     process that ran as a single task; returns the path of its ".opts" file."""
     # No tool of the engine prints this file, whose name is the one that
     # debasher::_get_process_opts_filename gives
-    exec_dir = Path(outdir).expanduser() / "__exec__" / process_name
+    exec_dir = Path(outdir) / "__exec__" / process_name
     if task_index is None:
         return exec_dir / f"{process_name}.opts"
     return exec_dir / f"{process_name}_{task_index}.opts"
@@ -1330,7 +1330,7 @@ def _find_dir_to_reset(program: Program) -> Path | None:
 
     # The path as it is, a blank at its end included, which a run and the run
     # guard take too: any other would empty a directory that neither looked at
-    resolved = Path(program.outputDir).expanduser().resolve()
+    resolved = Path(program.outputDir).resolve()
     if not resolved.is_dir():
         return None
 

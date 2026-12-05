@@ -185,3 +185,21 @@ def test_a_file_that_cannot_be_read_does_not_hold_the_text_of_a_save(tmp_path):
     finally:
         path.chmod(0o644)
     assert persistence._holds_text(Path(path), "step\n")
+
+
+def test_an_output_directory_saved_with_a_tilde_is_read_expanded(tmp_path, monkeypatch):
+    # A local state written as the user typed it is read as a request gives it
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    (tmp_path / "home" / ".debasher").mkdir(parents=True)
+    (tmp_path / "home" / ".debasher" / persistence.LOCAL_FILENAME).write_text('{"outputDir": "~/runs/out"}')
+
+    assert persistence.read_saved_output_dir(str(tmp_path / "home")) == str(tmp_path / "user" / "runs" / "out")
+
+
+def test_a_program_loaded_with_an_output_directory_saved_with_a_tilde_has_it_expanded(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    home = tmp_path / "home"
+    persistence.save(str(home), _program("prg", []))
+    (home / ".debasher" / persistence.LOCAL_FILENAME).write_text('{"outputDir": "~/runs/out"}')
+
+    assert persistence.load_program(str(home)).outputDir == str(tmp_path / "user" / "runs" / "out")

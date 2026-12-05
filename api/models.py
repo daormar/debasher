@@ -1,6 +1,7 @@
+import os
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class Position(BaseModel):
@@ -347,6 +348,8 @@ class Program(BaseModel):
     preamble: str
     envVars: dict[str, str]
     homeDir: str = ""
+    # As the backend and the tools of the engine use it: a leading "~" is
+    # expanded (see expand_output_dir_tilde)
     outputDir: str
     # Absolute directory of the .sh this program was imported from (see
     # program_import.py), empty for a program that wasn't imported. Used
@@ -365,3 +368,12 @@ class Program(BaseModel):
     # Never in a resident program, whose engine refuses them.
     seqProcesses: list[SeqProcess] = []
     edges: list[ProgramEdge]
+
+    @field_validator("outputDir")
+    @classmethod
+    def expand_output_dir_tilde(cls, value: str) -> str:
+        """Takes the output directory of a request; returns it with a leading
+        "~" expanded."""
+        # The tools of the engine get the path with no shell to expand it, so
+        # every part of the backend has to see the same, expanded path
+        return os.path.expanduser(value)

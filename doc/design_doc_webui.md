@@ -2245,8 +2245,8 @@ with:
   loads of the same program agree;
 - `homeDir`, the absolute path of the directory it is loaded from, whatever was
   recorded when it was saved;
-- `outputDir`, what the local state of that directory holds, nothing when it
-  has none;
+- `outputDir`, what the local state of that directory holds, with a leading `~`
+  expanded, nothing when it has none;
 - the digest of what it read (see "The digest of the artifact").
 
 A home directory that was copied or moved is therefore saved and run where it
@@ -2450,6 +2450,14 @@ output directory" in `doc/design_doc_engine.md`, which lists the files):
 The web UI reads the rest (see "Execution and observation") and changes the
 output directory in one way only: "Reset output directory" deletes everything
 inside it, and keeps the directory itself.
+
+**A leading `~`.** The backend expands a leading `~` of the output directory
+of every request, and of the output directory that the local state holds,
+before anything uses the path. The tools of the engine get the path as an
+argument, with no shell to expand it, so the run, the files that the backend
+reads and the reset all name the same directory. A save that writes the local
+state writes the path expanded, and a program loaded again shows the path
+expanded.
 
 **What the reset leaves alone.** The reset does nothing, rather than fail, when
 the output directory:
