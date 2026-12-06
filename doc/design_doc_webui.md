@@ -3300,14 +3300,16 @@ newer than the installed version (see "Future work").
 
 # Sequential processes in the web UI
 
-A process can run code of its own as a step, with `seq_execute`, and a
-sequential process gives such code a name and a process specification, so that
-it can be written in another language, be an alias, or ask Slurm for resources
-of its own (see "Sequential processes" in `doc/design_doc_engine.md`). A program
-whose processes run sequential processes keeps them through the web UI: this
-section describes how a sequential process enters the program model, how it is
-generated and imported, and where the editor shows it. A resident program has
-no sequential processes (see "The program model of a resident program").
+A sequential process is a function with a name and a process specification that
+the engine never schedules: a task runs it as a step, with `seq_execute` or
+`seq_execute_slurm`, which waits for the step to end (see "Sequential processes"
+in `doc/design_doc_engine.md`). Giving the code of a step a name and a process
+specification lets that code be written in another language, be an alias, or ask
+Slurm for its own resources. A program whose processes run sequential processes
+keeps them through the web UI: this section describes how a sequential process
+enters the program model, how it is generated and imported, and where the editor
+shows it. A resident program has no sequential processes (see "The program model
+of a resident program").
 
 ## Sequential processes in the program model
 
