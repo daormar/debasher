@@ -3382,13 +3382,18 @@ language, or the target of its alias) and its specifications. The engine finds
 the sequential processes in the same `_program` run that gives the processes,
 so nothing new has to load.
 
-The code of a process includes the functions of the same file that it calls
-(see "What the engine reports"), and a process that runs a step names its
-function. The engine leaves a sequential process out of the functions that it
-includes in the code of a process, so that its code comes back once, as that of
-the sequential process. A function that a process runs with `seq_execute`
-without declaring it as a sequential process is still included in the code of
-that process, as any other function it calls.
+When the engine reports the code of a process, it adds the functions of the same
+file that the process calls (see "What the engine reports"). A sequential
+process in Bash is a function of the module, which a process that runs it as a
+step calls by name (`seq_execute <name>`), so that function would be added to
+the code of the process too, and import would bring it back twice: in the
+process and in the sequential process. The engine therefore leaves the
+sequential processes out of the functions that it adds, and the code of a
+sequential process comes back once, in that sequential process. A sequential
+process in another language, or an alias, has a function that the engine
+creates, which is not of the file and is never added. A function that a process
+runs with `seq_execute` without declaring it as a sequential process is still
+added to the code of the process, as any other function it calls.
 
 **Import.** Each section of a sequential process becomes a `SeqProcess`, with
 its code replaced by its verbatim source as the code of a process is (see "What
