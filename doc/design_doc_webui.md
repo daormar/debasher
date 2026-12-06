@@ -3338,6 +3338,15 @@ on a sequential process, and, as for a process, none for `nodes`, `account` and
 
 ## Generating and importing a sequential process
 
+A sequential process goes through the two translations between the program model
+and a module as a process does. What sets it apart: script generation writes a
+sequential process after the processes and declares it with
+`debasher::add_debasher_seq_process`, and the module documentation gives each
+sequential process a section of its own, which import reads back into the
+program model. This section says what script generation, the module
+documentation and import do with a sequential process, and how a sequential
+process belongs to a group.
+
 **Script generation.** After the functions of the processes, the generated
 module holds, for each sequential process in the order of the model, its
 `_document` function and its code, written as the code of a process is: a Bash
