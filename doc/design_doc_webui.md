@@ -3401,9 +3401,11 @@ the engine reports"), and the specifications that the model does not hold
 dropped. The round trip keeps the sequential processes, their code and the
 specifications that the model holds, in both directions, but not their order:
 import gives them in the order of their names. `test/api/test_round_trip.py`
-imports every module of `data/programs/`, and checks besides that the import of
-`debasher_cycle_dyn_sched.sh` has its sequential process, since a fixed point
-alone would not catch one lost on every import.
+imports every module of `data/programs/`, generates a module from each program
+model and imports it again, and checks that the second program model is equal to
+the first. That check would pass even if import lost every sequential process,
+since both program models would then lack it; so the test also checks that the
+import of `debasher_cycle_dyn_sched.sh` has its sequential process.
 
 **Groups.** "Add program" brings the sequential processes of the other program
 with its processes, marked with the same `groupSource`, and `groupSize` counts
