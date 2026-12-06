@@ -6582,6 +6582,13 @@ programs too.
 
 # Future work
 
+What is known to be missing from the design of the web UI, or left open by
+it. The items are grouped by what they touch: the editor and the canvas;
+script generation, import and the artifact; resident programs and the engine
+work they wait for; and the assistants, Claude Code and the documentation.
+
+## The editor and the canvas
+
 - **Ordering a reader of a whole shared directory.** An input that reads the
   whole of a shared directory gets no dependency on the processes that write
   its shared subdirectories, and its process has to be ordered with explicit
@@ -6594,33 +6601,34 @@ programs too.
 - **The result of each test.** "Run tests" shows the reports of bats and
   pytest as text; parsing them would let the canvas mark the processes whose
   tests fail.
-- **An assistant in the web UI.** A chat in the editor that helps to design and
-  build the program, backed by an agent that calls the MCP tools and whose edits
-  reach the canvas as proposals for the user to accept. Not designed beyond what
-  the MCP server, `debasher_claude` and the terminal panel (see "Claude Code on
-  a program" and "Claude Code in the page") give it. It shares the open
-  questions of the assistant on the documentation (see "An assistant on the
-  documentation of DeBasher" below): where the key of the AI service lives on a
-  server whose only guard is the token, and that the program, and maybe its
-  files, leave the machine for that service, which the user has to know.
-- **A session in the page that outlives its tab.** Keeping the process of a
-  session in the page when its WebSocket closes, and attaching a tab to it
-  again, so that a reload loses not even the answer that Claude Code was
-  writing. It needs a registry of sessions that keeps them with no tab, a time
-  after which such a session ends, and a way to draw the screen of Claude Code
-  again from the bytes it wrote, which a terminal that starts on them midway
-  does not always draw right (see "The session in the page").
-- **Sessions of the user's own terminal.** `debasher_claude` could leave a file
-  in the home directory, with its PID and the time it started, for the terminal
-  panel to warn of a session on the program that the backend does not run (see
-  "The session in the page"). It could only warn, since the file outlives a
-  session killed with no chance to remove it.
-- **Round trip at run time.** Running each module of `data/programs/` and the
-  module generated from it, and comparing what they do, beyond the comparison
-  of models that `test/api/test_round_trip.py` makes.
 - **The group on the canvas.** Adding the group to the structural key of the
   canvas, so that a dissolved group loses its color and badge at once (see
   "Keeping the canvas in step with the store").
+- **Refusing at edit time what the engine refuses at run time.** Three mistakes
+  reach the engine and stop the preparation of the run, with an error that names
+  them, when `validateEdits` and script generation could refuse them as soon as
+  they are made (see "Screens and the store"): a literal value of an option that
+  starts with `-` or `--` followed by an ASCII letter or an underscore, which a
+  task would read as an option; an option on the option channel `shared_dir`
+  that names a shared directory that neither the program nor a module of its
+  preamble declares; and a `manual` options handler whose code defines neither
+  `<process>_define_opts` nor the pair `<process>_generate_opts_size` and
+  `<process>_generate_opts`. The first check would apply only when the value is
+  a plain word, since a Bash word is known only once it is expanded; the last
+  would keep an unfinished function from being saved, starting with the empty
+  code that the editor opens with. Two partial measures exist: the editor of an
+  option offers, for an option on `shared_dir`, only the declared directories
+  and the one that the option holds, so in the browser an undeclared directory
+  gets through only when its declaration was later removed, or as the value
+  that the option held on another option channel before it was switched to
+  `shared_dir`; and the description of `value` in the schema of the MCP server
+  tells an agent the first two rules, without enforcing them.
+
+## Script generation, import and the artifact
+
+- **Round trip at run time.** Running each module of `data/programs/` and the
+  module generated from it, and comparing what they do, beyond the comparison
+  of models that `test/api/test_round_trip.py` makes.
 - **Comments in the topology file.** Writing the topology file with a library
   that keeps the comments and the order of what the editor did not change
   (ruamel.yaml in its round-trip mode), so that a comment written by hand
@@ -6631,27 +6639,11 @@ programs too.
   engine without being sourced into the module, and so a process that keeps
   to the process contract of the engine (see "What the module form adds" in
   `doc/design_doc_engine.md`).
-- **A code prompt for the rest of the code.** The code prompt for the other code
-  that the user writes: the preamble, and the option definition function of a
-  `manual` process, which is written with the API of the engine for options and
-  would need a reference of it, read from the engine as the node reference is
-  read from the runtime library.
-- **An assistant on the documentation of DeBasher.** A chat in the web UI that
-  answers questions about DeBasher from its documentation (the documentation of
-  the project, the design documents and the module documentation of the modules
-  at hand), through a model of an AI service with a key that the user gives. Not
-  designed. It needs a place for the key that fits a server whose only guard is
-  the token, never the artifact or the local state; it sends the documentation,
-  and maybe the program, to a service outside the machine, which the user has to
-  know; and its answers are only as good as a documentation kept in step with
-  the code.
-- **The documentation installed with DeBasher.** Building the documentation
-  of DeBasher into HTML when the package is made, installing it, and serving it
-  from the backend, so that the Help menu links to the documentation of the
-  installed version, also on a machine with no access to the internet, and to
-  the published documentation only when the installed one is absent. Building
-  it needs Sphinx and its extensions, which a package built from the
-  distributed sources would rather not need.
+- **What import loses.** Giving the dependency types of `_define_opt_deps` and
+  the termination handler `_slurm_sigterm_handler` a place in the model.
+
+## Resident programs and the engine
+
 - **Closing an external input.** An action of "Talk to FIFOs" that writes a
   `CLOSE` into an external input, to tell a node that its source has
   finished, once the engine has a hook that lets the code of a node learn that
@@ -6702,24 +6694,48 @@ programs too.
   numbers of a channel label other messages (see the obligation "`process_data`
   is deterministic" in "Obligations of module authors" in
   `doc/design_doc_resident.md`).
-- **What import loses.** Giving the dependency types of `_define_opt_deps` and
-  the termination handler `_slurm_sigterm_handler` a place in the model.
-- **Refusing at edit time what the engine refuses at run time.** Three mistakes
-  reach the engine and stop the preparation of the run, with an error that names
-  them, when `validateEdits` and script generation could refuse them as soon as
-  they are made (see "Screens and the store"): a literal value of an option that
-  starts with `-` or `--` followed by an ASCII letter or an underscore, which a
-  task would read as an option; an option on the option channel `shared_dir`
-  that names a shared directory that neither the program nor a module of its
-  preamble declares; and a `manual` options handler whose code defines neither
-  `<process>_define_opts` nor the pair `<process>_generate_opts_size` and
-  `<process>_generate_opts`. The first check would apply only when the value is
-  a plain word, since a Bash word is known only once it is expanded; the last
-  would keep an unfinished function from being saved, starting with the empty
-  code that the editor opens with. Two partial measures exist: the editor of an
-  option offers, for an option on `shared_dir`, only the declared directories
-  and the one that the option holds, so in the browser an undeclared directory
-  gets through only when its declaration was later removed, or as the value
-  that the option held on another option channel before it was switched to
-  `shared_dir`; and the description of `value` in the schema of the MCP server
-  tells an agent the first two rules, without enforcing them.
+
+## Assistants, Claude Code and the documentation
+
+- **An assistant in the web UI.** A chat in the editor that helps to design and
+  build the program, backed by an agent that calls the MCP tools and whose edits
+  reach the canvas as proposals for the user to accept. Not designed beyond what
+  the MCP server, `debasher_claude` and the terminal panel (see "Claude Code on
+  a program" and "Claude Code in the page") give it. It shares the open
+  questions of the assistant on the documentation (see "An assistant on the
+  documentation of DeBasher" below): where the key of the AI service lives on a
+  server whose only guard is the token, and that the program, and maybe its
+  files, leave the machine for that service, which the user has to know.
+- **A session in the page that outlives its tab.** Keeping the process of a
+  session in the page when its WebSocket closes, and attaching a tab to it
+  again, so that a reload loses not even the answer that Claude Code was
+  writing. It needs a registry of sessions that keeps them with no tab, a time
+  after which such a session ends, and a way to draw the screen of Claude Code
+  again from the bytes it wrote, which a terminal that starts on them midway
+  does not always draw right (see "The session in the page").
+- **Sessions of the user's own terminal.** `debasher_claude` could leave a file
+  in the home directory, with its PID and the time it started, for the terminal
+  panel to warn of a session on the program that the backend does not run (see
+  "The session in the page"). It could only warn, since the file outlives a
+  session killed with no chance to remove it.
+- **A code prompt for the rest of the code.** The code prompt for the other code
+  that the user writes: the preamble, and the option definition function of a
+  `manual` process, which is written with the API of the engine for options and
+  would need a reference of it, read from the engine as the node reference is
+  read from the runtime library.
+- **An assistant on the documentation of DeBasher.** A chat in the web UI that
+  answers questions about DeBasher from its documentation (the documentation of
+  the project, the design documents and the module documentation of the modules
+  at hand), through a model of an AI service with a key that the user gives. Not
+  designed. It needs a place for the key that fits a server whose only guard is
+  the token, never the artifact or the local state; it sends the documentation,
+  and maybe the program, to a service outside the machine, which the user has to
+  know; and its answers are only as good as a documentation kept in step with
+  the code.
+- **The documentation installed with DeBasher.** Building the documentation
+  of DeBasher into HTML when the package is made, installing it, and serving it
+  from the backend, so that the Help menu links to the documentation of the
+  installed version, also on a machine with no access to the internet, and to
+  the published documentation only when the installed one is absent. Building
+  it needs Sphinx and its extensions, which a package built from the
+  distributed sources would rather not need.
