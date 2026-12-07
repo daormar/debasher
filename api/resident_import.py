@@ -43,7 +43,8 @@ class _Problem:
 
 
 def _quoted_strings(source: str) -> dict[str, int]:
-    """Every string constant of a heredoc, with the line of its first use."""
+    """Takes the source of a heredoc; returns each string constant in it with
+    the line of its first use, or nothing when the source does not parse."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
@@ -56,8 +57,9 @@ def _quoted_strings(source: str) -> dict[str, int]:
 
 
 def _check_process(process: ProgramProcess) -> list[_Problem]:
-    """What a process of a resident program holds that the web UI does not
-    offer in one."""
+    """Takes a process of a resident program; returns a problem for each thing
+    it holds that the web UI does not offer in one (the manual mode, additional
+    specifications, additional methods)."""
     problems = []
     if process.optionsHandler.mode == "manual":
         problems.append(
@@ -105,8 +107,11 @@ class _Analysis:
 
 
 def _analyze(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> _Analysis:
-    """Gives every process its node kind and removes the Supervisor wiring,
-    in place, and finds what the web UI cannot hold, process by process."""
+    """Takes the processes and the edges of an imported resident program;
+    returns the analysis: the edges left once the Supervisor wiring is
+    removed, the heredoc of each process decomposed, the initiators, and every
+    problem, sorted by process and line. Gives every process its node kind and
+    removes the wiring from its options, in place."""
     problems: list[_Problem] = []
     decomposed = {}
 
@@ -152,8 +157,9 @@ def _analyze(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> _Anal
 
 
 def _make_node(process: ProgramProcess, analysis: _Analysis) -> None:
-    """Gives a process that fits the parts of its node code, as the
-    program model holds it."""
+    """Takes a process that fits and the analysis of its program; returns
+    nothing. Gives the process, in place, the parts of its node code and its
+    initiator mark, and empties its code, which the model holds in parts."""
     process.nodeCode = analysis.decomposed[process.name].code
     process.initiator = process.name in analysis.initiators
     process.language = "python"
@@ -162,10 +168,10 @@ def _make_node(process: ProgramProcess, analysis: _Analysis) -> None:
 
 def import_resident_processes(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> list[ProgramEdge]:
     """
-    Turns the processes of an imported resident program into nodes, in
-    place, and returns the connections that are not part of the Supervisor
-    wiring. Raises ResidentImportRefused, listing every node that does not
-    fit, when the web UI cannot hold the program.
+    Takes the processes and the edges of an imported resident program;
+    returns the edges that are not part of the Supervisor wiring. Turns the
+    processes into nodes, in place. Raises ResidentImportRefused, listing every
+    node that does not fit, when the web UI cannot hold the program.
     """
     analysis = _analyze(processes, edges)
     if analysis.problems:
@@ -181,11 +187,11 @@ def import_resident_processes(processes: list[ProgramProcess], edges: list[Progr
 
 def preamble_node_kinds(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> dict[str, str]:
     """
-    The node kind of every node that the processes of a preamble hold (see
-    program_import.read_preamble_processes), by name: the nodes that the
-    dialog that names a new process of a resident program suggests. Never a
-    Supervisor, which the user does not edit and which a program has once,
-    nor a process that is not a node.
+    Takes the processes and the edges of the modules of a preamble (see
+    program_import.read_preamble_processes); returns the node kind of each node
+    among them, by name, the Supervisor and the processes that are not nodes
+    left out. These are the nodes that the dialog that names a new process of a
+    resident program suggests.
     """
     _analyze(processes, edges)
     return {
@@ -197,13 +203,12 @@ def preamble_node_kinds(processes: list[ProgramProcess], edges: list[ProgramEdge
 
 def reuse_node(processes: list[ProgramProcess], edges: list[ProgramEdge], name: str) -> ProgramProcess:
     """
-    The node `name` of the processes of a preamble, by the rules of import,
-    to add it to a resident program: its node kind, the parts of its code
-    and its options without the Supervisor wiring, which script generation
-    derives again, nor its connections, which belong to the program it came
-    from. Raises ResidentImportRefused with the problems of that node alone
-    when the web UI cannot hold it; those of the other processes of the
-    preamble do not matter.
+    Takes the processes and the edges of the modules of a preamble and the name
+    of a node among them; returns that node, read by the rules of import, to add
+    to a resident program: its node kind, the parts of its code and its options
+    without the Supervisor wiring, and no connection. Raises
+    ResidentImportRefused when no node has that name, or with the problems of
+    that node alone when the web UI cannot hold it.
     """
     analysis = _analyze(processes, edges)
     node = next((process for process in processes if process.name == name), None)
@@ -220,5 +225,5 @@ def reuse_node(processes: list[ProgramProcess], edges: list[ProgramEdge], name: 
     # Its connections stay behind with the program it comes from. Import
     # leaves a connected input empty, the connection sentinel being only of
     # the frontend, so nothing is cleared, and a value between brackets is a
-    # value of its own
+    # value of its own.
     return node

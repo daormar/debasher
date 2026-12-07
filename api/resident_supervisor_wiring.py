@@ -30,17 +30,21 @@ _TASK_INDEXED_MODES = {"array", "generator"}
 
 
 def heartbeat_label(process_name: str) -> str:
-    """The input of the Supervisor that reads the heartbeat channel of a node."""
+    """Takes the name of a node; returns the label of the input of the
+    Supervisor that reads the heartbeat channel of that node."""
     return f"-{process_name}_hb"
 
 
 def initiator_label(process_name: str) -> str:
-    """The output of the Supervisor that is the initiator port to an initiator."""
+    """Takes the name of an initiator; returns the label of the output of the
+    Supervisor that is the initiator port to that initiator."""
     return f"-out{process_name}_initiator"
 
 
 def _task_suffix(mode: str) -> str:
-    """What a fifo name of a task adds, so that each task has its own."""
+    """Takes the mode of the options handler of a node; returns what a fifo
+    name of each of its tasks adds, so that each task has its own, or an empty
+    string for a node of one task."""
     if mode in ("array", "generator"):
         return "_${" + TASK_IDX_VAR + "}"
     return ""
@@ -60,8 +64,10 @@ def _option(label, direction, description, **fields) -> ProgramOption:
 
 
 def _connect(edges, source_process, source_option, target_process, target_option) -> None:
-    """Connects two options of the copy of the program with an edge, which is
-    all that script generation reads to tell that an option is connected."""
+    """Takes the edges of the copy of the program and the two ends of a
+    connection; returns nothing. Appends an edge between the two options,
+    which is all that script generation reads to tell that an option is
+    connected."""
     edges.append(
         ProgramEdge(
             id=str(uuid.uuid4()),
@@ -79,13 +85,10 @@ def _is_fanout_label(label: str) -> bool:
 
 def _count_source(program: Program, node: ProgramProcess) -> ProgramOption | None:
     """
-    The command line option that counts the tasks of an array or generator
-    node: the one that counts the fanout family that the node is connected
-    to, directly or through the tasks of another array. None for a node
-    that reaches no such family: the families of the Supervisor that face
-    it then have no count source option, and count the number of tasks of
-    the node, which the Supervisor asks the engine for (see
-    _find_fanout_count_process in option_handler_generation.py).
+    Takes a program and an array or generator node of it; returns the command
+    line option that counts the fanout family that the node is connected to,
+    directly or through the tasks of another array, or None for a node that
+    reaches no such family.
     """
     processes_by_id = {process.id: process for process in program.processes}
     seen = {node.id}
@@ -137,11 +140,13 @@ class SupervisorWiring:
         self.count_options: dict[str, ProgramOption] = {}
 
     def count_option_id(self, node: ProgramProcess) -> str | None:
-        """The id of the option of the Supervisor that counts the tasks of
-        `node`, an array or generator node, or None when the families of
-        the Supervisor count the number of tasks of the node itself (see
-        _count_source)."""
+        """Takes an array or generator node; returns the id of the option of
+        the Supervisor that counts its tasks, added on first use, or None when
+        the families of the Supervisor count the tasks of the node itself."""
         count = _count_source(self.program, node)
+        # With no count source, the families count the number of tasks of the
+        # node, which the Supervisor asks the engine for (see
+        # _find_fanout_count_process in option_handler_generation.py)
         if count is None:
             return None
         if count.label not in self.count_options:
@@ -156,10 +161,10 @@ class SupervisorWiring:
         return self.count_options[count.label].id
 
     def add_heartbeat(self, node: ProgramProcess) -> None:
-        """The heartbeat channel of a node: an output of the node, read by an
-        input of the Supervisor, or by a fanout family of it for an array or
-        generator node, one for each task. A program without a Supervisor
-        has none: nothing would read them."""
+        """Takes a node; returns nothing. Adds its heartbeat channel: an output
+        of the node, read by an input of the Supervisor, or by a fanout family
+        of it for an array or generator node, one for each task. A program
+        without a Supervisor has none, since nothing would read them."""
         if self.supervisor is None:
             return
         heartbeat = _option(
@@ -183,10 +188,10 @@ class SupervisorWiring:
         _connect(self.edges, node, heartbeat, self.supervisor, reader)
 
     def add_control_port(self, node: ProgramProcess) -> None:
-        """The control port of an initiator: connected to an initiator port of
-        the Supervisor, a fanout family of it for an array or generator
-        initiator, or, without a Supervisor, written from outside the
-        program."""
+        """Takes an initiator; returns nothing. Adds its control port: an input
+        connected to an initiator port of the Supervisor (a fanout family of it
+        for an array or generator initiator), or, without a Supervisor, written
+        from outside the program."""
         suffix = _task_suffix(node.optionsHandler.mode)
         if self.supervisor is None:
             node.options.append(
@@ -225,8 +230,9 @@ class SupervisorWiring:
         _connect(self.edges, self.supervisor, initiator, node, control)
 
     def finish(self) -> None:
-        """Gives the Supervisor its options, the ports of its own after
-        those that face the nodes, and the program its connections."""
+        """Takes nothing; returns nothing. Gives the Supervisor its options, the
+        ports of its own after those that face the nodes, and the program its
+        connections."""
         if self.supervisor is not None:
             self.supervisor.options = [
                 *self.supervisor_options,
@@ -268,24 +274,13 @@ class StrippedWiring:
 
 def strip_wiring(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> StrippedWiring:
     """
-    Recognizes the Supervisor wiring of an imported resident program by the
-    roles of the ends of each fifo, as the engine gives each process its
-    ports (see "Ports from the engine" in doc/design_doc_resident.md), not
-    by the labels of its options, and removes every option of it:
-
-    - a fifo without a tag that a node writes and the Supervisor reads is a
-      heartbeat channel;
-    - a fifo tagged control that the Supervisor writes and a node reads is
-      an initiator port, and the node is an initiator;
-    - a fifo tagged control that the Supervisor defines and reads, written
-      from outside the program, is its manual trigger port;
-    - without a Supervisor, an input of a node tagged control and written
-      from outside the program is the control port of an initiator;
-    - the flag -no-hold-fifos of the Supervisor, and the command line
-      options that only count its fanout families, go too.
-
-    `processes` are changed in place. Any other option of the Supervisor, and
-    any other fifo tagged control, is a problem.
+    Takes the processes and the edges of an imported resident program; returns
+    what removing the Supervisor wiring leaves (see StrippedWiring). Removes
+    every option of the wiring from the processes, in place. The wiring is
+    recognized by the roles of the ends of each fifo, as the engine gives each
+    process its ports (see "Ports from the engine" in
+    doc/design_doc_resident.md), not by the labels of its options. Any other
+    option of the Supervisor, and any other fifo tagged control, is a problem.
     """
     supervisor = next((p for p in processes if p.nodeKind == "Supervisor"), None)
     removed: dict[str, set[str]] = {}
@@ -294,8 +289,11 @@ def strip_wiring(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> S
     def remove(process, option):
         removed.setdefault(process.name, set()).add(option.id)
 
+    # The heartbeat channels and the initiator ports
     remaining_edges = _strip_wiring_edges(processes, edges, supervisor, remove, initiators)
+    # The manual trigger port, or the control ports written from outside
     _strip_control_inputs_fed_from_outside(processes, edges, supervisor, remove, initiators)
+    # -no-hold-fifos and the options that only count fanout families
     problems = _strip_supervisor_options(supervisor, removed, remove)
 
     removed_labels = {}
@@ -310,9 +308,11 @@ def strip_wiring(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> S
 
 def _strip_wiring_edges(processes, edges, supervisor, remove, initiators):
     """
-    Removes the options of the edges that are Supervisor wiring, a heartbeat
-    channel or an initiator port, adding the node of each initiator port to
-    `initiators`, and returns the other edges.
+    Takes the processes and the edges of the program, its Supervisor, the
+    function that marks an option to remove and the set of initiators; returns
+    the edges that are not Supervisor wiring. Marks both options of each
+    heartbeat channel and initiator port, and adds the node of each initiator
+    port to `initiators`.
     """
     by_id = {process.id: process for process in processes}
 
@@ -346,9 +346,11 @@ def _strip_wiring_edges(processes, edges, supervisor, remove, initiators):
 
 def _strip_control_inputs_fed_from_outside(processes, edges, supervisor, remove, initiators):
     """
-    Removes the inputs tagged control that no edge connects: the manual
-    trigger port of the Supervisor or, without a Supervisor, the control
-    port of an initiator, whose node it adds to `initiators`.
+    Takes the processes and the edges of the program, its Supervisor, the
+    function that marks an option to remove and the set of initiators; returns
+    nothing. Marks the inputs tagged control that no edge connects: the manual
+    trigger port of the Supervisor or, without a Supervisor, the control port
+    of an initiator, whose node goes into `initiators`.
     """
     connected = {(edge.sourceProcessId, edge.sourceOptionId) for edge in edges} | {
         (edge.targetProcessId, edge.targetOptionId) for edge in edges
@@ -371,9 +373,11 @@ def _strip_control_inputs_fed_from_outside(processes, edges, supervisor, remove,
 
 def _strip_supervisor_options(supervisor, removed, remove):
     """
-    Removes the options of the Supervisor that are wiring but no channel
-    (-no-hold-fifos, the command line options that count its fanout
-    families), and returns a problem for each other option it has.
+    Takes the Supervisor (or None), the options marked so far by process and
+    the function that marks an option to remove; returns a problem for each
+    option of the Supervisor that is not wiring. Marks those that are wiring
+    but no channel: -no-hold-fifos and the command line options that count its
+    fanout families.
     """
     if supervisor is None:
         return []
@@ -405,9 +409,10 @@ def _strip_supervisor_options(supervisor, removed, remove):
 
 def _report_stray_control_options(processes, supervisor):
     """
-    A problem for each option tagged control that is left once the wiring is
-    removed, on a node: the options of the Supervisor are judged by
-    _strip_supervisor_options, so that none is reported twice.
+    Takes the processes, with the wiring removed, and the Supervisor; returns a
+    problem for each option tagged control left on a node. The options of the
+    Supervisor are judged by _strip_supervisor_options, so that none is
+    reported twice.
     """
     problems = []
     for process in processes:

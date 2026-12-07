@@ -29,9 +29,11 @@ class InheritedHooksError(Exception):
 
 def read_inherited_hooks(kind: str) -> dict[str, str]:
     """
-    {field of NodeCode: source of the method} for each hook that the class
-    of `kind` defines, with its signature and its docstring, dedented. Empty
-    for a node kind whose class implements no hook (an FBPProcess).
+    Takes a node kind; returns {field of NodeCode: source of the method} for
+    each hook that its class defines, with its signature and its docstring,
+    dedented, or an empty dict for a node kind whose class implements no hook
+    (an FBPProcess). Raises InheritedHooksError when the runtime library cannot
+    be found or read.
     """
     module = _KIND_MODULES.get(kind)
     if module is None:

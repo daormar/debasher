@@ -38,22 +38,18 @@ RUNTIME_CLASSES = ("FBPProcess", "Supervisor", "ProgramLauncher", "DirectoryWatc
 
 
 def node_class_name(process_name: str) -> str:
-    """
-    The name of the class of a node, after its process, in CamelCase, as the
-    engine requires: every part of the process name between dots and
-    underscores, with its first letter in upper case ("counter" gives
-    "Counter", "org.ns.count_words" gives "OrgNsCountWords").
-    """
+    """Takes the name of a process; returns the name of the class of its node,
+    in CamelCase, as the engine requires ("org.ns.count_words" gives
+    "OrgNsCountWords")."""
+    # Every part between dots and underscores, its first letter in upper case
     parts = process_name.replace(".", "_").split("_")
     return "".join(part[:1].upper() + part[1:] for part in parts if part)
 
 
 def normalized_part(text: str) -> str:
-    """
-    A part of the code of a node as script generation writes it: without
-    the indentation that all its lines share, and without blank lines at
-    its start or its end.
-    """
+    """Takes a part of the code of a node; returns it as script generation
+    writes it: without the indentation that all its lines share, and without
+    blank lines at its start or its end."""
     lines = textwrap.dedent(text).splitlines()
     while lines and not lines[0].strip():
         lines.pop(0)
@@ -67,11 +63,10 @@ def _indented(text: str, indent: str) -> str:
 
 
 def node_heredoc(process: ProgramProcess) -> str:
-    """
-    The Python heredoc of a node: the import of its node kind, the node
-    preamble, the class declaration, the class body, each hook that has a
-    body with its fixed signature, and the line that runs the node.
-    """
+    """Takes a node of a resident program; returns the Python heredoc of its
+    process: the import of its node kind, the node preamble, the class
+    declaration, the class body, each hook that has a body with its fixed
+    signature, and the line that runs the node."""
     kind = process.nodeKind
     name = node_class_name(process.name)
     code = process.nodeCode or NodeCode()
@@ -97,7 +92,9 @@ def node_heredoc(process: ProgramProcess) -> str:
 
 
 def supervisor_heredoc(process: ProgramProcess) -> str:
-    """The Python heredoc of the Supervisor, which has no code of its own."""
+    """Takes the Supervisor of a resident program; returns the Python heredoc
+    of its process, a class with the body pass, since the Supervisor has no
+    code of its own."""
     name = node_class_name(process.name)
     return "\n".join(
         [
@@ -151,8 +148,9 @@ _RUNTIME_MODULE = "debasher_runtime_lib"
 
 
 def _runtime_aliases(tree: ast.Module) -> dict[str, str]:
-    """The names under which the heredoc imports the classes of the runtime
-    library, as the engine resolves them."""
+    """Takes the tree of a heredoc; returns the class of the runtime library
+    that each name imported by the heredoc stands for, as the engine resolves
+    them."""
     aliases = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
@@ -169,7 +167,8 @@ def _base_kind(base: ast.expr, aliases: dict[str, str]) -> str | None:
 
 
 def _is_run_call(statement: ast.stmt, class_name: str) -> bool:
-    """Whether `statement` is the line that runs the node: <Name>().run()."""
+    """Returns True when `statement` is the line that runs the node of class
+    `class_name`: <Name>().run()."""
     if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
         return False
     call = statement.value
@@ -187,11 +186,11 @@ def _is_run_call(statement: ast.stmt, class_name: str) -> bool:
 
 
 def _is_run_line(statement: ast.stmt, class_name: str) -> bool:
-    """The line that runs the node, bare or under if __name__ == "__main__":,
-    which is the same line, since the engine runs the heredoc as the main
-    module."""
+    """Returns True when `statement` is the line that runs the node of class
+    `class_name`, bare or under if __name__ == "__main__":."""
     if _is_run_call(statement, class_name):
         return True
+    # The guard changes nothing: the engine runs the heredoc as the main module
     return (
         isinstance(statement, ast.If)
         and not statement.orelse
@@ -208,9 +207,9 @@ def _is_run_line(statement: ast.stmt, class_name: str) -> bool:
 
 
 def _is_hook(statement: ast.stmt) -> bool:
-    """Whether a statement of the class is a hook: a method with the name of
-    a hook, its fixed signature, no annotation, no decorator, and a body on
-    lines of its own. Any other method stays in the class body."""
+    """Returns True when a statement of the class is a hook: a method with the
+    name of a hook, its fixed signature, no annotation, no decorator, and a
+    body on lines of its own. Any other method stays in the class body."""
     if not isinstance(statement, ast.FunctionDef) or statement.name not in _HOOK_PARAMS:
         return False
     args = statement.args
@@ -234,9 +233,9 @@ def _start_line(statement: ast.stmt) -> int:
 
 
 def _loaded_names(statement: ast.stmt) -> set[str]:
-    """The names that a statement of a class body reads when the class is
-    created: not those of the bodies of the functions and classes that it
-    defines, which run later."""
+    """Takes a statement of a class body; returns the names that it reads when
+    the class is created, those of the bodies of the functions and classes
+    that it defines left out, since they run later."""
     names = set()
     pending = [statement]
     while pending:
@@ -253,23 +252,10 @@ def _loaded_names(statement: ast.stmt) -> set[str]:
 
 def decompose_heredoc(source: str) -> DecomposedHeredoc:
     """
-    The node kind and the parts of the code of a node, from the heredoc of
-    its process, parsed with ast and never run:
-
-    - the node kind is the base of the one class that derives from a class
-      of the runtime library;
-    - the node preamble is the text before the class, comments included,
-      less the line "from debasher_runtime_lib import <kind>" when it has
-      exactly that form;
-    - a method of the class is a hook when it has the name of a hook and its
-      fixed signature (see _is_hook), and its body is kept, comments
-      included;
-    - the class body is the rest of the class, in its order;
-    - after the class comes only the line that runs it.
-
-    What script generation could not write again from these parts is a
-    misfit, and so is any code of the Supervisor beyond its class with the
-    body pass.
+    Takes the heredoc of a process of a resident program; returns its node
+    kind, the parts of its node code and its misfits, parsed with ast and never
+    run. A misfit is what script generation could not write again from the
+    parts, or any code of the Supervisor beyond its class with the body pass.
     """
     try:
         tree = ast.parse(source)
@@ -278,6 +264,8 @@ def decompose_heredoc(source: str) -> DecomposedHeredoc:
             None, None, [Misfit(exc.lineno, f"the code is not valid Python ({exc.msg})", "fix the syntax error")]
         )
 
+    # The node kind is the base of the one class that derives from a class
+    # of the runtime library
     found = _find_node_class(tree)
     if isinstance(found, Misfit):
         return DecomposedHeredoc(None, None, [found])
@@ -299,6 +287,8 @@ def decompose_heredoc(source: str) -> DecomposedHeredoc:
         )
         return DecomposedHeredoc(kind, None, misfits)
 
+    # The hooks and the rest of the class, which is the class body; after
+    # the class comes only the line that runs it (_check_class_declaration)
     layout = _SourceLayout(source)
     class_body, hooks, body_misfits = _split_class(lines, layout, tree, index, cls)
     code = NodeCode(
@@ -310,9 +300,9 @@ def decompose_heredoc(source: str) -> DecomposedHeredoc:
 
 
 def _find_node_class(tree: ast.Module):
-    """(index in the module, class, node kind) of the one class that derives
-    from a class of the runtime library, or the Misfit of a module with
-    none or several."""
+    """Takes the tree of a heredoc; returns (index in the module, class, node
+    kind) of the one class that derives from a class of the runtime library,
+    or the Misfit of a module with none or several."""
     aliases = _runtime_aliases(tree)
     node_classes = [
         (index, statement, kind)
@@ -331,7 +321,10 @@ def _find_node_class(tree: ast.Module):
 
 
 def _check_class_declaration(tree: ast.Module, index: int, cls: ast.ClassDef, kind: str) -> list[Misfit]:
-    """The misfits of the declaration of the class and of what follows it."""
+    """Takes the tree of a heredoc, the index of the class of its node in it,
+    the class and its node kind; returns the misfits of the declaration of the
+    class (a decorator, another base or a keyword) and of what follows the
+    class (anything but the line that runs the node)."""
     misfits = []
     if cls.decorator_list:
         misfits.append(
@@ -365,8 +358,10 @@ def _check_class_declaration(tree: ast.Module, index: int, cls: ast.ClassDef, ki
 
 
 def _get_preamble(lines: list[str], tree: ast.Module, index: int, cls: ast.ClassDef, kind: str) -> str:
-    """What comes before the class, less the import of its node kind when it
-    has exactly the form that script generation writes."""
+    """Takes the lines and the tree of a heredoc, the index of the class of its
+    node, the class and its node kind; returns the node preamble: what comes
+    before the class, comments included, less the import of its node kind when
+    it has exactly the form that script generation writes."""
     preamble_lines = lines[: _start_line(cls) - 1]
     for statement in tree.body[:index]:
         if (
@@ -384,8 +379,8 @@ def _get_preamble(lines: list[str], tree: ast.Module, index: int, cls: ast.Class
 
 
 def _check_supervisor_code(cls: ast.ClassDef, preamble: str) -> list[Misfit]:
-    """The misfits of a Supervisor with code of its own, in its class or
-    before it."""
+    """Takes the class of a Supervisor and the code before it; returns a misfit
+    for each statement of code of its own, in the class or before it."""
     own_code = [
         statement
         for statement in cls.body
@@ -447,18 +442,19 @@ class _SourceLayout:
         self.comment_lines = {line: col for line, col in self.comments.items() if line not in code_lines}
 
     def get_header_end(self, statement: ast.stmt) -> int:
-        """The line of the colon that ends the header of a class or a function
-        whose body starts on a line of its own."""
+        """Takes a class or a function whose body starts on a line of its own;
+        returns the line of the colon that ends its header."""
         # From the first line of the first statement, its decorators
         # included, whose colons are not those of the header
         body_start = (_start_line(statement.body[0]), 0)
         return max(line for line, col in self.colons if (statement.lineno, 0) <= (line, col) < body_start)
 
     def get_block_end(self, statement: ast.stmt, limit: int, lines: list[str], blanks: bool) -> int:
-        """The last line of a class or a function: that of its last statement,
-        and then the lines below it, up to `limit`, that hold only a comment
-        indented more than its header, and, with `blanks`, the blank lines
-        among and after them."""
+        """Takes a class or a function, the last line it may reach, the lines
+        of the source and whether to count blank lines; returns its last line:
+        that of its last statement, then the lines below it that hold only a
+        comment indented more than its header, and, with `blanks`, the blank
+        lines among and after them."""
         end = statement.end_lineno
         for line in range(end + 1, limit + 1):
             col = self.comment_lines.get(line)
@@ -475,13 +471,10 @@ class _SourceLayout:
         return end
 
     def find_changed_string(self, lines: list[str], part_lines: list[int], indent: str) -> int | None:
-        """
-        The first line of a string of several lines, among the lines
-        `part_lines` of a part, that would change when the part is written
-        back with `indent`: because the indentation that the part loses to
-        normalized_part and the one it gets back differ, or because a line of
-        the string holds only spaces, which both empty.
-        """
+        """Takes the lines of the source, the line numbers of a part and the
+        indentation with which script generation writes the part back; returns
+        the first line of a string of several lines in the part that the
+        writing back would change, or None."""
         in_part = set(part_lines)
         strings = [(start, end) for start, end in self.multiline_strings if start in in_part and end in in_part]
         if not strings:
@@ -491,6 +484,9 @@ class _SourceLayout:
             (len(a) - len(b) for a, b in zip(text.splitlines(), textwrap.dedent(text).splitlines()) if a.strip()),
             len(indent),
         )
+        # A string changes when the indentation that the part loses to
+        # normalized_part and the one it gets back differ, or when a line of
+        # it holds only spaces, which both empty
         for start, end in strings:
             spaces_only = any(lines[line - 1] and not lines[line - 1].strip() for line in range(start + 1, end + 1))
             if removed != len(indent) or spaces_only:
@@ -499,9 +495,11 @@ class _SourceLayout:
 
 
 def _split_class(lines, layout, tree, index, cls):
-    """The class body and the body of each hook, normalized, and the misfits of
-    the class: a statement that uses a hook it follows, and a part with a
-    string that writing it back would change."""
+    """Takes the lines, the layout and the tree of a heredoc, the index of the
+    class of its node and the class; returns the class body, the body of each
+    hook, both normalized, and the misfits of the class: a statement that uses
+    a hook it follows, and a part with a string that writing it back would
+    change."""
     first = layout.get_header_end(cls) + 1
     limit = _start_line(tree.body[index + 1]) - 1 if index + 1 < len(tree.body) else len(lines)
     last = layout.get_block_end(cls, limit, lines, blanks=False)
@@ -540,8 +538,9 @@ def _split_class(lines, layout, tree, index, cls):
 
 
 def _check_written_back(lines, layout, part_lines, indent) -> list[Misfit]:
-    """The misfit of the lines `part_lines` of a part that script generation,
-    which writes it back with `indent`, would not give again."""
+    """Takes the lines and the layout of a heredoc, the line numbers of a part
+    and the indentation with which script generation writes it back; returns
+    the misfit of a part that the writing back would change, or nothing."""
     line = layout.find_changed_string(lines, part_lines, indent)
     if line is None:
         return []

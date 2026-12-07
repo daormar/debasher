@@ -325,12 +325,14 @@ export function batchRunStateText(run: BatchRun): string {
 // How many notices of the tasks of one process the tooltip of its mark lists.
 export const NOTICES_IN_TOOLTIP = 10;
 
+// Takes the notices of a program and the name of a process; returns those of
+// its tasks.
 export function noticesOfProcess(notices: NodeNotice[], processName: string): NodeNotice[] {
   return notices.filter(notice => notice.process === processName);
 }
 
-// The level of the mark of a canvas node: the highest among the notices of
-// its tasks, or null without any.
+// Takes the notices of the tasks of a process; returns the level of the mark
+// of its canvas node, the highest among them, or null without any.
 export function noticeMarkLevel(notices: NodeNotice[]): Notice["level"] | null {
   if (notices.length === 0) {
     return null;
@@ -338,8 +340,9 @@ export function noticeMarkLevel(notices: NodeNotice[]): Notice["level"] | null {
   return notices.some(notice => notice.level === "warning") ? "warning" : "info";
 }
 
-// The tooltip of the mark: the text of the notice, or, for the tasks of an
-// array, each with its task index, as many as NOTICES_IN_TOOLTIP.
+// Takes the notices of the tasks of a process; returns the tooltip of its
+// mark: the text of the notice, or, for the tasks of an array, each with its
+// task index, as many as NOTICES_IN_TOOLTIP.
 export function noticeTooltip(notices: NodeNotice[]): string {
   const lines = notices
     .slice(0, NOTICES_IN_TOOLTIP)

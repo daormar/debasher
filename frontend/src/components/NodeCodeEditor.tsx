@@ -32,16 +32,10 @@ interface Props {
 type Part = keyof NodeCode;
 
 /**
- * The code of a node of a resident program, edited part by part: the node
- * preamble, the class body and one body for each hook. The lines that
- * script generation writes around them (the import of the node kind, the
- * class declaration, the signature of each hook) are shown read only: the
- * class is named after the process and derives from the node kind, so the
- * user never writes it. Every part is edited without the indentation that
- * script generation adds. A node whose class implements every hook (a
- * ProgramLauncher, a DirectoryWatcher) inherits them: next to each hook the
- * editor says so, and shows, read only, the code that it inherits, read from
- * the runtime library, which a body replaces.
+ * Takes a process of a resident program and what to do on close; shows the
+ * node code editor: the code of its node, edited part by part (the node
+ * preamble, the class body and one body for each hook), each without the
+ * indentation that script generation adds, and saved into the store on Save.
  */
 export default function NodeCodeEditor({ process, onClose }: Props) {
 
@@ -68,8 +62,10 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
     [part]
   );
 
-  // The code of the hooks that the node inherits from its class, and why it
-  // could not be read, if it could not.
+  // The code of the hooks that the node inherits from its class (a
+  // ProgramLauncher, a DirectoryWatcher), read from the runtime library and
+  // shown read only below the hook, and why it could not be read, if it
+  // could not.
   const [inherited, setInherited] =
     useState<{ hooks: Partial<Record<NodeHookPart, string>>; error: string | null } | null>(null);
 
@@ -105,8 +101,10 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
 
   const inheritedCode = hook ? inherited?.hooks[hook.part] : undefined;
 
-  // What script generation writes before the part being edited, shown
-  // above the editor so that the part reads in its place.
+  // What script generation writes before the part being edited (the import
+  // of the node kind, the class declaration, the signature of the hook),
+  // shown read only above the editor so that the part reads in its place:
+  // the class is named after the process, so the user never writes it.
   const context =
     part === "preamble"
       ? `from debasher_runtime_lib import ${kind}`

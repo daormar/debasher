@@ -65,17 +65,18 @@ class NodeReferenceError(Exception):
 
 
 def documented_names() -> dict[str, tuple[str, ...]]:
-    """{class: every hook, method and class attribute the reference names}."""
+    """Takes nothing; returns {class: every hook, method and class attribute
+    that the reference names}."""
     return {cls: hooks + methods + attrs for cls, (_, hooks, methods, attrs) in _CLASSES.items()}
 
 
 def node_reference(kind: str) -> str:
     """
-    The reference, in Markdown, of what the code of a node of `kind` uses of
-    the runtime library: for each class, from FBPProcess down to the class of
-    the node kind, its documentation, then the signature and documentation
-    of each hook and method, then each class attribute with its value and
-    its documentation. Empty for a node kind with no code prompt.
+    Takes a node kind; returns the reference, in Markdown, of what the code of
+    such a node uses of the runtime library, one section per class from
+    FBPProcess down to the class of the node kind, or an empty string for a
+    node kind with no code prompt. Raises NodeReferenceError when the library
+    cannot be read or lacks a name that the reference documents.
     """
     sections = []
     for cls in _KIND_CLASSES.get(kind, ()):
@@ -84,6 +85,11 @@ def node_reference(kind: str) -> str:
 
 
 def _class_reference(cls: str, module: str, hooks, methods, attrs) -> str:
+    """Takes a class of the runtime library, its module and the names of its
+    hooks, methods and class attributes to document; returns its section of the
+    reference: its documentation, the signature and documentation of each hook
+    and method, and each class attribute with its value and its documentation.
+    Raises NodeReferenceError when a name is missing."""
     source, node = _read_class(cls, module)
     lines = [f"### {cls}", "", ast.get_docstring(node) or ""]
     functions = {f.name: f for f in node.body if isinstance(f, ast.FunctionDef)}
@@ -107,6 +113,9 @@ def _class_reference(cls: str, module: str, hooks, methods, attrs) -> str:
 
 
 def _read_class(cls: str, module: str) -> tuple[str, ast.ClassDef]:
+    """Takes a class of the runtime library and its module; returns the source
+    of the module and the class parsed from it. Raises NodeReferenceError when
+    the module cannot be found or read, or does not define the class."""
     path = paths.find_runtime_module(module)
     if path is None:
         raise NodeReferenceError(f"the runtime library ({module}) was not found")
@@ -122,16 +131,18 @@ def _read_class(cls: str, module: str) -> tuple[str, ast.ClassDef]:
 
 
 def _signature(source: str, function: ast.FunctionDef) -> str:
-    """The line that defines `function`, without its colon: def f(self, x)."""
+    """Takes the source of a module and a function of it; returns the line that
+    defines the function, without its colon: def f(self, x)."""
     header = ast.get_source_segment(source, function).split("\n")[0]
     return re.sub(r":\s*$", "", header.strip())
 
 
 def _documented_attributes(source: str, node: ast.ClassDef) -> dict[str, tuple[str, str]]:
     """
-    {name: (value, documentation)} for each class attribute of `node` that
-    the comment lines starting with `#:` right above it document, the
-    convention of the Sphinx documentation of the library.
+    Takes the source of a module and a class of it; returns {name: (value,
+    documentation)} for each class attribute that the comment lines starting
+    with `#:` right above it document, the convention of the Sphinx
+    documentation of the library.
     """
     lines = source.split("\n")
     documented = {}

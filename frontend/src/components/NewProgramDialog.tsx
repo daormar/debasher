@@ -27,6 +27,9 @@ const PROGRAM_TYPES: { value: ProgramType; label: string; description: string }[
   },
 ];
 
+// Takes what to do with the new program and what to do on close; shows the
+// dialog that names a new program and chooses its type and, for a resident
+// program, its durability mode, and calls onCreate with them.
 export default function NewProgramDialog({ onCreate, onClose }: Props) {
 
   const [name, setName] =

@@ -24,7 +24,11 @@ from .resident_supervisor_wiring import RESERVED_NODE_LABELS, SupervisorWiring
 
 
 def _check_program(program: Program) -> None:
-    """Refuses what a resident program does not offer."""
+    """Takes a resident program; returns nothing. Raises ValueError for what a
+    resident program does not offer: a second Supervisor, a process without a
+    node kind, options or a shape given to the Supervisor, the manual mode, and
+    an option with a label of the wiring, a channel other than a FIFO or a
+    directory, a mirror, or the fifo tag control."""
     supervisors = [p for p in program.processes if p.nodeKind == "Supervisor"]
     if len(supervisors) > 1:
         names = ", ".join(p.name for p in supervisors)
@@ -83,8 +87,9 @@ def _check_program(program: Program) -> None:
 
 
 def _write_code(process: ProgramProcess) -> None:
-    """Writes a process as a Python heredoc, with none of the additional
-    specifications, methods or group that a resident program leaves out."""
+    """Takes a process of a resident program; returns nothing. Writes its code
+    as a Python heredoc, in place, and clears the additional specifications, the
+    methods and the group, which a resident program leaves out."""
     process.language = "python"
     process.code = supervisor_heredoc(process) if process.nodeKind == "Supervisor" else node_heredoc(process)
     process.additionalSpecs = AdditionalSpecs(force=False)
@@ -94,11 +99,11 @@ def _write_code(process: ProgramProcess) -> None:
 
 def resident_program_for_generation(program: Program) -> Program:
     """
-    A copy of the resident `program` ready for the script generation of a
-    general one: every process written as a Python heredoc, with no
-    additional specifications or methods, and the Supervisor wiring added as
-    options and connections. Raises ValueError for what a resident program
-    does not offer.
+    Takes a resident program; returns a copy of it ready for the script
+    generation of a general one: every process written as a Python heredoc,
+    with no additional specifications or methods, and the Supervisor wiring
+    added as options and connections. Raises ValueError for what a resident
+    program does not offer.
     """
     _check_program(program)
     program = program.model_copy(deep=True)

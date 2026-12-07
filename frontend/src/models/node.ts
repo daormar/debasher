@@ -54,10 +54,11 @@ export const RUNS_ROOT_OPTION_LABEL = "-runsdir";
 export const LAUNCHER_REQUESTS_LABEL = "-requests";
 
 /**
- * The options that a new node of `kind` starts with: those that the class
- * of a DirectoryWatcher or a ProgramLauncher relies on, without which the
- * node runs but does nothing useful, and none for the other kinds. A node
- * that a module of the preamble defines comes with its own instead.
+ * Takes a node kind and a maker of ids; returns the options that a new node of
+ * that kind starts with: those that the class of a DirectoryWatcher or a
+ * ProgramLauncher relies on, without which the node runs but does nothing
+ * useful, and none for the other kinds. A node that a module of the preamble
+ * defines comes with its own instead.
  */
 export function standardNodeOptions(kind: NodeKind, newId: () => string): ProgramOption[] {
   switch (kind) {
@@ -138,6 +139,7 @@ export const NODE_CODE_PARTS: { part: keyof NodeCode; label: string }[] = [
   ...NODE_HOOKS.map(({ part, name }) => ({ part, label: name })),
 ];
 
+// Takes nothing; returns the code of a node with every part empty.
 export function emptyNodeCode(): NodeCode {
   return {
     preamble: "",
@@ -151,10 +153,12 @@ export function emptyNodeCode(): NodeCode {
 }
 
 /**
- * Whether a node of `kind` has to give a body for `part`: an FBPProcess the
- * first four hooks, and observe only if it watches something outside the
- * program. A ProgramLauncher and a DirectoryWatcher implement every hook,
- * so a body given for them overrides that of their class.
+ * Takes a node kind, a hook and whether the program is durable; returns true
+ * when a node of that kind has to give a body for the hook: an FBPProcess the
+ * first four hooks (two in a non-durable program), and observe only if it
+ * watches something outside the program. A ProgramLauncher and a
+ * DirectoryWatcher implement every hook, so a body given for them overrides
+ * that of their class.
  */
 export function isRequiredHook(kind: NodeKind, part: NodeHookPart, durable = true): boolean {
   if (kind !== "FBPProcess" || part === "observe") {
@@ -165,26 +169,25 @@ export function isRequiredHook(kind: NodeKind, part: NodeHookPart, durable = tru
   return durable || (part !== "captureNodeState" && part !== "restoreNodeState");
 }
 
-/**
- * Whether the class of a node kind implements every hook, so that a node
- * inherits them, and a body given for one replaces that of the class.
- */
+// Takes a node kind; returns true when its class implements every hook, so
+// that a node inherits them, and a body given for one replaces that of the
+// class.
 export function inheritsHooks(kind: NodeKind): boolean {
   return kind === "ProgramLauncher" || kind === "DirectoryWatcher";
 }
 
-/**
- * The call that runs the inherited hook from a body that replaces it, with
- * the parameters of its signature: super().process_data(port_name, packet).
- */
+// Takes the signature of a hook; returns the call that runs the inherited
+// hook from a body that replaces it: super().process_data(port_name, packet).
 export function superCall(signature: string): string {
   const match = /^def (\w+)\(self(?:, )?([^)]*)\):$/.exec(signature);
   return match ? `super().${match[1]}(${match[2]})` : "";
 }
 
 /**
- * What the node code editor says of a hook that a node inherits: empty, the
- * node runs the one of its class; with a body, the body replaces it.
+ * Takes a node kind, the name and signature of a hook it inherits and whether
+ * the node gives a body for it; returns what the node code editor says of the
+ * hook: empty, the node runs the one of its class; with a body, the body
+ * replaces it.
  */
 export function inheritedHookNote(kind: NodeKind, name: string, signature: string, hasBody: boolean): string {
   const call = superCall(signature);
@@ -225,12 +228,12 @@ const CAPITALIZED_PYTHON_BUILTINS = [
 ];
 
 /**
- * The name of the class of a node, after its process, in CamelCase, as the
- * engine requires: every part of the process name between dots and
- * underscores, with its first letter in upper case ("counter" gives
- * "Counter", "org.ns.count_words" gives "OrgNsCountWords").
+ * Takes the name of a process; returns the name of the class of its node, in
+ * CamelCase, as the engine requires ("org.ns.count_words" gives
+ * "OrgNsCountWords").
  */
 export function nodeClassName(processName: string): string {
+  // Every part between dots and underscores, its first letter in upper case
   return processName
     .replace(/\./g, "_")
     .split("_")
@@ -240,9 +243,9 @@ export function nodeClassName(processName: string): string {
 }
 
 /**
- * Why a process of a resident program cannot take `processName`, or null if
- * it can: its class would hide a class of the runtime library or a Python
- * builtin.
+ * Takes a name for a process of a resident program; returns why the process
+ * cannot take it (its class would hide a class of the runtime library or a
+ * Python builtin), or null if it can.
  */
 export function nodeNameProblem(processName: string): string | null {
   const className = nodeClassName(processName);
@@ -265,23 +268,23 @@ export function nodeNameProblem(processName: string): string | null {
 // script generation writes and no option of the user may take.
 export const RESERVED_NODE_OPTION_LABELS = ["-outhb", "-control"];
 
+// Returns true when `label` is a label of the Supervisor wiring on a node.
 export function isReservedNodeOptionLabel(label: string): boolean {
   return RESERVED_NODE_OPTION_LABELS.includes(label.trim());
 }
 
-/**
- * A business output: an output with option channel "fifo" and no fifo tag,
- * which the node writes. The one end of a connection in a resident program.
- */
+// Returns true when `option` is a business output: an output with option
+// channel "fifo" and no fifo tag, the one source of a connection in a
+// resident program.
 export function isBusinessOutput(option: ProgramOption): boolean {
   return option.direction === "output" && option.channel === "fifo" && !option.fifoTag;
 }
 
 /**
- * An input that a connection can reach in a resident program, to become a
- * business input: one with option channel "none" whose value comes from no
- * command line option and no process specification. An external input
- * takes no connection, and neither does a flag, which takes no value.
+ * Returns true when `option` is an input that a connection can reach in a
+ * resident program, to become a business input: one with option channel
+ * "none", not a flag, whose value comes from no command line option and no
+ * process specification. An external input takes no connection.
  */
 export function isBusinessInputCandidate(option: ProgramOption): boolean {
   return (
@@ -305,6 +308,7 @@ export type NodeOptionRole =
   | "externalInput"
   | "configuration";
 
+// Takes an option of a node; returns its sort, as the canvas draws it.
 export function nodeOptionRole(option: ProgramOption): NodeOptionRole {
   if (isBusinessOutput(option)) {
     return "businessOutput";
@@ -319,9 +323,9 @@ export function nodeOptionRole(option: ProgramOption): NodeOptionRole {
 }
 
 /**
- * Whether a node observes the world outside the program: an FBPProcess with
- * a body for observe, and every ProgramLauncher and DirectoryWatcher, whose
- * classes implement it.
+ * Takes a process of a resident program; returns true when its node observes
+ * the world outside the program: an FBPProcess with a body for observe, and
+ * every ProgramLauncher and DirectoryWatcher, whose classes implement it.
  */
 export function observesOutside(process: ProgramProcess): boolean {
   switch (process.nodeKind) {
@@ -335,11 +339,10 @@ export function observesOutside(process: ProgramProcess): boolean {
   }
 }
 
-/**
- * Where the value of a configuration option of a node comes from, as the
- * canvas tags its hollow handle: see getOptionValueSource, and "fixed" for an
- * output with option channel "none", whose value the module gives.
- */
+// Takes a configuration option of a node; returns where its value comes
+// from, as the canvas tags its hollow handle: see getOptionValueSource, and
+// "fixed" for an output with option channel "none", whose value the module
+// gives.
 export function configurationSource(option: ProgramOption): OptionValueSource | "fixed" {
   return getOptionValueSource(option) ?? "fixed";
 }
@@ -350,6 +353,8 @@ export function configurationSource(option: ProgramOption): OptionValueSource | 
 // of the Supervisor, as it draws the others.
 export const NO_HOLD_FIFOS_LABEL = "-no-hold-fifos";
 
+// Takes nothing; returns the flag -no-hold-fifos of the Supervisor as an
+// option, to draw it or offer it.
 export function noHoldFifosOption(): ProgramOption {
   return createOption("supervisor:no-hold-fifos", NO_HOLD_FIFOS_LABEL, {
     dataType: "None",
@@ -397,15 +402,17 @@ export const RESIDENT_SPEC_LABELS: Record<ResidentSpecField, string> = {
   heartbeat_timeout_s: "Heartbeat timeout (s)",
 };
 
+// Returns true when one of `processes` is a Supervisor.
 export function hasSupervisor(processes: ProgramProcess[]): boolean {
   return processes.some(process => process.nodeKind === "Supervisor");
 }
 
 /**
- * The command line options that "Set program options" offers: those of the
- * processes and, in a resident program with a Supervisor, its flag
- * -no-hold-fifos, which the program model does not hold, so that each run
- * can choose whether the Supervisor holds the business channels.
+ * Takes a program; returns the command line options that "Set program
+ * options" offers: those of the processes and, in a resident program with a
+ * Supervisor, its flag -no-hold-fifos, which the program model does not hold,
+ * so that each run can choose whether the Supervisor holds the business
+ * channels.
  */
 export function programCommandLineOptions(
   program: Pick<Program, "programType" | "processes">
