@@ -220,9 +220,9 @@ function getResidentOptionKey(option: ProgramOption): string {
  * structural key of the program: for each process, its id, name and options
  * handler mode, and the id, label and direction of each option with where
  * the value of an input comes from. The canvas refreshes its canvas nodes
- * only when the key changes (see ProgramCanvas), so whatever a canvas node
- * draws from its process has to be part of it; moving a process leaves it
- * as it is.
+ * when the key changes (see ProgramCanvas), which makes the canvas library
+ * measure their handles again, so whatever changes the handles of a canvas
+ * node has to be part of it; moving a process leaves it as it is.
  */
 export function computeCanvasStructuralKey(program: Program, showWiring = false): string {
   // A resident program adds what decides how the handles of a node are

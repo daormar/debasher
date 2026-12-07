@@ -226,8 +226,9 @@ export default function ProgramCanvas() {
   // frame during dragging, via applyNodeChanges.
   const [localNodes, setLocalNodes] = useState(nodes);
 
-  // Everything but the positions that the canvas nodes draw from their
-  // processes (see computeCanvasStructuralKey).
+  // What decides the handles of the canvas nodes, which the canvas library
+  // measures again only on a refresh of the list (see
+  // computeCanvasStructuralKey).
   const structuralKey = useMemo(
     () => computeCanvasStructuralKey(program, showWiring),
     [program, showWiring]
@@ -442,16 +443,19 @@ export default function ProgramCanvas() {
     taskIndex?: number;
   } | null>(null);
 
+  // Takes a right click on a canvas node; opens the menu of its process (see
+  // ProcessContextMenu), the process read from the store, as the canvas node
+  // draws it
   const onNodeContextMenu = useCallback(
     (event: React.MouseEvent, node: Node<ProgramProcessData>) => {
       event.preventDefault();
       setProcessContextMenu({
-        process: node.data.process,
+        process: program.processes.find(process => process.id === node.id) ?? node.data.process,
         x: event.clientX,
         y: event.clientY,
       });
     },
-    []
+    [program]
   );
 
   async function fetchProcessOutput(

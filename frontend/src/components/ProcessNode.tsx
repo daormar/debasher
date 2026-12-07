@@ -283,14 +283,19 @@ function ResidentHead({ process, notices, status }: {
 }
 
 export default function ProcessNode({
+  id,
   data,
   selected,
 }: NodeProps<Node<ProgramProcessData>>) {
 
-  const process = data.process;
-  const flippedOptionIds = data.flippedOptionIds;
-
   const { program, processStatuses, nodeNotices } = useProgram();
+
+  // Drawn from the store, which renders every canvas node again at each change
+  // of the program: the copy in the canvas node is refreshed only when the
+  // structural key changes, which makes React Flow measure the handles again
+  // (see ProgramCanvas)
+  const process = program.processes.find(candidate => candidate.id === id) ?? data.process;
+  const flippedOptionIds = data.flippedOptionIds;
 
   const isResident = program.programType === "resident";
 

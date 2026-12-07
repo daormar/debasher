@@ -317,6 +317,9 @@ refer to it.
   when a program is loaded (`normalizeProgram`): it derives again from the
   edges what depends on a connection, and repairs a program saved before a
   field existed or edited by hand (see "Screens and the store").
+- **structural key**: what the canvas compares to decide whether to refresh its
+  list of canvas nodes from the store (`computeCanvasStructuralKey`), see
+  "Keeping the canvas in step with the store".
 - **run phase**: the state of the run of a program as the tab shows it
   (`ProgramRunPhase`), derived from the readings of `debasher_status`, whoever
   launched the run, and from the requests of the tab not answered yet (see
@@ -3276,19 +3279,32 @@ into the store as the drag goes. Refreshing the list on every change of the
 store would fight with the drag, so the canvas refreshes it from the store only
 in three cases:
 
-| Case | Positions |
+| The canvas refreshes its list when | Where each canvas node gets its position |
 |---|---|
-| the program's structural key changes (`computeCanvasStructuralKey`): for each process its id, name and mode, and for each option its id, label and direction and, for an input, where its value comes from when no connection can give it | kept from the list |
-| the set of moved handles changes | kept from the list |
-| the program was loaded again from its home directory (see "The digest of the artifact") | taken from the store, since someone else saved them, a moved process included |
+| the program's structural key changes (`computeCanvasStructuralKey`): for each process its id, name and mode, and for each option its id, label and direction and, for an input, where its value comes from when no connection can give it | from the list: the position that the canvas already draws, ahead of the store while a process is dragged; a process new to the list takes its position from the store |
+| the pair of handles that the canvas moves to keep a short edge between two processes that answer each other changes side (see "Connections") | from the list, as above |
+| the program was loaded again from its home directory (see "The digest of the artifact") | from the store: the positions that someone else saved, a process moved there included |
 
-The rule that follows is that whatever a canvas node draws from its process
-must be part of the structural key; otherwise the canvas node keeps drawing an
-old value until the next structural change. The group is not part of it today,
-so a dissolved group keeps its color and its badge on the canvas until then (see
-"Future work"). The process status does not go through that list: each canvas
-node reads it from the store. Neither do the edges, which are derived again
-from the store on every change.
+`mergeCanvasNodes` (`adapters/reactFlowAdapter.ts`) gives each canvas node its
+position on a refresh, as the second column says, and its tests cover each
+source of a position. A test of `ProcessNode` checks that a canvas node draws
+its process as the store holds it.
+
+A canvas node draws its process as the store holds it, not as the copy in the
+list: every canvas node renders again at each change of the store, so whatever
+it draws, the group of the process included, is fresh at once. The list matters
+for the handles. An edge is drawn from the places of its handles that the canvas
+library measures in the page, and the library measures the handles of a canvas
+node again only in three cases: when the library receives a canvas node that it
+has not measured, which every refresh of the list hands it; when the canvas node
+changes size; and when the canvas asks it to, which the canvas never does. The
+rule that follows is that whatever changes the handles of a canvas node must
+refresh the list: an option added, removed, relabeled or moved and where the
+value of an input comes from, through the structural key, and the pair of
+handles that changes side, through the second row of the table. Otherwise an
+edge would go on reaching the place where a handle was. The process status and
+the edges do not go through the list either: each canvas node reads the status
+from the store, and the edges are derived again from the store on every change.
 
 ## The Help menu
 
@@ -4707,9 +4723,10 @@ drawing applies to a self-loop of a general program (see "From the store to
 the canvas").
 
 **The structural key and the legend.** The rule of "Keeping the canvas in step
-with the store" holds: whatever a canvas node draws from its process is part
-of the structural key, or the canvas node reads it from the store, as it reads
-the process status. What a resident program adds follows it this way:
+with the store" holds: whatever changes the handles of a canvas node refreshes
+the list of canvas nodes, mostly through the structural key, and the canvas
+node reads the rest from the store. What a resident program adds follows it
+this way:
 
 - The structural key gains, for each process, its node kind, whether it is an
   initiator and whether it observes the outside world, which for an
@@ -6640,9 +6657,6 @@ work they wait for; and the assistants, Claude Code and the documentation.
 - **The result of each test.** "Run tests" shows the reports of bats and
   pytest as text; parsing them would let the canvas mark the processes whose
   tests fail.
-- **The group on the canvas.** Adding the group to the structural key of the
-  canvas, so that a dissolved group loses its color and badge at once (see
-  "Keeping the canvas in step with the store").
 - **Refusing at edit time what the engine refuses at run time.** Three mistakes
   reach the engine and stop the preparation of the run, with an error that names
   them, when `validateEdits` and script generation could refuse them as soon as

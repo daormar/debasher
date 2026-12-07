@@ -24,9 +24,15 @@ afterEach(cleanup);
 
 // Takes a process and a program to put it in; renders its canvas node, as
 // the canvas gives it its data, and returns the outer box of the node.
-function renderNode(process: ProgramProcess, program: Program = createEmptyProgram("p")): HTMLElement {
+function renderNode(
+  process: ProgramProcess,
+  program: Program = createEmptyProgram("p"),
+  drawnCopy: ProgramProcess = process
+): HTMLElement {
   const withProcess = { ...program, processes: [process] };
-  const node = convertProgramToReactFlowNodes(withProcess)[0];
+  // The copy that the canvas node carries, refreshed only with the
+  // structural key, may be older than the process of the store
+  const node = convertProgramToReactFlowNodes({ ...program, processes: [drawnCopy] })[0];
   const props = { id: node.id, data: node.data, selected: false } as unknown as ComponentProps<typeof ProcessNode>;
   const { container } = render(
     <ProgramProvider initialProgram={withProcess}>
@@ -86,6 +92,15 @@ describe("ProcessNode", () => {
 
     expect(node.style.border).toContain(normalizeColor(groupColor("g1")));
     expect(screen.getByText("lib").title).toBe('Added from program "lib" via "Add program"');
+  });
+
+  it("draws its process as the store holds it, not as the copy that the canvas node carries", () => {
+    const groupSource = { programName: "lib", groupId: "g1", groupSize: 2 };
+    const node = renderNode(makeProcess(), createEmptyProgram("p"), makeProcess({ groupSource }));
+
+    // The group was dissolved in the store; the copy still has it
+    expect(node.style.border).not.toContain(normalizeColor(groupColor("g1")));
+    expect(screen.queryByText("lib")).toBeNull();
   });
 
   it("shows no group in a resident program", () => {
