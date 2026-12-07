@@ -29,7 +29,7 @@ import {
 } from "./NodeMarks";
 import { useProgram } from "../store/ProgramContext";
 import { noticeMarkLevel, noticesOfProcess, noticeTooltip, type NodeNotice } from "../models/nodeState";
-import { SELECTED_NODE_COLOR, groupColor } from "../utils/groupColor";
+import { SELECTED_NODE_COLOR, getGroupColor } from "../utils/groupColor";
 
 // What the tag of a hollow handle says, in full.
 const VALUE_SOURCE_TITLE: Record<string, string> = {
@@ -386,7 +386,7 @@ export default function ProcessNode({
 
   const repeatedLabels = listRepeatedOptionLabels(process);
 
-  const groupBorderColor = groupSource ? groupColor(groupSource.groupId) : null;
+  const groupBorderColor = groupSource ? getGroupColor(groupSource.groupId) : null;
 
 
   const borderWidth = selected || groupBorderColor ? 2 : 1;

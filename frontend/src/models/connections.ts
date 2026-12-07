@@ -13,11 +13,12 @@ import type { Program } from "./program";
 // The two ends of an edge.
 export type EdgeEndpoints = Omit<ProgramEdge, "id">;
 
-// The processes at the other end of the connections of a fanout family of
-// `process`: the one that an input family reads, the ones that read an
-// output family. A family without a count source option counts the tasks
-// of that process, which has to be the only one and in "array" or
-// "generator" mode (see _find_fanout_count_process in api/option_handler_generation.py).
+// Takes a program, a process and one of its fanout family options; returns
+// the processes at the other end of the connections of the family: the one
+// that an input family reads, the ones that read an output family. A family
+// without a count source option counts the tasks of that process, which has
+// to be the only one and in "array" or "generator" mode (see
+// _find_fanout_count_process in api/option_handler_generation.py).
 export function findFanoutCountProcesses(
   program: Program,
   process: ProgramProcess,
@@ -34,9 +35,10 @@ export function findFanoutCountProcesses(
   return program.processes.filter(p => ids.has(p.id));
 }
 
-// What gives the number of options of a fanout family of `process`, for a
-// sentence "as many as ...": the value of its count source option, or the
-// number of tasks of the process at the other end of its connections (see
+// Takes a program, a process and one of its fanout family options; returns
+// what gives the number of options of the family, for a sentence "as many
+// as ...": the value of its count source option, or the number of tasks of
+// the process at the other end of its connections (see
 // findFanoutCountProcesses).
 export function describeFanoutCount(program: Program, process: ProgramProcess, option: ProgramOption): string {
   const countSource = process.options.find(o => o.id === option.countSourceOptionId);
@@ -50,8 +52,9 @@ export function describeFanoutCount(program: Program, process: ProgramProcess, o
 }
 
 /**
- * Whether `option` (declared on `process`) is a fanout family option
- * (see isFanoutOption). Only meaningful on a "standard"-mode process.
+ * Takes a process and one of its options, either maybe missing; returns true
+ * when the option is a fanout family option (see isFanoutOption) of a process
+ * in "standard" mode, the only mode whose options form families.
  */
 export function isFanoutEndpoint(
   process: ProgramProcess | undefined,
@@ -64,8 +67,9 @@ export function isFanoutEndpoint(
   );
 }
 
-// The non-"-ith" side of a fanout/fanin pairing, as in
-// option_handler_generation.py's _FANOUT_PARTNER_MODES.
+// Takes a process, maybe missing; returns true when it is in "array" or
+// "generator" mode, the side without "-ith" of a fanout or fanin pairing (as
+// _FANOUT_PARTNER_MODES in api/option_handler_generation.py).
 export function isFanoutPartnerMode(process: ProgramProcess | undefined): boolean {
   return (
     process?.optionsHandler.mode === "array" ||
@@ -80,7 +84,9 @@ export function isFanoutPartnerMode(process: ProgramProcess | undefined): boolea
  */
 function reachesWithoutFifo(program: Program, from: string, to: string): boolean {
 
-  const channelOf = (processId: string, optionId: string) =>
+  // Takes the ids of a process and of one of its options; returns the
+  // channel of the option, or undefined
+  const getChannelOf = (processId: string, optionId: string) =>
     program.processes
       .find(process => process.id === processId)
       ?.options.find(option => option.id === optionId)?.channel;
@@ -101,7 +107,7 @@ function reachesWithoutFifo(program: Program, from: string, to: string): boolean
     for (const edge of program.edges) {
       if (
         edge.sourceProcessId === processId &&
-        channelOf(edge.sourceProcessId, edge.sourceOptionId) !== "fifo"
+        getChannelOf(edge.sourceProcessId, edge.sourceOptionId) !== "fifo"
       ) {
         pending.push(edge.targetProcessId);
       }
@@ -255,10 +261,10 @@ export interface ConnectionCandidate {
 }
 
 /**
- * The outputs that the input `targetOptionId` of `targetProcessId` can be
- * connected to, by the same rules as an edge drawn on the canvas (see
- * isValidEdge), in the order of the processes and of their options. An
- * output already connected to the input is left out.
+ * Takes a program and the ids of a process and of one of its inputs; returns
+ * the outputs that the input can be connected to, by the rules of an edge
+ * drawn on the canvas (see isValidEdge), in the order of the processes and of
+ * their options, those already connected to it left out.
  */
 export function listConnectionCandidates(
   program: Program,

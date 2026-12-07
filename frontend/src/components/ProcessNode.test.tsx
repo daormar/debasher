@@ -9,7 +9,7 @@ import { createEmptyProgram } from "../storage/programStorage";
 import { createOption } from "../models/option";
 import { createProcess, type ProgramProcess } from "../models/process";
 import type { Program } from "../models/program";
-import { groupColor } from "../utils/groupColor";
+import { getGroupColor } from "../utils/groupColor";
 
 // A handle of the canvas library needs the canvas around it; this stand-in
 // shows what the canvas node gives it
@@ -90,7 +90,7 @@ describe("ProcessNode", () => {
     const groupSource = { programName: "lib", groupId: "g1", groupSize: 2 };
     const node = renderNode(makeProcess({ groupSource }));
 
-    expect(node.style.border).toContain(normalizeColor(groupColor("g1")));
+    expect(node.style.border).toContain(normalizeColor(getGroupColor("g1")));
     expect(screen.getByText("lib").title).toBe('Added from program "lib" via "Add program"');
   });
 
@@ -99,7 +99,7 @@ describe("ProcessNode", () => {
     const node = renderNode(makeProcess(), createEmptyProgram("p"), makeProcess({ groupSource }));
 
     // The group was dissolved in the store; the copy still has it
-    expect(node.style.border).not.toContain(normalizeColor(groupColor("g1")));
+    expect(node.style.border).not.toContain(normalizeColor(getGroupColor("g1")));
     expect(screen.queryByText("lib")).toBeNull();
   });
 
@@ -110,7 +110,7 @@ describe("ProcessNode", () => {
       createEmptyProgram("p", "resident")
     );
 
-    expect(node.style.border).not.toContain(normalizeColor(groupColor("g1")));
+    expect(node.style.border).not.toContain(normalizeColor(getGroupColor("g1")));
     expect(screen.queryByText("lib")).toBeNull();
   });
 

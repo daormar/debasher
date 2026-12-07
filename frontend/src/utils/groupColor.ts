@@ -8,13 +8,12 @@ const SELECTED_HUE = 214;
 const SELECTED_HUE_MARGIN = 30;
 
 /**
- * Deterministic string -> HSL color, used to give every "Add program"
- * group (see ProgramProcess.groupSource) a stable, distinct border/badge
- * color in ProcessNode without having to track a palette anywhere. The hue
- * runs over the whole circle but the band around the blue of a selected
- * canvas node.
+ * Takes the id of a group of "Add program" (see ProgramProcess.groupSource);
+ * returns its color as HSL, the same for the same id, for the border and the
+ * badge of its canvas nodes. The hue runs over the whole circle but the band
+ * around the blue of a selected canvas node.
  */
-export function groupColor(groupId: string): string {
+export function getGroupColor(groupId: string): string {
 
   let hash = 0;
 

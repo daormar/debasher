@@ -31,10 +31,12 @@ interface Props {
   unsavedChanges: boolean;
 }
 
-// The Help menu of the toolbar: links to the documentation and to the
-// project, each opened in a new tab of the browser so that the editor, and
-// what it holds unsaved, stays as it is, the command that starts Claude Code
-// on the program, and the reference of the article to cite.
+// Takes the home directory of the program and whether it holds unsaved
+// changes, for the command of Claude Code; returns the Help menu of the
+// toolbar: links to the documentation and to the project, each opened in a
+// new tab so that the editor, and what it holds unsaved, stays as it is, the
+// command that starts Claude Code on the program, and the reference of the
+// article to cite.
 export default function HelpMenu({ homeDir, unsavedChanges }: Props) {
 
   const [isOpen, setOpen] =
@@ -53,6 +55,8 @@ export default function HelpMenu({ homeDir, unsavedChanges }: Props) {
 
   useClickOutside(containerRef, isOpen, closeMenu);
 
+  // Takes a link; returns its item of the menu, opened in a new tab without
+  // access to the editor, which closes the menu
   function renderLink(link: HelpLink) {
     return (
       <a

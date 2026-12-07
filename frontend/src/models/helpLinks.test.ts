@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { CITATION, DOCS_LINKS, DOCS_URL, PROJECT_LINKS, REPOSITORY_URL } from "./helpLinks";
 
 // The sources of the documentation and the README, read from the repository.
-// The sources of the documentation are not distributed with the package, so
-// the check on them is skipped where they are absent.
+// Neither is distributed with the package, so the checks on them are skipped
+// where they are absent.
 const DOCS_SOURCES = import.meta.glob<string>(
   "../../../rtdocs/source/*.rst",
   { query: "?raw", import: "default", eager: true },
@@ -52,7 +52,7 @@ describe("the Help menu links", () => {
 
 describe("CITATION", () => {
 
-  it("is the reference that README.md asks to cite", () => {
+  it.skipIf(README === undefined)("is the reference that README.md asks to cite", () => {
     const readme = README.replace(/\s+/g, " ");
     expect(readme).toContain(CITATION.text);
   });

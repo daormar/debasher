@@ -1,12 +1,13 @@
-// Copies `text` to the clipboard, and returns whether it could. The clipboard
-// is missing on a page served over plain HTTP from another machine, and a
-// browser may refuse it: the text area that shows the text is then selected
-// instead, for the keyboard to copy.
+// Takes a text and the text area that shows it; copies the text to the
+// clipboard and returns true, or, when the browser has no clipboard or
+// refuses it, selects the text area for the keyboard to copy and returns
+// false.
 export async function copyOrSelect(
   text: string,
   textArea: HTMLTextAreaElement | null,
 ): Promise<boolean> {
   try {
+    // A page served over plain HTTP from another machine has no clipboard
     if (!navigator.clipboard) {
       throw new Error("no clipboard");
     }

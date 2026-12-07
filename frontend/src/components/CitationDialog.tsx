@@ -14,7 +14,8 @@ interface CitationFormatProps {
   rows: number;
 }
 
-// One form of the reference, read only, with "Copy".
+// Takes the label of a form of the reference, its text and the rows of its
+// text area; returns that form, read only, with "Copy".
 function CitationFormat({ label, text, rows }: CitationFormatProps) {
 
   const [copyNote, setCopyNote] = useState<string | null>(null);
@@ -71,9 +72,9 @@ function CitationFormat({ label, text, rows }: CitationFormatProps) {
 
 }
 
-// "How to cite DeBasher" of the Help menu: the reference of the article that
-// describes DeBasher, as text and as BibTeX, each ready to copy, and a link to
-// the article.
+// Takes what closes the dialog; returns "How to cite DeBasher" of the Help
+// menu: the reference of the article that describes DeBasher, as text and as
+// BibTeX, each ready to copy, and a link to the article.
 export default function CitationDialog({ onClose }: Props) {
 
   return (

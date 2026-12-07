@@ -268,18 +268,24 @@ export default function ProgramCanvas() {
   // is otherwise a controlled prop with no change handler.
   const [localEdges, setLocalEdges] = useState(edges);
 
-  // Resyncs localEdges whenever the program-derived edges change
-  // (edge added/removed), discarding any local-only selection state.
+  // Resyncs localEdges whenever the edges derived from the program change,
+  // which is at any change of the program, a move of a process included, and
+  // discards the selection of an edge: a drag already selects its node, and
+  // React Flow then unselects every edge itself.
   useEffect(() => {
     setLocalEdges(edges);
   }, [edges]);
 
+  // Takes the changes that React Flow makes to its canvas nodes (a move, a
+  // selection); applies them at once to the list it draws, writes each new
+  // position into the store, and makes a node selected by a drag the
+  // selected process
   const onNodesChange = useCallback(
      (changes: NodeChange<Node<ProgramProcessData>>[]) => {
       // 1. Update the array React Flow needs, right away.
       setLocalNodes(current => applyNodeChanges(changes, current));
 
-      // 2. Persist the final position in the business model.
+      // 2. Write each position into the program, on every frame of a drag.
       changes.forEach(change => {
         if (change.type === "position" && change.position) {
           moveProcess(change.id, change.position);
@@ -293,6 +299,8 @@ export default function ProgramCanvas() {
     [moveProcess, selectProcess]
   );
 
+  // Takes a connection drawn between two handles; adds the edge it stands
+  // for to the program, when the connection has both ends
   const onConnect = useCallback(
     (connection: Connection) => {
       const edge = convertConnectionToProgramEdge(connection);
@@ -303,12 +311,18 @@ export default function ProgramCanvas() {
     [connect]
   );
 
+  // Takes a connection being drawn; returns true when the rules of the
+  // connections allow it (see isValidProgramConnection), so that React Flow
+  // accepts or refuses it as the user drags
   const isValidConnection = useCallback(
     (connection: Connection | Edge) =>
       isValidProgramConnection(program, connection),
     [program]
   );
 
+  // Takes the changes that React Flow makes to its edges (a selection);
+  // applies them to the list it draws. The program does not hold the
+  // selection; a removal goes through onBeforeDelete
   const onEdgesChange = useCallback(
     (changes: EdgeChange<Edge>[]) => {
       setLocalEdges(current => applyEdgeChanges(changes, current));
@@ -316,15 +330,18 @@ export default function ProgramCanvas() {
     []
   );
 
-  // Asked before React Flow removes anything from its own copy, so the
-  // processes and edges deleted together get a single confirmation for the
-  // groups they touch, and stay on the canvas when the user declines.
+  // Takes the processes and edges that React Flow is about to remove; removes
+  // them from the program and returns whether React Flow may remove them from
+  // its own copy. Asked before React Flow removes anything, so the processes
+  // and edges deleted together get a single confirmation for the groups they
+  // touch, and stay on the canvas when the user declines.
   const onBeforeDelete = useCallback(
     async ({ nodes, edges }: { nodes: Node<ProgramProcessData>[]; edges: Edge[] }) =>
       removeFromCanvas(nodes.map(node => node.id), edges.map(edge => edge.id)),
     [removeFromCanvas]
   );
 
+  // Takes a click on a canvas node; makes its process the selected one
   const onNodeClick = useCallback(
     (_event: React.MouseEvent, node: { id: string }) => {
       selectProcess(node.id);
@@ -332,6 +349,7 @@ export default function ProgramCanvas() {
     [selectProcess]
   );
 
+  // On a click on the empty canvas, selects no process
   const onPaneClick = useCallback(() => {
     selectProcess(null);
   }, [selectProcess]);
