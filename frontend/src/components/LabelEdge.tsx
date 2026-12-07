@@ -1,15 +1,12 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, type RefObject } from "react";
 import { Position, getBezierPath, useReactFlow } from "@xyflow/react";
 import type { EdgeProps } from "@xyflow/react";
 
 import type { LabelEdgeData } from "../adapters/reactFlowAdapter";
+import { computeTargetStubShift, describeSourceStub } from "../models/edgeDisplay";
 import { LABEL_RING_RADIUS, computeLabelStub } from "./edgeRoutes";
 import { LabelEdgeFocusContext, showsGhost } from "./labelEdgeFocus";
 import type { LabelEdgeHover } from "./labelEdgeFocus";
-
-// Horizontal distance (px) between the stubs of the label edges that share
-// one input.
-const TARGET_STUB_SPACING = 12;
 
 // Longest text (characters) a stub shows; a longer one is cut, and its
 // tooltip has it whole. Its length on the canvas stays below the usual gap
@@ -23,6 +20,41 @@ const SELECTED_COLOR = "var(--xy-edge-stroke-selected-default, #555)";
 // ellipsis when it was longer.
 function shortenText(text: string): string {
   return text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH - 1)}…` : text;
+}
+
+// Takes the group of a stub, whether a click on it selects its edge, and what
+// a double click on it does; catches both before they reach the canvas: the
+// double click, which would zoom the canvas in too, and the click of a stub
+// that is not selectable, which would select the edge.
+function useStubClicks(groupRef: RefObject<SVGGElement | null>, selectable: boolean, onJump: () => void) {
+
+  // The latest onJump, so that the listeners need not be set again when it
+  // changes
+  const onJumpRef = useRef(onJump);
+  onJumpRef.current = onJump;
+
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) {
+      return;
+    }
+    const onDoubleClick = (event: MouseEvent) => {
+      event.stopPropagation();
+      onJumpRef.current();
+    };
+    const onClick = (event: MouseEvent) => {
+      event.stopPropagation();
+    };
+    group.addEventListener("dblclick", onDoubleClick);
+    if (!selectable) {
+      group.addEventListener("click", onClick);
+    }
+    return () => {
+      group.removeEventListener("dblclick", onDoubleClick);
+      group.removeEventListener("click", onClick);
+    };
+  }, [groupRef, selectable]);
+
 }
 
 /**
@@ -64,35 +96,12 @@ function LabelStub({
 
   const groupRef = useRef<SVGGElement>(null);
 
-  const onJumpRef = useRef(onJump);
-  onJumpRef.current = onJump;
-
-  // The double click is caught before it bubbles up to the canvas, which
-  // would zoom in on it too; the click of a stub that is not selectable, before
-  // the canvas selects the edge with it
-  useEffect(() => {
-    const group = groupRef.current;
-    if (!group) {
-      return;
-    }
-    const onDoubleClick = (event: MouseEvent) => {
-      event.stopPropagation();
-      onJumpRef.current();
-    };
-    const onClick = (event: MouseEvent) => {
-      event.stopPropagation();
-    };
-    group.addEventListener("dblclick", onDoubleClick);
-    if (!selectable) {
-      group.addEventListener("click", onClick);
-    }
-    return () => {
-      group.removeEventListener("dblclick", onDoubleClick);
-      group.removeEventListener("click", onClick);
-    };
-  }, [selectable]);
+  useStubClicks(groupRef, selectable, onJump);
 
   const { line, ring, textAt } = computeLabelStub(x, y, side, shift);
+
+  // The same line, wide and transparent to catch the pointer, and drawn
+  const points = line.map(([px, py]) => `${px},${py}`).join(" ");
 
   return (
     <g
@@ -105,14 +114,14 @@ function LabelStub({
     >
       <title>{title}</title>
       <polyline
-        points={line.map(([px, py]) => `${px},${py}`).join(" ")}
+        points={points}
         fill="none"
         stroke="transparent"
         strokeWidth={10}
         pointerEvents="stroke"
       />
       <polyline
-        points={line.map(([px, py]) => `${px},${py}`).join(" ")}
+        points={points}
         fill="none"
         stroke={color}
         strokeWidth={1.5}
@@ -208,7 +217,7 @@ export default function LabelEdge({
 
   const sourceStub = label.sourceStub;
 
-  const targetCount = sourceStub?.targetTexts.length ?? 0;
+  const sourceStubShows = sourceStub && describeSourceStub(sourceStub);
 
   return (
     <>
@@ -228,7 +237,7 @@ export default function LabelEdge({
         x={targetX}
         y={targetY}
         side={targetPosition === Position.Bottom ? "bottom" : "top"}
-        shift={(label.targetIndex - (label.targetCount - 1) / 2) * TARGET_STUB_SPACING}
+        shift={computeTargetStubShift(label.targetIndex, label.targetCount)}
         text={label.sourceText}
         title={`From ${label.sourceText}. Double-click to bring it into view.`}
         hover={{ edgeId: id }}
@@ -241,21 +250,18 @@ export default function LabelEdge({
 
       {/* A source stub of several edges selects none of them, so that the
           delete key never removes one that the user did not pick */}
-      {sourceStub && (
+      {sourceStub && sourceStubShows && (
         <LabelStub
           x={sourceX}
           y={sourceY}
           side={sourcePosition === Position.Top ? "top" : "bottom"}
           shift={0}
-          text={targetCount === 1 ? sourceStub.targetTexts[0] : `${targetCount} inputs`}
-          title={
-            `To ${sourceStub.targetTexts.join(", ")}. ` +
-            `Double-click to bring ${targetCount === 1 ? "it" : "them"} into view.`
-          }
+          text={sourceStubShows.text}
+          title={sourceStubShows.title}
           hover={{ sourceKey: label.sourceKey }}
           dashed={label.isFifo}
           color={color}
-          selectable={targetCount === 1}
+          selectable={!sourceStubShows.isShared}
           end="source"
           onJump={() => bringIntoView(sourceStub.targetProcessIds)}
         />

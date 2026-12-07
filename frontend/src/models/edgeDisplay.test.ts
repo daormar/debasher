@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ProgramEdge } from "./edge";
-import { listEdgeDisplayActions } from "./edgeDisplay";
+import { TARGET_STUB_SPACING, computeTargetStubShift, describeSourceStub, listEdgeDisplayActions } from "./edgeDisplay";
 import type { ProgramOption } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
@@ -97,3 +97,30 @@ describe("listEdgeDisplayActions", () => {
   });
 
 });
+
+describe("the stubs of a label edge", () => {
+
+  it("put the target stubs of one input side by side, centred on its handle", () => {
+    expect(computeTargetStubShift(0, 1)).toBe(0);
+    expect([0, 1].map(index => computeTargetStubShift(index, 2))).toEqual([-TARGET_STUB_SPACING / 2, TARGET_STUB_SPACING / 2]);
+    expect([0, 1, 2].map(index => computeTargetStubShift(index, 3))).toEqual([-TARGET_STUB_SPACING, 0, TARGET_STUB_SPACING]);
+  });
+
+  it("name the one input of a source stub, which selects its edge", () => {
+    expect(describeSourceStub({ targetTexts: ["sink -in"] })).toEqual({
+      text: "sink -in",
+      title: "To sink -in. Double-click to bring it into view.",
+      isShared: false,
+    });
+  });
+
+  it("count the inputs of a source stub that several label edges share, which selects none", () => {
+    expect(describeSourceStub({ targetTexts: ["b -in", "c -in", "d -in"] })).toEqual({
+      text: "3 inputs",
+      title: "To b -in, c -in, d -in. Double-click to bring them into view.",
+      isShared: true,
+    });
+  });
+
+});
+

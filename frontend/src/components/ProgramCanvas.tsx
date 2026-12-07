@@ -62,7 +62,7 @@ import LabelEdge from "./LabelEdge";
 import { LabelEdgeFocusContext } from "./labelEdgeFocus";
 import type { LabelEdgeFocus, LabelEdgeHover } from "./labelEdgeFocus";
 import EdgeContextMenu from "./EdgeContextMenu";
-import { listEdgeDisplayActions } from "../models/edgeDisplay";
+import { describeSourceStub, listEdgeDisplayActions } from "../models/edgeDisplay";
 import { getNodeActions } from "../models/nodeActions";
 import type { EdgeDisplayAction } from "../models/edgeDisplay";
 import ConfirmDialog from "./ConfirmDialog";
@@ -341,11 +341,14 @@ export default function ProgramCanvas() {
   const [edgeContextMenu, setEdgeContextMenu] =
     useState<{ actions: EdgeDisplayAction[]; x: number; y: number } | null>(null);
 
+  // Takes a right click on an edge; opens its menu of ways to draw edges (see
+  // listEdgeDisplayActions), with only the entries for the whole output when
+  // the click fell on a source stub shared by several label edges
   const onEdgeContextMenu = useCallback(
     (event: React.MouseEvent, edge: Edge) => {
       event.preventDefault();
       // The source stub of a label edge stands for every label edge of its
-      // output when it names more than one target.
+      // output when it names more than one target
       const fromSourceStub =
         event.target instanceof Element &&
         !!event.target.closest('[data-label-edge-end="source"]');
@@ -353,7 +356,7 @@ export default function ProgramCanvas() {
       const actions = listEdgeDisplayActions(
         program,
         edge.id,
-        fromSourceStub && (sourceStub?.targetTexts.length ?? 0) > 1
+        fromSourceStub && sourceStub !== undefined && describeSourceStub(sourceStub).isShared
       );
       if (actions.length > 0) {
         setEdgeContextMenu({ actions, x: event.clientX, y: event.clientY });

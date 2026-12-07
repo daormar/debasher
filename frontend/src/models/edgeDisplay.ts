@@ -86,3 +86,36 @@ function describeOwnEntry(program: Program, edge: ProgramEdge): EdgeDisplayActio
     display,
   };
 }
+
+// Horizontal distance (px) between the stubs of the label edges that reach
+// one input, drawn side by side.
+export const TARGET_STUB_SPACING = 12;
+
+// Takes the place of a label edge among those that reach its input and how
+// many they are; returns how far its target stub moves along the handle, the
+// stubs centred on it.
+export function computeTargetStubShift(index: number, count: number): number {
+  return (index - (count - 1) / 2) * TARGET_STUB_SPACING;
+}
+
+/**
+ * Takes the source stub of an output, with the text of each target; returns
+ * what the stub shows: its text (the input, or how many inputs), its
+ * tooltip, and whether several label edges share it, in which case it
+ * selects none of them and its context menu has only the entries of the
+ * whole output.
+ */
+export function describeSourceStub(sourceStub: { targetTexts: string[] }): {
+  text: string;
+  title: string;
+  isShared: boolean;
+} {
+  const count = sourceStub.targetTexts.length;
+  const isShared = count > 1;
+  return {
+    text: isShared ? `${count} inputs` : sourceStub.targetTexts[0],
+    title: `To ${sourceStub.targetTexts.join(", ")}. Double-click to bring ${isShared ? "them" : "it"} into view.`,
+    isShared,
+  };
+}
+
