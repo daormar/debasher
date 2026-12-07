@@ -1,12 +1,12 @@
 """
 The hooks that a node inherits from a class of the runtime library (see "The
-program model of a resident program" in doc/design_doc_webui.md): a
-ProgramLauncher or a DirectoryWatcher implements every hook, and a body that
-the user gives replaces the one of its class. The node code editor shows the
-inherited code, read only, next to the hook, so that the user sees what a
-body would replace. It is read from the runtime library itself, the module
-parsed and never imported, the installed copy first, since that is the one a
-node imports (see paths.find_runtime_module).
+code of a node" in doc/design_doc_webui.md): a ProgramLauncher or a
+DirectoryWatcher implements every hook, and a body that the user gives replaces
+the one of its class. The node code editor shows the inherited code, read only,
+next to the hook, so that the user sees what a body would replace. It is read
+from the runtime library itself, the module parsed and never imported, the
+installed copy first, since that is the one a node imports (see
+paths.find_runtime_module).
 """
 
 import ast

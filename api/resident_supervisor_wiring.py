@@ -1,13 +1,13 @@
 """
-The Supervisor wiring of a resident program (see "Script generation and
-import of a resident program" in doc/design_doc_webui.md): the channels
-between the Supervisor and the nodes, which the program model never holds.
-Script generation derives them from whether the program has a Supervisor,
-from its nodes and from which of them are initiators, and adds them to a
-copy of the program as options and connections (SupervisorWiring), so that
-the options of the wiring are written by the same rules as those of the
-user. Their labels are fixed, and no option of the user may take them.
-"""
+The Supervisor wiring of a resident program (see "The Supervisor and its wiring"
+and "Generating and importing the Supervisor wiring" in
+doc/design_doc_webui.md): the channels between the Supervisor and the nodes,
+which the program model never holds. Script generation derives them from whether
+the program has a Supervisor, from its nodes and from which of them are
+initiators, and adds them to a copy of the program as options and connections
+(SupervisorWiring), so that the options of the wiring are written by the same
+rules as those of the user. Their labels are fixed, and no option of the user
+may take them. """
 
 import uuid
 from dataclasses import dataclass

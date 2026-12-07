@@ -1,12 +1,12 @@
 """
-"Talk to FIFOs" in a resident program (see "Observing and talking to a live
-program" in doc/design_doc_webui.md): what the backend writes into an
-external input and reads from a business output with no reader. Every line
-on a channel of a resident program is an envelope, a JSON object of one
-line, and a node reads a line that does not parse as the fragment of a
-writer that died in the middle of a message: a second one in a row, or one
-not followed by a HELLO, kills its reader thread, and with it the node. So
-nothing here ever leaves part of a line in a FIFO, whether written or read.
+"Talk to FIFOs" in a resident program (see "The FIFOs of a live program" in
+doc/design_doc_webui.md): what the backend writes into an external input and
+reads from a business output with no reader. Every line on a channel of a
+resident program is an envelope, a JSON object of one line, and a node reads a
+line that does not parse as the fragment of a writer that died in the middle of
+a message: a second one in a row, or one not followed by a HELLO, kills its
+reader thread, and with it the node. So nothing here ever leaves part of a line
+in a FIFO, whether written or read.
 """
 
 import errno

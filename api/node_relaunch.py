@@ -1,9 +1,9 @@
 """
 Relaunching a node of a resident program without a Supervisor (see
-"Running a resident program" in doc/design_doc_webui.md): each task of the process
-that is down, and only those, is launched again with debasher_launch_process,
-as the Supervisor would do, under the relaunch lock, so that two tabs never
-relaunch the same task.
+"Restarting and relaunching a node" in doc/design_doc_webui.md): each task of
+the process that is down, and only those, is launched again with
+debasher_launch_process, as the Supervisor would do, under the relaunch lock, so
+that two tabs never relaunch the same task.
 
 A task is down when it has no .finished file, the mark of a clean end, and
 the PID in its .id file no longer exists: the test of the Supervisor, which

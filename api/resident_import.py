@@ -1,9 +1,10 @@
 """
-Import of a resident program (see "Script generation and import of a
-resident program" in doc/design_doc_webui.md), on top of that of a general
-one: program_import.py reads the processes, their options and their
-connections as for any program, and this module turns them into the nodes
-of a resident program, or refuses the program.
+Import of a resident program (see
+the sections from "Script generation and import of a resident program" to
+"Generating and importing the Supervisor wiring" in doc/design_doc_webui.md), on
+top of that of a general one: program_import.py reads the processes, their
+options and their connections as for any program, and this module turns them
+into the nodes of a resident program, or refuses the program.
 
 - The code of every process is decomposed into the parts of a node (see
   resident_node_code.decompose_heredoc), which also gives its node kind.

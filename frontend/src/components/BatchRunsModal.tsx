@@ -29,9 +29,9 @@ const cellStyle: React.CSSProperties = {
 const LAUNCHER_LOG = "launcher.log";
 
 // "Show batch runs": the batch runs that a launcher node has registered, one
-// row each, with what the user can read of each (see "Observing and talking
-// to a live program" in doc/design_doc_webui.md). Read when it opens and on
-// Refresh, never polled, as "Show node state".
+// row each, with what the user can read of each (see "Inspecting a node" in
+// doc/design_doc_webui.md). Read when it opens and on Refresh, never polled, as
+// "Show node state".
 export default function BatchRunsModal({ process, onClose }: Props) {
 
   // The program as it was when the modal opened, as in NodeStateModal.

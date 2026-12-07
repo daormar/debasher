@@ -2,9 +2,9 @@ import { isBusinessOutput, nodeOptionRole } from "./node";
 import type { ProgramOption } from "./option";
 import type { Program } from "./program";
 
-// "Talk to FIFOs" in a resident program (see "Observing and talking to a
-// live program" in doc/design_doc_webui.md): what it offers, and how it
-// shows what it writes and reads.
+// "Talk to FIFOs" in a resident program (see "The FIFOs of a live program" in
+// doc/design_doc_webui.md): what it offers, and how it shows what it writes and
+// reads.
 
 export interface TalkCandidate {
   id: string;

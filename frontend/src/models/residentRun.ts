@@ -1,7 +1,7 @@
-// Running a resident program (see "Running a resident program" in
-// doc/design_doc_webui.md): its run phase, what the exit codes of the tools
-// that stop it or take a snapshot of it mean, "Restart node" and "Relaunch
-// node".
+// Running a resident program (see the sections from "Launching a resident
+// program" to "Snapshots of a resident program" in doc/design_doc_webui.md):
+// its run phase, what the exit codes of the tools that stop it or take a
+// snapshot of it mean, "Restart node" and "Relaunch node".
 
 import type { ProgramEdge } from "./edge";
 import { hasSupervisor } from "./node";

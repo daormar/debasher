@@ -1,6 +1,6 @@
 // The actions on a process itself in its context menu, after the inspection
-// actions (see "Inspecting a process" and "Running a resident program" in
-// doc/design_doc_webui.md).
+// actions (see "Inspecting a process" and "Restarting and relaunching a node"
+// in doc/design_doc_webui.md).
 
 import { offersRelaunchNode, offersRestartNode } from "./residentRun";
 import type { ProgramProcess } from "./process";

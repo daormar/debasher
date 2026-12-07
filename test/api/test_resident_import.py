@@ -1,9 +1,10 @@
 """
-Import of a resident program (see "Script generation and import of a
-resident program" in doc/design_doc_webui.md): the heredoc of a node
-decomposed into its parts, the fifo tags and the program type read back,
-and what import refuses, with an explanation for each place that does not
-fit. The round trip of whole programs is in test_round_trip.py.
+Import of a resident program (see
+the sections from "Script generation and import of a resident program" to
+"Generating and importing the Supervisor wiring" in doc/design_doc_webui.md):
+the heredoc of a node decomposed into its parts, the fifo tags and the program
+type read back, and what import refuses, with an explanation for each place that
+does not fit. The round trip of whole programs is in test_round_trip.py.
 """
 
 import tempfile

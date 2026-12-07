@@ -1,6 +1,7 @@
 """
-Launching and stopping a program from the web UI (see "Launching a run" and
-"Running a resident program" in doc/design_doc_webui.md): the debasher_exec
+Launching and stopping a program from the web UI (see "Launching a run", and
+the sections from "Launching a resident program" to "Snapshots of a resident
+program" in doc/design_doc_webui.md): the debasher_exec
 command of a general and of a resident program; the launch of a resident
 program, which /run waits for, in a session of its own and with its output
 in the run log, and whose failure it reports at once; the program state

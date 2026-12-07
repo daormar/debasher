@@ -20,14 +20,13 @@ function portOf(candidate: TalkCandidate): string {
   return `${candidate.processName} ${candidate.option.label}`;
 }
 
-// "Talk to FIFOs" in a resident program (see "Observing and talking to a
-// live program" in doc/design_doc_webui.md). Its two halves are independent
-// and both optional, since a message written need not bring an answer, nor
-// an answer come from one: the user writes DATA envelopes into an external
-// input, and a loop reads the envelopes of a business output with no reader
-// for as long as the dialog is open and reading is not paused. What is
-// written and what is read go into one transcript, in the order in which
-// they happened.
+// "Talk to FIFOs" in a resident program (see "The FIFOs of a live program" in
+// doc/design_doc_webui.md). Its two halves are independent and both optional,
+// since a message written need not bring an answer, nor an answer come from
+// one: the user writes DATA envelopes into an external input, and a loop reads
+// the envelopes of a business output with no reader for as long as the dialog
+// is open and reading is not paused. What is written and what is read go into
+// one transcript, in the order in which they happened.
 export default function ResidentTalkDialog({ onClose }: Props) {
 
   // The program as it was when the dialog opened, as in NodeStateModal.

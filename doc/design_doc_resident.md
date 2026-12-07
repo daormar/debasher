@@ -1126,8 +1126,8 @@ comments state a limit in words and never cite these numbers, which may change.
      `debasher_inspect_resident`, "Show node state" in the web UI).
    - A channel read outside the program. What a node writes into it is recorded
      nowhere. Only reading the FIFO shows it ("Talk to FIFOs" in the web UI),
-     and reading takes it from the channel (see "Observing and talking to a live
-     program" in `doc/design_doc_webui.md`).
+     and reading takes it from the channel (see "The FIFOs of a live program" in
+     `doc/design_doc_webui.md`).
 8. **A round that a newer one replaces** leaves the nodes that had not closed it
    without a checkpoint for its epoch, so that epoch has no complete cut. The
    round that replaced it does complete, at every node it reaches, and that is
@@ -1169,7 +1169,7 @@ comments state a limit in words and never cite these numbers, which may change.
     - A relaunch by hand. It copies nothing, and rewrites the `.sched_out` of
       the node: `debasher_launch_process` in any program, and the "Relaunch
       node" action of the web UI and the MCP server in a program without a
-      `Supervisor` (see "Running a resident program" in
+      `Supervisor` (see "Restarting and relaunching a node" in
       `doc/design_doc_webui.md`). Whoever relaunches the node reads that output
       first.
     - A new launch of the `Supervisor`. A relaunch of it by hand, or the next
@@ -2358,19 +2358,19 @@ takes it away with `clear_notice()`.
 The notice is read from outside. `debasher_inspect_resident` gives it in the
 summary of a node and, for every node of a program at once, with its command
 `notices` (see "`debasher_inspect_resident`: what a node keeps"). The web UI
-marks the canvas node that has one (see "Observing and talking to a live
-program" in `doc/design_doc_webui.md`). The `Supervisor` has no notice. The
-classes of the runtime library set one of their own only when the node lacks a
-port that the class needs to do its work, since such a node runs but does
-nothing useful, and would otherwise not say so. At every start, once the notice
-file is removed, `run()` asks `_find_wiring_problem()`, which a class of the
-library redefines. `run()` then sets what it answers as a `warning` notice, with
-the same line in the log. A `DirectoryWatcher` without the output port
-`REQUESTS_PORT` says that the files it sees are sent nowhere, and a
-`ProgramLauncher` without an input port that carries data says that it never
-receives a request. A notice that the code of the node sets later replaces it.
-Apart from that, a `DirectoryWatcher` that waits for files says nothing, and a
-module that wants it to derives from it and sets one.
+marks the canvas node that has one (see "Observing a live program" in
+`doc/design_doc_webui.md`). The `Supervisor` has no notice. The classes of the
+runtime library set one of their own only when the node lacks a port that the
+class needs to do its work, since such a node runs but does nothing useful, and
+would otherwise not say so. At every start, once the notice file is removed,
+`run()` asks `_find_wiring_problem()`, which a class of the library redefines.
+`run()` then sets what it answers as a `warning` notice, with the same line in
+the log. A `DirectoryWatcher` without the output port `REQUESTS_PORT` says that
+the files it sees are sent nowhere, and a `ProgramLauncher` without an input
+port that carries data says that it never receives a request. A notice that the
+code of the node sets later replaces it. Apart from that, a `DirectoryWatcher`
+that waits for files says nothing, and a module that wants it to derives from it
+and sets one.
 
 ## State capture and checkpoint schema
 
@@ -4405,11 +4405,11 @@ scheduler of a run and stop it.
 
 `debasher_inspect_resident` shows what a node of a resident program keeps. It
 shows it to a person at the command line and to the web UI, which shows what the
-tool prints (see "Observing and talking to a live program" in
-`doc/design_doc_webui.md`). The section first describes the two forms of the
-tool and what the first one refuses, and how the tool reads the files of a node
-without disturbing it. It then describes the node info file, which a node writes
-for this tool, and each of the commands and the exit codes of the tool.
+tool prints (see "Inspecting a node" in `doc/design_doc_webui.md`). The section
+first describes the two forms of the tool and what the first one refuses, and
+how the tool reads the files of a node without disturbing it. It then describes
+the node info file, which a node writes for this tool, and each of the commands
+and the exit codes of the tool.
 
 ```
 debasher_inspect_resident -d <outdir> -p <process> [-t <idx>] <command>
@@ -5234,9 +5234,9 @@ and languages.
   `Supervisor` has given up on it, with the tail of the scheduler output of each
   crash. The `Supervisor` would write it into a file that a tool can read, not
   only into its log.
-  - What it gives. The web UI can show it (see "Observing and talking to a live
-    program" in `doc/design_doc_webui.md`), and the file outlives a new launch
-    of the `Supervisor`, which rewrites its log.
+  - What it gives. The web UI can show it (see "Observing a live program" in
+    `doc/design_doc_webui.md`), and the file outlives a new launch of the
+    `Supervisor`, which rewrites its log.
 
 ## Rounds and the tools
 

@@ -1,6 +1,6 @@
 """
-The code of a node of a resident program (see "Script generation and import
-of a resident program" in doc/design_doc_webui.md): the Python heredoc of
+The code of a node of a resident program (see "Generating and importing
+the code of a node" in doc/design_doc_webui.md): the Python heredoc of
 its process, which script generation assembles from the parts of the code
 (the node preamble, the class body and one body for each hook), and the
 fixed class of the Supervisor, which has no code of its own. The class is

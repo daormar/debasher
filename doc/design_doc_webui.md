@@ -326,7 +326,7 @@ refer to it.
 - **run phase**: the state of the run of a program as the tab shows it
   (`ProgramRunPhase`), derived from the readings of `debasher_status`, whoever
   launched the run, and from the requests of the tab not answered yet (see
-  "Following a run"). A resident program has values of its own (see "Running a
+  "Following a run"). A resident program has values of its own (see "Launching a
   resident program").
 - **process status**: as defined in the design of the engine, as
   `debasher_status` reports it for the output directory, whoever launched the
@@ -396,8 +396,7 @@ See "A prompt for the code of a process".
   `get_code_prompt` composes the same way, asking for the code and giving what
   the program model knows of the process or the node.
 - **node code editor**: the editor of the code of a node of a resident
-  program, part by part (`NodeCodeEditor`; see "The program model of a
-  resident program").
+  program, part by part (`NodeCodeEditor`; see "The code of a node").
 - **language rules**: the part of a code prompt, fixed for each language, that
   says how the engine runs the code of a process of that language.
 - **template**: the first code that the code editor gives a process, in the
@@ -1189,9 +1188,9 @@ module that the preamble loads defines the code of the process.
 
 The code of a node of a resident program is the one that script generation
 assembles for it, embedded as a Python heredoc function `<process>_heredoc_py`,
-whatever the model holds (see "The program model of a resident program"). The
-code of a process or a sequential process of a general program is written by
-the first row of this table that applies to it:
+whatever the model holds (see "The code of a node"). The code of a process or a
+sequential process of a general program is written by the first row of this
+table that applies to it:
 
 | The process | What the module holds |
 |---|---|
@@ -1981,7 +1980,7 @@ The Conda environments and Docker images given as data (the `conda_envs` and
 **The process file of a node.** The process file of a node of a resident
 program holds its whole class file, while the editor edits a node in parts:
 the node preamble before the class, the class body, and one body for each
-hook (see "The program model of a resident program"). The editor splits the
+hook (see "The code of a node"). The editor splits the
 file into those parts when it loads the program, and writes the file again
 from them when it saves, with the code of import and of script generation for
 the heredoc of a node; the class declaration and the last line, which runs the
@@ -2626,8 +2625,8 @@ The web UI runs a program, follows it and inspects it only through the
 engine's tools and files on the output directory, and keeps no record of its
 own (see "The backend keeps no state"). This section says how a general program
 is launched, followed, inspected and stopped; what changes for a resident
-program is in "Running a resident program" and "Observing and talking to a live
-program".
+program is in the sections from "Launching a resident program" to "The FIFOs of
+a live program".
 
 ## Launching a run
 
@@ -2918,7 +2917,7 @@ the tasks that started later.
   loop gets the end of the file once the first line has been written, and ends;
   the next write then times out with an error that says so. A conversation that
   needs the FIFOs open between two lines is one with a resident program (see
-  "Observing and talking to a live program").
+  "The FIFOs of a live program").
 - **A dialog closed during a read.** Closing the dialog aborts the pending
   request of the browser, but the read of the backend goes on until its bound:
   a line that arrives meanwhile is taken from the FIFO and shown to nobody.
@@ -2953,7 +2952,7 @@ and comes back.
 **The tab.** Nothing that happens to a tab stops a run: closing or reloading it,
 leaving the editor, or hiding the indicator of the run. Only "Stop program"
 stops it, and "Stop process" one of its processes, besides the actions that stop
-a resident program (see "Running a resident program").
+a resident program (see "Stopping a resident program").
 
 The editor can be left in two ways, and only one of them can say that the run
 goes on:
@@ -3618,99 +3617,6 @@ input, so `-requests` is only the label that a new one starts with. An option
 that an agent adds together with the node under one of those labels completes it
 instead of adding a second.
 
-**The code of a node.** A node is always written in Python, with no choice of
-language. Its code is made of parts, each edited on its own, which script
-generation assembles into the process's heredoc, ending with the lines that
-create the object and call `run()`:
-
-- the node preamble: the code before the class, such as imports, helper
-  functions and constants;
-- the class body: the class attributes (the interval of the heartbeat, the
-  directory that a `DirectoryWatcher` watches, the general program of a
-  `ProgramLauncher`, ...), the constructor, which gives the node state its
-  first value, and helper methods;
-- one body for each hook: `process_data`, `capture_node_state`,
-  `restore_node_state`, `initialize_runtime` and `observe`.
-
-An `FBPProcess` has to give the first four hooks, and `observe` only if it
-watches something outside the program, together with its observe port in the
-class body. A `ProgramLauncher` and a `DirectoryWatcher` already implement
-every hook, so each body given for them overrides that of their class, and
-what they mostly need are class attributes. The class body never declares the
-ports of the node: the engine gives each node its ports from the options of the
-module, and stops a node whose class declares them.
-
-The node code editor makes the inheritance visible. Next to each
-hook of a `ProgramLauncher` or a `DirectoryWatcher` it says whether the node
-runs the hook of its class (when the body is empty) or replaces it (when the
-body has code), and names the call that keeps what the class does, such as
-`super().process_data(port_name, packet)`. Below the body it shows, read only
-and in gray, the code that the node inherits, which is what a body would
-replace. That code is read from the runtime library itself, never from a copy
-kept apart from it: the installed library first, since that is the one a node
-imports, and the sources in `engine/` only in a build that has not been
-installed. The module is parsed, never imported. When the library cannot be
-read, the editor says so, and the hooks are edited as usual.
-
-The class is named after the process, in CamelCase (`counter` gives `Counter`,
-`org.ns.count_words` gives `OrgNsCountWords`), as the engine requires (see
-"Defining a node" in `doc/design_doc_resident.md`), and the editor shows its
-declaration above the class body, read only. The model therefore holds no name
-for it, and import needs none: a module that loads already names its class this
-way. A process named in CamelCase, as the nodes of a resident program are by
-convention (`Counter`), shares its name with its class, since turning a name
-into CamelCase leaves such a name as it is; a namespaced one always differs from
-its class. The editor refuses a process name whose class would hide a class of
-the runtime library or a Python builtin, such as `supervisor` or `type_error`.
-Whether the class hides a name that the node preamble binds depends on the
-preamble, which may change after the process is named, so the engine checks it
-when it loads the program.
-
-**The `Supervisor`.** It is added like any node, with the node kind
-`Supervisor`, and refused when the program already has one. The user edits
-nothing of it but its name, its description and its computational
-specifications, `heartbeat_timeout_s` and `startup_timeout_s` among them:
-script generation writes its whole class and all its options. Among them is
-the flag `-no-hold-fifos`, a command line option, so that each run can choose
-whether the `Supervisor` holds the business channels (see "Holding the
-business channels" in `doc/design_doc_resident.md`).
-
-**The Supervisor wiring.** The channels between the `Supervisor` and the nodes
-are not part of the program model. Script generation derives them every time
-from whether the program has a `Supervisor`, from its nodes and from which of
-them are initiators, so adding or removing a node needs no change to the
-`Supervisor`. They are:
-
-- a heartbeat channel from every node, one for each task of an `array` or
-  `generator` process: an output of the node, read by an input of the
-  `Supervisor`;
-- an initiator port to every initiator: an output of the `Supervisor` with
-  the fifo tag `control`, read by the control port of the initiator;
-- the manual trigger port: an input of the `Supervisor` with the fifo tag
-  `control`, written from outside the program.
-
-Without a `Supervisor`, each initiator gets instead an input of its own with
-the fifo tag `control`, written from outside the program, where
-`debasher_snapshot_resident` and `debasher_stop_resident` write their triggers.
-The labels of these options are reserved, and no option of the user may take
-them.
-
-How many tasks an `array` or `generator` process has is only known when its
-options are defined, so the `Supervisor` reads the heartbeat channels of such a
-node as a fanout family, as a `standard` process reads the tasks of an array
-(see "Option definitions"), and sends to the tasks of an initiator of that kind
-the same way. The family is counted by the command line option that counts the
-fanout family the node is connected to, directly or through the tasks of another
-array. A node that reaches no such family gives the count itself: the families
-of the `Supervisor` that face it have no count source option, and count its
-tasks, which the `Supervisor` asks the engine for; for an `array` node not
-defined yet, the engine answers by running its option definition function again
-(see "Option definitions"). A node counted by an option has to build exactly as
-many tasks as the option says. A task too few makes the engine refuse the
-program, since the `Supervisor` would connect to a task that does not exist, and
-so does a task too many, which would otherwise run unsupervised: in a program
-with a `Supervisor`, the engine refuses a node with no heartbeat channel.
-
 **Initiators.** `ProgramProcess.initiator` marks a node as an initiator, where
 a round starts. A program made of independent subgraphs needs one initiator in
 each. The engine refuses, when it loads the program, one with a node that no
@@ -3780,7 +3686,7 @@ follow in a resident program, since it looks for the Python heredoc of each
 process under the name of that process (see "Future work"). Of the second,
 `reset_outfiles`, `skip` and `post` act before or after a run of a process
 that finishes, which a node never does; `conda_envs` and `docker_imgs` give
-environments that a resident program is not launched with (see "Running a
+environments that a resident program is not launched with (see "Launching a
 resident program").
 
 **Groups.** "Add program" brings in only a program of the same type. In a
@@ -3800,7 +3706,168 @@ refuse a resident program with any.
 rule that gives an option its direction, command line options and program
 options, the preamble of the program and its environment variables.
 
+## The code of a node
+
+A node is always written in Python, with no choice of language. Its code is made
+of parts, each edited on its own, which script generation assembles into the
+process's heredoc, ending with the lines that create the object and call
+`run()`:
+
+- the node preamble: the code before the class, such as imports, helper
+  functions and constants;
+- the class body: the class attributes (the interval of the heartbeat, the
+  directory that a `DirectoryWatcher` watches, the general program of a
+  `ProgramLauncher`, ...), the constructor, which gives the node state its
+  first value, and helper methods;
+- one body for each hook: `process_data`, `capture_node_state`,
+  `restore_node_state`, `initialize_runtime` and `observe`.
+
+An `FBPProcess` has to give the first four hooks, and `observe` only if it
+watches something outside the program, together with its observe port in the
+class body. A `ProgramLauncher` and a `DirectoryWatcher` already implement
+every hook, so each body given for them overrides that of their class, and
+what they mostly need are class attributes. The class body never declares the
+ports of the node: the engine gives each node its ports from the options of the
+module, and stops a node whose class declares them.
+
+The node code editor makes the inheritance visible. Next to each
+hook of a `ProgramLauncher` or a `DirectoryWatcher` it says whether the node
+runs the hook of its class (when the body is empty) or replaces it (when the
+body has code), and names the call that keeps what the class does, such as
+`super().process_data(port_name, packet)`. Below the body it shows, read only
+and in gray, the code that the node inherits, which is what a body would
+replace. That code is read from the runtime library itself, never from a copy
+kept apart from it: the installed library first, since that is the one a node
+imports, and the sources in `engine/` only in a build that has not been
+installed. The module is parsed, never imported. When the library cannot be
+read, the editor says so, and the hooks are edited as usual.
+
+The class is named after the process, in CamelCase (`counter` gives `Counter`,
+`org.ns.count_words` gives `OrgNsCountWords`), as the engine requires (see
+"Defining a node" in `doc/design_doc_resident.md`), and the editor shows its
+declaration above the class body, read only. The model therefore holds no name
+for it, and import needs none: a module that loads already names its class this
+way. A process named in CamelCase, as the nodes of a resident program are by
+convention (`Counter`), shares its name with its class, since turning a name
+into CamelCase leaves such a name as it is; a namespaced one always differs from
+its class. The editor refuses a process name whose class would hide a class of
+the runtime library or a Python builtin, such as `supervisor` or `type_error`.
+Whether the class hides a name that the node preamble binds depends on the
+preamble, which may change after the process is named, so the engine checks it
+when it loads the program.
+
+## The Supervisor and its wiring
+
+A resident program has at most one `Supervisor`, which the user adds as a node.
+This section says what the user edits of the `Supervisor`, and which channels
+join the `Supervisor` to the nodes.
+
+**The `Supervisor`.** It is added like any node, with the node kind
+`Supervisor`, and refused when the program already has one. The user edits
+nothing of it but its name, its description and its computational
+specifications, `heartbeat_timeout_s` and `startup_timeout_s` among them:
+script generation writes its whole class and all its options. Among them is
+the flag `-no-hold-fifos`, a command line option, so that each run can choose
+whether the `Supervisor` holds the business channels (see "Holding the
+business channels" in `doc/design_doc_resident.md`).
+
+**The Supervisor wiring.** The channels between the `Supervisor` and the nodes
+are not part of the program model. Script generation derives them every time
+from whether the program has a `Supervisor`, from its nodes and from which of
+them are initiators, so adding or removing a node needs no change to the
+`Supervisor`. They are:
+
+- a heartbeat channel from every node, one for each task of an `array` or
+  `generator` process: an output of the node, read by an input of the
+  `Supervisor`;
+- an initiator port to every initiator: an output of the `Supervisor` with
+  the fifo tag `control`, read by the control port of the initiator;
+- the manual trigger port: an input of the `Supervisor` with the fifo tag
+  `control`, written from outside the program.
+
+Without a `Supervisor`, each initiator gets instead an input of its own with
+the fifo tag `control`, written from outside the program, where
+`debasher_snapshot_resident` and `debasher_stop_resident` write their triggers.
+The labels of these options are reserved, and no option of the user may take
+them.
+
+How many tasks an `array` or `generator` process has is only known when its
+options are defined, so the `Supervisor` reads the heartbeat channels of such a
+node as a fanout family, as a `standard` process reads the tasks of an array
+(see "Option definitions"), and sends to the tasks of an initiator of that kind
+the same way. The family is counted by the command line option that counts the
+fanout family the node is connected to, directly or through the tasks of another
+array. A node that reaches no such family gives the count itself: the families
+of the `Supervisor` that face it have no count source option, and count its
+tasks, which the `Supervisor` asks the engine for; for an `array` node not
+defined yet, the engine answers by running its option definition function again
+(see "Option definitions"). A node counted by an option has to build exactly as
+many tasks as the option says. A task too few makes the engine refuse the
+program, since the `Supervisor` would connect to a task that does not exist, and
+so does a task too many, which would otherwise run unsupervised: in a program
+with a `Supervisor`, the engine refuses a node with no heartbeat channel.
+
 ## Script generation and import of a resident program
+
+This section says what script generation writes and import reads for any
+resident program. The code of a node and the Supervisor wiring follow in
+sections of their own.
+
+**The program type.** For a resident program, script generation writes the
+module's `<name>_program_type` function, with the body
+`program_type "resident"`, after `<name>_shared_dirs`. For a general program it
+writes none, since a module without one is general. Import reads the type from
+the section "Program Type" of the module documentation, where
+`debasher_doc_mod` prints the type that the engine resolved, so a module that
+declares `program_type "general"` comes back as a general program without the
+function, which behaves the same.
+
+**The fifo tags.** Script generation writes the fifo tag `--external` as the
+last argument of the `define_fifo_opt` of an external input, where it writes
+`--mirror` in a general program, and `--control` only in the Supervisor wiring.
+The grammar of import reads either tag in that same place, as it reads
+`--mirror`. An `--external` becomes the `fifoTag` of the option. A `--control`
+is always part of the Supervisor wiring, which import removes: the engine
+refuses, when it loads the program, a fifo tagged `--control` that neither the
+`Supervisor` writes to a node nor a node reads from outside the program, and
+those two are the initiator ports and the control ports of the wiring.
+
+**What script generation refuses of a resident program.** Besides what it
+refuses in a general program, with the same answer (see "What script generation
+refuses"), script generation refuses a resident program with more than one
+`Supervisor`; a process with no node kind; a node in `manual` mode; an option of
+the user that takes a label of the Supervisor wiring, uses the option channel
+`value_desc`, `shared_dir` or `process_outdir`, is mirrored or has the fifo tag
+`control`; and a `Supervisor` with options of its own, or in `array` or
+`generator` mode. The editor offers none of them, and script generation refuses
+them in an artifact written by hand or by another tool, such as the SDK.
+
+**A node of a module, reused.** In a general program the dialog that names a
+new process suggests the processes that the modules of the preamble define,
+and copies the description, the options and the code of the one chosen. In a
+resident program it suggests only the nodes among them: the processes whose
+Python heredoc declares a class that derives from a class of the runtime
+library, never a `Supervisor`, which the user does not edit and which a
+program has once, each with its node kind, which the dialog then shows instead
+of offering a choice. A node is told from the processes around it, since its
+heartbeat channel is recognized by the `Supervisor` that reads it, so the
+processes that the preamble defines are read together, as a resident module
+made of the preamble and a program that adds all of them. The node chosen is
+copied by the rules of import: its node kind comes from the base of its class,
+its code is decomposed into the parts of a node, and its options lose the
+Supervisor wiring, which script generation derives again, and their
+connections, which belong to the program it came from; its description and
+the mode of its options handler come with it. A node that does not fit is
+refused with the same explanation as import gives, which the dialog shows;
+only its own problems count, whatever the other processes of the preamble
+hold. Its name is kept, so its class keeps the name that the engine
+requires.
+
+## Generating and importing the code of a node
+
+The code of a node travels inside the module as a heredoc. Script generation
+writes the heredoc from the parts of the code in the model, and import splits
+the heredoc back into those parts.
 
 **The code of a node, generated.** Script generation writes the code of a node
 as the heredoc function of its process, `<process>_heredoc_py` (see "Layout of
@@ -3809,7 +3876,7 @@ the generated module"), which holds, in this order:
 1. `from debasher_runtime_lib import <kind>`, for its node kind;
 2. the node preamble;
 3. `class <Name>(<kind>):`, with the name of the class derived from the
-   process (see "The program model of a resident program");
+   process (see "The code of a node");
 4. the class body;
 5. each hook that has a body, with its fixed signature:
    `process_data(self, port_name, packet)`, `capture_node_state(self)`,
@@ -3870,6 +3937,11 @@ back from script generation and import with the same parts. A node written by
 hand comes back with the same behavior, but laid out the way script generation
 writes it: the hooks follow the rest of the class body, and the blank lines
 between the parts are those that script generation writes.
+
+## Generating and importing the Supervisor wiring
+
+Script generation writes the options of the Supervisor wiring from the nodes,
+and import recognizes those options and leaves them out of the program model.
 
 **The Supervisor wiring, generated.** Script generation writes the options of
 the Supervisor wiring with fixed labels, which no option of the user may take:
@@ -3932,56 +4004,6 @@ are outside the grammar of import, which in a general program would become
 wiring is incomplete, a node without a heartbeat channel for example, never
 reaches import: the engine refuses to load it.
 
-**The fifo tags.** Script generation writes the fifo tag `--external` as the
-last argument of the `define_fifo_opt` of an external input, where it writes
-`--mirror` in a general program, and `--control` only in the Supervisor wiring.
-The grammar of import reads either tag in that same place, as it reads
-`--mirror`. An `--external` becomes the `fifoTag` of the option. A `--control`
-is always part of the Supervisor wiring, which import removes: the engine
-refuses, when it loads the program, a fifo tagged `--control` that neither the
-`Supervisor` writes to a node nor a node reads from outside the program, and
-those two are the initiator ports and the control ports of the wiring.
-
-**The program type.** For a resident program, script generation writes the
-module's `<name>_program_type` function, with the body
-`program_type "resident"`, after `<name>_shared_dirs`. For a general program it
-writes none, since a module without one is general. Import reads the type from
-the section "Program Type" of the module documentation, where
-`debasher_doc_mod` prints the type that the engine resolved, so a module that
-declares `program_type "general"` comes back as a general program without the
-function, which behaves the same.
-
-**What script generation refuses of a resident program.** Besides what it
-refuses in a general program, with the same answer (see "What script generation
-refuses"), script generation refuses a resident program with more than one
-`Supervisor`; a process with no node kind; a node in `manual` mode; an option of
-the user that takes a label of the Supervisor wiring, uses the option channel
-`value_desc`, `shared_dir` or `process_outdir`, is mirrored or has the fifo tag
-`control`; and a `Supervisor` with options of its own, or in `array` or
-`generator` mode. The editor offers none of them, and script generation refuses
-them in an artifact written by hand or by another tool, such as the SDK.
-
-**A node of a module, reused.** In a general program the dialog that names a
-new process suggests the processes that the modules of the preamble define,
-and copies the description, the options and the code of the one chosen. In a
-resident program it suggests only the nodes among them: the processes whose
-Python heredoc declares a class that derives from a class of the runtime
-library, never a `Supervisor`, which the user does not edit and which a
-program has once, each with its node kind, which the dialog then shows instead
-of offering a choice. A node is told from the processes around it, since its
-heartbeat channel is recognized by the `Supervisor` that reads it, so the
-processes that the preamble defines are read together, as a resident module
-made of the preamble and a program that adds all of them. The node chosen is
-copied by the rules of import: its node kind comes from the base of its class,
-its code is decomposed into the parts of a node, and its options lose the
-Supervisor wiring, which script generation derives again, and their
-connections, which belong to the program it came from; its description and
-the mode of its options handler come with it. A node that does not fit is
-refused with the same explanation as import gives, which the dialog shows;
-only its own problems count, whatever the other processes of the preamble
-hold. Its name is kept, so its class keeps the name that the engine
-requires.
-
 ## The directories of a resident program
 
 **The home directory** is the same as for a general program (see "The home
@@ -3997,8 +4019,8 @@ resumed from that state every time it is launched on the same output directory,
 so the output directory of a resident program is part of the program in a way
 that the output directory of a general program is not. The rules that keep the
 two directories apart apply unchanged. Besides the run log, the web UI adds to
-it the launch record (see below) and the snapshot log (see "Running a resident
-program").
+it the launch record (see below) and the snapshot log (see "Snapshots of a
+resident program").
 
 **Resetting.** "Reset output directory" gives way to "Reset program state",
 which runs `debasher_reset_resident` on the output directory: it takes the
@@ -4061,14 +4083,15 @@ and would have to change with them. The check sees only the generated script
 and the program options: a change in a module that the preamble loads goes
 unseen.
 
-## Running a resident program
+## Launching a resident program
 
 A resident program is launched with `debasher_exec` and followed with
 `debasher_status`, as a general one, but a run of it never finishes on its own:
 its nodes run until they are stopped, and each launch on the same output
-directory resumes them. This subsection says, for each action of "Execution
-and observation" that runs or stops a program, whether it applies unchanged,
-changes, or is replaced.
+directory resumes them. This section says, for the launch of a program, its
+run phase and the guards of "Execution and observation", whether each applies
+unchanged, changes, or is replaced. Stopping the program, restarting and
+relaunching a node, and snapshots follow in sections of their own.
 
 **Launching and resuming.** "Run program" launches a resident program with
 `debasher_exec` (see "Launching a run"), and resumes it with the same command:
@@ -4130,6 +4153,55 @@ another program.
 
 "Validate program" and "Check program options" apply unchanged.
 
+**The run phase of a resident program.** The run phase of a general program
+becomes `finished` once every process has finished (see "Following a run"). That
+does not fit a resident program: after an orderly stop every node has ended
+cleanly, and `debasher_status` reports every process finished, although the
+program has not finished but stopped, and resumes at the next launch. The run
+phase of a resident program is therefore derived from the same readings, whoever
+launched the program, with values of its own:
+
+- `new`: there is no program state in the output directory, and the next
+  launch starts every node afresh.
+- `live`: at least one process is in progress. A node that is down, or being
+  relaunched by the `Supervisor`, shows in the color of its canvas node, not
+  in the run phase.
+- `stopped`: no process is in progress, and there is program state. The
+  frontend tells a program stopped in order, every process of which is
+  finished, from one stopped abruptly, some process of which is not: after a
+  hard kill, a `Supervisor` that gave up on a node, which stays down, or a node
+  that failed in a program without a `Supervisor`. The user thus knows,
+  before launching it again, whether the program may have lost something
+  when it stopped.
+- `launching` and `stopping`: while a request of the tab to launch the
+  program, or to stop or kill it, has not been answered.
+
+A program may stop with no action of the web UI, when its `Supervisor` gives up
+on a node, and the run phase goes from `live` to `stopped` at the next reading.
+The rule of two quiet readings in a row does not apply: it covers the moment
+after a launch, before `debasher_exec` takes the lock, and a Slurm controller
+that does not answer for a moment (see "Following a run"), while the launch of a
+resident program is waited for and the program runs under the built-in
+scheduler only.
+
+**The guards.** The guards that depend on a run in progress apply unchanged,
+since they read the engine's files (whether `debasher_status` reports a run in
+progress, and, in the backend, the lock of the output directory), and not the
+run phase: while the program is `live`, the frontend refuses to save, to reset
+the program state and to change the output directory, and the backend refuses
+them too and `/run` refuses to launch. What changes is which actions are offered
+only while the program is `live`: "Stop program", "Kill program", "Restart
+node", "Relaunch node" and "Take snapshot", while "Reset program state" is
+offered only while it is `stopped`. What the tab does with a live program when
+it is closed, reloaded or leaves the editor is in "A run that outlives the tab",
+and what a resident program adds to it in "A program that outlives the tab".
+
+## Stopping a resident program
+
+A resident program is stopped in one of two ways: in order, with every node
+halted in the same round (stopped without a halt in a non-durable program), or
+at once, with the hard kill.
+
 **Stopping in order.** "Stop program" is replaced by the orderly stop, which
 runs `debasher_stop_resident -d <output directory>` with its default timeout:
 the tool halts every node in one round, then stops the nodes, the `Supervisor`
@@ -4168,9 +4240,17 @@ indicator shows is the run phase and, for `stopped`, whether the program
 stopped in order, and a change of either shows the indicator again.
 
 Both actions are offered only while there is a run in progress, as "Stop
-program" of a general program is (see "Stopping"). The orderly stop of a
-program with no node alive would find no reader for its triggers, and would
-end in a hard kill that kills nothing, reported as exit code 2.
+program" of a general program is (see "Stopping" in "Execution and
+observation"). The orderly stop of a program with no node alive would find no
+reader for its triggers, and would end in a hard kill that kills nothing,
+reported as exit code 2.
+
+## Restarting and relaunching a node
+
+One node of a live program can be stopped and launched again while the
+others go on. "Restart node" kills a node, which then resumes from its last
+checkpoint, or starts afresh in a non-durable program; "Relaunch node" launches
+again a node that went down in a program without a `Supervisor`.
 
 **Restarting a node.** "Stop process" runs `debasher_stop -p <process>`, which
 kills every task of the process at once. In a resident program that is a crash
@@ -4240,16 +4320,18 @@ would compete with. The backend reads the `.id` and `.finished` files by the
 names that the engine gives to them, as the `Supervisor` does, and would have
 to change with them.
 
-**Snapshots.** The nodes of a durable resident program write checkpoints and
-prune their input logs only when a round closes, and a round starts only when a
-trigger comes from outside the program. `debasher_snapshot_resident` writes
-that trigger (see "`debasher_snapshot_resident`: rounds from outside the
-program" in `doc/design_doc_resident.md`). With no rounds, the input logs grow
-until their size cap stops the nodes. A non-durable program takes no
-snapshots: the run menu does not offer "Take snapshot", `/snapshot` refuses it
-as the tool does, the dialog of the execution options hides the snapshot
-period, and `/run` starts no periodic snapshots whatever snapshot period its
-execution options hold. The web UI starts rounds in two ways.
+## Snapshots of a resident program
+
+The nodes of a durable resident program write checkpoints and prune their input
+logs only when a round closes, and a round starts only when a trigger comes from
+outside the program. `debasher_snapshot_resident` writes that trigger (see
+"`debasher_snapshot_resident`: rounds from outside the program" in
+`doc/design_doc_resident.md`). With no rounds, the input logs grow until their
+size cap stops the nodes. A non-durable program takes no snapshots: the run menu
+does not offer "Take snapshot", `/snapshot` refuses it as the tool does, the
+dialog of the execution options hides the snapshot period, and `/run` starts no
+periodic snapshots whatever snapshot period its execution options hold. The web
+UI starts rounds in two ways.
 
 "Take snapshot" starts one round: it runs
 `debasher_snapshot_resident -d <output directory>` within the request, with
@@ -4288,56 +4370,14 @@ the web UI starts it again, as a program that is resumed needs.
   periodic round, or is replaced by the next one, and the tool reports which
   round did not close.
 
-**The run phase of a resident program.** The run phase of a general program
-becomes `finished` once every process has finished (see "Following a run"). That
-does not fit a resident program: after an orderly stop every node has ended
-cleanly, and `debasher_status` reports every process finished, although the
-program has not finished but stopped, and resumes at the next launch. The run
-phase of a resident program is therefore derived from the same readings, whoever
-launched the program, with values of its own:
-
-- `new`: there is no program state in the output directory, and the next
-  launch starts every node afresh.
-- `live`: at least one process is in progress. A node that is down, or being
-  relaunched by the `Supervisor`, shows in the color of its canvas node, not
-  in the run phase.
-- `stopped`: no process is in progress, and there is program state. The
-  frontend tells a program stopped in order, every process of which is
-  finished, from one stopped abruptly, some process of which is not: after a
-  hard kill, a `Supervisor` that gave up on a node, which stays down, or a node
-  that failed in a program without a `Supervisor`. The user thus knows,
-  before launching it again, whether the program may have lost something
-  when it stopped.
-- `launching` and `stopping`: while a request of the tab to launch the
-  program, or to stop or kill it, has not been answered.
-
-A program may stop with no action of the web UI, when its `Supervisor` gives up
-on a node, and the run phase goes from `live` to `stopped` at the next reading.
-The rule of two quiet readings in a row does not apply: it covers the moment
-after a launch, before `debasher_exec` takes the lock, and a Slurm controller
-that does not answer for a moment (see "Following a run"), while the launch of a
-resident program is waited for and the program runs under the built-in
-scheduler only.
-
-**The guards.** The guards that depend on a run in progress apply unchanged,
-since they read the engine's files (whether `debasher_status` reports a run in
-progress, and, in the backend, the lock of the output directory), and not the
-run phase: while the program is `live`, the frontend refuses to save, to reset
-the program state and to change the output directory, and the backend refuses
-them too and `/run` refuses to launch. What changes is which actions are offered
-only while the program is `live`: "Stop program", "Kill program", "Restart
-node", "Relaunch node" and "Take snapshot", while "Reset program state" is
-offered only while it is `stopped`. What the tab does with a live program when
-it is closed, reloaded or leaves the editor is in "A run that outlives the tab",
-and what a resident program adds to it in "A program that outlives the tab".
-
-## Observing and talking to a live program
+## Observing a live program
 
 A resident program is observed through the same process statuses as a general
 one, and through what each node keeps in its execdir: its checkpoints, its input
-log, its halted marker and its notice. This subsection says which actions of
-"Execution and observation" apply to a live program, which change, and what the
-web UI reads of the state of a node.
+log, its halted marker and its notice. This section says which actions of
+"Execution and observation" apply to a live program and which change.
+"Inspecting a node" says what the web UI reads of the state of a node, and "The
+FIFOs of a live program" how the user talks to the channels.
 
 **The process statuses.** The canvas colors each node by the status of its
 process, read with `debasher_status` every five seconds, as for a general
@@ -4358,7 +4398,7 @@ of their own in a resident program, which the legend of the canvas says:
 The status is that of a process, not of each of its tasks: an `array` or
 `generator` process is `IN-PROGRESS` while any of its tasks is alive, even
 with another one down. What the status does not tell is shown by "Show node
-state" (see below), for each task, and not on the canvas,
+state" (see "Inspecting a node"), for each task, and not on the canvas,
 where a status for each task would multiply the reading every five seconds by
 the number of tasks. Whether a node that is down is being relaunched or has
 been given up is known only to the `Supervisor`, which writes it in its log,
@@ -4369,8 +4409,27 @@ unchanged, with the same choice of task for an `array` or `generator`
 process: "Show stdout", "Show scheduler output", which for the `Supervisor` is
 its log, "Show options" and "Show inputs and outputs".
 
-**Inspecting a node.** "Show node state", a new action of the context menu of
-a node, shows what the node keeps in its execdir, read only, in three views:
+**The notices of the nodes.** A node may leave one notice for whoever watches
+the program, `info` or `warning`, which says how it is now, such as that its
+configuration file is missing (see "Notices" in `doc/design_doc_resident.md`).
+The web UI reads the notices with the process statuses: for a resident program,
+the backend runs `debasher_inspect_resident -d <output directory> notices`
+together with `debasher_status`, one call for the whole program, and answers
+with both. A canvas node with a notice shows a mark of its level, whose tooltip
+gives the text, and the summary of "Show node state" shows it, with when it was
+set. An `array` or `generator` process has one canvas node for all its tasks: it
+shows the mark of the highest level among the notices of its tasks, and the
+tooltip lists them, each with its task index, as many as the tooltip can hold.
+The mark is dimmed while the process of the canvas node is not `IN-PROGRESS`:
+its notice is then that of the latest incarnation of a node that no longer runs,
+still worth reading after a failure (a configuration file that is missing, for
+example), until a relaunch of the node removes it. A failure of the tool leaves
+the canvas without notices, and the statuses are shown as usual.
+
+## Inspecting a node
+
+"Show node state", a new action of the context menu of a node, shows what the
+node keeps in its execdir, read only, in three views:
 
 - The summary: whether the task is alive, finished or down, read as
   `debasher_status` reads it but for the task alone, the epoch of the latest
@@ -4382,12 +4441,12 @@ a node, shows what the node keeps in its execdir, read only, in three views:
   figures that warn of a coming failure: with no rounds, the input log grows
   until its cap stops the node, with a reader that does not read, the outbound
   backlog grows until it does. The summary also shows the notice of the node, if
-  it has one (see the notices of the nodes, below). A node info file older than
-  two heartbeat intervals has stopped being written: in a node that is alive,
-  this means that it is still replaying its input log or that it runs but does
-  not tick (suspended, kept off the CPU, or inside a call that keeps the GIL),
-  and the summary marks it; in a node that is not alive, it is simply the file
-  of its latest incarnation, shown unmarked.
+  it has one (see the notices of the nodes in "Observing a live program"). A
+  node info file older than two heartbeat intervals has stopped being written:
+  in a node that is alive, this means that it is still replaying its input log
+  or that it runs but does not tick (suspended, kept off the CPU, or inside a
+  call that keeps the GIL), and the summary marks it; in a node that is not
+  alive, it is simply the file of its latest incarnation, shown unmarked.
 - The checkpoints: the list of those that the node retains and, for the one
   chosen, its `node_state`, formatted, together with the messages in transit
   that it holds, `channel_state` and `out_backlog`, counted by port.
@@ -4454,22 +4513,13 @@ to launch are in its node state, which "Show node state" shows, and the
 directory it watches is the value of its option `-watchdir`, which "Show inputs
 and outputs" opens.
 
-**The notices of the nodes.** A node may leave one notice for whoever watches
-the program, `info` or `warning`, which says how it is now, such as that its
-configuration file is missing (see "Notices" in `doc/design_doc_resident.md`).
-The web UI reads the notices with the process statuses: for a resident program,
-the backend runs `debasher_inspect_resident -d <output directory> notices`
-together with `debasher_status`, one call for the whole program, and answers
-with both. A canvas node with a notice shows a mark of its level, whose tooltip
-gives the text, and the summary of "Show node state" shows it, with when it was
-set. An `array` or `generator` process has one canvas node for all its tasks: it
-shows the mark of the highest level among the notices of its tasks, and the
-tooltip lists them, each with its task index, as many as the tooltip can hold.
-The mark is dimmed while the process of the canvas node is not `IN-PROGRESS`:
-its notice is then that of the latest incarnation of a node that no longer runs,
-still worth reading after a failure (a configuration file that is missing, for
-example), until a relaunch of the node removes it. A failure of the tool leaves
-the canvas without notices, and the statuses are shown as usual.
+## The FIFOs of a live program
+
+Every line on a channel of a resident program is an envelope (see "Control
+envelope" in `doc/design_doc_resident.md`), and the nodes read the channels
+themselves. The actions of "FIFOs" change accordingly: the input log of a node
+takes the place of watching a FIFO, and talking to a FIFO writes and reads
+envelopes.
 
 **Watching a FIFO.** "Watch FIFO" is not offered, since the engine refuses
 `--mirror` in a resident program, and there is no mirror log to read. The
@@ -4581,8 +4631,9 @@ tab" hold for it unchanged; this subsection says what a resident program adds to
 them.
 
 **The tab.** Besides "Stop program", "Kill program" and the escalation of the
-`Supervisor` also stop the program (see "Running a resident program"). The
-message shown when leaving the editor speaks of a program that is `live`.
+`Supervisor` also stop the program (see "Stopping a resident program", and
+"Restarting and relaunching a node" for the escalation). The message shown when
+leaving the editor speaks of a program that is `live`.
 
 **The backend.** A live program depends on the backend for nothing: once
 `debasher_exec` has ended, its nodes, its `Supervisor` and the periodic
@@ -4604,7 +4655,7 @@ for a general program, and two of them leave more than the answer behind:
 
 - a launch ends, but its launch record is not written, and the next launch
   compares the program with the record left before it, which errs on the side of
-  asking (see "Running a resident program");
+  asking (see "Launching a resident program");
 - a round of "Take snapshot" closes or not, which "Show node state" shows.
 
 **Opening a live program again.** A tab opens a live program by loading it from
@@ -4620,7 +4671,7 @@ the command line, with no periodic snapshots of the web UI; the dialog of the
 execution options therefore says that a period applies from the next launch from
 the web UI.
 
-A live program can be edited in the tab, but not saved (see "Running a
+A live program can be edited in the tab, but not saved (see "Launching a
 resident program"). Its changes are saved once it has stopped, and the next
 launch compares them with the launch record.
 
@@ -4681,7 +4732,7 @@ with marks of its own, which take none of those:
   general program, since each of its tasks is a node of its own.
 - **A notice**, with a mark of its level, `info` or `warning`, in the head of
   the canvas node, dimmed while its process is not `IN-PROGRESS` (see
-  "Observing and talking to a live program").
+  "Observing a live program").
 
 The color of the border and the badge of a group stay unused in a resident
 program, rather than taken for the node kind, so that the same mark never
@@ -4734,11 +4785,11 @@ of an initiator already says where they are.
 
 The wiring shown is derived from the store, by the same rule with which script
 generation derives it: from whether the program has a `Supervisor`, from its
-nodes and from which of them are initiators (see "The program model of a
-resident program"). Drawing it needs that topology only, not the labels that
-script generation gives to its channels, which the frontend therefore does not
-repeat: each handle of the wiring on the `Supervisor` is named after its node,
-with a small tag after the name that says which channel it is, `heartbeat` or
+nodes and from which of them are initiators (see "The Supervisor and its
+wiring"). Drawing it needs that topology only, not the labels that script
+generation gives to its channels, which the frontend therefore does not repeat:
+each handle of the wiring on the `Supervisor` is named after its node, with a
+small tag after the name that says which channel it is, `heartbeat` or
 `initiator`, since both channels of an initiator carry its name; the control
 port of an initiator is labeled `control`. The canvas draws:
 
@@ -4793,12 +4844,12 @@ this way:
 
 The canvas of a resident program has a legend of its own, which the user folds
 as that of a general program (see "From the store to the canvas"). It says what
-each process status means in a resident program (see "Observing and talking to a
-live program"), and what each mark means: the node kind, an initiator, a node
-that observes the outside world, a notice and its level, the double border of a
-node in `array` or `generator` mode, each task a node of its own, an external
-input, a business output read outside the program, a hollow handle and its tag,
-a port of a channel of triggers (an initiator port or the control port of an
+each process status means in a resident program (see "Observing a live
+program"), and what each mark means: the node kind, an initiator, a node that
+observes the outside world, a notice and its level, the double border of a node
+in `array` or `generator` mode, each task a node of its own, an external input,
+a business output read outside the program, a hollow handle and its tag, a port
+of a channel of triggers (an initiator port or the control port of an
 initiator), and the edges: a FIFO from a business output to a business input,
 the route of an edge that goes back up and of a self-loop, a label edge, the
 edges of the Supervisor wiring and a fanout edge; and the label of a fanout
@@ -5165,7 +5216,7 @@ its own.
 
 The node code editor offers the same prompt panel, with the same button, for
 every node kind but the `Supervisor`, for which script generation writes all the
-code (see "The program model of a resident program"). The code prompt of a node
+code (see "The Supervisor and its wiring"). The code prompt of a node
 follows that of a process, with three differences that come from the code of a
 node: it is made of parts, it keeps a contract with the runtime library, and it
 may inherit hooks from its class. After a title and a sentence on what a
@@ -5247,21 +5298,21 @@ stop), it says:
 **The node reference.** The contract that the code of a node keeps (a
 deterministic `process_data`, sending only from it, a complete
 `capture_node_state` and an exact `restore_node_state`) belongs to the runtime
-library, whose documentation states it. The code prompt does not restate it:
-it carries the node reference, which the backend reads from the library itself
+library, whose documentation states it. The code prompt does not restate it: it
+carries the node reference, which the backend reads from the library itself
 (`/node-reference`, `api/node_reference.py`), the installed copy first, as it
-reads the inherited hooks (see "The program model of a resident program"). The
-node reference holds, for each class from `FBPProcess` down to the class of the
-node kind, its documentation, the signature and documentation of each hook and
-method that the code of a node uses, and each class attribute with its value
-and the documentation that its `#:` comments give. The names are those that
-the page of the documentation on the classes of the nodes lists
-(`rtdocs/source/api_resident_nodes.rst`), but for `run`, which script
-generation calls, and the `Supervisor`, and a test keeps the two in step. What
-the library says of each name reaches the code prompt without a change to the
-web UI; a name that it no longer defines or documents makes the whole node
-reference unreadable. When the node reference cannot be read, the code prompt
-says so and keeps the rest.
+reads the inherited hooks (see "The code of a node"). The node reference holds,
+for each class from `FBPProcess` down to the class of the node kind, its
+documentation, the signature and documentation of each hook and method that the
+code of a node uses, and each class attribute with its value and the
+documentation that its `#:` comments give. The names are those that the page of
+the documentation on the classes of the nodes lists
+(`rtdocs/source/api_resident_nodes.rst`), but for `run`, which script generation
+calls, and the `Supervisor`, and a test keeps the two in step. What the library
+says of each name reaches the code prompt without a change to the web UI; a name
+that it no longer defines or documents makes the whole node reference
+unreadable. When the node reference cannot be read, the code prompt says so and
+keeps the rest.
 
 The node code editor reads the node reference when the prompt panel first
 opens. `buildNodeCodePrompt` (`frontend/src/models/nodeCodePrompt.ts`) builds
@@ -5648,7 +5699,7 @@ fails, answers with the reason as an error.
   read the scheduler output of the node first, since the relaunch rewrites
   it; and `list_fifos`, `write_fifo`
   and `read_fifo`, which talk to the FIFOs that "Talk to FIFOs" offers, with
-  its rules (see "Observing and talking to a live program").
+  its rules (see "The FIFOs of a live program").
 - **Business tests.** `run_tests` and `add_test` (see "Business tests from the
   MCP server").
 - **User files.** `list_program_files`, `read_program_file`,
@@ -6604,18 +6655,18 @@ programs too.
 
 - **The node kind and the code agree.** Script generation writes the class
   declaration from the node kind, and the class is named after the process
-  (see "The program model of a resident program").
+  (see "The code of a node").
 - **The Supervisor wiring is always complete.** It is derived every time, and
   never saved or drawn by hand, so adding or removing a node cannot leave it
-  half done (see "The program model of a resident program").
+  half done (see "The Supervisor and its wiring").
 - **Only connections that the engine accepts.** The canvas joins a business
   output to a business input only, and offers neither `value_desc`,
   `shared_dir`, `process_outdir` nor `--mirror` (see "The program model of a
   resident program").
 - **The code of a node is imported exactly, or refused.** Import keeps the
   parts of a node, or refuses the program with an explanation for each node
-  that does not fit; it never keeps an approximation (see "Script generation
-  and import of a resident program").
+  that does not fit; it never keeps an approximation (see "Generating and
+  importing the code of a node").
 
 **The program's directories**
 
@@ -6630,31 +6681,30 @@ programs too.
   program").
 - **No change under a live program.** While the program is `live`, the frontend
   refuses to save, to reset the program state and to change the output
-  directory, and the backend refuses them too (see "Running a resident
+  directory, and the backend refuses them too (see "Launching a resident
   program").
 
 **Execution and observation**
 
 - **A failed launch is reported at once.** `/run` waits for `debasher_exec`
-  and shows what it printed (see "Running a resident program").
+  and shows what it printed (see "Launching a resident program").
 - **One live program per output directory.** A launch is refused while there
   is a run in progress.
 - **A hard kill is never taken for an orderly stop.** The exit code with which
   `debasher_stop_resident` reports that it fell back to `debasher_stop` is
-  shown as such (see "Running a resident program").
+  shown as such (see "Stopping a resident program").
 - **A relaunch never doubles a task.** "Relaunch node", and "Restart node" in a
   program without a `Supervisor`, relaunch only a task whose PID no longer
-  exists, under the relaunch lock (see "Running a resident program").
+  exists, under the relaunch lock (see "Restarting and relaunching a node").
 - **Nothing that the web UI writes can bring a node down.** "Talk to FIFOs"
   writes only `DATA` envelopes into external inputs, never a raw line, a
-  `CLOSE` or a command into a control port (see "Observing and talking to a
-  live program").
+  `CLOSE` or a command into a control port (see "The FIFOs of a live program").
 - **Inspecting takes nothing from the program.** "Show node state" only reads,
   with the rules of recovery, and the input log shows what arrived through a
-  channel without reading the channel (see "Observing and talking to a live
-  program").
+  channel without reading the channel (see "Inspecting a node" and "The FIFOs of
+  a live program").
 - **Any live program is observed and controlled**, whoever launched it (see
-  "Observing and talking to a live program").
+  "Observing a live program").
 
 **A program that outlives the tab**
 

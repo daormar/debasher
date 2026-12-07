@@ -1,12 +1,13 @@
 """
-Script generation of a resident program (see "Script generation and import
-of a resident program" in doc/design_doc_webui.md): the heredoc of a node
-assembled from its parts, the fixed class of the Supervisor, the Supervisor
-wiring derived from the nodes and the initiators, the fifo tags, the
-program type and the specifications of a node, and what script generation
-refuses. The modules generated here are also checked by the engine itself,
-with debasher_exec --validate, which loads a resident program and validates it
-without launching anything.
+Script generation of a resident program (see
+the sections from "Script generation and import of a resident program" to
+"Generating and importing the Supervisor wiring" in doc/design_doc_webui.md):
+the heredoc of a node assembled from its parts, the fixed class of the
+Supervisor, the Supervisor wiring derived from the nodes and the initiators, the
+fifo tags, the program type and the specifications of a node, and what script
+generation refuses. The modules generated here are also checked by the engine
+itself, with debasher_exec --validate, which loads a resident program and
+validates it without launching anything.
 """
 
 import ast
