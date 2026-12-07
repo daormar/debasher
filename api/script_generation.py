@@ -25,7 +25,15 @@ from .debasher_constants import (
 from .doc_mod import parse_all_envvars_markdown, run_doc_mod, run_doc_mod_all_shared_dirs, run_get_proc_info
 from .markdown_parsing import parse_proc_info_markdown
 from .bash_text import INDENT, indent_block, quote_func_file_path, quote_text, quote_word
-from .models import ComputationalSpecs, AdditionalSpecs, Program, SeqAdditionalSpecs, SeqComputationalSpecs
+from .models import (
+    AdditionalSpecs,
+    ComputationalSpecs,
+    Program,
+    ProgramProcess,
+    SeqAdditionalSpecs,
+    SeqComputationalSpecs,
+    SeqProcess,
+)
 from .option_handler_generation import (
     add_opts_handler,
     is_fanout_label,
@@ -438,6 +446,21 @@ def _get_intact_group_ids(program):
     }
 
 
+def _write_add_member_line(member: ProgramProcess | SeqProcess) -> str:
+    """Takes a process or a sequential process; returns the line of the
+    _program method that adds it alone, with its computational and its
+    additional specifications."""
+    if isinstance(member, SeqProcess):
+        # A sequential process keeps its own specifications, all optional
+        add_function, specs = "debasher::add_debasher_seq_process", member.computationalSpecs
+    else:
+        # The engine requires cpus, mem and time of a process
+        add_function, specs = "debasher::add_debasher_process", _fill_default_specs(member.computationalSpecs)
+    comp_specs = _format_computational_specs(specs)
+    add_specs = _format_additional_specs(member.additionalSpecs)
+    return f'{INDENT}{add_function} "{member.name}" "{comp_specs}" "{add_specs}"'
+
+
 def _add_program_function(program):
     """
     Takes a program; returns the lines of the _program method of its
@@ -447,32 +470,17 @@ def _add_program_function(program):
     lines = [f"{program.name}{MODULE_PROGRAM_SUFFIX}()", "{"]
     intact_group_ids = _get_intact_group_ids(program)
     emitted_group_ids = set()
-    # The processes, then the sequential processes: a member of an intact group,
-    # of either kind, is added by its group's debasher::add_debasher_program,
-    # written once, where its first member comes
-    members = [(process, "debasher::add_debasher_process") for process in program.processes]
-    members += [(seq_process, "debasher::add_debasher_seq_process") for seq_process in program.seqProcesses]
-    for member, add_function in members:
+    members = [*program.processes, *program.seqProcesses]
+    # The processes, then the sequential processes: a member of an intact
+    # group, of either kind, is added by the debasher::add_debasher_program of
+    # its group, written once, where its first member comes
+    for member in members:
         group = member.groupSource
-        if group is not None and group.groupId in intact_group_ids:
-            if group.groupId in emitted_group_ids:
-                continue
+        if group is None or group.groupId not in intact_group_ids:
+            lines.append(_write_add_member_line(member))
+        elif group.groupId not in emitted_group_ids:
             emitted_group_ids.add(group.groupId)
             lines.append(f'{INDENT}debasher::add_debasher_program "{group.programName}"')
-            continue
-        # The line of a member that no intact group adds carries its
-        # computational and its additional specifications. Only a process
-        # gets the default ones, since the engine requires cpus, mem and
-        # time of a process; a sequential process keeps its own, all
-        # optional
-        specs = member.computationalSpecs
-        if add_function == "debasher::add_debasher_process":
-            specs = _fill_default_specs(specs)
-        comp_specs = _format_computational_specs(specs)
-        add_specs = _format_additional_specs(member.additionalSpecs)
-        lines.append(
-            f'{INDENT}{add_function} "{member.name}" "{comp_specs}" "{add_specs}"'
-        )
     # Bash takes no function with an empty body
     if not members:
         lines.append(INDENT + ":")
