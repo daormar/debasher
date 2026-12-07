@@ -11,6 +11,7 @@ import {
   convertProgramToReactFlowEdges,
   convertProgramToReactFlowNodes,
   deriveSupervisorWiring,
+  mergeCanvasNodes,
 } from "./reactFlowAdapter";
 import { computeFlippedOptionIds } from "../models/optionLayout";
 
@@ -198,6 +199,44 @@ describe("computeCanvasStructuralKey", () => {
 
   it("changes when a process is added or removed", () => {
     expect(computeCanvasStructuralKey(program([counter]))).not.toBe(key);
+  });
+});
+
+describe("mergeCanvasNodes", () => {
+  const drawn = convertProgramToReactFlowNodes(program([
+    { ...counter, position: { x: 10, y: 20 } },
+    sink,
+  ]));
+  const source = process("source", [option("source-out", "-outf")], 500);
+  // The store with the counter elsewhere, the sink relabeled and a process
+  // new to the canvas
+  const derived = convertProgramToReactFlowNodes(program([
+    { ...counter, position: { x: 900, y: 900 } },
+    { ...sink, name: "drain" },
+    source,
+  ]));
+
+  function positionOf(nodes: ReturnType<typeof mergeCanvasNodes>, id: string) {
+    return nodes.find(node => node.id === id)?.position;
+  }
+
+  it("keeps the position that the canvas draws, and takes the rest from the store", () => {
+    const merged = mergeCanvasNodes(drawn, derived, false);
+    expect(positionOf(merged, "counter")).toEqual({ x: 10, y: 20 });
+    expect(merged.find(node => node.id === "sink")?.data.process.name).toBe("drain");
+  });
+
+  it("places a process new to the canvas where the store says", () => {
+    expect(positionOf(mergeCanvasNodes(drawn, derived, false), "source")).toEqual({ x: 0, y: 500 });
+  });
+
+  it("drops a process that the store no longer has", () => {
+    const merged = mergeCanvasNodes(drawn, convertProgramToReactFlowNodes(program([counter])), false);
+    expect(merged.map(node => node.id)).toEqual(["counter"]);
+  });
+
+  it("takes every position from the store after a load from the home directory", () => {
+    expect(positionOf(mergeCanvasNodes(drawn, derived, true), "counter")).toEqual({ x: 900, y: 900 });
   });
 });
 

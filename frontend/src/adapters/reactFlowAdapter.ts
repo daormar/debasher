@@ -62,6 +62,28 @@ export function convertProgramToReactFlowNodes(
 
 }
 
+// Takes the canvas nodes that the canvas draws, those derived again from the
+// store, and whether the program was just loaded again from its home
+// directory; returns the canvas nodes to draw: each one derived from the
+// store, at the position that the canvas already draws it, ahead of the store
+// while a process is dragged. A process new to the list, and every process
+// after a load from the home directory, whose positions someone else saved,
+// takes the position of the store.
+export function mergeCanvasNodes(
+  current: Node<ProgramProcessData>[],
+  nodes: Node<ProgramProcessData>[],
+  fromDisk: boolean
+): Node<ProgramProcessData>[] {
+  if (fromDisk) {
+    return nodes;
+  }
+  const currentById = new Map(current.map(node => [node.id, node]));
+  return nodes.map(node => {
+    const existing = currentById.get(node.id);
+    return existing ? { ...node, position: existing.position } : node;
+  });
+}
+
 // The color of the edges of the Supervisor wiring, which are drawn dotted,
 // apart from the business channels, dashed as every edge from a FIFO.
 export const WIRING_EDGE_COLOR = "#7f93b5";

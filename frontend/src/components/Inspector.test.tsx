@@ -1,11 +1,13 @@
 import { useEffect } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import Inspector from "./Inspector";
 import { ProgramProvider, useProgram } from "../store/ProgramContext";
 import { createEmptyProgram } from "../storage/programStorage";
 import { createProcess, type ProgramProcess } from "../models/process";
+import { createOption } from "../models/option";
+import type { ProgramEdge } from "../models/edge";
 
 afterEach(cleanup);
 
@@ -20,6 +22,28 @@ function SelectedProcess() {
 function saved(): ProgramProcess {
   return JSON.parse(screen.getByTestId("saved").textContent ?? "");
 }
+
+// Selects the process "sink" on mount, and shows the edges of the program
+// as JSON for the test to read.
+function SinkSelected() {
+  const { program, selectProcess } = useProgram();
+  useEffect(() => selectProcess("sink"), []);
+  return <pre data-testid="edges">{JSON.stringify(program.edges)}</pre>;
+}
+
+function savedEdges(): ProgramEdge[] {
+  return JSON.parse(screen.getByTestId("edges").textContent ?? "");
+}
+
+const sink: ProgramProcess = {
+  ...createProcess("sink", "sink", {}, () => "o"),
+  options: [createOption("in", "-inf")],
+};
+
+const count: ProgramProcess = {
+  ...createProcess("count", "count", {}, () => "o"),
+  options: [createOption("out", "-outf")],
+};
 
 describe("Inspector", () => {
 
@@ -57,6 +81,36 @@ describe("Inspector", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(saved().options.map(option => option.label)).toEqual(["-in"]);
+  });
+
+  it("offers to connect an input by name only when some output can be connected to it", async () => {
+    render(
+      <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), processes: [sink] }}>
+        <Inspector />
+        <SinkSelected />
+      </ProgramProvider>
+    );
+
+    await screen.findByText("-inf");
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+  });
+
+  it("connects an input to the output typed in its dialog", async () => {
+    render(
+      <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), processes: [count, sink] }}>
+        <Inspector />
+        <SinkSelected />
+      </ProgramProvider>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Connect sink -inf to" }));
+    fireEvent.change(dialog.getByRole("combobox"), { target: { value: "count -outf" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+
+    expect(savedEdges()).toMatchObject([
+      { sourceProcessId: "count", sourceOptionId: "out", targetProcessId: "sink", targetOptionId: "in", display: "label" },
+    ]);
   });
 
 });

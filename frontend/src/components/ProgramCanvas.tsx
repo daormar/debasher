@@ -45,6 +45,7 @@ import {
 import { useProgram } from "../store/ProgramContext";
 import {
   convertProgramToReactFlowNodes,
+  mergeCanvasNodes,
   convertProgramToReactFlowEdges,
   convertConnectionToProgramEdge,
   isValidProgramConnection,
@@ -254,29 +255,9 @@ export default function ProgramCanvas() {
   // again from its home directory, whose positions are those that someone
   // else saved, a process moved included.
   useEffect(() => {
-    if (diskLoads !== drawnDiskLoadsRef.current) {
-      drawnDiskLoadsRef.current = diskLoads;
-      setLocalNodes(nodes);
-      return;
-    }
-    setLocalNodes(current => {
-      const currentById = new Map(
-        current.map(node => [node.id, node])
-      );
-
-      return nodes.map(node => {
-        const existing = currentById.get(node.id);
-
-        if (existing) {
-          return {
-            ...node,
-            position: existing.position,
-          };
-        }
-
-        return node;
-      });
-    });
+    const fromDisk = diskLoads !== drawnDiskLoadsRef.current;
+    drawnDiskLoadsRef.current = diskLoads;
+    setLocalNodes(current => mergeCanvasNodes(current, nodes, fromDisk));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [structuralKey, flipFingerprint, diskLoads]);
 
