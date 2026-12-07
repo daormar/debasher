@@ -176,10 +176,10 @@ def _add_document_module_func(name, description):
 
 
 def _add_program_type_func(name, durability):
-    """The module-level function that makes a module a resident program; a
+    """Takes the name of a program and its durability mode; returns the lines
+    of the module-level function that makes the module a resident program. A
     general program writes none, since a module without one is general. The
-    durability mode goes as the second argument only when it is not the
-    default, so that a durable program is declared as it always was."""
+    durability mode goes as the second argument only when it is non-durable."""
     mode = ' "non-durable"' if durability == "non-durable" else ""
     return [f"{name}{MODULE_PROGRAM_TYPE_SUFFIX}()", "{", f'{INDENT}debasher::program_type "resident"{mode}', "}"]
 

@@ -3572,26 +3572,31 @@ A resident program is edited with the same program model as a general one. The
 model gains a few fields, and some of what a general program may hold is not
 offered.
 
-**Program type.** `Program.programType` is `general` or `resident`, and
-`general` when the topology file does not say `type: resident`, and for program
-metadata saved without it. The user chooses it in a dialog when creating a
-program, and it never changes afterwards: the two types accept different
-processes and connections, and turning one into the other would leave in the
-program what the new type refuses. Script generation writes the module's
-`_program_type` function for a resident program, and import reads it.
+**Program type.** `Program.programType` is `general` or `resident`. A topology
+file without `type: resident` gives a general program, and so does program
+metadata saved without the field. The user chooses the type in the dialog that
+creates a program, and the type never changes afterwards: the two types accept
+different processes and connections, so turning one into the other would leave
+in the program what the new type refuses. For a resident program, script
+generation writes the `_program_type` function of the module, and import reads
+the type back (see "The program type" in "Script generation and import of a
+resident program").
 
-**Durability mode.** `Program.durability` is `durable` or `non-durable`, the
-durability mode of a resident program (see "The non-durable mode" in
-`doc/design_doc_resident.md`), and `durable` unless the topology file says
-`durability: non-durable`, and for program metadata saved without it; a general
-program ignores it. The user chooses it in the dialog that creates a resident
-program, and changes it in "Set execution options", since the mode is a property
-of the program that a user may want to change once the program exists, unlike
-its type. Script generation writes it as the second argument of `program_type`,
-only when it is `non-durable`, so that a durable program is declared as it
-always was, and import reads it from the "## Durability" section that
-`debasher_doc_mod` prints. In `program.yaml` the field `durability` holds
-`non-durable`, and is left out otherwise.
+**Durability mode.** `Program.durability` is `durable` or `non-durable` (see
+"The non-durable mode" in `doc/design_doc_resident.md`). Only a resident program
+has a durability mode; a general program ignores the field. The mode is
+`durable` unless the topology file says `durability: non-durable`, and program
+metadata saved without the field is durable too. The user chooses the mode in
+the dialog that creates a resident program, and may change it later in "Set
+execution options": unlike the type, the mode is a property that a user may want
+to change once the program exists. How the mode is written and read:
+
+- script generation writes `non-durable` as the second argument of
+  `debasher::program_type`, and no second argument for a durable program;
+- import reads the mode from the section "Durability" of the module
+  documentation that `debasher_doc_mod` prints;
+- `program.yaml` holds `durability: non-durable` only for a non-durable
+  program, and leaves the field out otherwise.
 
 **Node kinds.** Every process of a resident program is a node of one node kind
 (`ProgramProcess.nodeKind`), chosen when the process is added: `FBPProcess`, a
