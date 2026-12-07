@@ -279,7 +279,7 @@ const readingTools = [
 
   tool(
     "import_module",
-    "Imports a DeBasher module (a .sh file) as a program, places its processes in layers by their connections, and saves it into a new home directory. A process that the module runs from a file of another language comes as an external alias of that file: when its path is relative and has no `..`, the file is copied into the home directory, where read_program_file reads it and write_program_file changes it, and later saves leave it as it is.",
+    "Imports a DeBasher module (a .sh file) as a program, places its processes in layers by their connections, and saves it into a new home directory. A process that the module runs from a file of another language comes as an external alias of that file: when its path is relative and has no `..`, the file is copied into the home directory, where read_program_file reads it and write_program_file changes it, and later saves leave it as it is. Import refuses a module that gives a process cpus or mem other than one positive whole number (mem in MB, so a unit such as 4G or a list of attempts included): give one whole number in the module first.",
     {
       script_path: z.string().min(1).describe("The path of the module."),
       home_dir: schemas.homeDir.describe("A directory that holds no program yet."),

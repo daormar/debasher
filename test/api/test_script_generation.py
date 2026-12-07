@@ -1289,3 +1289,15 @@ def test_the_code_is_written_when_the_query_fails(tmp_path):
     script = generate_script(_library_program(tmp_path, [shout], mod_dir=str(tmp_path / "nowhere")))
 
     assert "\nshout()" in script
+
+
+# Slurm takes whole numbers, and the built-in scheduler compares them with
+# the integer arithmetic of Bash: the model refuses a value that a run would
+@pytest.mark.parametrize("specs", [dict(cpus=0.5), dict(mem=0), dict(cpus=-1)])
+def test_the_model_takes_cpus_and_mem_as_positive_whole_numbers(specs):
+    import pydantic
+
+    for specs_class in (ComputationalSpecs, SeqComputationalSpecs):
+        with pytest.raises(pydantic.ValidationError):
+            specs_class(**specs)
+    assert ComputationalSpecs(cpus=4, mem=512).cpus == 4

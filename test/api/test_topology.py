@@ -555,6 +555,10 @@ def test_the_json_schema_names_the_version_and_refuses_unknown_keys():
         ("schema_version: 0\nname: prg\n", "not a version"),
         ("- a\n- b\n", "not a topology file"),
         ("schema_version: 1\nname: prg\nprocesses: [\n", "not a topology file"),
+        # CPUs and memory are positive whole numbers, which Slurm and the
+        # built-in scheduler take
+        ("schema_version: 1\nname: prg\nprocesses:\n  p:\n    specs: {cpus: 0.5}\n", "specs.cpus"),
+        ("schema_version: 1\nname: prg\nseq_processes:\n  s:\n    specs: {mem: 0}\n", "specs.mem"),
         # A method that the engine no longer takes: the process output
         # directory is always named after the process
         (

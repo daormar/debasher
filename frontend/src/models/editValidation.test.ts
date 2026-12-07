@@ -165,6 +165,18 @@ describe("validateEdits", () => {
     ]);
   });
 
+  it("refuses CPUs or memory that is not a positive whole number, of a process or a sequential process", () => {
+    expect(validateEdits(program(), [{ op: "addProcess", process: { ...process("c", []), computationalSpecs: { cpus: 0.5 } } }]))
+      .toEqual(['Process "c" is given cpus=0.5, which is not a positive whole number: give a whole number of CPUs and of MB of memory, 1 or more.']);
+    expect(validateEdits(program(), [{ op: "updateProcess", processId: "id-a", changes: { computationalSpecs: { mem: 0 } } }]))
+      .toEqual(['Process "a" is given mem=0, which is not a positive whole number: give a whole number of CPUs and of MB of memory, 1 or more.']);
+    const step = { ...createSeqProcess("step"), computationalSpecs: { cpus: 2.5 } };
+    expect(validateEdits(program(), [{ op: "setSeqProcesses", seqProcesses: [step] }]))
+      .toEqual(['Sequential process "step" is given cpus=2.5, which is not a positive whole number: give a whole number of CPUs and of MB of memory, 1 or more.']);
+    expect(validateEdits(program(), [{ op: "updateProcess", processId: "id-a", changes: { computationalSpecs: { cpus: 4, mem: 512 } } }]))
+      .toEqual([]);
+  });
+
   it("refuses the combinations of the fields of an option that make no sense", () => {
     expect(validateEdits(program(), [
       { op: "addOption", processId: "id-a", option: createOption("x", "-outn", { direction: "output", fromProcessSpec: true, value: "cpus" }) },

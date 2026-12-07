@@ -4,7 +4,7 @@ import { hasSupervisor } from "./node";
 import type { ProgramOption } from "./option";
 import { DIRECTORY_CHANNELS } from "./option";
 import type { ProgramProcess } from "./process";
-import { findOptionLabelProblem, findProcessNameProblem } from "./process";
+import { findOptionLabelProblem, findProcessNameProblem, findSpecsNumberProblem } from "./process";
 import type { Program } from "./program";
 import type { EditOp, ProcessChanges } from "./programEdits";
 import { applyEdit } from "./programEdits";
@@ -133,8 +133,9 @@ function findMissingOptionProblem(process: ProgramProcess, id: string): string |
 }
 
 // Takes a program and an "addProcess" edit; returns why it cannot be
-// applied, or null: an id already taken, a second Supervisor, or a name
-// that the editor refuses.
+// applied, or null: an id already taken, a second Supervisor, a name that
+// the editor refuses, or CPUs or memory that is not a positive whole
+// number.
 function findAddProcessProblem(program: Program, edit: EditOf<"addProcess">): string | null {
   if (findProcess(program, edit.process.id)) {
     return `A process with id "${edit.process.id}" already exists.`;
@@ -146,12 +147,16 @@ function findAddProcessProblem(program: Program, edit: EditOf<"addProcess">): st
   ) {
     return "This program already has a Supervisor: a program has at most one.";
   }
-  return findProcessNameProblem(listTakenNames(program), edit.process.name, program.programType);
+  return (
+    findProcessNameProblem(listTakenNames(program), edit.process.name, program.programType) ??
+    findSpecsNumberProblem(`Process "${edit.process.name}"`, edit.process.computationalSpecs)
+  );
 }
 
 // Takes a program and an "updateProcess" edit; returns why it cannot be
-// applied, or null: a missing process, a name that the editor refuses, or
-// an options handler or methods that script generation refuses.
+// applied, or null: a missing process, a name that the editor refuses, CPUs
+// or memory that is not a positive whole number, or an options handler or
+// methods that script generation refuses.
 function findUpdateProcessProblem(program: Program, edit: EditOf<"updateProcess">): string | null {
   const process = findProcess(program, edit.processId);
   if (!process) {
@@ -161,6 +166,7 @@ function findUpdateProcessProblem(program: Program, edit: EditOf<"updateProcess"
     (edit.changes.name === undefined
       ? null
       : findProcessNameProblem(listTakenNames(program, edit.processId), edit.changes.name, program.programType)) ??
+    findSpecsNumberProblem(`Process "${process.name}"`, edit.changes.computationalSpecs ?? {}) ??
     findHandlerAndMethodsProblem(process, edit.changes)
   );
 }

@@ -599,9 +599,10 @@ is not written into the topology file, and script generation takes the default
 specifications for `cpus`, `mem` and `time` (see "From the model to a module:
 script generation" in the design of the web UI). A process added twice, or a
 process with the name of one already added, whatever the case, is refused (see
-"Processes and options" in `doc/design_doc_webui.md`). The order of the
-processes is the order they are added in, which is the order of the functions in
-the module and of the processes in the topology file.
+"Processes and options" in `doc/design_doc_webui.md`), and so is a process whose
+`cpus` or `mem` is not a positive whole number. The order of the processes is
+the order they are added in, which is the order of the functions in the module
+and of the processes in the topology file.
 
 A program does not declare connections: they belong to the task options of the
 processes, as in a module, where the `_define_opts` method of a process names

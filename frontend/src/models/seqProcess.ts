@@ -1,4 +1,5 @@
 import type { AliasOptMapping, GroupSource, ProcessFiles, ProcessLanguage } from "./process";
+import { findSpecsNumberProblem } from "./process";
 
 // The computational specifications that a sequential process may have,
 // each optional: they become options of srun when a task runs it as a step
@@ -120,7 +121,8 @@ export function definesBashFunction(code: string, name: string): boolean {
  * processes; returns the first problem that the engine would refuse, or
  * null: a blank name, a name shared by two of them or by a process, whatever
  * the case, an alias together with an external alias, Bash code that defines
- * no function of the name, and a list of values for the time. Whether a name
+ * no function of the name, CPUs or memory that is not a positive whole
+ * number, and a list of values for the time. Whether a name
  * follows the rules of a process name is left to the backend, as for a
  * process.
  */
@@ -155,6 +157,10 @@ export function findSeqProcessesProblem(
     }
     if (!hasAlias && seqProcess.language === "bash" && !definesBashFunction(seqProcess.code, name)) {
       return `The Bash code of "${name}" does not define a function "${name}", which the step runs.`;
+    }
+    const numberProblem = findSpecsNumberProblem(`Sequential process "${name}"`, seqProcess.computationalSpecs);
+    if (numberProblem) {
+      return numberProblem;
     }
     // The memory is a number in the model, and so never a list
     const time = seqProcess.computationalSpecs.time;

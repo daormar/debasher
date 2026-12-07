@@ -675,6 +675,14 @@ def test_a_process_is_added_once(tmp_path):
         prg.add(_bash_process(tmp_path, "WORK"))
 
 
+@pytest.mark.parametrize("specs", [dict(cpus=0.5), dict(mem=0), dict(mem=256.0), dict(cpus=True)])
+def test_cpus_and_mem_are_positive_whole_numbers(tmp_path, specs):
+    # Slurm takes whole numbers, and the built-in scheduler compares them
+    # with the integer arithmetic of Bash
+    with pytest.raises(DefinitionError, match="not a positive whole number"):
+        Program("prg").add(_bash_process(tmp_path, "work"), **specs)
+
+
 def test_a_source_process_has_to_be_in_the_program(tmp_path):
     _, reader = _writer_and_reader(tmp_path)
     prg = Program("prg")

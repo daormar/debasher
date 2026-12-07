@@ -559,7 +559,8 @@
         "cpus": {
           "anyOf": [
             {
-              "type": "number"
+              "exclusiveMinimum": 0,
+              "type": "integer"
             },
             {
               "type": "null"
@@ -571,7 +572,8 @@
         "mem": {
           "anyOf": [
             {
-              "type": "number"
+              "exclusiveMinimum": 0,
+              "type": "integer"
             },
             {
               "type": "null"
@@ -618,7 +620,8 @@
         "cpus": {
           "anyOf": [
             {
-              "type": "number"
+              "exclusiveMinimum": 0,
+              "type": "integer"
             },
             {
               "type": "null"
@@ -630,7 +633,8 @@
         "mem": {
           "anyOf": [
             {
-              "type": "number"
+              "exclusiveMinimum": 0,
+              "type": "integer"
             },
             {
               "type": "null"

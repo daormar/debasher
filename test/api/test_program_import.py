@@ -106,6 +106,27 @@ def _code_function_headers(code: str) -> list[str]:
     return re.findall(r"^([A-Za-z_][A-Za-z0-9_.]*)\s*\(\)", code, re.M)
 
 
+@pytest.mark.parametrize(
+    "specs, message",
+    [
+        ("cpus=0.5 mem=32 time=00:01:00", "cpus=0.5, which is not a positive whole number"),
+        # A list of attempts, which the engine runs under Slurm and the model
+        # cannot hold, would otherwise be lost
+        ("cpus=1 mem=32,64 time=00:01:00", "mem=32,64, a list of attempts"),
+        # A unit, which the engine converts and the model, MB, cannot hold
+        ("cpus=1 mem=4G time=00:01:00", "mem=4G, with a unit"),
+        # Only mem and time give attempts
+        ("cpus=1,2 mem=32 time=00:01:00", "cpus=1,2, which is not a positive whole number"),
+    ],
+)
+def test_import_refuses_cpus_or_mem_that_the_model_cannot_hold(tmp_path, specs, message):
+    script = _write_script(tmp_path, "sample_specs", _process_boilerplate("work", ["    :"]), ["work"])
+    script.write_text(script.read_text().replace("cpus=1 mem=32 time=00:01:00", specs))
+
+    with pytest.raises(RuntimeError, match=message):
+        import_program_from_script(script, str(tmp_path))
+
+
 def test_import_keeps_every_function_a_process_depends_on(tmp_path):
     helper = "\n".join(["helper()", "{", "    :", "}"])
     main_proc = _process_boilerplate("main_proc", ["    helper"])

@@ -237,9 +237,10 @@ these rules. The example shows, besides these three parts:
   only ``DEBASHER_MOD_DIR`` is read), the shared directories and the
   execution options of the editor by name (``scheduler``,
   ``conda_support``, ...); ``add`` takes the process and the
-  specifications of its use there: ``cpus``, ``mem``, ``time`` (1 CPU,
-  256 megabytes and ``01:00:00`` for those not given, as the editor
-  gives a new process), the explicit dependencies
+  specifications of its use there: ``cpus`` and ``mem``, positive whole
+  numbers (``add`` raises ``DefinitionError`` otherwise), and ``time``
+  (1 CPU, 256 megabytes and ``01:00:00`` for those not given, as the
+  editor gives a new process), the explicit dependencies
   (``processdeps="afterok:count"``), ``force``, and ``position`` on the
   canvas when the layout of the editor is not wanted.
 

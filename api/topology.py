@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Literal, Mapping, Optional
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
 
 from .layout import layout
 from .models import (
@@ -169,8 +169,8 @@ class TopologyOption(_Strict):
 class TopologySpecs(_Strict):
     # The computational and additional specifications of a process, by the
     # names of the engine.
-    cpus: Optional[float] = None
-    mem: Optional[float] = None
+    cpus: Optional[PositiveInt] = None
+    mem: Optional[PositiveInt] = None
     time: Optional[str] = None
     processdeps: Optional[str] = None
     force: bool = False
@@ -189,8 +189,8 @@ class TopologySpecs(_Strict):
 
 
 class TopologySeqSpecs(_Strict):
-    cpus: Optional[float] = None
-    mem: Optional[float] = None
+    cpus: Optional[PositiveInt] = None
+    mem: Optional[PositiveInt] = None
     time: Optional[str] = None
     sched: Optional[Literal["BUILTIN", "SLURM"]] = None
 

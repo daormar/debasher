@@ -268,11 +268,11 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   inside the task. A file or directory that either reads (such as one given on
   the command line to count the tasks) has to stay unchanged while the run
   lasts, so that the number of tasks is the same every time.
-- **Specifications.** `computationalSpecs` (`cpus`, `mem` in MB, `time`;
-  each one a process leaves unset is 1, 256 and `01:00:00` respectively,
-  except in a sequential process, which keeps only those it gives, and takes a
-  single value of `time`, never a comma-separated list, since a step runs only
-  once);
+- **Specifications.** `computationalSpecs` (`cpus` and `mem` in MB, both
+  positive whole numbers, and `time`; each one a process leaves unset is 1,
+  256 and `01:00:00` respectively, except in a sequential process, which keeps
+  only those it gives, and takes a single value of `time`, never a
+  comma-separated list, since a step runs only once);
   `additionalSpecs` (general programs only): `force` to rerun in every run,
   `processdeps` to replace the dependencies inferred from the connections
   (`afterok:<process>`, several joined by `,` when all have to hold or by
@@ -285,7 +285,7 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   with `aftercorr`), and at any type but `after` between processes linked by
   FIFOs, in a list joined by `,` or by `?` alike; under Slurm, it also
   stops at a list joined by `?` in a process with more than one attempt,
-  that is, with several comma-separated values in `mem` or `time`), and
+  that is, with several comma-separated values in `time`), and
   aliases (`alias`, `externalAlias`, `aliasOptMap`), which take the code of
   the process from another one. `aliasOptMap` (`alias_opt_map` in
   `program.yaml`) goes only with one of the other two: with `code`, a

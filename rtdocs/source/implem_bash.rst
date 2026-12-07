@@ -1558,11 +1558,13 @@ pairs, second argument):
 **HINT**: under the SLURM scheduler, ``mem`` and ``time`` may each be
 given as a comma-separated list (e.g. ``time=00:01:00,00:02:00``, as
 used by the ``array`` example) to give increasingly generous budgets to
-successive retry attempts of the same process, instead of a single
-fixed one. A process whose ``processdeps`` is a list joined by ``?``
-cannot have more than one attempt: under the SLURM scheduler, the run is
+successive retry attempts of the same process, instead of a single fixed
+one. A process whose ``processdeps`` is a list joined by ``?`` cannot
+have more than one attempt: under the SLURM scheduler, the run is
 refused when it is prepared unless ``mem`` and ``time`` each have a
-single value.
+single value. The web interface holds a single value of ``mem``, a
+number of megabytes: it refuses to import a module that gives a list, or
+a value with a unit (see the :ref:`webui` Section).
 
 Additional specifications (``;``-separated ``attribute=value`` pairs,
 third argument):

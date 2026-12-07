@@ -432,3 +432,17 @@ export function listRepeatedOptionLabels(process: ProgramProcess): string[] {
   return [...repeated];
 }
 
+// Takes what names the owner of some specifications (`Process "count"`) and
+// the specifications; returns why their CPUs or memory are refused, or null:
+// each, when given, is a positive whole number.
+export function findSpecsNumberProblem(owner: string, specs: { cpus?: number | null; mem?: number | null }): string | null {
+  for (const field of ["cpus", "mem"] as const) {
+    const value = specs[field];
+    // Slurm takes whole numbers, and the built-in scheduler compares them
+    // with the integer arithmetic of Bash
+    if (value !== undefined && value !== null && !(Number.isInteger(value) && value > 0)) {
+      return `${owner} is given ${field}=${value}, which is not a positive whole number: give a whole number of CPUs and of MB of memory, 1 or more.`;
+    }
+  }
+  return null;
+}

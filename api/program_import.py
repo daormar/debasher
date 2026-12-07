@@ -96,24 +96,50 @@ def _parse_float(raw: str) -> float | None:
         return None
 
 
-def _build_computational_specs(raw: dict[str, str]) -> ComputationalSpecs:
+def _parse_whole_number(name: str, field: str, raw: str | None) -> int | None:
+    """Takes the name of a process, the name of a specification and its raw
+    value; returns the value as an int, or None when it is not given. Raises
+    RuntimeError when the value is not a positive whole number."""
+    if raw is None:
+        return None
+    # The engine takes for mem a list of attempts under Slurm and a unit
+    # suffix, which the model, a whole number of MB, cannot hold: refused,
+    # rather than lost as they were
+    if field == "mem" and "," in raw:
+        raise RuntimeError(
+            f'Process "{name}" gives mem={raw}, a list of attempts, which the web UI cannot hold: '
+            "give one value, a whole number of MB, in the module before importing it."
+        )
+    if field == "mem" and re.fullmatch(r"[0-9]+[KMGT]", raw.strip()):
+        raise RuntimeError(
+            f'Process "{name}" gives mem={raw}, with a unit, which the web UI cannot hold: '
+            "give the memory as a whole number of MB in the module before importing it."
+        )
+    if not raw.strip().isdigit() or int(raw) == 0:
+        raise RuntimeError(
+            f'Process "{name}" gives {field}={raw}, which is not a positive whole number: '
+            "give a whole number of CPUs and of MB of memory, 1 or more, in the module before importing it."
+        )
+    return int(raw)
+
+
+def _build_computational_specs(name: str, raw: dict[str, str]) -> ComputationalSpecs:
     """
     Maps debasher::_show_proc_specs's raw "### Computational
-    Specifications" attribute dict (engine attribute names: cpus, mem,
-    time, plus nodes/account/partition/throttle which ComputationalSpecs
-    doesn't model and are ignored here) onto the app's typed
-    ComputationalSpecs.
+    Specifications" attribute dict of the process `name` (engine attribute
+    names: cpus, mem, time, plus nodes/account/partition/throttle which
+    ComputationalSpecs doesn't model and are ignored here) onto the app's
+    typed ComputationalSpecs. Raises RuntimeError when cpus or mem is not a
+    positive whole number.
     """
-    cpus = raw.get("cpus")
-    mem = raw.get("mem")
     # The specifications that the nodes of a resident program read, which
     # debasher_doc_mod prints only when the process gives them.
     resident = {name: _parse_float(raw[name]) for name in _RESIDENT_NUMERIC_SPECS if name in raw}
     if "max_concurrent_runs" in resident and resident["max_concurrent_runs"] is not None:
         resident["max_concurrent_runs"] = int(resident["max_concurrent_runs"])
     return ComputationalSpecs(
-        cpus=_parse_float(cpus) if cpus is not None else None,
-        mem=_parse_float(mem) if mem is not None else None,
+        cpus=_parse_whole_number(name, "cpus", raw.get("cpus")),
+        mem=_parse_whole_number(name, "mem", raw.get("mem")),
         time=raw.get("time"),
         batch_sched=raw.get("batch_sched"),
         batch_conda_support=_parse_yes_or_no(raw.get("batch_conda_support")),
@@ -479,7 +505,7 @@ def _build_seq_process(name: str, chunk: str, script_path: Path, debasher_mod_di
     the specifications that a sequential process has.
     """
     info = parse_proc_info_markdown(chunk)
-    comp = _build_computational_specs(info.computationalSpecs)
+    comp = _build_computational_specs(name, info.computationalSpecs)
     add = _build_additional_specs(info.additionalSpecs)
     return SeqProcess(
         id=str(uuid.uuid4()),
@@ -572,7 +598,7 @@ def _build_process(name: str, info, result: OptionHandlerResult, script_path: Pa
         optionsHandler=result.handler,
         language=info.language,
         code=replace_with_verbatim(info.code, get_module_source_getter(script_path, debasher_mod_dir)),
-        computationalSpecs=_build_computational_specs(info.computationalSpecs),
+        computationalSpecs=_build_computational_specs(name, info.computationalSpecs),
         additionalSpecs=_build_additional_specs(info.additionalSpecs),
         additionalMethods=resolve_additional_methods(info.methods, script_path, debasher_mod_dir),
     )

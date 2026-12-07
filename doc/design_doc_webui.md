@@ -650,7 +650,15 @@ A program carries, besides its processes and edges:
   without regard to case.
 - A `description` and a `position` on the canvas.
 - Its `options` and its `optionsHandler`.
-- Its specifications, `computationalSpecs` and `additionalSpecs`.
+- Its specifications, `computationalSpecs` and `additionalSpecs`. Its `cpus` and
+  `mem`, when given, are positive whole numbers. For `cpus` the engine asks the
+  same: Slurm takes whole numbers, and the built-in scheduler compares them with
+  the integer arithmetic of Bash. For `mem`, a whole number of megabytes, the
+  rule is a limit of the web UI: the engine also takes a unit suffix (`4G`) and,
+  under Slurm, a list of values, one for each attempt, and the model holds
+  neither (see "Future work"). The model, loading the topology file, the editor,
+  `validateEdits`, the MCP tools and the SDK refuse any other value, and import
+  refuses a module that gives one.
 - Its code.
 
 **Its code.** The code has three parts:
@@ -1676,7 +1684,8 @@ back with the same behavior, written the way script generation writes it:
 | code after the first function of the module that belongs to no process or sequential process, but for a Bash function that an alias runs, which import moves into the preamble (see "Code that a loaded module already provides") | lost |
 | an option explained with a type for which the model has no data type, such as `<fifo>` | an option with a value, of data type `string`; an option explained with `explain_flag`, or with a type that is not one word in angle brackets, comes back as a flag |
 | a shared directory named through a variable that the engine resolves to a declared directory | the name of that directory |
-| the specifications that the model does not hold | lost |
+| the specifications that the model has no field for (`throttle`, `nodes`, `account`, `partition`) | lost |
+| `cpus` or `mem` that is not a positive whole number, `mem` with a unit suffix such as `4G`, or a list of values of `mem`, one for each attempt under Slurm (see "Processes and options") | refused: import names the process and the value, and says how to change it |
 
 `test/api/test_round_trip.py` checks both directions. From the model to a module
 and back, it builds programs that cover every options handler mode, option
@@ -2107,7 +2116,11 @@ far; a reader of a later version migrates an older file in memory. The version
 is raised when the meaning of a key changes or a key goes; a key added with a
 default does not raise it, since a file without it reads the same under the old
 version and the new one, and a reader older than the key refuses the file as it
-refuses any unknown key.
+refuses any unknown key. Narrowing a key to the values that a run accepts does
+not raise the version either, as taking `cpus` and `mem` as positive whole
+numbers does not: a file with another value could not run, and loading refuses
+that file with the key named, while a whole number written as `2.0` still reads
+as `2`.
 
 The program metadata is version 0 of the artifact. Loading reads it when the
 home directory has no topology file, and the next save writes the artifact
@@ -3099,6 +3112,7 @@ It refuses:
 | fields of an option that make no sense together; a data type, option channel or shared directory of a connected input other than those that its option channel or its connection fix | functions of `validateEdits` alone, since the dialogs do not offer these combinations |
 | a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program, sequential processes in a resident program | functions of `validateEdits` alone, ahead of script generation, which refuses them too |
 | an id that an edit refers to and does not exist, or that it adds and is taken | functions of `validateEdits` alone, since the dialogs make the ids themselves |
+| `cpus` or `mem` of a process or a sequential process that is not a positive whole number | `findSpecsNumberProblem` (`models/process.ts`), which `findSeqProcessesProblem` (`models/seqProcess.ts`) calls too; the dialog of the specifications of a process checks the text typed |
 
 Whether the engine accepts the name of a process is left to the backend, and
 what "Add program" brings is checked before its edit is built
@@ -3379,10 +3393,8 @@ on a sequential process, and, as for a process, none for `nodes`, `account` and
 sequential process, since a step runs only once
 (`debasher::_check_seq_process_specs`). `mem` is a number in the model, so only
 `time` can hold a list of values; the editor, `validateEdits` and script
-generation refuse such a list. `cpus` and `mem` are any number in the model, as
-for a process; only the dialog of sequential processes takes them typed as
-positive whole numbers (see "Sequential processes in the editor"), and import,
-`validateEdits` and script generation accept any number.
+generation refuse such a list. `cpus` and `mem` are positive whole numbers, as
+for a process (see "Processes and options").
 
 ## Generating and importing a sequential process
 
@@ -3505,15 +3517,13 @@ left blank is unset. The check refuses:
 - one in Bash, without an alias or an external alias, whose code defines no
   function of its name, which the engine would refuse;
 - a list of values for the time, which the engine would refuse;
-- CPUs or memory that is not a positive whole number, since Slurm takes whole
-  numbers and the built-in scheduler compares them with the integer arithmetic
-  of Bash: a value such as `0.5` is refused, never rounded;
+- CPUs or memory that is not a positive whole number (see "Processes and
+  options"): a value such as `0.5` is refused, never rounded;
 - an entry of the option map of the alias without a colon, or with a blank
   label on either side of the first one.
 
-These checks of the text apply to the fields that the user changed: a field
-left as it was is not checked, so a value that came from a module does not stop
-the dialog from being accepted.
+These checks of the text apply to the fields that the user changed: the value of
+a field left as it was is already valid in the model.
 
 Accepting a draft that changes or removes a sequential process of a group first
 asks to dissolve the group.
@@ -6711,6 +6721,12 @@ work they wait for; and the assistants, Claude Code and the documentation.
   `doc/design_doc_engine.md`).
 - **What import loses.** Giving the dependency types of `_define_opt_deps` and
   the termination handler `_slurm_sigterm_handler` a place in the model.
+- **Lists of attempts and units of `mem`.** Holding `mem` as text, as `time` is,
+  so that a process may give a value with a unit suffix, or a list of values,
+  one for each attempt under Slurm, as the engine takes them; a sequential
+  process would still refuse a list, since a step runs only once. Import
+  refuses both (see "What the round trip preserves"); one function would parse
+  the text for the model, `validateEdits`, the MCP tools and the SDK.
 
 ## Resident programs and the engine
 

@@ -422,6 +422,15 @@ describe("editing a program", () => {
     })).rejects.toThrow('"bad name" is not a valid process name for the engine: use letters, digits and _');
   });
 
+  it("refuses CPUs or memory that is not a positive whole number", async () => {
+    const backend = fakeBackend([program()]);
+
+    await expect(call(backend, "update_process", {
+      home_dir: HOME, process: "a", changes: { computationalSpecs: { cpus: 0.5 } },
+    })).rejects.toThrow();
+    expect(savedProgram(backend).processes[0].computationalSpecs).toEqual({ cpus: 1, mem: 256 });
+  });
+
   it("answers a dry run with a proposal and saves nothing", async () => {
     const backend = fakeBackend([program()]);
 

@@ -29,8 +29,8 @@ class _Member:
     """A process added to the program, with the specifications of its use."""
 
     process: Process
-    cpus: float | None = None
-    mem: float | None = None
+    cpus: int | None = None
+    mem: int | None = None
     time: str | None = None
     processdeps: str | None = None
     force: bool = False
@@ -133,8 +133,8 @@ class Program:
     def add(
         self,
         process: Process,
-        cpus: float | None = None,
-        mem: float | None = None,
+        cpus: int | None = None,
+        mem: int | None = None,
         time: str | None = None,
         processdeps: str | None = None,
         force: bool = False,
@@ -154,8 +154,17 @@ class Program:
         specifications of a node too, under the names of the engine
         (`input_log_max_mb`, `heartbeat_timeout_s`, ...), and whether it is
         an initiator, where a round starts (`initiator`), which depends on
-        how the program connects it. Returns the process.
+        how the program connects it. Returns the process. Raises
+        DefinitionError when `cpus` or `mem` is not a positive whole number.
         """
+        for field, value in (("cpus", cpus), ("mem", mem)):
+            # Slurm takes whole numbers, and the built-in scheduler compares
+            # them with the integer arithmetic of Bash
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
+                raise DefinitionError(
+                    f'Process "{process.name}" is given {field}={value!r}, which is not a positive whole number: '
+                    "give a whole number of CPUs and of MB of memory, 1 or more."
+                )
         is_node = isinstance(process, (Node, Supervisor))
         if self.resident and not is_node:
             raise DefinitionError(

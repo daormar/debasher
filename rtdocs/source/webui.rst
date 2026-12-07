@@ -182,22 +182,26 @@ The home screen offers three ways to open a program:
 Import keeps the processes, their options and connections, their code,
 methods and specifications, and the descriptions, but not the layout,
 nor the comments of the option definitions, which come back written the
-way the web interface writes them. A tasks function or a ``skip``
-method that is only the call of ``tasks_from_file``,
-``num_tasks_from_file`` or ``skip_from_file`` on a Python file beside
-the module comes in as that Python file, which the next save writes
-into the home directory (a file elsewhere leaves the call as the Bash it
-is); a ``conda_envs`` or ``docker_imgs`` method made only of
-``define_conda_env`` or ``pull_docker_img`` calls comes in as the list
-of its environments or images, which ``program.yaml`` keeps under
-``conda_envs`` (a map from the name of an environment to its ``.yml``
-file) and ``docker_imgs`` (a list of images). The script of an external
-alias given by a relative path is copied into the home directory by the
-first save only, unless its path has a ``..``: from then on the program
-runs that copy, which is the one to edit, and a change to the original
-does not reach it. A module that is maintained by hand is best kept by
-hand; import is the way into the web interface for a module written
-without it.
+way the web interface writes them. A tasks function or a ``skip`` method
+that is only the call of ``tasks_from_file``, ``num_tasks_from_file`` or
+``skip_from_file`` on a Python file beside the module comes in as that
+Python file, which the next save writes into the home directory (a file
+elsewhere leaves the call as the Bash it is); a ``conda_envs`` or
+``docker_imgs`` method made only of ``define_conda_env`` or
+``pull_docker_img`` calls comes in as the list of its environments or
+images, which ``program.yaml`` keeps under ``conda_envs`` (a map from
+the name of an environment to its ``.yml`` file) and ``docker_imgs`` (a
+list of images). The script of an external alias given by a relative
+path is copied into the home directory by the first save only, unless
+its path has a ``..``: from then on the program runs that copy, which is
+the one to edit, and a change to the original does not reach it. A
+module that is maintained by hand is best kept by hand; import is the
+way into the web interface for a module written without it. Import
+refuses, naming the process, a module whose ``cpus`` or ``mem`` is not a
+positive whole number: ``mem`` is a number of megabytes in the web
+interface, so a value with a unit such as ``4G``, or a list of values
+for the attempts of a process under SLURM, is changed in the module to a
+single number before it is imported.
 
 The examples of the ``data/webui_programs`` folder, installed under
 ``<prefix>/share/debasher/webui_programs``, are programs built with the
@@ -325,7 +329,10 @@ method by hand instead.
 
 The **specifications** are the computational ones (CPUs, memory and
 time) and, for a general program, the additional ones: process
-dependencies, ``force``, and an alias or an external alias.
+dependencies, ``force``, and an alias or an external alias. CPUs and
+memory (in megabytes) are positive whole numbers: saving the
+specifications refuses another value, and so do the edits of an agent; a
+blank field leaves the default.
 
 A new process starts with a template that reads every option. The "AI
 prompt" button of the code editor composes a prompt with what the

@@ -4,7 +4,7 @@ import { useProgram } from "../store/ProgramContext";
 import type { ComputationalSpecs, ProgramProcess } from "../models/process";
 import { DEFAULT_COMPUTATIONAL_SPECS } from "../models/process";
 import { RESIDENT_SPEC_FIELDS, RESIDENT_SPEC_LABELS, YES_OR_NO_SPEC_FIELDS } from "../models/node";
-import Dialog, { DialogButtons } from "./Dialog";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 // The schedulers that a ProgramLauncher may give its batch runs.
 const BATCH_SCHEDULERS = ["BUILTIN", "SLURM"];
@@ -55,7 +55,22 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
       )
     );
 
+  const [error, setError] =
+    useState<string | null>(null);
+
+  // Checks the CPUs and the memory typed and, when they are positive whole
+  // numbers or blank, sets the specifications on the process and closes the
+  // dialog; otherwise shows why, and keeps the dialog open
   function handleSave() {
+
+    // A value changed in silence would run otherwise: Number("0.5") is 0.5,
+    // which the engine refuses, and a text that is no number gives NaN
+    for (const [text, what] of [[cpus, "CPUs"], [mem, "Memory"]] as const) {
+      if (text.trim() !== "" && !/^[1-9][0-9]*$/.test(text.trim())) {
+        setError(`${what}: "${text.trim()}" is not a positive whole number.`);
+        return;
+      }
+    }
 
     const specs: ComputationalSpecs = {
       cpus: cpus.trim() ? Number(cpus) : undefined,
@@ -200,6 +215,8 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
         </div>
 
       ))}
+
+      <DialogError message={error} />
 
       <DialogButtons>
 

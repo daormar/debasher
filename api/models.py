@@ -1,7 +1,7 @@
 import os
 from typing import Literal, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, PositiveInt, field_validator
 
 
 class Position(BaseModel):
@@ -93,8 +93,10 @@ class ProgramOption(BaseModel):
 
 
 class ComputationalSpecs(BaseModel):
-    cpus: Optional[float] = None
-    mem: Optional[float] = None
+    # Positive whole numbers: Slurm takes whole numbers, and the built-in
+    # scheduler compares them with the integer arithmetic of Bash
+    cpus: Optional[PositiveInt] = None
+    mem: Optional[PositiveInt] = None
     time: Optional[str] = None
     # Only for the node kinds of a resident program that read them, each
     # named as the engine's computational specification it becomes (see
@@ -255,9 +257,10 @@ class SeqComputationalSpecs(BaseModel):
     # The computational specifications that a sequential process may have,
     # each optional: they become options of srun when a task runs it as a
     # step on Slurm, and the built-in scheduler uses none of them (see
-    # "Sequential processes" in doc/design_doc_engine.md).
-    cpus: Optional[float] = None
-    mem: Optional[float] = None
+    # "Sequential processes" in doc/design_doc_engine.md), positive whole
+    # numbers as those of a process.
+    cpus: Optional[PositiveInt] = None
+    mem: Optional[PositiveInt] = None
     time: Optional[str] = None
 
 
