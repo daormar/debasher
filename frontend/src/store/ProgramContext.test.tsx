@@ -591,14 +591,16 @@ describe("connections between processes", () => {
     expect(optionValue(result.current.program, "b", "bi")).toBe("[producer;-outfile]");
   });
 
-  it("puts the references of a loaded program back in step with its connections", () => {
+  it("puts the references of a loaded program back in step with its connections, and keeps a value that no edge stands for", () => {
     const { result } = renderStore(
       programWith(
         [
           bashProcess("a", [option("ao", "-outf")]),
           bashProcess("b", [
             option("bi", "-in", { value: "[old;-outf]" }),
-            option("bj", "-stale", { value: "[gone;-outf]" }),
+            // A value between brackets is a valid Bash word: only an edge
+            // that goes clears the sentinel it gave
+            option("bj", "-literal-brackets", { value: "[gone;-outf]" }),
             option("bk", "-literal", { value: "42" }),
           ]),
         ],
@@ -608,7 +610,7 @@ describe("connections between processes", () => {
 
     const program = result.current.program;
     expect(optionValue(program, "b", "bi")).toBe("[a;-outf]");
-    expect(optionValue(program, "b", "bj")).toBe("");
+    expect(optionValue(program, "b", "bj")).toBe("[gone;-outf]");
     expect(optionValue(program, "b", "bk")).toBe("42");
   });
 

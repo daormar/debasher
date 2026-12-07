@@ -143,6 +143,52 @@ describe("the edits of a program", () => {
     expect(removed.edges).toEqual([fanIn]);
   });
 
+  it("keep a value between brackets of an input that no edge reaches, a valid Bash word", () => {
+    const withValues: Program = {
+      ...program(),
+      processes: [
+        process("a", [option("ao", "-outf")]),
+        process("b", [
+          { ...option("bi", "-in"), value: "[1,2]" },
+          { ...option("bj", "-in2"), value: "[x]" },
+          { ...option("bk", "-in3"), value: "[a;-outf]" },
+        ]),
+      ],
+    };
+    const values = normalizeProgram(withValues).processes[1].options.map(o => o.value);
+    expect(values).toEqual(["[1,2]", "[x]", "[a;-outf]"]);
+  });
+
+  it("clear the input that an edge reached when the edge goes with its source", () => {
+    const connected = connect(program(), ab);
+    expect(removeProcess(connected, "id-a").processes[0].options[0].value).toBe("");
+    expect(removeOption(connected, "id-a", "ao").processes[1].options[0].value).toBe("");
+
+    // An output relabeled as an input feeds nothing any more
+    const relabeled = applyEdits(connected, [
+      { op: "updateOption", processId: "id-a", optionId: "ao", changes: { label: "-inx", direction: "input" } },
+    ]);
+    expect(relabeled.edges).toEqual([]);
+    expect(relabeled.processes[1].options[0].value).toBe("");
+  });
+
+  it("keep the value of an input of a fan-in that another edge still reaches", () => {
+    const source: Program = {
+      ...program(),
+      processes: [
+        process("a", [option("ao", "-outf")]),
+        process("b", [option("bi", "-in")]),
+        process("c", [option("co", "-outg")]),
+      ],
+    };
+    const cb = { ...ab, id: "e2", sourceProcessId: "id-c", sourceOptionId: "co" };
+    const fanIn = connect(connect(source, ab), cb);
+
+    const disconnected = disconnect(fanIn, "e1");
+    expect(disconnected.edges).toEqual([cb]);
+    expect(disconnected.processes[1].options[0].value).not.toBe("");
+  });
+
   it("drop, once normalized, an edge that joins no output to an input", () => {
     const dangling = { ...program(), edges: [ab, { ...ab, id: "e2", sourceOptionId: "gone" }] };
     expect(normalizeProgram(dangling).edges).toEqual([ab]);

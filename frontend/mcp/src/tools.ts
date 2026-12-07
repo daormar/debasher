@@ -412,7 +412,7 @@ const editingTools = [
 
   editTool(
     "remove_process",
-    "Removes a process with its connections.",
+    "Removes a process with its connections; an input that the process fed, and that no other connection feeds, is left unconnected and loses its value (an input on \"shared_dir\" keeps the directory it names).",
     { process: schemas.processName },
     ({ process }) => [{ op: "removeProcess", process }]
   ),
@@ -453,7 +453,7 @@ const editingTools = [
 
   editTool(
     "remove_option",
-    "Removes an option of a process with its connections; an input that a removed output fed is left unconnected, with no value.",
+    "Removes an option of a process with its connections; an input that a removed output fed, and that no other connection feeds, is left unconnected and loses its value (an input on \"shared_dir\" keeps the directory it names).",
     { process: schemas.processName, option: schemas.optionLabel },
     ({ process, option }) => [{ op: "removeOption", process, option }]
   ),
@@ -474,7 +474,7 @@ const editingTools = [
 
   editTool(
     "disconnect",
-    "Removes the connection between an output and an input.",
+    "Removes the connection between an output and an input; unless another connection feeds it, the input loses the value that the connection gave it (an input on \"shared_dir\" keeps the directory it names), so give it a value or a new connection if it needs one.",
     { from: schemas.optionRef, to: schemas.optionRef },
     ({ from, to }) => [{ op: "disconnect", from, to }]
   ),

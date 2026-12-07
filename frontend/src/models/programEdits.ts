@@ -26,8 +26,9 @@ import type { SeqProcess } from "./seqProcess";
 // program, which is up to the caller (see dissolveGroups).
 
 // Takes a program; returns it with the value of each connected input set to
-// the connection sentinel of its source, and a stale sentinel cleared from
-// each input that no edge reaches.
+// the connection sentinel of its source. A sentinel left by an edge that
+// went is cleared when the edge goes (see dropEdges), never recognized by its
+// form here: a literal value between brackets is a valid Bash word.
 function normalizeConnectedOptionValues(source: Program): Program {
 
   // Derived again from the edges, so that a program whose values fell out of
@@ -81,14 +82,51 @@ function normalizeConnectedOptionValues(source: Program): Program {
             : { ...option, value: connectedValue };
         }
 
-        return option.value.startsWith("[") && option.value.endsWith("]")
-          ? { ...option, value: "" }
-          : option;
+        return option;
 
       }),
 
     })),
 
+  };
+
+}
+
+// Takes a program and a predicate of its edges; returns the program without
+// the edges that the predicate picks, and with the value of each input that no
+// edge reaches any longer cleared, or the same object when it picks none. The
+// value of a connected input is the connection sentinel of its edge, which no
+// edge stands for once the edge goes.
+function dropEdges(program: Program, isDropped: (edge: ProgramEdge) => boolean): Program {
+
+  const edges = program.edges.filter(edge => !isDropped(edge));
+
+  if (edges.length === program.edges.length) {
+    return program;
+  }
+
+  const getTargetKey = (edge: ProgramEdge) => `${edge.targetProcessId}:${edge.targetOptionId}`;
+
+  // An input of a fan-in that another edge still reaches keeps its value,
+  // which normalizeProgram derives from that edge
+  const stillReached = new Set(edges.map(getTargetKey));
+  const cleared = new Set(
+    program.edges.filter(isDropped).map(getTargetKey).filter(key => !stillReached.has(key))
+  );
+
+  return {
+    ...program,
+    edges,
+    processes: program.processes.map(process => ({
+      ...process,
+      options: process.options.map(option =>
+        // The directory that a "shared_dir" input names does not come from
+        // its connection, and stays
+        cleared.has(`${process.id}:${option.id}`) && option.channel !== "shared_dir"
+          ? { ...option, value: "" }
+          : option
+      ),
+    })),
   };
 
 }
@@ -103,12 +141,10 @@ function dropInvalidEdges(source: Program): Program {
   // An edge whose process or option is gone, or whose option changed
   // direction with its label (an input relabeled "-out..."), stands for no
   // connection that the engine could make
-  const edges = source.edges.filter(edge =>
-    findOption(edge.sourceProcessId, edge.sourceOptionId)?.direction === "output" &&
-    findOption(edge.targetProcessId, edge.targetOptionId)?.direction === "input"
+  return dropEdges(source, edge =>
+    findOption(edge.sourceProcessId, edge.sourceOptionId)?.direction !== "output" ||
+    findOption(edge.targetProcessId, edge.targetOptionId)?.direction !== "input"
   );
-
-  return edges.length === source.edges.length ? source : { ...source, edges };
 
 }
 
@@ -116,9 +152,9 @@ function dropInvalidEdges(source: Program): Program {
  * Takes a program; returns it brought in line with the rules of the model,
  * or the same object when it already is. From the edges, the one source of
  * truth about what is connected: the edges that join no output to an input
- * dropped, every connected input put on the channel and given the
- * connection sentinel that its connection gives it, a stale sentinel
- * cleared, and the data types that a connection or a channel fixes set.
+ * dropped, the inputs they reached cleared, every connected input put on
+ * the channel and given the connection sentinel that its connection gives
+ * it, and the data types that a connection or a channel fixes set.
  * Besides, a missing durability mode or scheduler given its default, for a
  * program saved before the field existed or edited by hand.
  */
@@ -255,15 +291,13 @@ export function addProcess(program: Program, process: ProgramProcess): Program {
 }
 
 // Takes a program and the id of a process; returns the program without the
-// process and without the edges that leave it or reach it.
+// process and without the edges that leave it or reach it, the inputs that
+// those edges reached cleared (see dropEdges).
 export function removeProcess(program: Program, processId: string): Program {
-  return {
-    ...program,
-    processes: program.processes.filter(process => process.id !== processId),
-    edges: program.edges.filter(
-      edge => edge.sourceProcessId !== processId && edge.targetProcessId !== processId
-    ),
-  };
+  return dropEdges(
+    { ...program, processes: program.processes.filter(process => process.id !== processId) },
+    edge => edge.sourceProcessId === processId || edge.targetProcessId === processId
+  );
 }
 
 // Takes a program, the id of a process and an edit of a process; returns
@@ -318,8 +352,8 @@ export function updateOption(
 
 // Takes a program and the ids of a process and of one of its options;
 // returns the program without the option and without the edges that leave
-// it or reach it. The inputs that read it lose their reference to it in
-// normalizeProgram.
+// it or reach it, the inputs that those edges reached cleared (see
+// dropEdges).
 export function removeOption(program: Program, processId: string, optionId: string): Program {
   // A fanout family counted by the option loses its count source, and then
   // counts the tasks of the process at the other end of its connections,
@@ -332,10 +366,7 @@ export function removeOption(program: Program, processId: string, optionId: stri
         option.countSourceOptionId === optionId ? { ...option, countSourceOptionId: undefined } : option
       ),
   }));
-  return {
-    ...removed,
-    edges: removed.edges.filter(edge => !doesEdgeTouchOption(edge, processId, optionId)),
-  };
+  return dropEdges(removed, edge => doesEdgeTouchOption(edge, processId, optionId));
 }
 
 // Takes an edge and the ids of a process and of one of its options; returns
@@ -377,25 +408,11 @@ export function connect(program: Program, edge: ProgramEdge): Program {
 
 /**
  * Takes a program and the id of an edge; returns the program without the
- * edge, and with the value of its target option cleared unless the target is
- * on "shared_dir".
+ * edge, and with the value of its target option cleared when no other edge
+ * reaches it and it is not on "shared_dir" (see dropEdges).
  */
 export function disconnect(program: Program, edgeId: string): Program {
-
-  // The directory that a "shared_dir" target names does not come from the
-  // connection, and stays
-  const removedEdge = program.edges.find(e => e.id === edgeId);
-
-  const targetOption = removedEdge && program.processes
-    .find(process => process.id === removedEdge.targetProcessId)
-    ?.options.find(o => o.id === removedEdge.targetOptionId);
-
-  const disconnected = removedEdge && targetOption?.channel !== "shared_dir"
-    ? updateOption(program, removedEdge.targetProcessId, removedEdge.targetOptionId, { value: "" })
-    : program;
-
-  return { ...disconnected, edges: disconnected.edges.filter(e => e.id !== edgeId) };
-
+  return dropEdges(program, edge => edge.id === edgeId);
 }
 
 /**

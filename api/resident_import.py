@@ -216,7 +216,8 @@ def reuse_node(processes: list[ProgramProcess], edges: list[ProgramEdge], name: 
         )
     _make_node(node, analysis)
     node.initiator = False
-    for option in node.options:
-        if option.value.startswith("[") and option.value.endswith("]"):
-            option.value = ""
+    # Its connections stay behind with the program it comes from. Import
+    # leaves a connected input empty, the connection sentinel being only of
+    # the frontend, so nothing is cleared, and a value between brackets is a
+    # value of its own
     return node

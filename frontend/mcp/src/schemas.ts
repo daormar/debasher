@@ -43,7 +43,7 @@ export const optionFields = z.object({
     .describe("In a resident program, on a FIFO input: an external input, written from outside the program."),
   description: z.string().optional(),
   value: z.string().optional()
-    .describe("A Bash word, which once expanded cannot start with - or -- followed by an ASCII letter or _ (a negative number can) nor hold a newline: the engine refuses it. With channel \"shared_dir\", the name of a shared directory that the program (sharedDirs) or a module of its preamble declares. A connected input takes its value from its connection: leave it out (another shared directory is refused); a connected \"shared_dir\" input keeps a subpath of its own."),
+    .describe("A Bash word, which once expanded cannot start with - or -- followed by an ASCII letter or _ (a negative number can) nor hold a newline: the engine refuses it. With channel \"shared_dir\", the name of a shared directory that the program (sharedDirs) or a module of its preamble declares. A connected input takes its value from its connection: leave it out (another shared directory is refused); a connected \"shared_dir\" input keeps a subpath of its own. A connected input shows its connection as the value \"[process;option]\"; writing that form on an unconnected input connects nothing (use connect): a value between brackets is a Bash word like any other."),
   commandLine: z.boolean().optional().describe("The value comes from the command line of the program, as given (absolute for a file or a dir); value is ignored, and a value derived from it goes into another option."),
   mandatory: z.boolean().optional(),
   taskShaping: z.boolean().optional()

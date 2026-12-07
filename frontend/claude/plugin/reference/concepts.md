@@ -403,7 +403,10 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   another channel or another shared directory is refused: leave `channel`
   and `value` out, or disconnect it first. In a resident program only an
   input on channel `none` takes a connection, and the connection is what
-  makes it a business input.
+  makes it a business input. When its last connection goes (`disconnect`, or
+  the removal of the process or the option at the other end), the input loses
+  that value, except on `shared_dir`, where it keeps the directory it names; a
+  value of its own, brackets included, stays as given.
 - **A file connection** makes the reader wait until the writer finished
   (`afterok`, or task by task, each task after the task of the same index,
   between two processes in `array` or `generator` mode that both have several

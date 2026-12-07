@@ -321,6 +321,17 @@ def test_a_reused_node_loses_the_connections_of_the_program_it_comes_from():
     assert [(o.label, o.value) for o in sink.options] == [("-from_launch", "")]
 
 
+def test_a_reused_node_keeps_a_value_between_brackets_that_no_connection_gave():
+    processes, edges = read_preamble_processes(_LAUNCHER_PREAMBLE, _LAUNCHER_NAMES, str(_ENGINE_TEST_DIR))
+    launch = next(process for process in processes if process.name == "launch")
+    # A valid Bash word, which stays as written when it matches no file
+    launch.options[0].value = "[1,2]"
+
+    reused = reuse_node(processes, edges, "launch")
+
+    assert reused.options[0].value == "[1,2]"
+
+
 def test_a_node_that_does_not_fit_is_refused_alone_and_its_neighbors_are_still_reused(tmp_path):
     # The Supervisor of the launcher module has code of its own, which import
     # refuses, and a node of this module has a decorated class.

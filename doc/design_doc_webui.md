@@ -840,15 +840,16 @@ process or of the same one. The edges are the one source of truth about what is
 connected. The value of a connected input, its connection sentinel, is derived
 from them: the store recomputes it from the edges after every change to the
 program, so renaming a process or an option never leaves a sentinel that names
-the old one, and a program loaded with values out of step with its edges is
-repaired on load. Script generation reads only the edges, and emits one
-definition per edge. The sentinel is what the editor shows, never what makes an
-option connected, and the topology file does not keep it (it writes the
-connection as `from:` and an empty value), so the backend never computes it:
-import, which builds the edges, leaves the value of a connected input empty,
-and the normalization of the store (`normalizeProgram`, see
-"Screens and the store") derives the sentinel on every program the store loads.
-A `shared_dir` input is the exception: its value stays the name of its
+the old one, and a connected input whose value, in a program loaded from disk,
+is out of step with the edges gets its sentinel on load. A sentinel is cleared
+only when its edge goes (see "Screens and the store"). Script generation reads
+only the edges, and emits one definition per edge. The sentinel is what the
+editor shows, never what makes an option connected, and the topology file does
+not keep it (it writes the connection as `from:` and an empty value), so the
+backend never computes it: import, which builds the edges, leaves the value of a
+connected input empty, and the normalization of the store (`normalizeProgram`,
+see "Screens and the store") derives the sentinel on every program the store
+loads. A `shared_dir` input is the exception: its value stays the name of its
 directory, and its edges only document on the canvas how the processes share it,
 while the engine derives the dependencies on its own, from the paths (see
 "Directory channels and subpaths").
@@ -3046,11 +3047,12 @@ everything that depends on a connection, in this order:
 
 1. it drops the edges that no longer join an output to an input (one whose
    process or option is gone, or whose option changed direction with its
-   label);
+   label), and clears the connection sentinel of each option, but one on
+   `shared_dir`, that the dropped edges reached and that no other edge
+   reaches;
 2. it puts every connected input on the option channel that its connection
    gives it;
-3. it sets the connection sentinel of every connected input, and clears a
-   stale one from an input that no edge reaches;
+3. it sets the connection sentinel of every connected input;
 4. it sets the data type that a connection fixes, and the one that an option
    channel fixes, on a connected option or not (see "Data type and option
    channel").
@@ -3059,9 +3061,12 @@ Besides, it repairs a program saved before a field existed, or edited by hand:
 a missing durability mode gets its default, `durable`, and a blank scheduler
 the default scheduler.
 
-Removing a process or an option removes the edges that leave it or reach it,
-and with them the connection sentinel of each input that read the removed
-process or option.
+Removing an edge, or a process or an option with the edges that leave it or
+reach it, clears the connection sentinel of each input that those edges reached
+and that no other edge reaches (`dropEdges`); a `shared_dir` input keeps the
+name of its directory. A sentinel is cleared only when its edge goes, never
+recognized by its form: a value between brackets, such as `[1,2]`, in an input
+that no edge reaches is a valid Bash word, and stays.
 
 **Groups.** An operation that would change a process or a sequential process of
 a group first asks the user, and dissolves the whole group if the user agrees;
