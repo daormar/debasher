@@ -24,9 +24,10 @@ def test_a_name_the_engine_accepts_has_no_problem(name):
         ("a_post", '"_post"'),
         ("a_document", '"_document"'),
         ("a_slurm_sigterm_handler", '"_slurm_sigterm_handler"'),
-        ("a_outdir_basename", '"_outdir_basename"'),
-        ("hello_py", '"_py"'),
+        ("a_outdir_basename", '"_outdir_basename", the suffix of a method'),
+        ("hello_py", '"_py", the suffix of the code of a process in a language'),
         ("hello_heredoc_py", '"_py"'),
+        ("org.1x", "not starting with a digit"),
         ("a__NSSEP__b", '"__NSSEP__"'),
     ],
 )
@@ -34,15 +35,18 @@ def test_a_name_the_engine_refuses_has_its_reason(name, reason):
     assert reason in find_process_name_problem(name)
 
 
-def test_the_editor_checks_a_name_with_the_same_rule():
+def test_the_editor_checks_a_name_with_the_same_rule_and_gets_its_reason():
     # The router imports fastapi, which the system Python used by `make
     # check` may not have (the API's own requirements live in the
     # project's virtualenv, see api/README.md)
     pytest.importorskip("fastapi")
-    from api.routers.processes import is_valid_process_name
+    from api.routers.processes import ValidateProcessNameRequest, validate_process_name
 
-    assert is_valid_process_name("org.mymodule.hello")
-    assert not is_valid_process_name("a_post")
+    accepted = validate_process_name(ValidateProcessNameRequest(name="org.mymodule.hello"))
+    assert (accepted.valid, accepted.problem) == (True, None)
+    refused = validate_process_name(ValidateProcessNameRequest(name="a_post"))
+    assert (refused.valid, refused.problem) == (False, find_process_name_problem("a_post"))
+    assert refused.problem.startswith('it ends in "_post"')
 
 
 @pytest.mark.parametrize("label", ["-a", "--log-level", "-_x", "-outf", "--out-dir", "-x1"])

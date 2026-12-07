@@ -183,15 +183,15 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
 - **Name.** Letters, digits and `_`, starting with a letter or `_`; may be
   namespaced with dots (`org.ns.name`). It may not end with the suffix of a
   method (`_define_opts`, `_post`, `_skip`, `_reset_outfiles`,
-  `_slurm_sigterm_handler`, ...), with `_outdir_basename`, or with that of a
-  language (`_py`, `_r`, `_perl`, `_groovy`), nor contain `__NSSEP__`. Unique,
-  ignoring case, among processes and sequential processes. It may not be the
-  name of the program, nor that name followed by the suffix of a module
-  method (`_document`, `_program`, `_shared_dirs`, `_program_type`): its
-  function would be a method of the module, and the save refuses it. Nor may
-  its file land where another file is: `command_line` for a Bash process,
-  the old name of a renamed process (which keeps its file), or
-  `<process>_tasks` beside a process with a tasks file.
+  `_slurm_sigterm_handler`, ...), with `_outdir_basename` (a retired method
+  whose suffix stays reserved), or with that of a language (`_py`, `_r`,
+  `_perl`, `_groovy`), nor contain `__NSSEP__`. Unique, ignoring case, among
+  processes and sequential processes. It may not be the name of the program, nor
+  that name followed by the suffix of a module method (`_document`, `_program`,
+  `_shared_dirs`, `_program_type`): its function would be a method of the
+  module, and the save refuses it. Nor may its file land where another file is:
+  `command_line` for a Bash process, the old name of a renamed process (which
+  keeps its file), or `<process>_tasks` beside a process with a tasks file.
 - **Language.** `bash`, `python`, `perl`, `r` or `groovy`. The extension of
   the process file or the script says it (`.sh` Bash, `.py` Python, `.pl`
   Perl, `.R` or `.r` R, `.groovy` Groovy), since the engine runs a file by its

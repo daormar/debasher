@@ -12,7 +12,7 @@ export const httpBackend = {
   loadProgram: storage.loadProgram,
   saveProgram: storage.saveProgram,
   importProgram: storage.importProgram,
-  validateProcessName: processes.validateProcessName,
+  fetchProcessNameProblem: processes.fetchProcessNameProblem,
   suggestProcessNames: processes.suggestProcessNames,
   getProcessInfo: processes.getProcessInfo,
   suggestNodes: processes.suggestNodes,

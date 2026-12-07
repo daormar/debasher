@@ -355,7 +355,7 @@ export function createProcess(
  * already taken in the program: those of the other processes and of the
  * sequential processes, which share one set of names with them in the
  * engine. Whether the engine accepts the name at all is a question for the
- * backend (see processApi's validateProcessName).
+ * backend (see processApi's fetchProcessNameProblem).
  */
 export function findProcessNameProblem(
   takenNames: string[],

@@ -1,6 +1,7 @@
 import os
 import subprocess
 import tempfile
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -16,28 +17,26 @@ from ..verbatim_source import replace_with_verbatim
 router = APIRouter(prefix="/api/processes", tags=["processes"])
 
 
-def is_valid_process_name(name: str) -> bool:
-    """
-    Whether the engine would take `name` as the name of a process, so
-    that the editor refuses the names the engine itself would refuse.
-    """
-    return find_process_name_problem(name) is None
-
-
 class ValidateProcessNameRequest(BaseModel):
     name: str
 
 
 class ValidateProcessNameResponse(BaseModel):
     valid: bool
+    # Why the engine would refuse the name, a clause that follows
+    # '"<name>" cannot name a process: ', or None when it would take it
+    problem: Optional[str] = None
 
 
 @router.post("/validate-name", response_model=ValidateProcessNameResponse)
 def validate_process_name(request: ValidateProcessNameRequest) -> ValidateProcessNameResponse:
     """
-    Validate a process name against DeBasher's naming rules.
+    Takes a name; returns whether the engine would take it as the name of a
+    process and, when it would not, why (see find_process_name_problem), so
+    that the editor and the MCP server say the reason of the engine.
     """
-    return ValidateProcessNameResponse(valid=is_valid_process_name(request.name))
+    problem = find_process_name_problem(request.name)
+    return ValidateProcessNameResponse(valid=problem is None, problem=problem)
 
 
 _LIST_PROC_NAMES_SCRIPT = "debasher_list_proc_names"

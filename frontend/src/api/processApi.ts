@@ -2,11 +2,14 @@ import type { ProcessInfo } from "../models/process";
 import type { NodeHookPart, NodeInfo, SuggestedNode } from "../models/node";
 import { postJson, throwIfFailed } from "./backendRequests";
 
-export async function validateProcessName(name: string): Promise<boolean> {
+// Takes a name; returns why the engine would refuse it as the name of a
+// process, a clause that follows '"<name>" cannot name a process: ', or null
+// when the engine would take it. Throws when the backend does not answer.
+export async function fetchProcessNameProblem(name: string): Promise<string | null> {
   const response = await postJson("/api/processes/validate-name", { name });
   await throwIfFailed(response, `Failed to validate process name (${response.status})`);
-  const { valid } = await response.json();
-  return valid;
+  const { problem } = await response.json();
+  return problem ?? null;
 }
 
 export async function suggestProcessNames(

@@ -514,8 +514,9 @@ The backend groups its endpoints in routers, by what they act on:
 - `programs`: save, load and import a program, give the digest of its
   artifact, and ask the engine for the shared directories it reaches and for
   its environment variables.
-- `processes`: validate a process name, and suggest or describe the processes
-  that the preamble's modules already define.
+- `processes`: validate a process name, saying why the engine would refuse it,
+  and suggest or describe the processes that the preamble's modules already
+  define.
 - `execution`: run, observe and stop a program, inspect what its processes
   left, talk to its FIFOs, and reset its output directory.
 - `program-files`: browse and manage the user files of the home directory.
@@ -641,13 +642,17 @@ A program carries, besides its processes and edges:
 
 - A `name`, which is the engine's name for it and follows the engine's rules.
   When the editor or an agent names a process, the backend checks the name
-  against the same pattern, reserved suffixes and reserved marker as the
-  engine. The name differs from those of the other processes and of the
-  sequential processes of the program, whatever the case: the output directory
-  of a process and its code file are named after it, and a file system that
-  ignores case, as that of macOS by default, takes `count` and `COUNT` for the
-  same name. The editor, `validateEdits` and script generation compare names
-  without regard to case.
+  against the same pattern, reserved suffixes and reserved marker as the engine
+  (`find_process_name_problem` in `api/process_names.py`, the only copy of the
+  rule), and answers with the reason of a refusal; the dialog that names a
+  process and the MCP server show that reason as `"<name>" cannot name a
+  process: <reason>`, and the dialog of sequential processes as `"<name>" cannot
+  name a sequential process, ...`. The name differs from those of the other
+  processes and of the sequential processes of the program, whatever the case:
+  the output directory of a process and its code file are named after it, and a
+  file system that ignores case, as that of macOS by default, takes `count` and
+  `COUNT` for the same name. The editor, `validateEdits` and script generation
+  compare names without regard to case.
 - A `description` and a `position` on the canvas.
 - Its `options` and its `optionsHandler`.
 - Its specifications, `computationalSpecs` and `additionalSpecs`. Its `cpus` and
@@ -3512,7 +3517,7 @@ left blank is unset. The check refuses:
 - a name shared by two sequential processes, or by a sequential process and a
   process, whatever the case;
 - a new or changed name that is not valid as a process name, which the backend
-  checks;
+  checks and whose reason the dialog shows;
 - a sequential process with both an alias and an external alias;
 - one in Bash, without an alias or an external alias, whose code defines no
   function of its name, which the engine would refuse;
@@ -5526,7 +5531,8 @@ with the actions that the store takes, and an answer in place of the dialogs
    what that module brings, and any other name needs the node kind of the new
    node, or the call is refused. Then ask the backend whether the engine
    accepts each name that the named edits give to a process or a sequential
-   process, and refuse the call at the first it does not.
+   process, and refuse the call at the first it does not, with the reason that
+   the backend gives (see "Processes and options").
 3. Resolve the named edits into edits.
 4. Check them with `validateEdits`; a problem ends the call with the list of
    problems, and nothing is written.

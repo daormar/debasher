@@ -18,7 +18,7 @@ import {
   writeFifo,
 } from "./executionApi";
 import { FileVersionConflict } from "./fileVersionConflict";
-import { getNodeInfo, validateProcessName } from "./processApi";
+import { getNodeInfo, fetchProcessNameProblem } from "./processApi";
 import { createFolder, saveFileContent } from "./programFilesApi";
 
 const PROGRAM = createEmptyProgram("p");
@@ -112,7 +112,14 @@ describe("an answer of the backend that is an error", () => {
   it("gives its reason in the clients of the status and of the names", async () => {
     answerWith({ detail: "no valid token" }, 401);
     await expect(fetchProgramStatus(PROGRAM)).rejects.toThrow(/^no valid token$/);
-    await expect(validateProcessName("w")).rejects.toThrow(/^no valid token$/);
+    await expect(fetchProcessNameProblem("w")).rejects.toThrow(/^no valid token$/);
+  });
+
+  it("give the reason of the backend for a name that the engine refuses, or null", async () => {
+    answerWith({ valid: false, problem: 'it ends in "_post".' });
+    await expect(fetchProcessNameProblem("a_post")).resolves.toBe('it ends in "_post".');
+    answerWith({ valid: true, problem: null });
+    await expect(fetchProcessNameProblem("a")).resolves.toBeNull();
   });
 
   it("gives its reason after what failed, or its body as it came, when saving and loading", async () => {

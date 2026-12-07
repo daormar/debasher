@@ -24,17 +24,6 @@ _OPTION_LABEL_RE = re.compile(r"^--?[A-Za-z_]")
 NSSEP_MARKER = "__NSSEP__"
 
 
-def _reserved_name_endings() -> list[str]:
-    """
-    The endings that a process name may not have: the suffix of each
-    method, which carries its underscore ("_define_opts"), and that of
-    each heredoc language, which does not ("py"). The empty suffix of the
-    exec method, which every name ends with, is skipped as the engine
-    skips it.
-    """
-    return [s for s in RESERVED_PROCESS_METHOD_SUFFIXES if s] + [f"_{s}" for s in RESERVED_HEREDOC_SUFFIXES]
-
-
 def find_process_name_problem(name: str) -> str | None:
     """
     Why the engine would refuse `name` as the name of a process, or None
@@ -44,14 +33,20 @@ def find_process_name_problem(name: str) -> str | None:
     """
     if not _PROCESS_NAME_RE.match(name):
         return (
-            "a name is made of letters, digits and underscores, starts with a letter "
-            'or an underscore, and may be qualified with dot-separated namespaces ("org.mymodule.name").'
+            'a name is one or more dot-separated parts ("org.mymodule.name"), each made of letters, '
+            "digits and underscores and not starting with a digit."
         )
-    for ending in _reserved_name_endings():
+    for ending in [s for s in RESERVED_PROCESS_METHOD_SUFFIXES if s]:
         if name.endswith(ending):
-            return f'it ends in "{ending}", which the engine reserves for a method of a process.'
+            return f'it ends in "{ending}", the suffix of a method of a process: choose a name that does not end in it.'
+    for ending in [f"_{s}" for s in RESERVED_HEREDOC_SUFFIXES]:
+        if name.endswith(ending):
+            return (
+                f'it ends in "{ending}", the suffix of the code of a process in a language: '
+                "choose a name that does not end in it."
+            )
     if NSSEP_MARKER in name:
-        return f'"{NSSEP_MARKER}" is a marker of the engine.'
+        return f'"{NSSEP_MARKER}" is a marker of the engine: remove it from the name.'
     return None
 
 

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 
 import { useProgram } from "../store/ProgramContext";
-import { validateProcessName } from "../api/processApi";
+import { fetchProcessNameProblem } from "../api/processApi";
 import { languageExtensions, PROCESS_LANGUAGES } from "./codeLanguages";
 import type { ProcessLanguage } from "../models/process";
 import type {
@@ -159,8 +159,9 @@ export default function SeqProcessesEditor({ onClose }: Props) {
       // when they were given
       const known = new Set(program.seqProcesses.map(seqProcess => seqProcess.name));
       for (const draft of trimmed) {
-        if (!known.has(draft.name) && !(await validateProcessName(draft.name))) {
-          setError(`Invalid name "${draft.name}": it follows the rules of a process name.`);
+        const problem = known.has(draft.name) ? null : await fetchProcessNameProblem(draft.name);
+        if (problem) {
+          setError(`"${draft.name}" cannot name a sequential process, which takes the rules of a process name: ${problem}`);
           return;
         }
       }

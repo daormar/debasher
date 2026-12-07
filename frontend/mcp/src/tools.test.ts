@@ -419,7 +419,7 @@ describe("editing a program", () => {
 
     await expect(call(backend, "update_process", {
       home_dir: HOME, process: "a", changes: { name: "bad name" },
-    })).rejects.toThrow('"bad name" is not a valid process name for the engine: use letters, digits and _');
+    })).rejects.toThrow('"bad name" cannot name a process: <reason of the backend>');
   });
 
   it("refuses CPUs or memory that is not a positive whole number", async () => {

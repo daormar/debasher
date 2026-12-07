@@ -51,8 +51,10 @@ export function fakeBackend(programs: Program[] = [], overrides: Partial<Backend
       return { digest };
     },
 
-    async validateProcessName(name: string) {
-      return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name);
+    // The reason stands for that of the backend (api/process_names.py),
+    // which the MCP server quotes as it is
+    async fetchProcessNameProblem(name: string) {
+      return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) ? null : "<reason of the backend>";
     },
 
     async suggestProcessNames() {

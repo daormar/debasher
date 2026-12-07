@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SeqProcessesEditor from "./SeqProcessesEditor";
 import Toolbar from "./Toolbar";
-import { validateProcessName } from "../api/processApi";
+import { fetchProcessNameProblem } from "../api/processApi";
 import { ProgramProvider, useProgram } from "../store/ProgramContext";
 import { createEmptyProgram } from "../storage/programStorage";
 import { createSeqProcess, type SeqProcess } from "../models/seqProcess";
@@ -12,12 +12,12 @@ import type { Program } from "../models/program";
 // Whether the engine takes a name is a question for the backend
 vi.mock("../api/processApi", async importOriginal => ({
   ...(await importOriginal<typeof import("../api/processApi")>()),
-  validateProcessName: vi.fn(),
+  fetchProcessNameProblem: vi.fn(),
 }));
 
 beforeEach(() => {
-  vi.mocked(validateProcessName).mockReset();
-  vi.mocked(validateProcessName).mockResolvedValue(true);
+  vi.mocked(fetchProcessNameProblem).mockReset();
+  vi.mocked(fetchProcessNameProblem).mockResolvedValue(null);
 });
 
 afterEach(cleanup);
@@ -80,17 +80,21 @@ describe("SeqProcessesEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(vi.mocked(validateProcessName).mock.calls).toEqual([["step3"]]);
+    expect(vi.mocked(fetchProcessNameProblem).mock.calls).toEqual([["step3"]]);
   });
 
   it("keeps the dialog open, and the program as it was, when the backend refuses a name", async () => {
-    vi.mocked(validateProcessName).mockResolvedValue(false);
+    vi.mocked(fetchProcessNameProblem).mockResolvedValue('it ends in "_post", the suffix of a method of a process: choose a name that does not end in it.');
     const onClose = renderDialog([createSeqProcess("step", "s1")]);
 
     rename("count");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    // The reason of the backend, after the name
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      '"count" cannot name a sequential process, which takes the rules of a process name: ' +
+      'it ends in "_post", the suffix of a method of a process: choose a name that does not end in it.'
+    );
     expect(onClose).not.toHaveBeenCalled();
     expect(stored().map(seqProcess => seqProcess.name)).toEqual(["step"]);
   });

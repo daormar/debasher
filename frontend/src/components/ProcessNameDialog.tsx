@@ -5,7 +5,7 @@ import {
   getProcessInfo,
   suggestNodes,
   suggestProcessNames,
-  validateProcessName,
+  fetchProcessNameProblem,
 } from "../api/processApi";
 import type { ProcessInfo } from "../models/process";
 import { findProcessNameProblem } from "../models/process";
@@ -146,10 +146,10 @@ export default function ProcessNameDialog({
     setError(null);
 
     try {
-      const valid = await validateProcessName(trimmedName);
+      const problem = await fetchProcessNameProblem(trimmedName);
 
-      if (!valid) {
-        setError("Invalid process name.");
+      if (problem) {
+        setError(`"${trimmedName}" cannot name a process: ${problem}`);
         return;
       }
 
