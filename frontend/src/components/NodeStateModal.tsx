@@ -158,10 +158,10 @@ function LogView({ log }: { log: InputLogView }) {
   );
 }
 
-// "Show node state": what a node of a resident program keeps in its execdir,
-// read only, in three views (see "Inspecting a node"
-// in doc/design_doc_webui.md). Each view is read when it is shown and again
-// with Refresh, never polled.
+// Takes a node, the task to show and what to do on close; shows "Show node
+// state", what the node keeps in its execdir, read only, in three views (see
+// "Inspecting a node" in doc/design_doc_webui.md). Each view is read when it
+// is shown and again with Refresh, never polled.
 export default function NodeStateModal({ process, taskIndex, onClose }: Props) {
 
   // The program as it was when the modal opened: a change of the store

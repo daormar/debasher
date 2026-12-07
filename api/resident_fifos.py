@@ -40,6 +40,8 @@ class FifoError(Exception):
 
 
 def _check_fifo(path: Path) -> None:
+    """Takes a path; returns nothing. Raises FifoError when the path does not
+    exist or is not a FIFO."""
     try:
         mode = path.stat().st_mode
     except FileNotFoundError:
@@ -49,18 +51,20 @@ def _check_fifo(path: Path) -> None:
 
 
 def data_line(payload: Any) -> bytes:
-    """A DATA envelope with no sequence number, since what comes from
-    outside the program is not numbered, as one line of strict JSON in
-    UTF-8."""
+    """Takes a payload; returns a DATA envelope with no sequence number, since
+    what comes from outside the program is not numbered, as one line of strict
+    JSON in UTF-8."""
     line = json.dumps({"type": "DATA", "payload": payload}, ensure_ascii=False, allow_nan=False)
     return (line + "\n").encode("utf-8")
 
 
 def payload_of(text: str, mode: str) -> Any:
-    """The payload the user gave: in JSON mode, any JSON value, over several
-    lines if need be; in text mode, the text as a JSON string. NaN and
-    the infinities, which Python's parser takes (also as a number too large
-    for a float, such as 1e999), are refused: they are not JSON."""
+    """Takes the text that the user wrote and the mode, "json" or "text";
+    returns the payload: in JSON mode, any JSON value, over several lines if
+    need be; in text mode, the text as a JSON string. Raises FifoError for a
+    text that is not JSON in JSON mode, or that cannot go into UTF-8."""
+    # NaN and the infinities, which Python's parser takes (also as a number
+    # too large for a float, such as 1e999), are refused: they are not JSON
     if mode == "text":
         payload = text
     else:
@@ -90,14 +94,15 @@ def _finite_float(text: str) -> float:
 
 def write_line(path: Path, line: bytes, timeout_secs: float = WRITE_TIMEOUT_SECS) -> None:
     """
-    Writes `line` into the FIFO at `path` with a single write(), which POSIX
-    makes atomic for at most PIPE_BUF bytes: with O_NONBLOCK it either writes
-    the whole line or nothing, so a line is never left in part, not even by
-    a write that gives up, and never interleaves with another writer's line.
-    A longer line is refused. The FIFO is opened without blocking, which
-    fails while nothing holds its read end, and the open and the write are
-    tried again until `timeout_secs`.
+    Takes the path of a FIFO, a line and a timeout; returns nothing. Writes the
+    whole line or nothing, never interleaved with another writer's line.
+    Raises FifoError when the line is longer than PIPE_BUF, or when nothing
+    holds the read end or the FIFO stays full until the timeout.
     """
+    # A single write(), which POSIX makes atomic for at most PIPE_BUF bytes:
+    # with O_NONBLOCK it writes the whole line or nothing, even when it gives
+    # up. The open without blocking fails while nothing holds the read end,
+    # so the open and the write are tried again until the timeout
     _check_fifo(path)
     deadline = time.monotonic() + timeout_secs
     fd = None
@@ -133,10 +138,12 @@ def write_line(path: Path, line: bytes, timeout_secs: float = WRITE_TIMEOUT_SECS
 
 def _read_line(fd: int, first_byte_deadline: float) -> bytes | None:
     """
-    One line from `fd`, read one byte at a time, so that nothing after it is
-    taken from the FIFO. None if no line starts before `first_byte_deadline`.
-    A line started is read to its end, within LINE_TIMEOUT_SECS.
+    Takes the descriptor of a FIFO and a deadline; returns one line from it,
+    without its newline, or None if no line starts before the deadline. A line
+    started is read to its end within LINE_TIMEOUT_SECS, or raises FifoError.
     """
+    # One byte at a time, so that nothing after the line is taken from the
+    # FIFO
     line = bytearray()
     deadline = first_byte_deadline
     while True:
@@ -179,10 +186,11 @@ class ReadEnvelope:
 
 def read_envelope(path: Path, timeout_secs: float = READ_TIMEOUT_SECS) -> ReadEnvelope | None:
     """
-    The first envelope in the FIFO at `path` other than a HELLO, skipping
-    blank lines and the HELLO with which every incarnation of a writer
-    starts, or None if none arrives within `timeout_secs`. It takes what it
-    reads from the channel, as any reader does.
+    Takes the path of a FIFO and a timeout; returns the first envelope read
+    from it other than a HELLO (with which every incarnation of a writer
+    starts), a line that is not an envelope as such, or None if nothing
+    arrives within the timeout. Blank lines are skipped. What it reads is
+    taken from the channel, as any reader takes it.
     """
     _check_fifo(path)
     deadline = time.monotonic() + timeout_secs

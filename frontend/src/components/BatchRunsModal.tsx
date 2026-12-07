@@ -28,10 +28,10 @@ const cellStyle: React.CSSProperties = {
 // prints, in its run directory.
 const LAUNCHER_LOG = "launcher.log";
 
-// "Show batch runs": the batch runs that a launcher node has registered, one
-// row each, with what the user can read of each (see "Inspecting a node" in
-// doc/design_doc_webui.md). Read when it opens and on Refresh, never polled, as
-// "Show node state".
+// Takes a launcher node and what to do on close; shows "Show batch runs",
+// the batch runs that the node has registered, one row each, with what the
+// user can read of each (see "Inspecting a node" in doc/design_doc_webui.md).
+// Read when it opens and on Refresh, never polled, as "Show node state".
 export default function BatchRunsModal({ process, onClose }: Props) {
 
   // The program as it was when the modal opened, as in NodeStateModal.

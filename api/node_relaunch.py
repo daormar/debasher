@@ -54,6 +54,8 @@ class RelaunchResult:
 
 
 def _tasks(output_dir: str, process_name: str) -> list[Task]:
+    """Takes an output directory and the name of a process; returns its tasks,
+    one for each .id file in its execdir, or none when it has no execdir."""
     exec_dir = Path(output_dir) / "__exec__" / process_name
     if not exec_dir.is_dir():
         return []
@@ -71,11 +73,12 @@ def _tasks(output_dir: str, process_name: str) -> list[Task]:
 
 
 def _pid_exists(task: Task) -> bool | None:
-    """Whether the PID of the task exists; None when its .id file gives no
-    PID. The file holds "<pid>@<start time>" (see
-    debasher::_builtin_sched_launch_id_info in the engine), of which only
-    the PID is read, as the Supervisor does: a PID that another process got
-    since only keeps the task from being taken for down."""
+    """Takes a task; returns True when its PID exists, False when it does not,
+    and None when its .id file gives no PID."""
+    # The file holds "<pid>@<start time>" (see
+    # debasher::_builtin_sched_launch_id_info in the engine), of which only
+    # the PID is read, as the Supervisor does: a PID that another process got
+    # since only keeps the task from being taken for down
     try:
         pid = int(task.pid_file.read_text().strip().split("@", 1)[0])
     except (OSError, ValueError):
@@ -91,11 +94,13 @@ def _pid_exists(task: Task) -> bool | None:
 
 
 def _ended_cleanly(task: Task) -> bool:
+    """Returns True when the task left its .finished file, the mark of a clean
+    end."""
     return (task.pid_file.parent / f"{task.stem}.finished").exists()
 
 
 def _is_down(task: Task) -> bool:
-    """True only when the task did not end cleanly and its PID is known and
+    """Returns True when the task did not end cleanly and its PID is known and
     no longer exists."""
     return not _ended_cleanly(task) and _pid_exists(task) is False
 
@@ -106,7 +111,8 @@ def _task_label(process_name: str, task: Task) -> str:
 
 @contextmanager
 def relaunch_lock(output_dir: str) -> Iterator[None]:
-    """Hold the relaunch lock of the output directory."""
+    """Takes an output directory; holds its relaunch lock while the block of
+    the with statement runs."""
     lock_path = Path(output_dir) / RELAUNCH_LOCK_NAME
     with open(lock_path, "a") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
@@ -118,8 +124,10 @@ def relaunch_lock(output_dir: str) -> Iterator[None]:
 
 def relaunch_down_tasks(output_dir: str, process_name: str, env: dict[str, str]) -> RelaunchResult:
     """
-    Relaunch each task of `process_name` that is down. The caller holds the
-    relaunch lock.
+    Takes an output directory, the name of a process and the environment of
+    the tool; returns what was relaunched, what the tool printed and the first
+    exit code that was not 0. Relaunches each task of the process that is
+    down with debasher_launch_process. The caller holds the relaunch lock.
     """
     tool = paths.find_libexec_tool("debasher_launch_process")
     if tool is None:
@@ -146,8 +154,9 @@ def relaunch_down_tasks(output_dir: str, process_name: str, env: dict[str, str])
 
 
 def wait_until_down(output_dir: str, process_name: str, timeout_secs: float = _DOWN_TIMEOUT_SECS) -> bool:
-    """Wait until no task of `process_name` runs. Returns False if some task
-    still runs once `timeout_secs` have passed."""
+    """Takes an output directory, the name of a process and a timeout;
+    returns True once no task of the process runs, or False if some task still
+    runs when the timeout has passed."""
     deadline = time.monotonic() + timeout_secs
     while True:
         tasks = _tasks(output_dir, process_name)

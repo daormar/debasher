@@ -18,6 +18,8 @@ export type ResidentRunPhase = "new" | "live" | "stopped" | "launching" | "stopp
 
 export type ResidentRequest = "launching" | "stopping";
 
+// Takes the process statuses, whether the output directory holds program
+// state and the request of this tab not answered yet; returns the run phase.
 export function residentRunPhase(
   statuses: Record<string, string>,
   hasProgramState: boolean,
@@ -36,17 +38,18 @@ export function residentRunPhase(
 
 }
 
-// Whether a stopped program stopped in order, every process of it having
-// finished, rather than abruptly: after a hard kill, a Supervisor that gave up
-// on a node, or a node that failed in a program without a Supervisor.
+// Takes the process statuses of a stopped program; returns true when it
+// stopped in order, every process of it having finished, rather than
+// abruptly: after a hard kill, a Supervisor that gave up on a node, or a node
+// that failed in a program without a Supervisor.
 export function stoppedInOrder(statuses: Record<string, string>): boolean {
   const values = Object.values(statuses);
   return values.length > 0 && values.every(status => status === "FINISHED");
 }
 
-// Whether a program runs in the durable mode (see "The non-durable mode" in
-// doc/design_doc_resident.md): what a stop and a crash leave differs, and so
-// do the texts below.
+// Returns true when `program` runs in the durable mode (see "The non-durable
+// mode" in doc/design_doc_resident.md): what a stop and a crash leave
+// differs, and so do the texts below.
 export function isDurable(program: Pick<Program, "durability">): boolean {
   return program.durability !== "non-durable";
 }
@@ -57,14 +60,17 @@ const STARTS_AFRESH =
   "The program is non-durable: the next launch starts every node with its " +
   "initial state, over the files its process left.";
 
-// What a stopped program says of how it stopped, said both by the indicator
-// of the run and by get_status of the MCP.
+// Takes whether the program is durable; returns what a program stopped in
+// order says of how it stopped, both in the indicator of the run and in
+// get_status of the MCP server.
 export function stoppedInOrderText(durable: boolean): string {
   return durable
     ? "Program stopped in order. The next launch resumes it with nothing lost."
     : `Program stopped: every node ended. ${STARTS_AFRESH}`;
 }
 
+// Takes whether the program is durable; returns what a program stopped
+// abruptly says of how it stopped, where stoppedInOrderText says it.
 export function stoppedAbruptlyText(durable: boolean): string {
   return durable
     ? "Program stopped abruptly: some node did not end cleanly, after a hard " +
@@ -76,8 +82,9 @@ export function stoppedAbruptlyText(durable: boolean): string {
       STARTS_AFRESH;
 }
 
-// What a hard kill leaves, said both when the user is asked to confirm
-// "Kill program" and when an orderly stop falls back to it.
+// Takes whether the program is durable; returns what a hard kill leaves,
+// said both when the user is asked to confirm "Kill program" and when an
+// orderly stop falls back to it.
 export function hardKillConsequences(durable: boolean): string {
   return durable
     ? "Each node resumes from its last checkpoint and its input log, and what " +
@@ -88,7 +95,8 @@ export function hardKillConsequences(durable: boolean): string {
       "nothing reports it. " + STARTS_AFRESH;
 }
 
-// What the exit code of debasher_stop_resident means, for "Stop program".
+// Takes the exit code of debasher_stop_resident and whether the program is
+// durable; returns what it means, for "Stop program".
 export function orderlyStopOutcome(exitCode: number | null, durable = true): string {
 
   if (exitCode === 0) {
@@ -117,9 +125,10 @@ export function orderlyStopOutcome(exitCode: number | null, durable = true): str
 
 }
 
-// "Restart node" kills the node, and the Supervisor relaunches it, or the
-// backend in a program without a Supervisor: it is offered on every node of a
-// resident program but the Supervisor, which nothing supervises.
+// Takes a program and a process of it; returns true when "Restart node" is
+// offered on the process: on every node of a resident program but the
+// Supervisor, which nothing supervises. The action kills the node, and the
+// Supervisor relaunches it, or the backend in a program without a Supervisor.
 export function offersRestartNode(
   program: Pick<Program, "programType">,
   process: ProgramProcess
@@ -127,16 +136,17 @@ export function offersRestartNode(
   return program.programType === "resident" && process.nodeKind !== "Supervisor";
 }
 
-// "Relaunch node" relaunches the tasks of a node that are down: it is offered
-// only in a resident program without a Supervisor, whose own relaunches it
-// would compete with.
+// Takes a program; returns true when "Relaunch node", which relaunches the
+// tasks of a node that are down, is offered on its nodes: only in a resident
+// program without a Supervisor, whose own relaunches it would compete with.
 export function offersRelaunchNode(
   program: Pick<Program, "programType" | "processes">
 ): boolean {
   return program.programType === "resident" && !hasSupervisor(program.processes);
 }
 
-// What the web UI relaunched, for "Relaunch node", and for "Restart node" in a
+// Takes the tasks that the backend relaunched and the exit code; returns
+// what it says of them, for "Relaunch node", and for "Restart node" in a
 // program without a Supervisor.
 export function relaunchOutcome(relaunched: string[], exitCode: number | null): string {
 
@@ -156,18 +166,20 @@ export function relaunchOutcome(relaunched: string[], exitCode: number | null): 
 
 }
 
-// Whether the node has a channel whose two ends are restarted together: a
-// self-loop, or a channel between two tasks of the process. Only such a
-// channel relies on the Supervisor to hold it while the node is down.
+// Takes the edges of a program and the id of a process; returns true when
+// the node has a channel whose two ends are restarted together: a self-loop,
+// or a channel between two tasks of the process. Only such a channel relies
+// on the Supervisor to hold it while the node is down.
 export function restartsWithBothEnds(edges: ProgramEdge[], processId: string): boolean {
   return edges.some(edge => edge.sourceProcessId === processId && edge.targetProcessId === processId);
 }
 
-// The warning with which "Restart node" asks for confirmation. With a
-// Supervisor, `losesHeldChannel` means that the node has a channel whose two
-// ends restart together and that the program was launched with
-// -no-hold-fifos; without one, only the former, since nothing holds such a
-// channel.
+// Takes a node, whether the program has a Supervisor and whether a channel
+// of the node may lose what it holds; returns the paragraphs of the warning
+// with which "Restart node" asks for confirmation. With a Supervisor,
+// `losesHeldChannel` means that the node has a channel whose two ends restart
+// together and that the program was launched with -no-hold-fifos; without
+// one, only the former, since nothing holds such a channel.
 export function restartNodeWarning(
   process: ProgramProcess,
   supervised: boolean,
@@ -212,7 +224,9 @@ export function restartNodeWarning(
 
 }
 
-// What the outcome of "Take snapshot" (debasher_snapshot_resident) means.
+// Takes the exit code of debasher_snapshot_resident, the epoch of its round
+// and the nodes that did not close it; returns what the outcome of "Take
+// snapshot" means.
 export function snapshotOutcome(
   exitCode: number,
   epoch: number | null,

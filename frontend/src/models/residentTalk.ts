@@ -53,9 +53,10 @@ export type TalkEntry =
   | { kind: "written"; port: string; payload: unknown }
   | { kind: "read"; port: string; read: ResidentFifoRead };
 
-// The payload as the user wrote it, as the backend sends it: in JSON mode
-// the value parsed, in text mode the text as a string. Undefined when JSON
-// mode is given text that does not parse.
+// Takes the text that the user wrote and the mode; returns the payload as
+// the backend sends it: in JSON mode the value parsed, in text mode the text
+// as a string, and undefined when JSON mode is given text that does not
+// parse.
 export function draftPayload(draft: string, mode: TalkMode): unknown {
   if (mode === "text") {
     return draft;
@@ -67,13 +68,15 @@ export function draftPayload(draft: string, mode: TalkMode): unknown {
   }
 }
 
+// Takes the payload of a BARRIER; returns how the transcript shows it.
 function barrierText(payload: unknown): string {
   const barrier = (payload ?? {}) as { epoch?: unknown; halt?: unknown };
   return `[round ${String(barrier.epoch)}${barrier.halt ? ", halt" : ""}: the marker of a round (BARRIER)]`;
 }
 
-// The text of a line of the transcript: ">" for what was written, "<" for a
-// DATA read, with its sequence number, and brackets for the rest.
+// Takes a line of the transcript; returns its text: ">" for what was
+// written, "<" for a DATA read, with its sequence number, and brackets for
+// the rest.
 export function entryText(entry: TalkEntry): string {
   if (entry.kind === "written") {
     return `> ${entry.port}: ${JSON.stringify(entry.payload)}`;

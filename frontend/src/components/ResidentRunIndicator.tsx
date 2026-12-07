@@ -18,6 +18,8 @@ const MESSAGE: Record<Exclude<ResidentRunPhase, "new" | "stopped">, string> = {
   stopping: "Stopping program…",
 };
 
+// Takes the run phase of a resident program, how a stopped program stopped
+// and what to do on hide; shows the indicator of the run.
 export default function ResidentRunIndicator({ phase, inOrder, durable, onHide }: Props) {
 
   const message = phase === "stopped"

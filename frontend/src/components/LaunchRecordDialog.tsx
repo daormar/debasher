@@ -15,9 +15,11 @@ interface Props {
   onCancel: () => void;
 }
 
-// Asked by "Run program" on a resident program whose output directory holds
-// program state that the program as it is now may not resume correctly (see
-// "The directories of a resident program" in doc/design_doc_webui.md).
+// Takes what the launch record says and what to do on each answer; asks,
+// for "Run program" on a resident program whose output directory holds
+// program state that the program as it is now may not resume correctly,
+// whether to resume it, start afresh or cancel (see "The directories of a
+// resident program" in doc/design_doc_webui.md).
 export default function LaunchRecordDialog({
   hasLaunchRecord,
   durabilityChanged,

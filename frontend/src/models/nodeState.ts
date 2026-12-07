@@ -124,6 +124,7 @@ export interface SummaryRow {
   warning?: boolean;
 }
 
+// Takes a number of bytes; returns it in B, KiB, MiB or GiB.
 export function formatBytes(bytes: number): string {
   const units = ["B", "KiB", "MiB", "GiB"];
   let value = bytes;
@@ -135,6 +136,8 @@ export function formatBytes(bytes: number): string {
   return unit === 0 ? `${bytes} B` : `${value.toFixed(1)} ${units[unit]}`;
 }
 
+// Takes seconds since the epoch, or null; returns the local time, or
+// "unknown".
 export function formatTime(epochSecs: number | null): string {
   return epochSecs === null ? "unknown" : new Date(epochSecs * 1000).toLocaleString();
 }
@@ -146,6 +149,8 @@ const TASK_STATE_TEXT: Record<NodeSummary["task_state"], string> = {
   not_launched: "not launched",
 };
 
+// Takes the node info file and whether the node is durable; returns the row
+// of the outbound backlog, with the limits in force.
 function outboundBacklogRows(info: NodeInfo, durable: boolean): SummaryRow[] {
   const { out_backlog_max_bytes: max, out_backlog_fail_bytes: fail } = info.limits;
   const ports = Object.entries(info.out_backlog_bytes);
@@ -164,10 +169,12 @@ function outboundBacklogRows(info: NodeInfo, durable: boolean): SummaryRow[] {
   ];
 }
 
-// The node info file is that of the latest incarnation. It is stale by
-// nature in a node that is not alive, and warns only in one that is: one
-// still replaying its input log, or one that runs but does not tick
-// (suspended, kept off the CPU, or inside a call that keeps the GIL).
+// Takes the node info file (or null), whether the task is alive and whether
+// the node is durable; returns the rows of the summary that come from the
+// file. The file is that of the latest incarnation: stale by nature in a node
+// that is not alive, it warns only in one that is (one still replaying its
+// input log, or one that runs but does not tick: suspended, kept off the
+// CPU, or inside a call that keeps the GIL).
 function nodeInfoRows(info: NodeInfo | null, alive: boolean, durable: boolean): SummaryRow[] {
   if (info === null) {
     return [{
@@ -204,6 +211,8 @@ function nodeInfoRows(info: NodeInfo | null, alive: boolean, durable: boolean): 
   return rows;
 }
 
+// Takes the summary of a durable node; returns the row of its input log,
+// against its cap.
 function inputLogRow(summary: NodeSummary): SummaryRow {
   const log = summary.input_log;
   const cap = log.max_bytes === null
@@ -219,17 +228,18 @@ function inputLogRow(summary: NodeSummary): SummaryRow {
   };
 }
 
-// Whether the node whose summary this is runs in a durable program: as its
-// node info file says, or as the program says when the node has written
-// none yet.
+// Takes the summary of a node and whether the program is durable; returns
+// true when the node runs in a durable program: as its node info file says,
+// or as the program says when the node has written none yet.
 export function isSummaryDurable(summary: NodeSummary, programDurable = true): boolean {
   const reported = summary.durability ?? summary.node_info?.durability;
   return reported ? reported !== "non-durable" : programDurable;
 }
 
-// The summary of a node, in the order in which "Show node state" lists it.
-// A node of a non-durable program keeps no checkpoints and no input log, so
-// the rows about them are left out and the mode is said instead.
+// Takes the summary of a node and whether the program is durable; returns
+// its rows, in the order in which "Show node state" lists them. A node of a
+// non-durable program keeps no checkpoints and no input log, so the rows
+// about them are left out and the mode is said instead.
 export function summaryRows(summary: NodeSummary, programDurable = true): SummaryRow[] {
   const durable = isSummaryDurable(summary, programDurable);
   const taskRow = { label: "Task", value: TASK_STATE_TEXT[summary.task_state], warning: summary.task_state === "down" };
@@ -277,9 +287,10 @@ export function summaryRows(summary: NodeSummary, programDurable = true): Summar
   ];
 }
 
-// The input ports of a node that the model knows, the names by which its
-// input log records them: its external inputs and its connected inputs,
-// named without their leading dash. The control port of an initiator is not
+// Takes a process and the edges of its program; returns the input ports of
+// its node that the model knows, by the names under which its input log
+// records them: its external inputs and its connected inputs, named without
+// their leading dash. The control port of an initiator is not
 // in the model (see "The canvas of a resident program"), and shows among
 // the ports of the records read.
 export function inputPortsOf(process: ProgramProcess, edges: ProgramEdge[]): string[] {
@@ -291,19 +302,24 @@ export function inputPortsOf(process: ProgramProcess, edges: ProgramEdge[]): str
     .map(option => option.label.replace(/^-/, ""));
 }
 
-// "Show node state" is offered on every node of a resident program but the
-// Supervisor, which keeps no node state, and enabled once the node has been
-// launched, whatever the run phase, since a stopped node keeps what it held.
+// Takes a process of a resident program; returns true when "Show node state"
+// is offered on it: on every node but the Supervisor, which keeps no node
+// state. The action is enabled once the node has been launched (see
+// wasLaunched), whatever the run phase, since a stopped node keeps what it
+// held.
 export function offersShowNodeState(process: ProgramProcess): boolean {
   return process.nodeKind !== "Supervisor";
 }
 
+// Takes the process status of a node; returns true when it has been
+// launched.
 export function wasLaunched(status: string | undefined): boolean {
   return status !== undefined && status !== "TO-DO";
 }
 
-// "Show batch runs" is offered on a launcher node, and enabled, as "Show
-// node state", once the node has been launched.
+// Takes a process of a resident program; returns true when "Show batch runs"
+// is offered on it: on a launcher node, enabled, as "Show node state", once
+// the node has been launched.
 export function offersShowBatchRuns(process: ProgramProcess): boolean {
   return process.nodeKind === "ProgramLauncher";
 }
@@ -316,6 +332,7 @@ const BATCH_RUN_STATE_TEXT: Record<BatchRun["state"], string> = {
   stopped: "stopped before it ended",
 };
 
+// Takes a batch run; returns its state as the list shows it.
 export function batchRunStateText(run: BatchRun): string {
   return run.state === "failed" && run.exit_code !== null
     ? `failed with exit code ${run.exit_code}`
