@@ -82,6 +82,16 @@ describe("listEdgeDisplayActions", () => {
     expect(labels(listEdgeDisplayActions(allLabels, "e1", true))).toEqual(["Show the 2 edges of a -out as lines"]);
   });
 
+  it("offers to draw every edge into an input with fan-in the other way, those edges being drawn alike", () => {
+    const fanIn = {
+      ...programWith([edge("e1", "b", "label"), { ...edge("e2", "b", "label"), sourceProcessId: "c", sourceOptionId: "c-out" }]),
+    };
+    fanIn.processes = [...fanIn.processes.slice(0, 2), process("c", [option("c-out", "-outc")])];
+    expect(listEdgeDisplayActions(fanIn, "e1")[0]).toEqual(
+      { label: "Show the 2 edges into b -in as lines", edgeIds: ["e1", "e2"], display: "line" }
+    );
+  });
+
   it("offers nothing for an edge that is not in the program", () => {
     expect(listEdgeDisplayActions(programWith([]), "wiring:hb:x")).toEqual([]);
   });

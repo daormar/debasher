@@ -29,6 +29,12 @@ export function isLabelEdge(edge: ProgramEdge): boolean {
   return edge.display === "label";
 }
 
+// Takes an edge; returns the key of the input it reaches, the ids of its
+// process and of the option.
+export function getEdgeTargetKey(edge: ProgramEdge): string {
+  return `${edge.targetProcessId}:${edge.targetOptionId}`;
+}
+
 export interface EdgeEnds {
   sourceProcess: ProgramProcess | undefined;
   sourceOption: ProgramOption | undefined;

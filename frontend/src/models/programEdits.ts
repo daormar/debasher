@@ -1,6 +1,6 @@
 import { getConnectedInputChannel, normalizeConnectedInputChannels, normalizeDataTypes } from "./dataTypes";
 import type { EdgeDisplay, ProgramEdge } from "./edge";
-import { buildConnectionSentinel, findEdgeEnds } from "./edge";
+import { buildConnectionSentinel, findEdgeEnds, getEdgeTargetKey, isLabelEdge } from "./edge";
 import { MOD_DIR_SEP, splitModDir } from "./modDir";
 import { hasSupervisor } from "./node";
 import type { ProgramOption } from "./option";
@@ -105,13 +105,11 @@ function dropEdges(program: Program, isDropped: (edge: ProgramEdge) => boolean):
     return program;
   }
 
-  const getTargetKey = (edge: ProgramEdge) => `${edge.targetProcessId}:${edge.targetOptionId}`;
-
   // An input of a fan-in that another edge still reaches keeps its value,
   // which normalizeProgram derives from that edge
-  const stillReached = new Set(edges.map(getTargetKey));
+  const stillReached = new Set(edges.map(getEdgeTargetKey));
   const cleared = new Set(
-    program.edges.filter(isDropped).map(getTargetKey).filter(key => !stillReached.has(key))
+    program.edges.filter(isDropped).map(getEdgeTargetKey).filter(key => !stillReached.has(key))
   );
 
   return {
@@ -127,6 +125,27 @@ function dropEdges(program: Program, isDropped: (edge: ProgramEdge) => boolean):
           : option
       ),
     })),
+  };
+
+}
+
+// Takes a program; returns it with the edges into each input drawn alike, as
+// label edges when any of them is one, or the same object when they already
+// are. The topology file keeps the display of the input, not of each edge
+// (see setEdgeDisplay).
+function normalizeInputDisplays(source: Program): Program {
+
+  const labeled = new Set(source.edges.filter(isLabelEdge).map(getEdgeTargetKey));
+
+  const isUnlike = (edge: ProgramEdge) => labeled.has(getEdgeTargetKey(edge)) && !isLabelEdge(edge);
+
+  if (!source.edges.some(isUnlike)) {
+    return source;
+  }
+
+  return {
+    ...source,
+    edges: source.edges.map(edge => (isUnlike(edge) ? { ...edge, display: "label" as const } : edge)),
   };
 
 }
@@ -152,9 +171,10 @@ function dropInvalidEdges(source: Program): Program {
  * Takes a program; returns it brought in line with the rules of the model,
  * or the same object when it already is. From the edges, the one source of
  * truth about what is connected: the edges that join no output to an input
- * dropped, the inputs they reached cleared, every connected input put on
- * the channel and given the connection sentinel that its connection gives
- * it, and the data types that a connection or a channel fixes set.
+ * dropped, the inputs they reached cleared, the edges into each input drawn
+ * alike, every connected input put on the channel and given the connection
+ * sentinel that its connection gives it, and the data types that a
+ * connection or a channel fixes set.
  * Besides, a missing durability mode or scheduler given its default, for a
  * program saved before the field existed or edited by hand.
  */
@@ -163,7 +183,7 @@ export function normalizeProgram(source: Program): Program {
   // The channels first: an input that leaves "shared_dir" then gets the
   // reference to its connection as its value
   const normalized = normalizeDataTypes(
-    normalizeConnectedOptionValues(normalizeConnectedInputChannels(dropInvalidEdges(source)))
+    normalizeConnectedOptionValues(normalizeConnectedInputChannels(normalizeInputDisplays(dropInvalidEdges(source))))
   );
 
   // A program saved before the durability mode existed is durable, as every
@@ -417,16 +437,19 @@ export function disconnect(program: Program, edgeId: string): Program {
 
 /**
  * Takes a program, the ids of some edges and how to draw them; returns the
- * program with those edges drawn so (see EdgeDisplay), and nothing else of
- * them changed.
+ * program with those edges, and every other edge into the same inputs, drawn
+ * so (see EdgeDisplay), and nothing else of them changed.
  */
 export function setEdgeDisplay(program: Program, edgeIds: string[], display: EdgeDisplay): Program {
 
+  // The topology file keeps one display per input, so the edges of a fan-in
+  // go together, or a mix would come back otherwise after a save and a load
   const ids = new Set(edgeIds);
+  const inputs = new Set(program.edges.filter(edge => ids.has(edge.id)).map(getEdgeTargetKey));
 
   return {
     ...program,
-    edges: program.edges.map(edge => (ids.has(edge.id) ? { ...edge, display } : edge)),
+    edges: program.edges.map(edge => (inputs.has(getEdgeTargetKey(edge)) ? { ...edge, display } : edge)),
   };
 
 }

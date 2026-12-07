@@ -17,7 +17,9 @@ export const optionRef = z.object({ process: processName, option: optionLabel })
 export const connectionDisplay = z.enum(["line", "label"])
   .describe(
     "How the canvas draws the connection: a line, or a label edge, a short stub at each end naming the " +
-    "other, for a connection whose line would cross others. It changes nothing in the program that runs."
+    "other, for a connection whose line would cross others. The connections into one input are drawn alike: " +
+    "a label edge into an input makes every connection into it a label edge. It changes nothing in the program " +
+    "that runs."
   );
 
 export const position = z.object({ x: z.number(), y: z.number() }).strict()

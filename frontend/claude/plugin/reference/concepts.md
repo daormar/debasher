@@ -435,7 +435,11 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
 - **How the canvas draws it** (`display` of `connect`, or
   `set_connection_display`): a line, or a label edge, a stub at each end that
   names the other. Use a label edge for a connection whose line would cross
-  others; it changes nothing in what runs.
+  others; it changes nothing in what runs. The connections into one input
+  (several only from outputs of one shared directory) are drawn alike:
+  `set_connection_display` sets them all, and a connection into an input
+  whose connections are label edges is drawn as a label edge, whatever its
+  `display`.
 
 ## Resident programs
 

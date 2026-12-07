@@ -1757,8 +1757,8 @@ label of the count source option), and, for a connected input, `from` and
 `<process>.<label>`, or a list of them for a fan-in, as a module and the SDK
 name it: the connections belong to the inputs, and the file has no list of
 edges. An input whose connections the canvas draws as label edges says
-`display: label`; the display is the input's, so a fan-in whose connections are
-drawn differently is drawn as label edges when saved and loaded again.
+`display: label`, which holds for every connection into the input (see "Label
+edges").
 
 A sequential process holds its `description`, where its code is (the same keys
 as a process, `language` included), `specs` (`cpus`, `mem`, `time` and `sched`)
@@ -3050,10 +3050,12 @@ everything that depends on a connection, in this order:
    label), and clears the connection sentinel of each option, but one on
    `shared_dir`, that the dropped edges reached and that no other edge
    reaches;
-2. it puts every connected input on the option channel that its connection
+2. it draws the edges into each input alike: as label edges when one of them
+   is a label edge (see "Label edges");
+3. it puts every connected input on the option channel that its connection
    gives it;
-3. it sets the connection sentinel of every connected input;
-4. it sets the data type that a connection fixes, and the one that an option
+4. it sets the connection sentinel of every connected input;
+5. it sets the data type that a connection fixes, and the one that an option
    channel fixes, on a connected option or not (see "Data type and option
    channel").
 
@@ -3205,25 +3207,30 @@ far end, and a text that names the option at the other end as
 stubs of neighboring handles never overlap however long their texts are; a long
 text is cut, and the tooltip of the stub has it whole.
 
-Each edge says how it is drawn, in `ProgramEdge.display`: `line`, a line
-between its two handles, which is the default for an edge saved without it, or
-`label`, a label edge. The display belongs to the edge, not to its output: of
-the edges that leave one output, those that would cross others can be label
-edges while the rest stay lines. The topology file keeps the display per input,
-so the edges into one input are saved alike: when they mix both, they come back
-as label edges (see "The topology file").
+The field `display` of an edge (`ProgramEdge.display`) says how the edge is
+drawn: `line`, a line between its two handles (the default for an edge saved
+without the field), or `label`, a label edge. The edges that leave one output
+may be drawn differently: those that would cross others can be label edges while
+the rest stay lines. The edges into one input are always drawn alike, since the
+topology file keeps the field per input, as `display: label` (see "The topology
+file"). The editor keeps that rule: `setEdgeDisplay` changes, with the edges it
+is given, every other edge into the same inputs, and the normalization, after
+every edit and at every load, draws the edges into an input as label edges when
+one of them is one (a line connected into an input of label edges, a program
+edited by hand). So what the canvas shows is what a save and a load give back.
 
-The display is part of the program model and is saved, but it only changes the
-drawing: script generation ignores it, and so does every check of the
-connections. Changing it does not dissolve a group, since it is no part of what
-`add_debasher_program` declares.
+The field `display` is part of the program model and is saved, but it only
+changes the drawing: script generation ignores it, and so does every check of
+the connections. Changing it does not dissolve a group, since it is no part of
+what `add_debasher_program` declares.
 
-**The stubs of an output and of an input.** An output with several label edges
-would draw several stubs on top of each other at its handle, so only one of
-them, the first in the program, draws the stub at the source, which names its
-target, or says how many there are when there are several (`3 inputs`), with
-the list in its tooltip. An input with fan-in (see "Connections") draws one stub
-per label edge, side by side.
+**Several label edges at one handle.** One stub per label edge would put the
+stubs of an output on top of each other, so an output draws a single source
+stub, from the first of its label edges in the program. The stub names the input
+when the output has one label edge, and otherwise says how many inputs its label
+edges reach (`3 inputs`), with the list of the inputs in the tooltip of the
+stub. When several label edges reach one input (a fan-in, see "Connections"),
+the input draws one stub for each, side by side.
 
 **Finding the other end.** A label edge draws a faint ghost of the line it
 stands for while one of its stubs is under the pointer, while it is selected,
@@ -3232,27 +3239,34 @@ stub shared by several label edges shows the ghosts of all of them. A double
 click on a stub brings the other end into view, never zooming in: the source
 from the target stub, every target from the source stub.
 
-**Selecting and changing it.** A click on a stub selects its edge, which the
-delete key then removes like any other, except the source stub shared by
-several label edges, which selects none, so that the delete key never removes
-an edge that the user did not pick. The context menu of an edge
-(`listEdgeDisplayActions`) offers:
+**Selecting a label edge and changing how edges are drawn.** A click on a stub
+selects its edge, which the delete key then removes like any other, except the
+source stub shared by several label edges, which selects none, so that the
+delete key never removes an edge that the user did not pick. The context menu of
+an edge (`listEdgeDisplayActions`) offers:
 
-- the other way of drawing the edge itself;
-- when its output has more than one edge, drawing all of them as lines or all
-  as label edges, each entry offered only when it would change at least one of
-  them.
+| Entry | When it is offered |
+|---|---|
+| "Show as line" or "Show as label" | for the edge itself, the other way of drawing it, when it is the only edge into its input |
+| "Show the N edges into `<input>` as lines" (or as labels) | for the edge itself, when other edges reach its input (a fan-in): the other way of drawing all of them |
+| "Show the N edges of `<output>` as labels" | when the output has more than one edge, and at least one of them is a line |
+| "Show the N edges of `<output>` as lines" | when the output has more than one edge, and at least one of them is a label edge |
 
-Opened from a shared source stub, the menu has only the entries for the whole
-output.
+Opened from a source stub shared by several label edges, which stands for no
+single edge, the menu has only the entries for the whole output.
 
 **Connecting by name.** An edge between two processes far apart on the canvas
-can be made without drawing it across: the inspector offers, on each input that
-some output can be connected to, a dialog where the user types the output as
-`<process> <option>`, with the outputs it can be connected to offered as they
-type (`listConnectionCandidates`, which applies the rules of an edge drawn on
-the canvas, see "Connections", and leaves out the outputs already connected to
-the input). The new edge is a label edge unless the user asks for a line.
+can be made without drawing it across. For each input that some output can be
+connected to, the inspector offers a dialog in which the user types the output
+as `<process> <option>`. As the user types, the dialog lists the outputs that
+the input can be connected to (`listConnectionCandidates`): those that the rules
+of an edge drawn on the canvas allow (see "Connections"), and that are not
+connected to the input already. Since the two processes are usually far apart,
+the dialog draws the new edge as a label edge unless the user unticks its box
+"Draw as a label edge"; an edge drawn on the canvas is a line. Into an input
+that other edges reach, the normalization then draws them all alike, as label
+edges when one of them is one: a new label edge turns the lines into that input
+into label edges, and a new line into an input of label edges becomes one.
 
 ## Keeping the canvas in step with the store
 
@@ -5519,19 +5533,19 @@ fails, answers with the reason as an error.
   describe the processes, or in a resident program the nodes, that the modules
   of the preamble define, through the `processes` endpoints.
 - **Editing.** `create_program`, which, like `import_module`, refuses a
-  directory that already holds a program, since a save of a program not
-  loaded from a directory replaces what is there (see "The digest of the
-  artifact"); `add_process`, `update_process`, `remove_process` and
-  `move_process` (which, with `layout`, lays out every process again in
-  layers); `add_option`, `update_option` and `remove_option`; `connect`
-  (which may make a label edge, see "Label edges"), `disconnect` and
-  `set_connection_display`, which switches a connection between a line and a
-  label edge; `set_program_settings` (name, description, preamble,
+  directory that already holds a program, since a save of a program not loaded
+  from a directory replaces what is there (see "The digest of the artifact");
+  `add_process`, `update_process`, `remove_process` and `move_process` (which,
+  with `layout`, lays out every process again in layers); `add_option`,
+  `update_option` and `remove_option`; `connect` (which may make a label edge,
+  see "Label edges"), `disconnect` and `set_connection_display`, which switches
+  a connection, with the other connections into the same input, between a line
+  and a label edge; `set_program_settings` (name, description, preamble,
   environment variables, output directory, execution options, program options
   and shared directories); `set_seq_processes`, each of whose entries adds the
   sequential process it names, or changes or removes it if it exists; and
-  `apply_edits`, which takes a list of named edits and applies them whole or
-  not at all. Each takes `dry_run` and `detach_groups`. "Add program" is not
+  `apply_edits`, which takes a list of named edits and applies them whole or not
+  at all. Each takes `dry_run` and `detach_groups`. "Add program" is not
   offered.
 - **Running.** `validate_program` (validating the program and checking its
   options, as the Run menu does), `run_program`, `stop_program` (an orderly

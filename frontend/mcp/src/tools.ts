@@ -467,7 +467,7 @@ const editingTools = [
 
   editTool(
     "set_connection_display",
-    "Sets how the canvas draws a connection: as a line, or as a label edge, a stub at each end naming the other.",
+    "Sets how the canvas draws a connection: as a line, or as a label edge, a stub at each end naming the other. The connections into one input are drawn alike, so this also draws every other connection into the same input this way.",
     { from: schemas.optionRef, to: schemas.optionRef, display: schemas.connectionDisplay },
     ({ from, to, display }) => [{ op: "setConnectionDisplay", from, to, display }]
   ),

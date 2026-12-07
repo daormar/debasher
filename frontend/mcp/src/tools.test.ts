@@ -313,6 +313,33 @@ describe("editing a program", () => {
     ).rejects.toThrow("There is no connection");
   });
 
+  it("draws every connection into an input the same way", async () => {
+    // An input takes several connections only from writers of one shared
+    // directory
+    const writer = (name: string, x: number) => ({
+      ...process(name, []),
+      position: { x, y: 100 },
+      options: [createOption(`${name}-outd`, "-outd", { dataType: "dir", channel: "shared_dir", value: "sd" })],
+    });
+    const backend = fakeBackend([program({
+      sharedDirs: ["sd"],
+      processes: [writer("a", 100), process("b", ["-ind"], 320), writer("c", 540)],
+    })]);
+    const toB = { to: { process: "b", option: "-ind" } };
+    await call(backend, "connect", { home_dir: HOME, from: { process: "a", option: "-outd" }, ...toB });
+    await call(backend, "connect", { home_dir: HOME, from: { process: "c", option: "-outd" }, ...toB });
+
+    await call(backend, "set_connection_display", { home_dir: HOME, from: { process: "a", option: "-outd" }, ...toB, display: "label" });
+
+    expect(savedProgram(backend).edges.map(edge => edge.display)).toEqual(["label", "label"]);
+
+    // A connection drawn as a line into an input of label edges joins them
+    await call(backend, "disconnect", { home_dir: HOME, from: { process: "c", option: "-outd" }, ...toB });
+    const answer = await text(backend, "connect", { home_dir: HOME, from: { process: "c", option: "-outd" }, ...toB, display: "line" });
+    expect(answer).toContain("+ Connection c -outd -> b -ind (drawn as a label edge)");
+    expect(savedProgram(backend).edges.map(edge => edge.display)).toEqual(["label", "label"]);
+  });
+
   it("applies a list of edits whole, each naming what an earlier one added", async () => {
     const backend = fakeBackend([program()]);
 

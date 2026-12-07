@@ -107,6 +107,31 @@ describe("the edits of a program", () => {
     expect(setEdgeDisplay(labeled, ["e1"], "line").edges).toEqual([{ ...ab, display: "line" }]);
   });
 
+  it("draw every edge into an input alike, as the topology file keeps the display of the input", () => {
+    const source: Program = {
+      ...program(),
+      processes: [
+        process("a", [option("ao", "-outf")]),
+        process("b", [option("bi", "-in"), option("bj", "-in2")]),
+        process("c", [option("co", "-outg")]),
+      ],
+    };
+    const cb = { ...ab, id: "e2", sourceProcessId: "id-c", sourceOptionId: "co" };
+    const other = { ...ab, id: "e3", targetOptionId: "bj" };
+    const fanIn = connect(connect(connect(source, ab), cb), other);
+
+    // The other edge into the same input goes with the one given, and the
+    // edge into another input stays
+    const labeled = setEdgeDisplay(fanIn, ["e1"], "label");
+    expect(labeled.edges.map(edge => [edge.id, edge.display])).toEqual([["e1", "label"], ["e2", "label"], ["e3", undefined]]);
+    expect(setEdgeDisplay(labeled, ["e2"], "line").edges.map(edge => edge.display)).toEqual(["line", "line", undefined]);
+
+    // An edge drawn as a line into an input of label edges is drawn as one
+    // of them once normalized
+    const mixed = { ...fanIn, edges: [{ ...ab, display: "label" as const }, cb, other] };
+    expect(normalizeProgram(mixed).edges.map(edge => edge.display)).toEqual(["label", "label", undefined]);
+  });
+
   it("leave the reference to normalizeProgram after a rename", () => {
     const renamed = updateProcess(connect(program(), ab), "id-a", { name: "producer" });
     expect(renamed.processes[1].options[0].value).toBe("[a;-outf]");
