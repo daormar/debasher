@@ -3104,14 +3104,15 @@ the names of processes and sequential processes without regard to case (see
 **Unsaved changes.** The store keeps no history, so there is no undo. The
 program holds unsaved changes when it differs from the program as it was last
 loaded or saved in anything but the digest and the home directory
-(`hasUnsavedChanges` in `models/externalChanges.ts`). The comparison ignores
-the order of the keys of an object and leaves out a field that holds
-`undefined`, since a saved program cannot hold one. What a save
-keeps as saved is the program it wrote, not the one the tab holds when the save
-is answered, since the user may have kept editing meanwhile. Leaving the editor
-with "Close", or closing or reloading the tab of the browser, asks first when
-the program holds unsaved changes or has a session of Claude Code in the page,
-which leaving the editor ends (see "The terminal panel").
+(`hasUnsavedChanges` in `models/externalChanges.ts`). The comparison ignores the
+order of the keys of an object and leaves out a field that holds `undefined`,
+since a saved program cannot hold one. A save writes the latest program, as the
+operations read it, and what it keeps as saved is the program it wrote, not the
+one the tab holds when the save is answered, since the user may have kept
+editing meanwhile. Leaving the editor with "Close", or closing or reloading the
+tab of the browser, asks first when the program holds unsaved changes or has a
+session of Claude Code in the page, which leaving the editor ends (see "The
+terminal panel").
 
 ## From the store to the canvas
 
@@ -3188,11 +3189,9 @@ nobody chose:
   some layering rather than none, and a self-loop, which says nothing about the
   order of two processes, is left out.
 - `findNextFreePosition` gives the place to the right of the rightmost process,
-  where "Add program" moves the processes it brings, as a block that keeps their
-  layout.
-
-A process that the user adds in the editor starts at a fixed place of the
-canvas, and the user drags it.
+  at the height of the first layer. A process that the user or an agent adds
+  goes there, and "Add program" moves there the processes it brings, as a
+  block that keeps their layout.
 
 ## Label edges
 

@@ -440,6 +440,16 @@ describe("editing the processes of a program", () => {
     expect(blank.nodeKind).toBeUndefined();
   });
 
+  it("places each process added beside those already there, none on another", () => {
+    const { result } = renderStore(programWith([{ ...bashProcess("a"), position: { x: 100, y: 100 } }]));
+
+    act(() => result.current.addProcess("b", null));
+    act(() => result.current.addProcess("c", null));
+
+    const positions = result.current.program.processes.map(process => `${process.position.x},${process.position.y}`);
+    expect(new Set(positions).size).toBe(3);
+  });
+
   it("renames a process with what the library brings for the new name", () => {
     const { result } = renderStore(programWith([bashProcess("a", [option("o1", "-x")])]));
 

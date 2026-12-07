@@ -26,6 +26,7 @@ import type { SeqProcess } from "../models/seqProcess";
 import type { Position } from "../models/position";
 import type { NodeCode, NodeInfo, NodeKind } from "../models/node";
 import { reorderOptionRow } from "../models/optionLayout";
+import { findNextFreePosition } from "../models/programLayout";
 import { loadProgram, saveProgram } from "../storage/programStorage";
 import type {
   ResetProgramStateResult,
@@ -383,9 +384,9 @@ export function ProgramProvider({
   const [diskLoads, setDiskLoads] =
     useState(0);
 
-  // Takes a home directory; saves the program into it (see saveInto)
+  // Takes a home directory; saves the latest program into it (see saveInto)
   async function save(homeDir: string) {
-    await saveInto(homeDir, program);
+    await saveInto(homeDir, programRef.current);
   }
 
   // Saves the program of the tab over the digest that someone else saved,
@@ -569,7 +570,9 @@ export function ProgramProvider({
   // Takes a name, what the library brings for it, and in a resident program
   // the node kind and what a module brings for the node; adds a new process
   function addProcess(name: string, info: ProcessInfo | null, nodeKind?: NodeKind, nodeInfo?: NodeInfo) {
-    edit({ op: "addProcess", process: createProcess(makeId(), name, { info, nodeKind, nodeInfo }, makeId) });
+    // Beside the processes already there, as an agent's or "Add program"'s
+    const process = createProcess(makeId(), name, { info, nodeKind, nodeInfo }, makeId);
+    edit({ op: "addProcess", process: { ...process, position: findNextFreePosition(programRef.current) } });
   }
 
   // Takes a program and the directory it was loaded from; brings it in with
@@ -766,7 +769,12 @@ export function ProgramProvider({
       p => p.id === selectedProcessId
     ) ?? null;
 
-  const value = useMemo(() => ({
+  // A plain object at each render, with no memo: the provider renders only
+  // when its own state changes, and a memo would need every state it shows
+  // and every function it holds (each one in a useCallback) as dependencies,
+  // or its consumers would call functions that read the state of an older
+  // render
+  const value = {
 
     program,
 
@@ -879,21 +887,7 @@ export function ProgramProvider({
     setEdgeDisplay,
 
 
-  }), [
-    program,
-    selectedProcess,
-    unsavedChanges,
-    externalDigest,
-    diskLoads,
-    runPhase,
-    runOutput,
-    runEndSeen,
-    runStoppedByTab,
-    runLaunchedByTab,
-    processStatuses,
-    nodeNotices,
-    residentPhase,
-  ]);
+  };
 
   return (
     <ProgramContext.Provider
