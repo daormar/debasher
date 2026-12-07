@@ -7,7 +7,7 @@ import type {
 import type { Program } from "../models/program";
 import type { ProgramProcess } from "../models/process";
 import type { ProgramEdge } from "../models/edge";
-import { edgeEndText, findEdgeEnds, isLabelEdge } from "../models/edge";
+import { edgeEndText, findEdgeEnds, getEdgeSourceKey, getEdgeTargetKey, isLabelEdge } from "../models/edge";
 import type { Position } from "../models/position";
 import type { ProgramOption } from "../models/option";
 import { getOptionValueSource } from "../models/option";
@@ -307,60 +307,115 @@ function formatOptionText(process: ProgramProcess | undefined, option: ProgramOp
   return edgeEndText(process?.name ?? "?", option?.label ?? "?");
 }
 
+// Takes some edges and how to key each one; returns them grouped by key,
+// each group in the order of the edges.
+function groupEdgesBy(edges: ProgramEdge[], getKey: (edge: ProgramEdge) => string): Map<string, ProgramEdge[]> {
+  const groups = new Map<string, ProgramEdge[]>();
+  for (const edge of edges) {
+    const key = getKey(edge);
+    groups.set(key, [...(groups.get(key) ?? []), edge]);
+  }
+  return groups;
+}
+
+// Takes the label edges of one output, in the order of the program, and the
+// processes by id; returns the source stub that the first of them draws for
+// all of them: the text and the process of each target.
+function makeSourceStub(siblings: ProgramEdge[], processById: Map<string, ProgramProcess>): LabelEdgeSourceStub {
+  return {
+    targetTexts: siblings.map(sibling => {
+      const process = processById.get(sibling.targetProcessId);
+      return formatOptionText(process, process?.options.find(option => option.id === sibling.targetOptionId));
+    }),
+    targetProcessIds: siblings.map(sibling => sibling.targetProcessId),
+  };
+}
+
 // Takes a program; returns what the adapter gives each of its label edges,
 // by edge id.
 function buildLabelEdgeData(program: Program): Map<string, LabelEdgeData> {
 
   const processById = new Map(program.processes.map(process => [process.id, process]));
 
-  const findOption = (processId: string, optionId: string) =>
-    processById.get(processId)?.options.find(option => option.id === optionId);
-
   const labelEdges = program.edges.filter(isLabelEdge);
-
-  const bySource = new Map<string, ProgramEdge[]>();
-  const byTarget = new Map<string, ProgramEdge[]>();
-
-  for (const edge of labelEdges) {
-    const sourceKey = `${edge.sourceProcessId}:${edge.sourceOptionId}`;
-    const targetKey = `${edge.targetProcessId}:${edge.targetOptionId}`;
-    bySource.set(sourceKey, [...(bySource.get(sourceKey) ?? []), edge]);
-    byTarget.set(targetKey, [...(byTarget.get(targetKey) ?? []), edge]);
-  }
+  const bySource = groupEdgesBy(labelEdges, getEdgeSourceKey);
+  const byTarget = groupEdgesBy(labelEdges, getEdgeTargetKey);
 
   const data = new Map<string, LabelEdgeData>();
 
   for (const edge of labelEdges) {
-
-    const sourceKey = `${edge.sourceProcessId}:${edge.sourceOptionId}`;
+    const sourceKey = getEdgeSourceKey(edge);
     const siblings = bySource.get(sourceKey)!;
-    const intoTarget = byTarget.get(`${edge.targetProcessId}:${edge.targetOptionId}`)!;
-    const sourceOption = findOption(edge.sourceProcessId, edge.sourceOptionId);
-
+    const intoTarget = byTarget.get(getEdgeTargetKey(edge))!;
+    const sourceProcess = processById.get(edge.sourceProcessId);
+    const sourceOption = sourceProcess?.options.find(option => option.id === edge.sourceOptionId);
     data.set(edge.id, {
       sourceKey,
-      sourceText: formatOptionText(processById.get(edge.sourceProcessId), sourceOption),
-      ...(siblings[0] === edge
-        ? {
-            sourceStub: {
-              targetTexts: siblings.map(sibling =>
-                formatOptionText(
-                  processById.get(sibling.targetProcessId),
-                  findOption(sibling.targetProcessId, sibling.targetOptionId)
-                )
-              ),
-              targetProcessIds: siblings.map(sibling => sibling.targetProcessId),
-            },
-          }
-        : {}),
+      sourceText: formatOptionText(sourceProcess, sourceOption),
+      // Only the first label edge of the output draws its stub, for all
+      ...(siblings[0] === edge ? { sourceStub: makeSourceStub(siblings, processById) } : {}),
       targetIndex: intoTarget.indexOf(edge),
       targetCount: intoTarget.length,
       isFifo: sourceOption?.channel === "fifo",
     });
-
   }
 
   return data;
+
+}
+
+// How the canvas draws an edge that is not a label edge.
+type EdgeShape = "fanout" | "selfloop" | "backedge" | "plain";
+
+// Takes a process, maybe missing, the id of one of its options and the
+// direction of the option; returns how many options of that direction sit to
+// the right of it on the canvas node, 0 for the rightmost or a missing one.
+function countOptionsToTheRight(
+  process: ProgramProcess | undefined,
+  optionId: string,
+  direction: "input" | "output"
+): number {
+  const options = process?.options.filter(option => option.direction === direction) ?? [];
+  const index = options.findIndex(option => option.id === optionId);
+  return index === -1 ? 0 : options.length - 1 - index;
+}
+
+/**
+ * Takes a program, one of its edges that is not a label edge and the ids of
+ * the options whose handles the canvas moves (see computeFlippedOptionIds);
+ * returns the shape of the edge, whether it goes back up along the lane of
+ * the back edges, and, for a fanout edge, its narrow end.
+ */
+function classifyEdge(
+  program: Program,
+  edge: ProgramEdge,
+  flippedOptionIds: Set<string>
+): { shape: EdgeShape; goesBack: boolean; narrowEnd?: "source" | "target" } {
+
+  const { sourceProcess, sourceOption, targetProcess, targetOption } = findEdgeEnds(program, edge);
+
+  const sourceIsFanout = isFanoutEndpoint(sourceProcess, sourceOption);
+  const isFanoutEdge = sourceIsFanout || isFanoutEndpoint(targetProcess, targetOption);
+
+  // A self-loop is drawn next to its own node (see SelfLoopEdge), not along
+  // the lane of the back edges, which joins processes far apart
+  const selfLoop = !isFanoutEdge && edge.sourceProcessId === edge.targetProcessId;
+
+  // A flipped return edge between two processes that answer each other
+  // already has its handles facing each other, so it never needs the detour
+  // even though its target still sits at or above its source
+  const isFlippedReturnEdge =
+    flippedOptionIds.has(edge.sourceOptionId) && flippedOptionIds.has(edge.targetOptionId);
+
+  // Whatever it looks like: a fanout edge that goes back up draws its wedge
+  // along the detour too (see FanoutEdge)
+  const goesBack = !selfLoop && !isFlippedReturnEdge && isBackEdge(sourceProcess, targetProcess);
+
+  const shape: EdgeShape = isFanoutEdge ? "fanout" : selfLoop ? "selfloop" : goesBack ? "backedge" : "plain";
+
+  return isFanoutEdge
+    ? { shape, goesBack, narrowEnd: sourceIsFanout ? "source" : "target" }
+    : { shape, goesBack };
 
 }
 
@@ -375,10 +430,8 @@ export function convertProgramToReactFlowEdges(
 
   const labelData = buildLabelEdgeData(program);
 
-  // Computed once per call (not per edge): every back edge shares the
-  // same detour lane, positioned clear of every process in the
-  // program regardless of which ones actually sit between a given
-  // back edge's source and target.
+  // Computed once per call (not per edge): every back edge shares the same
+  // detour lane, clear of every process in the program
   const maxProcessX = program.processes.length
     ? Math.max(...program.processes.map(process => process.position.x))
     : 0;
@@ -387,119 +440,57 @@ export function convertProgramToReactFlowEdges(
 
   return program.edges.map(edge => {
 
-    // A label edge draws no route, so none of what follows applies to it.
-    const label = labelData.get(edge.id);
+    const ends = {
+      id: edge.id,
+      source: edge.sourceProcessId,
+      sourceHandle: edge.sourceOptionId,
+      target: edge.targetProcessId,
+      targetHandle: edge.targetOptionId,
+    };
 
+    // A label edge draws no route, so none of what follows applies to it
+    const label = labelData.get(edge.id);
     if (label) {
-      return {
-        id: edge.id,
-        source: edge.sourceProcessId,
-        sourceHandle: edge.sourceOptionId,
-        target: edge.targetProcessId,
-        targetHandle: edge.targetOptionId,
-        type: "label",
-        data: label,
-      };
+      return { ...ends, type: "label", data: label };
     }
 
-    const { sourceProcess, sourceOption, targetProcess, targetOption } = findEdgeEnds(program, edge);
+    const { shape, goesBack, narrowEnd } = classifyEdge(program, edge, flippedOptionIds);
+    const { sourceProcess, sourceOption, targetProcess } = findEdgeEnds(program, edge);
+    const isFifo = sourceOption?.channel === "fifo";
 
-    const sourceIsFanout = isFanoutEndpoint(sourceProcess, sourceOption);
-    const targetIsFanout = isFanoutEndpoint(targetProcess, targetOption);
-    const isFanoutEdge = sourceIsFanout || targetIsFanout;
+    // How many ports sit to the right of each end on its node: BackEdge and
+    // SelfLoopEdge lift the detour of an edge higher the further left its
+    // ports sit, so that the edges of one node do not overlap
+    const ranks = () => ({
+      sourceLeftRank: countOptionsToTheRight(sourceProcess, edge.sourceOptionId, "output"),
+      targetLeftRank: countOptionsToTheRight(targetProcess, edge.targetOptionId, "input"),
+    });
+    const detour = () => ({ detourX: maxProcessX + BACK_EDGE_MARGIN, ...ranks() });
 
-    // A flipped mutual-FIFO return edge (see computeFlippedOptionIds)
-    // already has its handles facing each other, so it never needs
-    // BackEdge's rectilinear detour even though its target still sits
-    // at or above its source.
-    const isFlippedReturnEdge =
-      flippedOptionIds.has(edge.sourceOptionId) &&
-      flippedOptionIds.has(edge.targetOptionId);
-
-    // A self-loop is drawn next to its own node (see SelfLoopEdge), not
-    // along the lane of the back edges, which joins processes far apart.
-    const selfLoop = !isFanoutEdge && edge.sourceProcessId === edge.targetProcessId;
-
-    // Whether the edge goes back up and takes the detour lane, whatever it
-    // looks like: a fanout edge that goes back up draws its wedge along
-    // the detour too (see FanoutEdge).
-    const goesBack =
-      !selfLoop && !isFlippedReturnEdge && isBackEdge(sourceProcess, targetProcess);
-
-    const backEdge = !isFanoutEdge && goesBack;
-
-    // How many output ports sit to the right of the source port on its
-    // node (0 for the rightmost). BackEdge and SelfLoopEdge use this to
-    // lift an edge's near-node detour higher the further left its source
-    // port sits, so edges from different output ports on the same node
-    // fan out at different heights instead of overlapping.
-    const sourceOutputOptions = sourceProcess?.options.filter(
-      option => option.direction === "output"
-    ) ?? [];
-
-    const sourceOptionIndex = sourceOutputOptions.findIndex(
-      option => option.id === edge.sourceOptionId
-    );
-
-    const sourceLeftRank = sourceOptionIndex === -1
-      ? 0
-      : sourceOutputOptions.length - 1 - sourceOptionIndex;
-
-    // Same idea, on the receiving end: how many input ports sit to the
-    // right of the target port on its node. BackEdge uses this to raise
-    // the target-side rise the further left the target port sits.
-    const targetInputOptions = targetProcess?.options.filter(
-      option => option.direction === "input"
-    ) ?? [];
-
-    const targetOptionIndex = targetInputOptions.findIndex(
-      option => option.id === edge.targetOptionId
-    );
-
-    const targetLeftRank = targetOptionIndex === -1
-      ? 0
-      : targetInputOptions.length - 1 - targetOptionIndex;
+    let data: Record<string, unknown> | undefined;
+    switch (shape) {
+      case "fanout":
+        data = { narrowEnd, isFifo, ...(goesBack ? detour() : {}) };
+        break;
+      case "selfloop":
+        data = ranks();
+        break;
+      case "backedge":
+        data = detour();
+        break;
+      case "plain":
+        data = undefined;
+        break;
+    }
 
     return {
-
-      id: edge.id,
-
-      source: edge.sourceProcessId,
-
-      sourceHandle: edge.sourceOptionId,
-
-      target: edge.targetProcessId,
-
-      targetHandle: edge.targetOptionId,
-
-      // Omitted (rather than set to undefined) for a plain edge, so
-      // ReactFlow's `{...defaultEdgeOptions, ...edge}` merge doesn't have
-      // an explicit `type: undefined` here clobbering the default type
-      // ProgramCanvas configures (see its defaultEdgeOptions).
-      ...(isFanoutEdge
-        ? { type: "fanout" }
-        : selfLoop
-        ? { type: "selfloop" }
-        : backEdge
-        ? { type: "backedge" }
-        : {}),
-
-      data: isFanoutEdge
-        ? {
-            narrowEnd: sourceIsFanout ? "source" : "target",
-            isFifo: sourceOption?.channel === "fifo",
-            ...(goesBack ? { detourX: maxProcessX + BACK_EDGE_MARGIN, sourceLeftRank, targetLeftRank } : {}),
-          }
-        : selfLoop
-        ? { sourceLeftRank, targetLeftRank }
-        : backEdge
-        ? { detourX: maxProcessX + BACK_EDGE_MARGIN, sourceLeftRank, targetLeftRank }
-        : undefined,
-
-      style: sourceOption?.channel === "fifo"
-        ? { strokeDasharray: "6 4" }
-        : undefined,
-
+      ...ends,
+      // Left out for a plain edge, rather than undefined, so that the merge
+      // of React Flow, `{...defaultEdgeOptions, ...edge}`, keeps the default
+      // type that ProgramCanvas configures (see its defaultEdgeOptions)
+      ...(shape === "plain" ? {} : { type: shape }),
+      data,
+      style: isFifo ? { strokeDasharray: "6 4" } : undefined,
     };
 
   });

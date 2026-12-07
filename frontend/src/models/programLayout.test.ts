@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ProgramEdge } from "./edge";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
-import { layoutProcesses, findNextFreePosition } from "./programLayout";
+import { computeProcessLayers, layoutProcesses, findNextFreePosition } from "./programLayout";
 
 function process(name: string, x = 0): ProgramProcess {
   return {
@@ -104,3 +104,29 @@ describe("findNextFreePosition", () => {
   });
 
 });
+
+describe("computeProcessLayers", () => {
+
+  const chain = ["a", "b", "c", "d"].map(name => process(name));
+
+  it("puts each process of a chain one layer below the one that feeds it, whatever the order of the edges", () => {
+    const inOrder = [edge("a", "b"), edge("b", "c"), edge("c", "d")];
+    const expected = new Map([["a", 0], ["b", 1], ["c", 2], ["d", 3]]);
+    expect(computeProcessLayers(program(chain, inOrder))).toEqual(expected);
+    // The edges against the order of the chain need a pass each
+    expect(computeProcessLayers(program(chain, [...inOrder].reverse()))).toEqual(expected);
+  });
+
+  it("places a process below the deepest of those that feed it", () => {
+    const edges = [edge("a", "d"), edge("a", "b"), edge("b", "c"), edge("c", "d")];
+    expect(computeProcessLayers(program(chain, edges)).get("d")).toBe(3);
+  });
+
+  it("ends a cycle with some layering", () => {
+    // The passes are capped, so the layers stop growing around the cycle
+    const layers = computeProcessLayers(program(chain.slice(0, 2), [edge("a", "b"), edge("b", "a")]));
+    expect([...layers.values()].every(layer => Number.isInteger(layer) && layer < 10)).toBe(true);
+  });
+
+});
+
