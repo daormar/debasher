@@ -4083,7 +4083,7 @@ whenever it falls back to `debasher_stop`. It never exits with the code of
 `debasher_stop_resident` also writes a warning on its stderr, "could not stop
 ... gracefully, forcing debasher_stop", after the error that gives the cause. A
 user who runs the tool sees both. The web UI reads the code and says that the
-program was killed (`orderlyStopOutcome`, `frontend/src/models/residentRun.ts`).
+program was killed (`describeStopOutcome`, `frontend/src/models/residentRun.ts`).
 The escalation of the `Supervisor` cannot read it, since the fallback kills the
 `Supervisor` before the tool ends. The tool inherits the stderr of the
 `Supervisor`, its scheduler output (`.sched_out`). So the warning stays there,

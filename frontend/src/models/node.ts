@@ -60,7 +60,7 @@ export const LAUNCHER_REQUESTS_LABEL = "-requests";
  * useful, and none for the other kinds. A node that a module of the preamble
  * defines comes with its own instead.
  */
-export function standardNodeOptions(kind: NodeKind, newId: () => string): ProgramOption[] {
+export function makeStandardNodeOptions(kind: NodeKind, newId: () => string): ProgramOption[] {
   switch (kind) {
     case "DirectoryWatcher":
       return [
@@ -140,7 +140,7 @@ export const NODE_CODE_PARTS: { part: keyof NodeCode; label: string }[] = [
 ];
 
 // Takes nothing; returns the code of a node with every part empty.
-export function emptyNodeCode(): NodeCode {
+export function makeEmptyNodeCode(): NodeCode {
   return {
     preamble: "",
     classBody: "",
@@ -178,7 +178,7 @@ export function inheritsHooks(kind: NodeKind): boolean {
 
 // Takes the signature of a hook; returns the call that runs the inherited
 // hook from a body that replaces it: super().process_data(port_name, packet).
-export function superCall(signature: string): string {
+export function formatSuperCall(signature: string): string {
   const match = /^def (\w+)\(self(?:, )?([^)]*)\):$/.exec(signature);
   return match ? `super().${match[1]}(${match[2]})` : "";
 }
@@ -189,8 +189,8 @@ export function superCall(signature: string): string {
  * hook: empty, the node runs the one of its class; with a body, the body
  * replaces it.
  */
-export function inheritedHookNote(kind: NodeKind, name: string, signature: string, hasBody: boolean): string {
-  const call = superCall(signature);
+export function describeInheritedHook(kind: NodeKind, name: string, signature: string, hasBody: boolean): string {
+  const call = formatSuperCall(signature);
   return hasBody
     ? `This body replaces ${name} of ${kind}, shown below: call ${call} in it to keep what that one does.`
     : `Empty: the node runs ${name} of ${kind}, shown below. A body here replaces it: call ${call} in it to keep what that one does.`;
@@ -232,7 +232,7 @@ const CAPITALIZED_PYTHON_BUILTINS = [
  * CamelCase, as the engine requires ("org.ns.count_words" gives
  * "OrgNsCountWords").
  */
-export function nodeClassName(processName: string): string {
+export function getNodeClassName(processName: string): string {
   // Every part between dots and underscores, its first letter in upper case
   return processName
     .replace(/\./g, "_")
@@ -247,8 +247,8 @@ export function nodeClassName(processName: string): string {
  * cannot take it (its class would hide a class of the runtime library or a
  * Python builtin), or null if it can.
  */
-export function nodeNameProblem(processName: string): string | null {
-  const className = nodeClassName(processName);
+export function findNodeNameProblem(processName: string): string | null {
+  const className = getNodeClassName(processName);
   if (RUNTIME_CLASSES.includes(className)) {
     return (
       `The class of this node would be named ${className}, which is a class ` +
@@ -309,7 +309,7 @@ export type NodeOptionRole =
   | "configuration";
 
 // Takes an option of a node; returns its sort, as the canvas draws it.
-export function nodeOptionRole(option: ProgramOption): NodeOptionRole {
+export function getNodeOptionRole(option: ProgramOption): NodeOptionRole {
   if (isBusinessOutput(option)) {
     return "businessOutput";
   }
@@ -343,7 +343,7 @@ export function observesOutside(process: ProgramProcess): boolean {
 // from, as the canvas tags its hollow handle: see getOptionValueSource, and
 // "fixed" for an output with option channel "none", whose value the module
 // gives.
-export function configurationSource(option: ProgramOption): OptionValueSource | "fixed" {
+export function getConfigurationSource(option: ProgramOption): OptionValueSource | "fixed" {
   return getOptionValueSource(option) ?? "fixed";
 }
 
@@ -355,7 +355,7 @@ export const NO_HOLD_FIFOS_LABEL = "-no-hold-fifos";
 
 // Takes nothing; returns the flag -no-hold-fifos of the Supervisor as an
 // option, to draw it or offer it.
-export function noHoldFifosOption(): ProgramOption {
+export function makeNoHoldFifosOption(): ProgramOption {
   return createOption("supervisor:no-hold-fifos", NO_HOLD_FIFOS_LABEL, {
     dataType: "None",
     description: "do not hold the FIFOs of the business channels",
@@ -414,14 +414,14 @@ export function hasSupervisor(processes: ProgramProcess[]): boolean {
  * so that each run can choose whether the Supervisor holds the business
  * channels.
  */
-export function programCommandLineOptions(
+export function listProgramCommandLineOptions(
   program: Pick<Program, "programType" | "processes">
 ): ProgramOption[] {
 
   const options = getCommandLineOptions(program.processes);
 
   return program.programType === "resident" && hasSupervisor(program.processes)
-    ? [...options, noHoldFifosOption()]
+    ? [...options, makeNoHoldFifosOption()]
     : options;
 
 }

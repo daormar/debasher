@@ -3,21 +3,21 @@ import type { ProgramOption } from "./option";
 import type { ProgramProcess } from "./process";
 import {
   NODE_HOOKS,
-  configurationSource,
-  inheritedHookNote,
+  getConfigurationSource,
+  describeInheritedHook,
   inheritsHooks,
-  superCall,
-  emptyNodeCode,
+  formatSuperCall,
+  makeEmptyNodeCode,
   isBusinessInputCandidate,
   isBusinessOutput,
   isRequiredHook,
   isReservedNodeOptionLabel,
-  nodeClassName,
-  nodeNameProblem,
-  noHoldFifosOption,
-  nodeOptionRole,
+  getNodeClassName,
+  findNodeNameProblem,
+  makeNoHoldFifosOption,
+  getNodeOptionRole,
   observesOutside,
-  programCommandLineOptions,
+  listProgramCommandLineOptions,
   DONE_PORT_LABEL,
   REQUESTS_PORT_LABEL,
   WATCH_DIR_OPTION_LABEL,
@@ -62,29 +62,29 @@ function option(label: string, fields: Partial<ProgramOption> = {}): ProgramOpti
   };
 }
 
-describe("nodeClassName", () => {
+describe("getNodeClassName", () => {
   it("names the class after the process, in CamelCase, as the engine does", () => {
-    expect(nodeClassName("counter")).toBe("Counter");
-    expect(nodeClassName("org.ns.count_words")).toBe("OrgNsCountWords");
-    expect(nodeClassName("count__words_")).toBe("CountWords");
-    expect(nodeClassName("fanIn")).toBe("FanIn");
+    expect(getNodeClassName("counter")).toBe("Counter");
+    expect(getNodeClassName("org.ns.count_words")).toBe("OrgNsCountWords");
+    expect(getNodeClassName("count__words_")).toBe("CountWords");
+    expect(getNodeClassName("fanIn")).toBe("FanIn");
   });
 });
 
-describe("nodeNameProblem", () => {
+describe("findNodeNameProblem", () => {
   it("refuses a name whose class hides a class of the runtime library", () => {
-    expect(nodeNameProblem("supervisor")).toMatch(/runtime library/);
-    expect(nodeNameProblem("program_launcher")).toMatch(/runtime library/);
+    expect(findNodeNameProblem("supervisor")).toMatch(/runtime library/);
+    expect(findNodeNameProblem("program_launcher")).toMatch(/runtime library/);
   });
 
   it("refuses a name whose class hides a Python builtin", () => {
-    expect(nodeNameProblem("type_error")).toMatch(/Python builtin/);
-    expect(nodeNameProblem("exception")).toMatch(/Python builtin/);
+    expect(findNodeNameProblem("type_error")).toMatch(/Python builtin/);
+    expect(findNodeNameProblem("exception")).toMatch(/Python builtin/);
   });
 
   it("accepts any other name", () => {
-    expect(nodeNameProblem("counter")).toBeNull();
-    expect(nodeNameProblem("sup")).toBeNull();
+    expect(findNodeNameProblem("counter")).toBeNull();
+    expect(findNodeNameProblem("sup")).toBeNull();
   });
 });
 
@@ -111,37 +111,37 @@ describe("the options of a node", () => {
   });
 });
 
-describe("nodeOptionRole", () => {
+describe("getNodeOptionRole", () => {
   it("tells the sort of each option of a node", () => {
-    expect(nodeOptionRole(option("-outf", { channel: "fifo" }))).toBe("businessOutput");
-    expect(nodeOptionRole(option("-inf"))).toBe("businessInput");
-    expect(nodeOptionRole(option("-id", { value: "${task_idx}" }))).toBe("businessInput");
-    expect(nodeOptionRole(option("-ext", { channel: "fifo", fifoTag: "external" }))).toBe("externalInput");
+    expect(getNodeOptionRole(option("-outf", { channel: "fifo" }))).toBe("businessOutput");
+    expect(getNodeOptionRole(option("-inf"))).toBe("businessInput");
+    expect(getNodeOptionRole(option("-id", { value: "${task_idx}" }))).toBe("businessInput");
+    expect(getNodeOptionRole(option("-ext", { channel: "fifo", fifoTag: "external" }))).toBe("externalInput");
   });
 
   it("makes a configuration option of whatever no connection can feed", () => {
-    expect(nodeOptionRole(option("-n", { commandLine: true }))).toBe("configuration");
-    expect(nodeOptionRole(option("-c", { fromProcessSpec: true, value: "cpus" }))).toBe("configuration");
-    expect(nodeOptionRole(option("-verbose", { dataType: "None" }))).toBe("configuration");
-    expect(nodeOptionRole(option("-outv", { value: "/tmp/v" }))).toBe("configuration");
+    expect(getNodeOptionRole(option("-n", { commandLine: true }))).toBe("configuration");
+    expect(getNodeOptionRole(option("-c", { fromProcessSpec: true, value: "cpus" }))).toBe("configuration");
+    expect(getNodeOptionRole(option("-verbose", { dataType: "None" }))).toBe("configuration");
+    expect(getNodeOptionRole(option("-outv", { value: "/tmp/v" }))).toBe("configuration");
   });
 });
 
-describe("configurationSource", () => {
+describe("getConfigurationSource", () => {
   it("says where the value of an option that takes no connection comes from", () => {
-    expect(configurationSource(option("-n", { commandLine: true }))).toBe("cmdline");
-    expect(configurationSource(option("-w", { commandLine: true, mandatory: true, taskShaping: true }))).toBe("shaping");
-    expect(configurationSource(option("-v", { commandLine: true, dataType: "None" }))).toBe("cmdline");
-    expect(configurationSource(option("-c", { fromProcessSpec: true, value: "cpus" }))).toBe("spec");
-    expect(configurationSource(option("-verbose", { dataType: "None" }))).toBe("flag");
-    expect(configurationSource(option("-outv", { value: "/tmp/v" }))).toBe("fixed");
+    expect(getConfigurationSource(option("-n", { commandLine: true }))).toBe("cmdline");
+    expect(getConfigurationSource(option("-w", { commandLine: true, mandatory: true, taskShaping: true }))).toBe("shaping");
+    expect(getConfigurationSource(option("-v", { commandLine: true, dataType: "None" }))).toBe("cmdline");
+    expect(getConfigurationSource(option("-c", { fromProcessSpec: true, value: "cpus" }))).toBe("spec");
+    expect(getConfigurationSource(option("-verbose", { dataType: "None" }))).toBe("flag");
+    expect(getConfigurationSource(option("-outv", { value: "/tmp/v" }))).toBe("fixed");
   });
 
   it("gives the flag of the Supervisor a place of its own among its options", () => {
-    const flag = noHoldFifosOption();
+    const flag = makeNoHoldFifosOption();
     expect(flag.label).toBe("-no-hold-fifos");
-    expect(nodeOptionRole(flag)).toBe("configuration");
-    expect(configurationSource(flag)).toBe("cmdline");
+    expect(getNodeOptionRole(flag)).toBe("configuration");
+    expect(getConfigurationSource(flag)).toBe("cmdline");
   });
 });
 
@@ -164,14 +164,14 @@ describe("observesOutside", () => {
   }
 
   it("holds for an FBPProcess only with a body for observe", () => {
-    expect(observesOutside(node({ nodeKind: "FBPProcess", nodeCode: emptyNodeCode() }))).toBe(false);
-    expect(observesOutside(node({ nodeKind: "FBPProcess", nodeCode: { ...emptyNodeCode(), observe: "  \n" } }))).toBe(false);
-    expect(observesOutside(node({ nodeKind: "FBPProcess", nodeCode: { ...emptyNodeCode(), observe: "self.poll()" } }))).toBe(true);
+    expect(observesOutside(node({ nodeKind: "FBPProcess", nodeCode: makeEmptyNodeCode() }))).toBe(false);
+    expect(observesOutside(node({ nodeKind: "FBPProcess", nodeCode: { ...makeEmptyNodeCode(), observe: "  \n" } }))).toBe(false);
+    expect(observesOutside(node({ nodeKind: "FBPProcess", nodeCode: { ...makeEmptyNodeCode(), observe: "self.poll()" } }))).toBe(true);
   });
 
   it("holds for every ProgramLauncher and DirectoryWatcher, and never for the Supervisor", () => {
-    expect(observesOutside(node({ nodeKind: "ProgramLauncher", nodeCode: emptyNodeCode() }))).toBe(true);
-    expect(observesOutside(node({ nodeKind: "DirectoryWatcher", nodeCode: emptyNodeCode() }))).toBe(true);
+    expect(observesOutside(node({ nodeKind: "ProgramLauncher", nodeCode: makeEmptyNodeCode() }))).toBe(true);
+    expect(observesOutside(node({ nodeKind: "DirectoryWatcher", nodeCode: makeEmptyNodeCode() }))).toBe(true);
     expect(observesOutside(node({ nodeKind: "Supervisor" }))).toBe(false);
   });
 });
@@ -186,7 +186,7 @@ describe("isRequiredHook", () => {
   });
 });
 
-describe("programCommandLineOptions", () => {
+describe("listProgramCommandLineOptions", () => {
   function processWith(nodeKind: ProgramProcess["nodeKind"], options: ProgramOption[]): ProgramProcess {
     return {
       id: nodeKind ?? "p",
@@ -208,15 +208,15 @@ describe("programCommandLineOptions", () => {
 
   it("adds the flag of the Supervisor in a resident program that has one", () => {
     const processes = [processWith("FBPProcess", [count]), processWith("Supervisor", [])];
-    expect(programCommandLineOptions({ programType: "resident", processes }).map(o => o.label))
+    expect(listProgramCommandLineOptions({ programType: "resident", processes }).map(o => o.label))
       .toEqual(["-w", "-no-hold-fifos"]);
   });
 
   it("offers only the options of the processes without a Supervisor", () => {
     const processes = [processWith("FBPProcess", [count])];
-    expect(programCommandLineOptions({ programType: "resident", processes }).map(o => o.label))
+    expect(listProgramCommandLineOptions({ programType: "resident", processes }).map(o => o.label))
       .toEqual(["-w"]);
-    expect(programCommandLineOptions({ programType: "general", processes: [processWith(undefined, [count])] })
+    expect(listProgramCommandLineOptions({ programType: "general", processes: [processWith(undefined, [count])] })
       .map(o => o.label)).toEqual(["-w"]);
   });
 });
@@ -230,7 +230,7 @@ describe("inherited hooks", () => {
   });
 
   it("are run from a body that replaces them with the parameters of their signature", () => {
-    expect(NODE_HOOKS.map(h => superCall(h.signature))).toEqual([
+    expect(NODE_HOOKS.map(h => formatSuperCall(h.signature))).toEqual([
       "super().process_data(port_name, packet)",
       "super().capture_node_state()",
       "super().restore_node_state(node_state)",
@@ -241,9 +241,9 @@ describe("inherited hooks", () => {
 
   it("say what an empty body and a body mean", () => {
     const signature = "def process_data(self, port_name, packet):";
-    expect(inheritedHookNote("ProgramLauncher", "process_data", signature, false))
+    expect(describeInheritedHook("ProgramLauncher", "process_data", signature, false))
       .toMatch(/^Empty: the node runs process_data of ProgramLauncher, shown below/);
-    expect(inheritedHookNote("ProgramLauncher", "process_data", signature, true))
+    expect(describeInheritedHook("ProgramLauncher", "process_data", signature, true))
       .toBe("This body replaces process_data of ProgramLauncher, shown below: call " +
         "super().process_data(port_name, packet) in it to keep what that one does.");
   });

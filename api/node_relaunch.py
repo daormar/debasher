@@ -53,7 +53,7 @@ class RelaunchResult:
     exit_code: int
 
 
-def _tasks(output_dir: str, process_name: str) -> list[Task]:
+def _list_tasks(output_dir: str, process_name: str) -> list[Task]:
     """Takes an output directory and the name of a process; returns its tasks,
     one for each .id file in its execdir, or none when it has no execdir."""
     exec_dir = Path(output_dir) / "__exec__" / process_name
@@ -105,12 +105,12 @@ def _is_down(task: Task) -> bool:
     return not _ended_cleanly(task) and _pid_exists(task) is False
 
 
-def _task_label(process_name: str, task: Task) -> str:
+def _format_task_label(process_name: str, task: Task) -> str:
     return process_name if task.index is None else f"{process_name}:{task.index}"
 
 
 @contextmanager
-def relaunch_lock(output_dir: str) -> Iterator[None]:
+def hold_relaunch_lock(output_dir: str) -> Iterator[None]:
     """Takes an output directory; holds its relaunch lock while the block of
     the with statement runs."""
     lock_path = Path(output_dir) / RELAUNCH_LOCK_NAME
@@ -137,7 +137,7 @@ def relaunch_down_tasks(output_dir: str, process_name: str, env: dict[str, str])
     outputs: list[str] = []
     exit_code = 0
 
-    for task in _tasks(output_dir, process_name):
+    for task in _list_tasks(output_dir, process_name):
         if not _is_down(task):
             continue
         command = [str(tool), "-d", output_dir, "-p", process_name]
@@ -146,7 +146,7 @@ def relaunch_down_tasks(output_dir: str, process_name: str, env: dict[str, str])
         output, task_exit_code = tool_sessions.run_with_temp_output(command, env)
         outputs.append(output)
         if task_exit_code == 0:
-            relaunched.append(_task_label(process_name, task))
+            relaunched.append(_format_task_label(process_name, task))
         elif exit_code == 0:
             exit_code = task_exit_code
 
@@ -159,7 +159,7 @@ def wait_until_down(output_dir: str, process_name: str, timeout_secs: float = _D
     runs when the timeout has passed."""
     deadline = time.monotonic() + timeout_secs
     while True:
-        tasks = _tasks(output_dir, process_name)
+        tasks = _list_tasks(output_dir, process_name)
         if not any(_pid_exists(task) for task in tasks):
             return True
         if time.monotonic() >= deadline:

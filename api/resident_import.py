@@ -42,7 +42,7 @@ class _Problem:
         return f"- {where}: {self.text}."
 
 
-def _quoted_strings(source: str) -> dict[str, int]:
+def _find_quoted_strings(source: str) -> dict[str, int]:
     """Takes the source of a heredoc; returns each string constant in it with
     the line of its first use, or nothing when the source does not parse."""
     try:
@@ -140,7 +140,7 @@ def _analyze(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> _Anal
     # dash.
     for process in processes:
         ports = {label.lstrip("-") for label in stripped.removed_labels.get(process.name, set())}
-        quoted = _quoted_strings(process.code)
+        quoted = _find_quoted_strings(process.code)
         for port in sorted(ports & quoted.keys()):
             problems.append(
                 _Problem(
@@ -185,7 +185,7 @@ def import_resident_processes(processes: list[ProgramProcess], edges: list[Progr
     return analysis.edges
 
 
-def preamble_node_kinds(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> dict[str, str]:
+def find_preamble_node_kinds(processes: list[ProgramProcess], edges: list[ProgramEdge]) -> dict[str, str]:
     """
     Takes the processes and the edges of the modules of a preamble (see
     program_import.read_preamble_processes); returns the node kind of each node

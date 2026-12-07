@@ -1,4 +1,4 @@
-import { stoppedAbruptlyText, stoppedInOrderText, type ResidentRunPhase } from "../models/residentRun";
+import { describeAbruptStop, describeStopInOrder, type ResidentRunPhase } from "../models/residentRun";
 
 interface Props {
   phase: Exclude<ResidentRunPhase, "new">;
@@ -23,7 +23,7 @@ const MESSAGE: Record<Exclude<ResidentRunPhase, "new" | "stopped">, string> = {
 export default function ResidentRunIndicator({ phase, inOrder, durable, onHide }: Props) {
 
   const message = phase === "stopped"
-    ? (inOrder ? stoppedInOrderText(durable) : stoppedAbruptlyText(durable))
+    ? (inOrder ? describeStopInOrder(durable) : describeAbruptStop(durable))
     : MESSAGE[phase];
 
   return (

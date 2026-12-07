@@ -14,8 +14,8 @@ import { getOptionValueSource } from "../models/option";
 import { isFanoutEndpoint, isFanoutPartnerMode, isValidEdge } from "../models/connections";
 import { computeFlippedOptionIds } from "../models/optionLayout";
 import {
-  configurationSource,
-  nodeOptionRole,
+  getConfigurationSource,
+  getNodeOptionRole,
   observesOutside,
 } from "../models/node";
 
@@ -211,8 +211,8 @@ function getGeneralOptionKey(option: ProgramOption): string {
 // a configuration option, where its value comes from (what its handle and
 // its tag show).
 function getResidentOptionKey(option: ProgramOption): string {
-  const role = nodeOptionRole(option);
-  return role === "configuration" ? `${role}:${configurationSource(option)}` : role;
+  const role = getNodeOptionRole(option);
+  return role === "configuration" ? `${role}:${getConfigurationSource(option)}` : role;
 }
 
 /**

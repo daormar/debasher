@@ -29,19 +29,19 @@ NO_HOLD_FIFOS_LABEL = "-no-hold-fifos"
 _TASK_INDEXED_MODES = {"array", "generator"}
 
 
-def heartbeat_label(process_name: str) -> str:
+def get_heartbeat_label(process_name: str) -> str:
     """Takes the name of a node; returns the label of the input of the
     Supervisor that reads the heartbeat channel of that node."""
     return f"-{process_name}_hb"
 
 
-def initiator_label(process_name: str) -> str:
+def get_initiator_label(process_name: str) -> str:
     """Takes the name of an initiator; returns the label of the output of the
     Supervisor that is the initiator port to that initiator."""
     return f"-out{process_name}_initiator"
 
 
-def _task_suffix(mode: str) -> str:
+def _get_task_suffix(mode: str) -> str:
     """Takes the mode of the options handler of a node; returns what a fifo
     name of each of its tasks adds, so that each task has its own, or an empty
     string for a node of one task."""
@@ -50,7 +50,7 @@ def _task_suffix(mode: str) -> str:
     return ""
 
 
-def _option(label, direction, description, **fields) -> ProgramOption:
+def _make_option(label, direction, description, **fields) -> ProgramOption:
     return ProgramOption(
         id=str(uuid.uuid4()),
         label=label,
@@ -83,7 +83,7 @@ def _is_fanout_label(label: str) -> bool:
     return label.endswith("-ith") and label[: -len("-ith")].lstrip("-") != ""
 
 
-def _count_source(program: Program, node: ProgramProcess) -> ProgramOption | None:
+def _find_count_source(program: Program, node: ProgramProcess) -> ProgramOption | None:
     """
     Takes a program and an array or generator node of it; returns the command
     line option that counts the fanout family that the node is connected to,
@@ -139,18 +139,18 @@ class SupervisorWiring:
         # it.
         self.count_options: dict[str, ProgramOption] = {}
 
-    def count_option_id(self, node: ProgramProcess) -> str | None:
+    def get_count_option_id(self, node: ProgramProcess) -> str | None:
         """Takes an array or generator node; returns the id of the option of
         the Supervisor that counts its tasks, added on first use, or None when
         the families of the Supervisor count the tasks of the node itself."""
-        count = _count_source(self.program, node)
+        count = _find_count_source(self.program, node)
         # With no count source, the families count the number of tasks of the
         # node, which the Supervisor asks the engine for (see
         # _find_fanout_count_process in option_handler_generation.py)
         if count is None:
             return None
         if count.label not in self.count_options:
-            self.count_options[count.label] = _option(
+            self.count_options[count.label] = _make_option(
                 count.label,
                 "input",
                 count.description,
@@ -167,23 +167,23 @@ class SupervisorWiring:
         without a Supervisor has none, since nothing would read them."""
         if self.supervisor is None:
             return
-        heartbeat = _option(
+        heartbeat = _make_option(
             HEARTBEAT_LABEL,
             "output",
             "heartbeat channel to the Supervisor",
             channel="fifo",
-            value=f"{node.name}_hb{_task_suffix(node.optionsHandler.mode)}",
+            value=f"{node.name}_hb{_get_task_suffix(node.optionsHandler.mode)}",
         )
         node.options.append(heartbeat)
         if node.optionsHandler.mode in _TASK_INDEXED_MODES:
-            reader = _option(
-                heartbeat_label(node.name) + "-ith",
+            reader = _make_option(
+                get_heartbeat_label(node.name) + "-ith",
                 "input",
                 f"heartbeat channel of the i'th task of {node.name}",
-                countSourceOptionId=self.count_option_id(node),
+                countSourceOptionId=self.get_count_option_id(node),
             )
         else:
-            reader = _option(heartbeat_label(node.name), "input", f"heartbeat channel of {node.name}")
+            reader = _make_option(get_heartbeat_label(node.name), "input", f"heartbeat channel of {node.name}")
         self.supervisor_options.append(reader)
         _connect(self.edges, node, heartbeat, self.supervisor, reader)
 
@@ -192,10 +192,10 @@ class SupervisorWiring:
         connected to an initiator port of the Supervisor (a fanout family of it
         for an array or generator initiator), or, without a Supervisor, written
         from outside the program."""
-        suffix = _task_suffix(node.optionsHandler.mode)
+        suffix = _get_task_suffix(node.optionsHandler.mode)
         if self.supervisor is None:
             node.options.append(
-                _option(
+                _make_option(
                     CONTROL_LABEL,
                     "input",
                     "control port of this initiator, written from outside the program",
@@ -205,21 +205,21 @@ class SupervisorWiring:
                 )
             )
             return
-        control = _option(CONTROL_LABEL, "input", "control port of this initiator")
+        control = _make_option(CONTROL_LABEL, "input", "control port of this initiator")
         node.options.append(control)
         if node.optionsHandler.mode in _TASK_INDEXED_MODES:
-            initiator = _option(
-                initiator_label(node.name) + "-ith",
+            initiator = _make_option(
+                get_initiator_label(node.name) + "-ith",
                 "output",
                 f"initiator port to the i'th task of {node.name}",
                 channel="fifo",
                 fifoTag="control",
                 value=f"{self.supervisor.name}_{node.name}_initiator_${{i}}",
-                countSourceOptionId=self.count_option_id(node),
+                countSourceOptionId=self.get_count_option_id(node),
             )
         else:
-            initiator = _option(
-                initiator_label(node.name),
+            initiator = _make_option(
+                get_initiator_label(node.name),
                 "output",
                 f"initiator port to {node.name}",
                 channel="fifo",
@@ -236,7 +236,7 @@ class SupervisorWiring:
         if self.supervisor is not None:
             self.supervisor.options = [
                 *self.supervisor_options,
-                _option(
+                _make_option(
                     MANUAL_LABEL,
                     "input",
                     "manual trigger port, written from outside the program",
@@ -244,7 +244,7 @@ class SupervisorWiring:
                     fifoTag="control",
                     value=f"{self.supervisor.name}_manual",
                 ),
-                _option(
+                _make_option(
                     NO_HOLD_FIFOS_LABEL,
                     "input",
                     "do not hold the FIFOs of the business channels",
@@ -316,15 +316,15 @@ def _strip_wiring_edges(processes, edges, supervisor, remove, initiators):
     """
     by_id = {process.id: process for process in processes}
 
-    def option_of(process_id, option_id):
+    def get_option(process_id, option_id):
         process = by_id.get(process_id)
         option = next((o for o in process.options if o.id == option_id), None) if process else None
         return process, option
 
     remaining_edges = []
     for edge in edges:
-        source, source_option = option_of(edge.sourceProcessId, edge.sourceOptionId)
-        target, target_option = option_of(edge.targetProcessId, edge.targetOptionId)
+        source, source_option = get_option(edge.sourceProcessId, edge.sourceOptionId)
+        target, target_option = get_option(edge.targetProcessId, edge.targetOptionId)
         if None in (source, source_option, target, target_option) or supervisor is None:
             remaining_edges.append(edge)
             continue

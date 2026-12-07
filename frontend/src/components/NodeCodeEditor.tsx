@@ -8,11 +8,11 @@ import type { NodeCode, NodeHookPart, NodeKind } from "../models/node";
 import {
   NODE_CODE_PARTS,
   NODE_HOOKS,
-  emptyNodeCode,
-  inheritedHookNote,
+  makeEmptyNodeCode,
+  describeInheritedHook,
   inheritsHooks,
   isRequiredHook,
-  nodeClassName,
+  getNodeClassName,
 } from "../models/node";
 import { getInheritedHooks, getNodeReference } from "../api/processApi";
 import { buildNodeCodePrompt, offersNodeCodePrompt } from "../models/nodeCodePrompt";
@@ -46,10 +46,10 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
 
   const kind: NodeKind = process.nodeKind ?? "FBPProcess";
 
-  const className = nodeClassName(process.name);
+  const className = getNodeClassName(process.name);
 
   const [draft, setDraft] =
-    useState<NodeCode>(() => ({ ...emptyNodeCode(), ...process.nodeCode }));
+    useState<NodeCode>(() => ({ ...makeEmptyNodeCode(), ...process.nodeCode }));
 
   const [part, setPart] =
     useState<Part>("classBody");
@@ -205,7 +205,7 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
           {/* Above the declaration, which reads on with the body below it. */}
           {showsInherited && (
             <div data-testid="inherited-note" style={{ color: "#555", fontSize: 12 }}>
-              {inheritedHookNote(kind, hook.name, hook.signature, draft[part].trim() !== "")}
+              {describeInheritedHook(kind, hook.name, hook.signature, draft[part].trim() !== "")}
             </div>
           )}
 

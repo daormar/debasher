@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getBatchRunStatus, inspectNode, inspectPath, formatPathInspection } from "../api/executionApi";
 import {
-  batchRunStateText,
+  formatBatchRunState,
   type BatchRun,
   type BatchRuns,
   type NodeSummary,
@@ -134,7 +134,7 @@ export default function BatchRunsModal({ process, onClose }: Props) {
                   <td style={cellStyle}>{run.pos}</td>
                   <td style={cellStyle}>{run.run}</td>
                   <td style={{ ...cellStyle, color: run.state === "failed" ? "#c0392b" : undefined }}>
-                    {batchRunStateText(run)}
+                    {formatBatchRunState(run)}
                   </td>
                   <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>{run.run_dir}</td>
                   <td style={{ ...cellStyle, whiteSpace: "nowrap" }}>

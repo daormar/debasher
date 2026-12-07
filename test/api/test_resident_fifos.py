@@ -48,21 +48,21 @@ def _drain(fd):
 
 
 def test_a_payload_is_written_as_one_data_envelope_with_no_sequence_number():
-    assert json.loads(resident_fifos.data_line({"n": 1})) == {"type": "DATA", "payload": {"n": 1}}
-    assert resident_fifos.data_line("a1").endswith(b"\n")
-    assert resident_fifos.data_line("a1").count(b"\n") == 1
+    assert json.loads(resident_fifos.make_data_line({"n": 1})) == {"type": "DATA", "payload": {"n": 1}}
+    assert resident_fifos.make_data_line("a1").endswith(b"\n")
+    assert resident_fifos.make_data_line("a1").count(b"\n") == 1
 
 
 def test_json_mode_keeps_the_type_of_the_value_and_text_mode_sends_a_string():
-    assert resident_fifos.payload_of('[1,\n 2]', "json") == [1, 2]
-    assert resident_fifos.payload_of("42", "json") == 42
-    assert resident_fifos.payload_of("42", "text") == "42"
-    assert resident_fifos.payload_of("two\nlines", "text") == "two\nlines"
+    assert resident_fifos.parse_payload('[1,\n 2]', "json") == [1, 2]
+    assert resident_fifos.parse_payload("42", "json") == 42
+    assert resident_fifos.parse_payload("42", "text") == "42"
+    assert resident_fifos.parse_payload("two\nlines", "text") == "two\nlines"
 
 
 def test_text_that_is_not_json_is_refused_in_json_mode():
     with pytest.raises(FifoError, match="Not JSON"):
-        resident_fifos.payload_of("hello", "json")
+        resident_fifos.parse_payload("hello", "json")
 
 
 def test_nan_and_infinity_are_refused_in_json_mode():
@@ -70,23 +70,23 @@ def test_nan_and_infinity_are_refused_in_json_mode():
     # is not Python may refuse the line or turn them into null.
     for text in ("NaN", "[1, Infinity]", '{"x": -Infinity}', "1e999"):
         with pytest.raises(FifoError, match="Not JSON"):
-            resident_fifos.payload_of(text, "json")
+            resident_fifos.parse_payload(text, "json")
 
 
 def test_a_payload_that_has_no_form_in_utf8_is_refused():
     for text, mode in (('"\\ud800"', "json"), ("\ud800", "text")):
         with pytest.raises(FifoError, match="Not UTF-8"):
-            resident_fifos.payload_of(text, mode)
+            resident_fifos.parse_payload(text, mode)
 
 
 def test_a_payload_is_written_in_utf8():
-    assert resident_fifos.data_line("café") == '{"type": "DATA", "payload": "café"}\n'.encode("utf-8")
+    assert resident_fifos.make_data_line("café") == '{"type": "DATA", "payload": "café"}\n'.encode("utf-8")
 
 
 def test_a_line_reaches_the_reader_whole(fifo):
     reader = _reader(fifo)
     try:
-        resident_fifos.write_line(fifo, resident_fifos.data_line(5))
+        resident_fifos.write_line(fifo, resident_fifos.make_data_line(5))
         assert _drain(reader) == b'{"type": "DATA", "payload": 5}\n'
     finally:
         os.close(reader)
@@ -96,7 +96,7 @@ def test_a_fifo_with_nothing_on_its_read_end_is_reported(fifo):
     # An external input is held by its node alone: the Supervisor holds only
     # the channels between two nodes.
     with pytest.raises(FifoError, match="Nothing holds the read end of the FIFO: its node is down.$"):
-        resident_fifos.write_line(fifo, resident_fifos.data_line(1), timeout_secs=0.3)
+        resident_fifos.write_line(fifo, resident_fifos.make_data_line(1), timeout_secs=0.3)
 
 
 def test_a_line_longer_than_what_is_written_at_once_is_refused_and_nothing_is_written(fifo):
@@ -104,7 +104,7 @@ def test_a_line_longer_than_what_is_written_at_once_is_refused_and_nothing_is_wr
     try:
         pipe_buf = os.fpathconf(reader, "PC_PIPE_BUF")
         with pytest.raises(FifoError, match="at most"):
-            resident_fifos.write_line(fifo, resident_fifos.data_line("x" * pipe_buf))
+            resident_fifos.write_line(fifo, resident_fifos.make_data_line("x" * pipe_buf))
         assert _drain(reader) == b""
     finally:
         os.close(reader)
@@ -123,7 +123,7 @@ def test_a_full_pipe_is_reported_and_leaves_no_part_of_the_line(fifo):
                 except BlockingIOError:
                     break
         with pytest.raises(FifoError, match="full"):
-            resident_fifos.write_line(fifo, resident_fifos.data_line(1), timeout_secs=0.3)
+            resident_fifos.write_line(fifo, resident_fifos.make_data_line(1), timeout_secs=0.3)
         assert _drain(reader) == b"x" * filled
     finally:
         os.close(filler)
@@ -233,7 +233,7 @@ def runtime_envelope(monkeypatch):
     ids=["number", "string", "non-ascii", "nested", "none"],
 )
 def test_what_the_api_writes_is_a_data_envelope_that_the_runtime_decodes(runtime_envelope, payload):
-    envelope = runtime_envelope.decode_envelope(resident_fifos.data_line(payload).decode("utf-8"))
+    envelope = runtime_envelope.decode_envelope(resident_fifos.make_data_line(payload).decode("utf-8"))
 
     assert (envelope.type, envelope.seq, envelope.payload) == ("DATA", None, payload)
 

@@ -1,81 +1,81 @@
 import { describe, expect, it } from "vitest";
 import type { ProgramProcess } from "./process";
 import {
-  hardKillConsequences,
+  describeHardKillConsequences,
   isDurable,
   offersRelaunchNode,
   offersRestartNode,
-  orderlyStopOutcome,
-  relaunchOutcome,
-  residentRunPhase,
-  restartNodeWarning,
+  describeStopOutcome,
+  describeRelaunchOutcome,
+  getResidentRunPhase,
+  buildRestartNodeWarning,
   restartsWithBothEnds,
-  snapshotOutcome,
-  stoppedAbruptlyText,
-  stoppedInOrder,
-  stoppedInOrderText,
+  describeSnapshotOutcome,
+  describeAbruptStop,
+  hasStoppedInOrder,
+  describeStopInOrder,
 } from "./residentRun";
 
-describe("residentRunPhase", () => {
+describe("getResidentRunPhase", () => {
   it("is new with no program state and nothing in progress", () => {
-    expect(residentRunPhase({}, false, null)).toBe("new");
-    expect(residentRunPhase({ A: "FINISHED" }, false, null)).toBe("new");
+    expect(getResidentRunPhase({}, false, null)).toBe("new");
+    expect(getResidentRunPhase({ A: "FINISHED" }, false, null)).toBe("new");
   });
 
   it("is live while some process is in progress, whoever launched it", () => {
-    expect(residentRunPhase({ A: "IN-PROGRESS", B: "UNFINISHED" }, true, null)).toBe("live");
-    expect(residentRunPhase({ A: "IN-PROGRESS" }, false, null)).toBe("live");
+    expect(getResidentRunPhase({ A: "IN-PROGRESS", B: "UNFINISHED" }, true, null)).toBe("live");
+    expect(getResidentRunPhase({ A: "IN-PROGRESS" }, false, null)).toBe("live");
   });
 
   it("is stopped with program state and nothing in progress", () => {
-    expect(residentRunPhase({ A: "FINISHED" }, true, null)).toBe("stopped");
-    expect(residentRunPhase({ A: "UNFINISHED" }, true, null)).toBe("stopped");
+    expect(getResidentRunPhase({ A: "FINISHED" }, true, null)).toBe("stopped");
+    expect(getResidentRunPhase({ A: "UNFINISHED" }, true, null)).toBe("stopped");
   });
 
   it("follows a request of this tab until it is answered", () => {
-    expect(residentRunPhase({}, false, "launching")).toBe("launching");
-    expect(residentRunPhase({ A: "IN-PROGRESS" }, true, "stopping")).toBe("stopping");
+    expect(getResidentRunPhase({}, false, "launching")).toBe("launching");
+    expect(getResidentRunPhase({ A: "IN-PROGRESS" }, true, "stopping")).toBe("stopping");
   });
 });
 
-describe("stoppedInOrder", () => {
+describe("hasStoppedInOrder", () => {
   it("holds only when every process finished", () => {
-    expect(stoppedInOrder({ A: "FINISHED", B: "FINISHED" })).toBe(true);
-    expect(stoppedInOrder({ A: "FINISHED", B: "UNFINISHED" })).toBe(false);
-    expect(stoppedInOrder({ A: "FINISHED", B: "UNFINISHED_BUT_RUNNABLE" })).toBe(false);
-    expect(stoppedInOrder({})).toBe(false);
+    expect(hasStoppedInOrder({ A: "FINISHED", B: "FINISHED" })).toBe(true);
+    expect(hasStoppedInOrder({ A: "FINISHED", B: "UNFINISHED" })).toBe(false);
+    expect(hasStoppedInOrder({ A: "FINISHED", B: "UNFINISHED_BUT_RUNNABLE" })).toBe(false);
+    expect(hasStoppedInOrder({})).toBe(false);
   });
 });
 
-describe("orderlyStopOutcome", () => {
+describe("describeStopOutcome", () => {
   it("never takes a hard kill for an orderly stop", () => {
-    expect(orderlyStopOutcome(0)).toMatch(/^Stopped in order/);
-    expect(orderlyStopOutcome(2)).toMatch(/fell back to the hard kill/);
-    expect(orderlyStopOutcome(2)).not.toMatch(/^Stopped in order/);
-    expect(orderlyStopOutcome(1)).toMatch(/error of usage or setup/);
-    expect(orderlyStopOutcome(7)).toMatch(/exit code 7/);
+    expect(describeStopOutcome(0)).toMatch(/^Stopped in order/);
+    expect(describeStopOutcome(2)).toMatch(/fell back to the hard kill/);
+    expect(describeStopOutcome(2)).not.toMatch(/^Stopped in order/);
+    expect(describeStopOutcome(1)).toMatch(/error of usage or setup/);
+    expect(describeStopOutcome(7)).toMatch(/exit code 7/);
   });
 });
 
 describe("the texts of a non-durable program", () => {
   it("say that the next launch starts afresh, and never promise a resume", () => {
-    expect(orderlyStopOutcome(0, false)).toMatch(/^Stopped\. Every node ended, with no halt/);
-    expect(orderlyStopOutcome(0, false)).toMatch(/starts every node with its initial state/);
-    expect(orderlyStopOutcome(0, false)).not.toMatch(/resumes/);
-    expect(orderlyStopOutcome(2, false)).toMatch(/fell back to the hard kill/);
-    expect(orderlyStopOutcome(2, false)).not.toMatch(/checkpoint/);
-    expect(stoppedInOrderText(false)).toMatch(/starts every node with its initial state/);
-    expect(stoppedAbruptlyText(false)).toMatch(/^Program stopped abruptly/);
-    expect(stoppedAbruptlyText(false)).not.toMatch(/checkpoint/);
-    expect(hardKillConsequences(false)).toMatch(/nothing reports it/);
-    expect(hardKillConsequences(true)).toMatch(/last checkpoint/);
+    expect(describeStopOutcome(0, false)).toMatch(/^Stopped\. Every node ended, with no halt/);
+    expect(describeStopOutcome(0, false)).toMatch(/starts every node with its initial state/);
+    expect(describeStopOutcome(0, false)).not.toMatch(/resumes/);
+    expect(describeStopOutcome(2, false)).toMatch(/fell back to the hard kill/);
+    expect(describeStopOutcome(2, false)).not.toMatch(/checkpoint/);
+    expect(describeStopInOrder(false)).toMatch(/starts every node with its initial state/);
+    expect(describeAbruptStop(false)).toMatch(/^Program stopped abruptly/);
+    expect(describeAbruptStop(false)).not.toMatch(/checkpoint/);
+    expect(describeHardKillConsequences(false)).toMatch(/nothing reports it/);
+    expect(describeHardKillConsequences(true)).toMatch(/last checkpoint/);
   });
 
   it("are those of a durable program unless the program says non-durable", () => {
     expect(isDurable({ durability: "non-durable" })).toBe(false);
     expect(isDurable({ durability: "durable" })).toBe(true);
     expect(isDurable({})).toBe(true);
-    expect(stoppedInOrderText(true)).toMatch(/resumes it with nothing lost/);
+    expect(describeStopInOrder(true)).toMatch(/resumes it with nothing lost/);
   });
 });
 
@@ -120,19 +120,19 @@ describe("Restart node", () => {
   });
 
   it("warns of every task of an array and of -no-hold-fifos only when they apply", () => {
-    const plain = restartNodeWarning(count, true, false).join(" ");
+    const plain = buildRestartNodeWarning(count, true, false).join(" ");
     expect(plain).toMatch(/the Supervisor relaunches it/);
     expect(plain).not.toMatch(/Every task/);
     expect(plain).not.toMatch(/-no-hold-fifos/);
     expect(plain).toMatch(/gives up on it/);
 
-    const array = restartNodeWarning(processOf("Work", "FBPProcess", "array"), true, true).join(" ");
+    const array = buildRestartNodeWarning(processOf("Work", "FBPProcess", "array"), true, true).join(" ");
     expect(array).toMatch(/Every task of the node restarts/);
     expect(array).toMatch(/launched with -no-hold-fifos/);
   });
 
   it("says who relaunches the node, and what may be lost, without a Supervisor", () => {
-    const warning = restartNodeWarning(count, false, true).join(" ");
+    const warning = buildRestartNodeWarning(count, false, true).join(" ");
     expect(warning).toMatch(/the web UI relaunches it/);
     expect(warning).toMatch(/no Supervisor to hold it/);
     expect(warning).not.toMatch(/-no-hold-fifos/);
@@ -140,18 +140,18 @@ describe("Restart node", () => {
   });
 
   it("says what was relaunched", () => {
-    expect(relaunchOutcome(["Work:0", "Work:3"], 0)).toMatch(/^Relaunched Work:0, Work:3/);
-    expect(relaunchOutcome([], 0)).toMatch(/No task of the node was down/);
-    expect(relaunchOutcome(["Work:0"], 1)).toMatch(/exit code 1, after relaunching Work:0/);
-    expect(relaunchOutcome([], 1)).toMatch(/exit code 1, and relaunched nothing/);
+    expect(describeRelaunchOutcome(["Work:0", "Work:3"], 0)).toMatch(/^Relaunched Work:0, Work:3/);
+    expect(describeRelaunchOutcome([], 0)).toMatch(/No task of the node was down/);
+    expect(describeRelaunchOutcome(["Work:0"], 1)).toMatch(/exit code 1, after relaunching Work:0/);
+    expect(describeRelaunchOutcome([], 1)).toMatch(/exit code 1, and relaunched nothing/);
   });
 });
 
-describe("snapshotOutcome", () => {
+describe("describeSnapshotOutcome", () => {
   it("shows the epoch of a round that closed, and names the nodes of one that did not", () => {
-    expect(snapshotOutcome(0, 1759000000123, [])).toMatch(/^Round 1759000000123 closed at every node/);
-    expect(snapshotOutcome(2, 1759000000123, ["Sink", "Relay:1"])).toMatch(/did not close at Sink, Relay:1\./);
-    expect(snapshotOutcome(2, null, [])).toMatch(/^The round did not close at some node/);
-    expect(snapshotOutcome(1, null, [])).toMatch(/error of usage or setup/);
+    expect(describeSnapshotOutcome(0, 1759000000123, [])).toMatch(/^Round 1759000000123 closed at every node/);
+    expect(describeSnapshotOutcome(2, 1759000000123, ["Sink", "Relay:1"])).toMatch(/did not close at Sink, Relay:1\./);
+    expect(describeSnapshotOutcome(2, null, [])).toMatch(/^The round did not close at some node/);
+    expect(describeSnapshotOutcome(1, null, [])).toMatch(/error of usage or setup/);
   });
 });

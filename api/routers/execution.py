@@ -923,7 +923,7 @@ def write_resident_fifo(request: ResidentFifoWriteRequest) -> FifoWriteResponse:
     except FifoUnavailable as exc:
         return FifoWriteResponse(ok=False, error=str(exc))
     try:
-        resident_fifos.write_line(path, resident_fifos.data_line(resident_fifos.payload_of(request.text, request.mode)))
+        resident_fifos.write_line(path, resident_fifos.make_data_line(resident_fifos.parse_payload(request.text, request.mode)))
     except resident_fifos.FifoError as exc:
         return FifoWriteResponse(ok=False, error=str(exc))
     return FifoWriteResponse(ok=True)
@@ -1269,7 +1269,7 @@ def restart_node(request: StopProcessRequest) -> RelaunchNodeResponse:
 
     # The lock is held from the stop to the relaunch, so that no other tab
     # relaunches the tasks in between
-    with node_relaunch.relaunch_lock(program.outputDir):
+    with node_relaunch.hold_relaunch_lock(program.outputDir):
         output, exit_code = _run_debasher_dir_tool_in_own_session(
             program, "debasher_stop", ["-p", request.processName]
         )
@@ -1307,7 +1307,7 @@ def relaunch_node(request: StopProcessRequest) -> RelaunchNodeResponse:
             detail="A node is relaunched by hand only in a resident program without a Supervisor.",
         )
 
-    with node_relaunch.relaunch_lock(program.outputDir):
+    with node_relaunch.hold_relaunch_lock(program.outputDir):
         result = node_relaunch.relaunch_down_tasks(
             program.outputDir, request.processName, _make_debasher_env(program)
         )

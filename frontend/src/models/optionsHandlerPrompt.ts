@@ -1,7 +1,7 @@
 import type { FuncLanguage, ProgramProcess } from "./process";
 import type { Program } from "./program";
 import { LANGUAGE_NAMES, isCodeStillTemplate, isFuncTemplate } from "./codeTemplates";
-import { NODE_CODE_PARTS, nodeClassName } from "./node";
+import { NODE_CODE_PARTS, getNodeClassName } from "./node";
 import { ASK_BEFORE_GUESSING, commentSection, describedAs, fenceFor, optionsSection } from "./codePrompt";
 
 // The options handler modes whose code has a code prompt: the code that
@@ -213,7 +213,7 @@ function nodeCodeSection(process: ProgramProcess): string[] {
   if (!code || parts.length === 0) {
     return [...header, "The code of the node is not written yet: the descriptions above are all there is about what a task does."];
   }
-  const lines = [...header, `For context only, the parts of the class \`${nodeClassName(process.name)}\` (Python), each task of which is a node of its own:`];
+  const lines = [...header, `For context only, the parts of the class \`${getNodeClassName(process.name)}\` (Python), each task of which is a node of its own:`];
   for (const { part, label } of parts) {
     const fence = fenceFor(code[part]);
     lines.push("", `### ${label}`, "", `${fence}python`, code[part].replace(/\n+$/, ""), fence);

@@ -10,7 +10,7 @@ from .. import inherited_hooks, node_reference, paths
 from ..models import NodeCode, NodeKind, OptionsHandler, ProgramOption
 from ..process_names import find_process_name_problem
 from ..program_import import read_preamble_processes
-from ..resident_import import preamble_node_kinds, reuse_node
+from ..resident_import import find_preamble_node_kinds, reuse_node
 from ..markdown_parsing import ProcessInfo, ProcessInfoOption, parse_proc_info_markdown
 from ..verbatim_source import replace_with_verbatim
 
@@ -247,7 +247,7 @@ def suggest_nodes(request: SuggestNodesRequest) -> SuggestNodesResponse:
         )
     except RuntimeError:
         return SuggestNodesResponse(nodes=[])
-    kinds = preamble_node_kinds(processes, edges)
+    kinds = find_preamble_node_kinds(processes, edges)
     return SuggestNodesResponse(
         nodes=[SuggestedNode(name=name, nodeKind=kinds[name]) for name in names if name in kinds]
     )
@@ -344,6 +344,6 @@ def get_node_reference(request: NodeReferenceRequest) -> NodeReferenceResponse:
     hooks, methods and class attributes that the code of the node uses.
     """
     try:
-        return NodeReferenceResponse(reference=node_reference.node_reference(request.kind))
+        return NodeReferenceResponse(reference=node_reference.build_node_reference(request.kind))
     except node_reference.NodeReferenceError as exc:
         return NodeReferenceResponse(error=str(exc))

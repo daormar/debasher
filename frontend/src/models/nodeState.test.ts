@@ -3,16 +3,16 @@ import type { ProgramOption } from "./option";
 import type { ProgramProcess } from "./process";
 import {
   NOTICES_IN_TOOLTIP,
-  batchRunStateText,
+  formatBatchRunState,
   formatBytes,
-  inputPortsOf,
-  noticeMarkLevel,
-  noticesOfProcess,
-  noticeTooltip,
+  listInputPorts,
+  getNoticeMarkLevel,
+  filterNoticesOfProcess,
+  formatNoticeTooltip,
   offersShowBatchRuns,
   offersShowNodeState,
   isSummaryDurable,
-  summaryRows,
+  buildSummaryRows,
   wasLaunched,
   type BatchRun,
   type NodeNotice,
@@ -71,10 +71,10 @@ function summary(fields: Partial<NodeSummary> = {}): NodeSummary {
 }
 
 function warnings(s: NodeSummary): string[] {
-  return summaryRows(s).filter(row => row.warning).map(row => row.label);
+  return buildSummaryRows(s).filter(row => row.warning).map(row => row.label);
 }
 
-describe("summaryRows", () => {
+describe("buildSummaryRows", () => {
   it("warns of nothing in a node that runs well", () => {
     expect(warnings(summary())).toEqual([]);
   });
@@ -86,7 +86,7 @@ describe("summaryRows", () => {
   it("warns of a stale node info file only in a node that is alive", () => {
     const stale = nodeInfo({ stale: true });
     expect(warnings(summary({ node_info: stale }))).toEqual(["Latest heartbeat tick"]);
-    const tick = summaryRows(summary({ node_info: stale })).find(row => row.label === "Latest heartbeat tick");
+    const tick = buildSummaryRows(summary({ node_info: stale })).find(row => row.label === "Latest heartbeat tick");
     expect(tick?.value).toMatch(/runs but does not tick/);
     expect(warnings(summary({ task_state: "finished", node_info: stale }))).toEqual([]);
   });
@@ -104,20 +104,20 @@ describe("summaryRows", () => {
   });
 
   it("says what a node without checkpoints or node info file has not done yet", () => {
-    const rows = summaryRows(summary({ checkpoints: [], node_info: null }));
+    const rows = buildSummaryRows(summary({ checkpoints: [], node_info: null }));
     expect(rows.find(row => row.label === "Latest checkpoint")?.value).toBe("none yet");
     expect(rows.find(row => row.label === "Node info")?.value).toMatch(/never written/);
   });
 
   it("counts the records that a relaunch would go through, none on a checkpoint of another schema", () => {
-    expect(summaryRows(summary()).find(row => row.label === "To replay")?.value).toMatch(/^2 records /);
+    expect(buildSummaryRows(summary()).find(row => row.label === "To replay")?.value).toMatch(/^2 records /);
     const log = summary().input_log;
-    const rows = summaryRows(summary({ input_log: { ...log, to_replay: null } }));
+    const rows = buildSummaryRows(summary({ input_log: { ...log, to_replay: null } }));
     expect(rows.find(row => row.label === "To replay")?.value).toMatch(/^none: .*another schema version/);
   });
 });
 
-describe("inputPortsOf", () => {
+describe("listInputPorts", () => {
   it("names the external and the connected inputs without their dash", () => {
     const node = process([
       option("-numbers", { channel: "fifo", fifoTag: "external" }),
@@ -127,7 +127,7 @@ describe("inputPortsOf", () => {
     ]);
     const edges = [{ id: "e", sourceProcessId: "P", sourceOptionId: "-outf", targetProcessId: "Accumulate", targetOptionId: "-inf" }];
 
-    expect(inputPortsOf(node, edges)).toEqual(["numbers", "inf"]);
+    expect(listInputPorts(node, edges)).toEqual(["numbers", "inf"]);
   });
 });
 
@@ -161,9 +161,9 @@ describe("Show batch runs", () => {
   it("gives the exit code of a batch run that failed", () => {
     const run = (state: BatchRun["state"], exit_code: number | null): BatchRun =>
       ({ pos: 1, run: "r1", run_dir: "/runs/r1", state, exit_code });
-    expect(batchRunStateText(run("failed", 3))).toBe("failed with exit code 3");
-    expect(batchRunStateText(run("finished", 0))).toBe("finished");
-    expect(batchRunStateText(run("stopped", null))).toBe("stopped before it ended");
+    expect(formatBatchRunState(run("failed", 3))).toBe("failed with exit code 3");
+    expect(formatBatchRunState(run("finished", 0))).toBe("finished");
+    expect(formatBatchRunState(run("stopped", null))).toBe("stopped before it ended");
   });
 });
 
@@ -172,28 +172,28 @@ describe("the notices of the nodes", () => {
     ({ process, task, level, text, set_at: 1 });
 
   it("gives the mark the highest level among the tasks of a process", () => {
-    expect(noticeMarkLevel([])).toBeNull();
-    expect(noticeMarkLevel([notice("w", 0, "info", "a")])).toBe("info");
-    expect(noticeMarkLevel([notice("w", 0, "info", "a"), notice("w", 1, "warning", "b")])).toBe("warning");
+    expect(getNoticeMarkLevel([])).toBeNull();
+    expect(getNoticeMarkLevel([notice("w", 0, "info", "a")])).toBe("info");
+    expect(getNoticeMarkLevel([notice("w", 0, "info", "a"), notice("w", 1, "warning", "b")])).toBe("warning");
   });
 
   it("keeps the notices of one process", () => {
     const all = [notice("Report", null, "info", "a"), notice("Launch", null, "warning", "b")];
-    expect(noticesOfProcess(all, "Launch").map(n => n.text)).toEqual(["b"]);
+    expect(filterNoticesOfProcess(all, "Launch").map(n => n.text)).toEqual(["b"]);
   });
 
   it("lists the notices of the tasks, each with its index, up to a limit", () => {
-    expect(noticeTooltip([notice("Report", null, "warning", "1 batch run(s) failed")]))
+    expect(formatNoticeTooltip([notice("Report", null, "warning", "1 batch run(s) failed")]))
       .toBe("1 batch run(s) failed");
-    expect(noticeTooltip([notice("w", 0, "info", "a"), notice("w", 3, "info", "b")])).toBe("task 0: a\ntask 3: b");
+    expect(formatNoticeTooltip([notice("w", 0, "info", "a"), notice("w", 3, "info", "b")])).toBe("task 0: a\ntask 3: b");
     const many = Array.from({ length: NOTICES_IN_TOOLTIP + 2 }, (_, i) => notice("w", i, "info", "x"));
-    expect(noticeTooltip(many).split("\n").at(-1)).toBe("and 2 more");
+    expect(formatNoticeTooltip(many).split("\n").at(-1)).toBe("and 2 more");
   });
 
   it("shows the notice in the summary of a node", () => {
-    const rows = summaryRows(summary({ notice: { level: "warning", text: "missing", set_at: null } }));
+    const rows = buildSummaryRows(summary({ notice: { level: "warning", text: "missing", set_at: null } }));
     expect(rows.find(row => row.label === "Notice")?.value).toBe("warning: missing (set unknown)");
-    expect(summaryRows(summary()).find(row => row.label === "Notice")?.value).toBe("none");
+    expect(buildSummaryRows(summary()).find(row => row.label === "Notice")?.value).toBe("none");
   });
 });
 
@@ -205,7 +205,7 @@ describe("the summary of a node of a non-durable program", () => {
   });
 
   it("says the mode and leaves out the checkpoints, the halt, the input log and the replay", () => {
-    const rows = summaryRows(summary({ durability: "non-durable", checkpoints: [], node_info: nonDurableInfo }));
+    const rows = buildSummaryRows(summary({ durability: "non-durable", checkpoints: [], node_info: nonDurableInfo }));
     const labels = rows.map(row => row.label);
     expect(labels).toEqual(["Task", "Durability", "Incarnation started", "Latest heartbeat tick", "Outbound backlog", "Inbound queue bound", "Notice"]);
     expect(rows.find(row => row.label === "Durability")!.value).toMatch(/no checkpoints and no input log/);
@@ -213,7 +213,7 @@ describe("the summary of a node of a non-durable program", () => {
   });
 
   it("warns of the outbound backlog only at the limit of a durable node", () => {
-    const backlog = summaryRows(summary({ durability: "non-durable", node_info: nonDurableInfo })).find(row => row.label === "Outbound backlog")!;
+    const backlog = buildSummaryRows(summary({ durability: "non-durable", node_info: nonDurableInfo })).find(row => row.label === "Outbound backlog")!;
     expect(backlog.value).not.toMatch(/checkpoints are skipped/);
     expect(backlog.warning).toBeFalsy();
     expect(warnings(summary({ node_info: nodeInfo({ out_backlog_bytes: { outf: 9 * MiB } }) }))).toContain("Outbound backlog");
@@ -224,7 +224,7 @@ describe("the summary of a node of a non-durable program", () => {
     expect(isSummaryDurable(summary({ node_info: nonDurableInfo }), true)).toBe(false);
     expect(isSummaryDurable(summary({ durability: "durable" }), false)).toBe(true);
     expect(isSummaryDurable(summary({ node_info: null }), false)).toBe(false);
-    expect(summaryRows(summary({ node_info: null, checkpoints: [] }), false).map(row => row.label)).toContain("Durability");
-    expect(summaryRows(summary(), true).map(row => row.label)).toContain("Latest checkpoint");
+    expect(buildSummaryRows(summary({ node_info: null, checkpoints: [] }), false).map(row => row.label)).toContain("Durability");
+    expect(buildSummaryRows(summary(), true).map(row => row.label)).toContain("Latest checkpoint");
   });
 });

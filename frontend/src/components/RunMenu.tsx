@@ -8,7 +8,7 @@ import {
 import type { RunProgramResult } from "../api/executionApi";
 import { LaunchRecordConflict, TEST_OUTCOME_MESSAGES } from "../api/executionApi";
 import { useProgram } from "../store/ProgramContext";
-import { hardKillConsequences, isDurable, orderlyStopOutcome, snapshotOutcome } from "../models/residentRun";
+import { describeHardKillConsequences, isDurable, describeStopOutcome, describeSnapshotOutcome } from "../models/residentRun";
 import CommandOutputModal from "./CommandOutputModal";
 import ConfirmDialog from "./ConfirmDialog";
 import LaunchRecordDialog from "./LaunchRecordDialog";
@@ -336,7 +336,7 @@ export default function RunMenu() {
         // A resident program says how it stopped: in order, or by the hard
         // kill that the orderly stop fell back to
         message: isResident
-          ? orderlyStopOutcome(result.exitCode, durable)
+          ? describeStopOutcome(result.exitCode, durable)
           : result.exitCode === 0
           ? "The run was stopped."
           : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
@@ -360,7 +360,7 @@ export default function RunMenu() {
       const result = await takeSnapshot(program);
       setCommandOutput({
         title: "Take snapshot",
-        message: snapshotOutcome(result.exitCode, result.epoch, result.pendingNodes),
+        message: describeSnapshotOutcome(result.exitCode, result.epoch, result.pendingNodes),
         output: result.output,
       });
       setOpen(false);
@@ -436,7 +436,7 @@ export default function RunMenu() {
       setCommandOutput({
         title: "Kill program",
         message: result.exitCode === 0
-          ? `The program was killed. ${hardKillConsequences(durable)}`
+          ? `The program was killed. ${describeHardKillConsequences(durable)}`
           : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
         output: result.output,
       });
@@ -682,7 +682,7 @@ export default function RunMenu() {
             orderly stop would only reach the hard kill after its timeout.
           </p>
           <p style={{ margin: 0 }}>
-            {hardKillConsequences(durable)}
+            {describeHardKillConsequences(durable)}
           </p>
         </ConfirmDialog>
       )}

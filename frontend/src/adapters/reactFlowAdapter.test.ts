@@ -3,7 +3,7 @@ import type { ProgramOption } from "../models/option";
 import type { ProgramProcess } from "../models/process";
 import type { Program } from "../models/program";
 import type { ProgramEdge } from "../models/edge";
-import { emptyNodeCode } from "../models/node";
+import { makeEmptyNodeCode } from "../models/node";
 import { createEmptyProgram } from "../storage/programStorage";
 import {
   computeCanvasStructuralKey,
@@ -248,7 +248,7 @@ describe("computeCanvasStructuralKey in a resident program", () => {
     ]),
     language: "python",
     nodeKind: "FBPProcess",
-    nodeCode: emptyNodeCode(),
+    nodeCode: makeEmptyNodeCode(),
   };
 
   function resident(processes: ProgramProcess[], edges: ProgramEdge[] = []): Program {
@@ -259,7 +259,7 @@ describe("computeCanvasStructuralKey in a resident program", () => {
 
   it("changes when a node becomes an initiator or starts to observe the outside world", () => {
     expect(computeCanvasStructuralKey(resident([{ ...relay, initiator: true }]))).not.toBe(key);
-    const observing = { ...relay, nodeCode: { ...emptyNodeCode(), observe: "self.poll()" } };
+    const observing = { ...relay, nodeCode: { ...makeEmptyNodeCode(), observe: "self.poll()" } };
     expect(computeCanvasStructuralKey(resident([observing]))).not.toBe(key);
   });
 
@@ -405,7 +405,7 @@ describe("convertProgramToReactFlowEdges with label edges", () => {
 
 describe("deriveSupervisorWiring", () => {
   function residentNode(id: string, fields: Partial<ProgramProcess> = {}, y = 0): ProgramProcess {
-    return { ...process(id, [], y), language: "python", nodeKind: "FBPProcess", nodeCode: emptyNodeCode(), ...fields };
+    return { ...process(id, [], y), language: "python", nodeKind: "FBPProcess", nodeCode: makeEmptyNodeCode(), ...fields };
   }
 
   const sup = residentNode("sup", { nodeKind: "Supervisor", nodeCode: undefined }, 300);

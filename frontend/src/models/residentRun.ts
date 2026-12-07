@@ -20,7 +20,7 @@ export type ResidentRequest = "launching" | "stopping";
 
 // Takes the process statuses, whether the output directory holds program
 // state and the request of this tab not answered yet; returns the run phase.
-export function residentRunPhase(
+export function getResidentRunPhase(
   statuses: Record<string, string>,
   hasProgramState: boolean,
   request: ResidentRequest | null
@@ -42,7 +42,7 @@ export function residentRunPhase(
 // stopped in order, every process of it having finished, rather than
 // abruptly: after a hard kill, a Supervisor that gave up on a node, or a node
 // that failed in a program without a Supervisor.
-export function stoppedInOrder(statuses: Record<string, string>): boolean {
+export function hasStoppedInOrder(statuses: Record<string, string>): boolean {
   const values = Object.values(statuses);
   return values.length > 0 && values.every(status => status === "FINISHED");
 }
@@ -63,15 +63,15 @@ const STARTS_AFRESH =
 // Takes whether the program is durable; returns what a program stopped in
 // order says of how it stopped, both in the indicator of the run and in
 // get_status of the MCP server.
-export function stoppedInOrderText(durable: boolean): string {
+export function describeStopInOrder(durable: boolean): string {
   return durable
     ? "Program stopped in order. The next launch resumes it with nothing lost."
     : `Program stopped: every node ended. ${STARTS_AFRESH}`;
 }
 
 // Takes whether the program is durable; returns what a program stopped
-// abruptly says of how it stopped, where stoppedInOrderText says it.
-export function stoppedAbruptlyText(durable: boolean): string {
+// abruptly says of how it stopped, where describeStopInOrder says it.
+export function describeAbruptStop(durable: boolean): string {
   return durable
     ? "Program stopped abruptly: some node did not end cleanly, after a hard " +
       "kill, a node that failed, or a Supervisor that gave up on a node. The " +
@@ -85,7 +85,7 @@ export function stoppedAbruptlyText(durable: boolean): string {
 // Takes whether the program is durable; returns what a hard kill leaves,
 // said both when the user is asked to confirm "Kill program" and when an
 // orderly stop falls back to it.
-export function hardKillConsequences(durable: boolean): string {
+export function describeHardKillConsequences(durable: boolean): string {
   return durable
     ? "Each node resumes from its last checkpoint and its input log, and what " +
       "the FIFOs held may be lost, at most what a pipe holds for each business " +
@@ -97,7 +97,7 @@ export function hardKillConsequences(durable: boolean): string {
 
 // Takes the exit code of debasher_stop_resident and whether the program is
 // durable; returns what it means, for "Stop program".
-export function orderlyStopOutcome(exitCode: number | null, durable = true): string {
+export function describeStopOutcome(exitCode: number | null, durable = true): string {
 
   if (exitCode === 0) {
     return durable
@@ -114,7 +114,7 @@ export function orderlyStopOutcome(exitCode: number | null, durable = true): str
         "kill of debasher_stop. ") +
       "The program has ended, but was killed. Read the error above and the " +
       "scheduler output of the node it names before launching again. " +
-      hardKillConsequences(durable);
+      describeHardKillConsequences(durable);
   }
 
   if (exitCode === 1) {
@@ -148,7 +148,7 @@ export function offersRelaunchNode(
 // Takes the tasks that the backend relaunched and the exit code; returns
 // what it says of them, for "Relaunch node", and for "Restart node" in a
 // program without a Supervisor.
-export function relaunchOutcome(relaunched: string[], exitCode: number | null): string {
+export function describeRelaunchOutcome(relaunched: string[], exitCode: number | null): string {
 
   if (exitCode !== 0) {
     const done = relaunched.length > 0
@@ -180,7 +180,7 @@ export function restartsWithBothEnds(edges: ProgramEdge[], processId: string): b
 // `losesHeldChannel` means that the node has a channel whose two ends restart
 // together and that the program was launched with -no-hold-fifos; without
 // one, only the former, since nothing holds such a channel.
-export function restartNodeWarning(
+export function buildRestartNodeWarning(
   process: ProgramProcess,
   supervised: boolean,
   losesHeldChannel: boolean
@@ -227,7 +227,7 @@ export function restartNodeWarning(
 // Takes the exit code of debasher_snapshot_resident, the epoch of its round
 // and the nodes that did not close it; returns what the outcome of "Take
 // snapshot" means.
-export function snapshotOutcome(
+export function describeSnapshotOutcome(
   exitCode: number,
   epoch: number | null,
   pendingNodes: string[]

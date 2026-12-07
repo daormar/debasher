@@ -56,7 +56,7 @@ from .models import (
     SeqComputationalSpecs,
     SeqProcess,
 )
-from .resident_node_code import decompose_heredoc, node_heredoc
+from .resident_node_code import decompose_heredoc, build_node_heredoc
 
 # The version of the schema that this module writes and the newest it reads.
 # Raised when the meaning of a key changes or a key goes; a key added with a
@@ -598,7 +598,7 @@ def _make_code_keys(artifact: Artifact, program_name: str, process) -> dict:
     if getattr(process, "nodeKind", None) == "Supervisor":
         return {}
     if getattr(process, "nodeKind", None):
-        text = node_heredoc(process)
+        text = build_node_heredoc(process)
     else:
         text = process.code
     if not text:

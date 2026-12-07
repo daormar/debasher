@@ -29,7 +29,7 @@ from api.doc_mod import parse_program_durability, parse_program_type
 from api.models import NodeCode
 from api.option_handler_import import scan_fifo_tags
 from api.program_import import import_program_from_script, read_preamble_processes
-from api.resident_import import ResidentImportRefused, preamble_node_kinds, reuse_node
+from api.resident_import import ResidentImportRefused, find_preamble_node_kinds, reuse_node
 from api.resident_node_code import decompose_heredoc
 from api.script_generation import generate_script
 
@@ -296,7 +296,7 @@ _LAUNCHER_NAMES = ["launch", "sink", "sup"]
 def test_the_nodes_of_a_preamble_are_suggested_with_their_kinds_and_never_its_supervisor():
     processes, edges = read_preamble_processes(_LAUNCHER_PREAMBLE, _LAUNCHER_NAMES, str(_ENGINE_TEST_DIR))
 
-    assert preamble_node_kinds(processes, edges) == {"launch": "ProgramLauncher", "sink": "FBPProcess"}
+    assert find_preamble_node_kinds(processes, edges) == {"launch": "ProgramLauncher", "sink": "FBPProcess"}
 
 
 def test_a_reused_node_brings_its_code_and_options_without_the_wiring_nor_its_connections():

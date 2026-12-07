@@ -9,7 +9,7 @@ import type { Program } from "../models/program";
 import type { ProcessInfo, ProgramProcess } from "../models/process";
 import type { ProgramEdge } from "../models/edge";
 import type { ProgramOption } from "../models/option";
-import { emptyNodeCode } from "../models/node";
+import { makeEmptyNodeCode } from "../models/node";
 import { createSeqProcess } from "../models/seqProcess";
 
 function renderStore(initialProgram: Program) {
@@ -34,7 +34,7 @@ function node(name: string, nodeKind: ProgramProcess["nodeKind"]): ProgramProces
     additionalMethods: {},
     nodeKind,
     initiator: false,
-    nodeCode: nodeKind === "Supervisor" ? undefined : emptyNodeCode(),
+    nodeCode: nodeKind === "Supervisor" ? undefined : makeEmptyNodeCode(),
   };
 }
 
@@ -55,14 +55,14 @@ describe("the processes of a resident program", () => {
     expect(counter.nodeKind).toBe("FBPProcess");
     expect(counter.language).toBe("python");
     expect(counter.initiator).toBe(false);
-    expect(counter.nodeCode).toEqual(emptyNodeCode());
+    expect(counter.nodeCode).toEqual(makeEmptyNodeCode());
     expect(sup.nodeKind).toBe("Supervisor");
     expect(sup.nodeCode).toBeUndefined();
   });
 
   it("adds a node that a module of the preamble defines, with what it brings", () => {
     const { result } = renderStore(createEmptyProgram("p", "resident"));
-    const nodeCode = { ...emptyNodeCode(), classBody: "MAX_CONCURRENT_RUNS = 2" };
+    const nodeCode = { ...makeEmptyNodeCode(), classBody: "MAX_CONCURRENT_RUNS = 2" };
     const options = [{
       id: "o1",
       label: "-requests",
@@ -110,7 +110,7 @@ describe("the processes of a resident program", () => {
     const { result } = renderStore(createEmptyProgram("p", "resident"));
     act(() => result.current.addProcess("counter", null, "FBPProcess"));
     const id = result.current.program.processes[0].id;
-    const code = { ...emptyNodeCode(), processData: "self.send_data('outf', packet)" };
+    const code = { ...makeEmptyNodeCode(), processData: "self.send_data('outf', packet)" };
 
     act(() => result.current.setNodeCode(id, code));
     act(() => result.current.setInitiator(id, true));

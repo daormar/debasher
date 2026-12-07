@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { validateEdits } from "./editValidation";
-import { emptyNodeCode } from "./node";
+import { makeEmptyNodeCode } from "./node";
 import { createOption } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
@@ -109,7 +109,7 @@ describe("resolveNamedEdits", () => {
     const nodeInfo = {
       description: "counts",
       nodeKind: "FBPProcess" as const,
-      nodeCode: { ...emptyNodeCode(), processData: "pass" },
+      nodeCode: { ...makeEmptyNodeCode(), processData: "pass" },
       options: [createOption("lib-in", "-in")],
       optionsHandler: { mode: "standard" as const },
     };

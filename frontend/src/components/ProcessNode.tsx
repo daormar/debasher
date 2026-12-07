@@ -12,7 +12,7 @@ import type { ProgramProcessData, WiringHandle } from "../adapters/reactFlowAdap
 import type { ProgramOption } from "../models/option";
 import type { ProgramProcess } from "../models/process";
 import { listRepeatedOptionLabels } from "../models/process";
-import { configurationSource, noHoldFifosOption, nodeOptionRole, observesOutside } from "../models/node";
+import { getConfigurationSource, makeNoHoldFifosOption, getNodeOptionRole, observesOutside } from "../models/node";
 import { WIRING_EDGE_COLOR } from "../adapters/reactFlowAdapter";
 import { optionRow } from "../models/optionLayout";
 import { getFanoutBaseLabel, isFanoutOption, getOptionValueSource } from "../models/option";
@@ -28,7 +28,7 @@ import {
   TriggerMark,
 } from "./NodeMarks";
 import { useProgram } from "../store/ProgramContext";
-import { noticeMarkLevel, noticesOfProcess, noticeTooltip, type NodeNotice } from "../models/nodeState";
+import { getNoticeMarkLevel, filterNoticesOfProcess, formatNoticeTooltip, type NodeNotice } from "../models/nodeState";
 import { SELECTED_NODE_COLOR, getGroupColor } from "../utils/groupColor";
 
 // What the tag of a hollow handle says, in full.
@@ -240,7 +240,7 @@ function ResidentHead({ process, notices, status }: {
   status: string | undefined;
 }) {
 
-  const noticeLevel = noticeMarkLevel(notices);
+  const noticeLevel = getNoticeMarkLevel(notices);
 
   const isSupervisor = process.nodeKind === "Supervisor";
 
@@ -270,7 +270,7 @@ function ResidentHead({ process, notices, status }: {
           {process.initiator && <InitiatorMark />}
           {observesOutside(process) && <ObserveMark />}
           {noticeLevel && (
-            <NoticeMark level={noticeLevel} title={noticeTooltip(notices)} dimmed={status !== "IN-PROGRESS"} />
+            <NoticeMark level={noticeLevel} title={formatNoticeTooltip(notices)} dimmed={status !== "IN-PROGRESS"} />
           )}
         </div>
 
@@ -315,7 +315,7 @@ export default function ProcessNode({
   // -no-hold-fifos, which script generation writes although the program
   // model does not hold it.
   const handleOptions = isResident && process.nodeKind === "Supervisor"
-    ? [...process.options, noHoldFifosOption()]
+    ? [...process.options, makeNoHoldFifosOption()]
     : process.options;
 
   const topOptions =
@@ -336,7 +336,7 @@ export default function ProcessNode({
     if (!isResident) {
       return undefined;
     }
-    const role = nodeOptionRole(option);
+    const role = getNodeOptionRole(option);
     if (role === "externalInput") {
       return "externalInput";
     }
@@ -355,7 +355,7 @@ export default function ProcessNode({
     // specifications or a flag, which script generation writes before it
     // looks at any connection
     if (isResident) {
-      return nodeOptionRole(option) === "configuration" ? configurationSource(option) : undefined;
+      return getNodeOptionRole(option) === "configuration" ? getConfigurationSource(option) : undefined;
     }
     return option.direction === "input" ? getOptionValueSource(option) ?? undefined : undefined;
   }
@@ -363,7 +363,7 @@ export default function ProcessNode({
   // Takes an option of the process and the row of the canvas node it is
   // drawn in; returns its handle with its label, its tag and its marks
   function renderOptionHandle(option: ProgramOption, row: "top" | "bottom") {
-    const role = isResident ? nodeOptionRole(option) : null;
+    const role = isResident ? getNodeOptionRole(option) : null;
     const source = getValueSource(option);
     // An option with a hollow handle takes no connection in either type of
     // program; in a resident program, only a business output and a business
@@ -441,7 +441,7 @@ export default function ProcessNode({
 
         <ResidentHead
           process={process}
-          notices={noticesOfProcess(nodeNotices, process.name)}
+          notices={filterNoticesOfProcess(nodeNotices, process.name)}
           status={status}
         />
 

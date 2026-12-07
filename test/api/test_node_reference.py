@@ -21,7 +21,7 @@ def sources_of_the_library(monkeypatch):
 
 
 def test_a_business_node_gets_the_contract_of_its_hooks():
-    reference = node_reference.node_reference("FBPProcess")
+    reference = node_reference.build_node_reference("FBPProcess")
 
     assert reference.startswith("### FBPProcess\n\nThe base class of every node")
     assert "`def process_data(self, port_name, packet)`\n\nProcesses one message" in reference
@@ -33,14 +33,14 @@ def test_a_business_node_gets_the_contract_of_its_hooks():
 
 @pytest.mark.parametrize("kind", ["DirectoryWatcher", "ProgramLauncher"])
 def test_a_node_of_a_derived_class_gets_its_class_after_fbpprocess(kind):
-    reference = node_reference.node_reference(kind)
+    reference = node_reference.build_node_reference(kind)
 
     assert reference.index("### FBPProcess") < reference.index(f"### {kind}")
     assert f"#### Class attributes of {kind}" in reference
 
 
 def test_the_attributes_of_a_class_come_with_their_value_and_documentation():
-    reference = node_reference.node_reference("ProgramLauncher")
+    reference = node_reference.build_node_reference("ProgramLauncher")
 
     assert (
         "- `MAX_CONCURRENT_RUNS = 1`: How many batch runs run at a time, a positive whole number, "
@@ -49,14 +49,14 @@ def test_the_attributes_of_a_class_come_with_their_value_and_documentation():
 
 
 def test_a_supervisor_has_no_reference():
-    assert node_reference.node_reference("Supervisor") == ""
+    assert node_reference.build_node_reference("Supervisor") == ""
 
 
 def test_a_runtime_library_that_is_not_found_is_an_error(monkeypatch):
     monkeypatch.setattr(paths, "find_runtime_module", lambda name: None)
 
     with pytest.raises(node_reference.NodeReferenceError, match="not found"):
-        node_reference.node_reference("FBPProcess")
+        node_reference.build_node_reference("FBPProcess")
 
 
 def test_a_name_that_the_library_does_not_document_is_an_error(tmp_path, monkeypatch):
@@ -64,7 +64,7 @@ def test_a_name_that_the_library_does_not_document_is_an_error(tmp_path, monkeyp
     monkeypatch.setenv("DEBASHER_WEBUI_PYTHON_DIR", str(tmp_path))
 
     with pytest.raises(node_reference.NodeReferenceError, match="no method FBPProcess.process_data"):
-        node_reference.node_reference("FBPProcess")
+        node_reference.build_node_reference("FBPProcess")
 
 
 def test_the_names_are_those_of_the_page_of_the_documentation():
@@ -78,4 +78,4 @@ def test_the_names_are_those_of_the_page_of_the_documentation():
     listed["FBPProcess"].remove("run")
     del listed["Supervisor"]
 
-    assert {cls: tuple(names) for cls, names in listed.items()} == node_reference.documented_names()
+    assert {cls: tuple(names) for cls, names in listed.items()} == node_reference.list_documented_names()

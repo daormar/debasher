@@ -15,9 +15,9 @@ import {
   WATCH_DIR_OPTION_LABEL,
   inheritsHooks,
   isRequiredHook,
-  nodeClassName,
-  nodeOptionRole,
-  superCall,
+  getNodeClassName,
+  getNodeOptionRole,
+  formatSuperCall,
 } from "./node";
 import {
   ASK_BEFORE_GUESSING,
@@ -92,7 +92,7 @@ export function buildNodeCodePrompt(
 }
 
 function rulesSection(process: ProgramProcess, kind: NodeKind, durable: boolean): string[] {
-  const className = nodeClassName(process.name);
+  const className = getNodeClassName(process.name);
   const signatures = NODE_HOOKS.map(h => `\`${h.signature}\``).join(", ");
   const crashRule = durable
     ? "- An exception that a hook raises ends the node with an error, with its traceback in the scheduler output. A Supervisor relaunches it, and without one it stays down until it is relaunched by hand. The relaunch replays the messages since the latest checkpoint, so a message on which `process_data` raises makes it raise again at every relaunch, until the Supervisor gives up on the node and stops the program: drop a message that the node cannot use, with `self.log.warning()`, rather than raise. Raise in `observe` only for a failure that a relaunch mends, such as a stalled connection."
@@ -120,7 +120,7 @@ function rulesSection(process: ProgramProcess, kind: NodeKind, durable: boolean)
       ? "- This node has to give a body to `process_data`, `capture_node_state`, `restore_node_state` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body."
       : "- This node has to give a body to `process_data` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body. Leave `capture_node_state` and `restore_node_state` empty: a non-durable program never calls them.");
   } else {
-    lines.push(`- \`${kind}\` already implements every hook, so this node mostly sets class attributes. A hook with an empty body runs the one of \`${kind}\` (shown with the code below); a body replaces it, and can call the inherited one, such as \`${superCall(NODE_HOOKS[0].signature)}\`, to keep what it does.`);
+    lines.push(`- \`${kind}\` already implements every hook, so this node mostly sets class attributes. A hook with an empty body runs the one of \`${kind}\` (shown with the code below); a body replaces it, and can call the inherited one, such as \`${formatSuperCall(NODE_HOOKS[0].signature)}\`, to keep what it does.`);
   }
   return lines;
 }
@@ -142,7 +142,7 @@ function nodeSection(process: ProgramProcess, kind: NodeKind): string[] {
   const lines = [
     "## The node",
     "",
-    `- Name: \`${process.name}\` (class \`${nodeClassName(process.name)}\`)`,
+    `- Name: \`${process.name}\` (class \`${getNodeClassName(process.name)}\`)`,
     `- Node kind: \`${kind}\``,
     ...describedAs(process.description),
   ];
@@ -173,7 +173,7 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
   const name = portName(option.label);
   const incoming = program.edges.filter(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
   const outgoing = program.edges.filter(e => e.sourceProcessId === process.id && e.sourceOptionId === option.id);
-  let role = nodeOptionRole(option);
+  let role = getNodeOptionRole(option);
   if (role === "businessInput" && incoming.length === 0) {
     // An input that a connection could reach, but none does: its value is
     // that of a configuration option.

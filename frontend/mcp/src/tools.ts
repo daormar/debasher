@@ -5,29 +5,29 @@ import type { FileEntry } from "../../src/api/programFilesApi";
 import { DigestConflict } from "../../src/api/digestConflict";
 import { hasSupervisor } from "../../src/models/node";
 import type { InspectNodeCommand, NodeSummary } from "../../src/models/nodeState";
-import { summaryRows } from "../../src/models/nodeState";
+import { buildSummaryRows } from "../../src/models/nodeState";
 import type { ProgramProcess } from "../../src/models/process";
 import type { Program } from "../../src/models/program";
 import { normalizeProgram } from "../../src/models/programEdits";
 import { layoutProcesses } from "../../src/models/programLayout";
 import type { NamedEdit } from "../../src/models/programRefs";
 import {
-  hardKillConsequences,
+  describeHardKillConsequences,
   isDurable,
   offersRelaunchNode,
   offersRestartNode,
-  orderlyStopOutcome,
-  relaunchOutcome,
-  residentRunPhase,
-  restartNodeWarning,
+  describeStopOutcome,
+  describeRelaunchOutcome,
+  getResidentRunPhase,
+  buildRestartNodeWarning,
   restartsWithBothEnds,
-  snapshotOutcome,
-  stoppedAbruptlyText,
-  stoppedInOrder,
-  stoppedInOrderText,
+  describeSnapshotOutcome,
+  describeAbruptStop,
+  hasStoppedInOrder,
+  describeStopInOrder,
 } from "../../src/models/residentRun";
 import type { TalkCandidate } from "../../src/models/residentTalk";
-import { entryText, talkCandidates } from "../../src/models/residentTalk";
+import { formatTranscriptEntry, listTalkCandidates } from "../../src/models/residentTalk";
 import {
   defaultTestFileName,
   offersAddTest,
@@ -46,7 +46,7 @@ import { buildMethodPrompt } from "../../src/models/methodPrompt";
 import { buildNodeCodePrompt, offersNodeCodePrompt } from "../../src/models/nodeCodePrompt";
 import { buildOptionsHandlerPrompt } from "../../src/models/optionsHandlerPrompt";
 import { GENERATOR_SIZE_TEMPLATE } from "../../src/models/codeTemplates";
-import { emptyNodeCode } from "../../src/models/node";
+import { makeEmptyNodeCode } from "../../src/models/node";
 import { PROCESS_METHODS } from "../../src/models/processMethods";
 
 // The MCP tools: each a name, a description for the agent, the schema of
@@ -239,7 +239,7 @@ const readingTools = [
           backend.getNodeReference(kind).catch(err => ({ reference: "", error: String(err) })),
           backend.getInheritedHooks(kind).catch(err => ({ hooks: {}, error: String(err) })),
         ]);
-        return buildNodeCodePrompt(program, process, { ...emptyNodeCode(), ...process.nodeCode }, request, {
+        return buildNodeCodePrompt(program, process, { ...makeEmptyNodeCode(), ...process.nodeCode }, request, {
           reference: reference.reference,
           referenceError: reference.error,
           inherited: inherited.hooks,
@@ -549,8 +549,8 @@ async function processStatuses(
 // names the node it gave up on and keeps the tail of the output of each
 // node it relaunched.
 function stoppedHow(statuses: Record<string, string>, supervised: boolean, durable: boolean): string {
-  if (stoppedInOrder(statuses)) {
-    return stoppedInOrderText(durable);
+  if (hasStoppedInOrder(statuses)) {
+    return describeStopInOrder(durable);
   }
   const unfinished = Object.entries(statuses).filter(([, status]) => status !== "FINISHED").map(([name]) => name);
   const where = supervised
@@ -559,7 +559,7 @@ function stoppedHow(statuses: Record<string, string>, supervised: boolean, durab
       "relaunched after a crash. A node that failed by itself left the cause in its own scheduler output."
     : "A node that failed left the cause in its own scheduler output (get_process_output, kind: scheduler); " +
       "after a hard kill, the processes killed left no cause there, since they were killed from outside.";
-  return `${stoppedAbruptlyText(durable)} Not finished: ${unfinished.join(", ")}. ${where} ` +
+  return `${describeAbruptStop(durable)} Not finished: ${unfinished.join(", ")}. ${where} ` +
     "Read them before launching the program again, which rewrites them.";
 }
 
@@ -696,12 +696,12 @@ const runningTools = [
         return withOutput(answer, output, OUTPUT_LINES);
       }
       const { statuses, hasProgramState } = await backend.getProcessStatuses(program);
-      if (residentRunPhase(statuses, hasProgramState, null) !== "live") {
+      if (getResidentRunPhase(statuses, hasProgramState, null) !== "live") {
         throw new Refusal("The program is not live, so there is nothing to stop. A batch run of a launcher node is not stopped by stop_program: follow it with inspect_node (what: runs), or have the user run `debasher_stop -d <run directory>`.");
       }
       if (kill) {
         if (!confirmed) {
-          throw new Refusal(`Killing the program needs confirm. ${hardKillConsequences(isDurable(program))}`);
+          throw new Refusal(`Killing the program needs confirm. ${describeHardKillConsequences(isDurable(program))}`);
         }
         const { output, exitCode } = await backend.killProgram(program);
         const answer = exitCode === 0
@@ -710,7 +710,7 @@ const runningTools = [
         return withOutput(answer, output, OUTPUT_LINES);
       }
       const { output, exitCode } = await backend.stopProgram(program);
-      return withOutput(orderlyStopOutcome(exitCode, isDurable(program)), output, OUTPUT_LINES);
+      return withOutput(describeStopOutcome(exitCode, isDurable(program)), output, OUTPUT_LINES);
     }
   ),
 
@@ -724,7 +724,7 @@ const runningTools = [
       const { statuses, hasProgramState, notices, output } = await backend.getProcessStatuses(program);
       const lines = statusLines(statuses);
       if (program.programType === "resident") {
-        const phase = residentRunPhase(statuses, hasProgramState, null);
+        const phase = getResidentRunPhase(statuses, hasProgramState, null);
         return [
           `Run phase: ${phase}`,
           ...(phase === "stopped" ? [stoppedHow(statuses, hasSupervisor(program.processes), isDurable(program))] : []),
@@ -881,7 +881,7 @@ const residentTools = [
         throw new Refusal(error);
       }
       if (command.command === "summary") {
-        return summaryRows(result as NodeSummary, isDurable(program))
+        return buildSummaryRows(result as NodeSummary, isDurable(program))
           .map(row => `${row.label}: ${row.value}${row.warning ? " (warning)" : ""}`)
           .join("\n");
       }
@@ -901,7 +901,7 @@ const residentTools = [
         throw new Refusal("The program is non-durable: it takes no snapshots, since its nodes keep no checkpoints.");
       }
       const { exitCode, epoch, pendingNodes, output } = await backend.takeSnapshot(program);
-      return withOutput(snapshotOutcome(exitCode, epoch, pendingNodes), exitCode === 0 ? "" : output, OUTPUT_LINES);
+      return withOutput(describeSnapshotOutcome(exitCode, epoch, pendingNodes), exitCode === 0 ? "" : output, OUTPUT_LINES);
     }
   ),
 
@@ -920,12 +920,12 @@ const residentTools = [
         const supervised = hasSupervisor(program.processes);
         const bothEnds = restartsWithBothEnds(program.edges, node.id);
         const losesHeldChannel = bothEnds && (!supervised || await backend.wasLaunchedWithNoHoldFifos(program));
-        throw new Refusal(`${restartNodeWarning(node, supervised, losesHeldChannel).join(" ")} Call again with confirm.`);
+        throw new Refusal(`${buildRestartNodeWarning(node, supervised, losesHeldChannel).join(" ")} Call again with confirm.`);
       }
       const { output, exitCode, relaunched } = await backend.restartNode(program, process);
       const outcome = hasSupervisor(program.processes)
         ? (exitCode === 0 ? "Restarted: the Supervisor relaunches it." : `It ended with exit code ${exitCode}.`)
-        : relaunchOutcome(relaunched, exitCode);
+        : describeRelaunchOutcome(relaunched, exitCode);
       return withOutput(outcome, output, OUTPUT_LINES);
     }
   ),
@@ -942,7 +942,7 @@ const residentTools = [
         throw new Refusal("Only a node of a resident program without a Supervisor is relaunched this way.");
       }
       const { output, exitCode, relaunched } = await backend.relaunchNode(program, process);
-      return withOutput(relaunchOutcome(relaunched, exitCode), exitCode === 0 ? "" : output, OUTPUT_LINES);
+      return withOutput(describeRelaunchOutcome(relaunched, exitCode), exitCode === 0 ? "" : output, OUTPUT_LINES);
     }
   ),
 
@@ -954,7 +954,7 @@ const residentTools = [
     async (backend, { home_dir }) => {
       const program = await loadProgram(backend, home_dir);
       requireResident(program, "Talking to FIFOs");
-      const { inputs, outputs } = talkCandidates(program);
+      const { inputs, outputs } = listTalkCandidates(program);
       const line = (candidate: TalkCandidate) => `  ${candidate.processName} ${candidate.option.label}`;
       return [
         inputs.length > 0 ? "Inputs (write_fifo):" : "Inputs: none",
@@ -979,7 +979,7 @@ const residentTools = [
     async (backend, { home_dir, process, option, message, mode }) => {
       const program = await programWithOutputDir(backend, home_dir);
       requireResident(program, "Talking to FIFOs");
-      const input = talkCandidate(talkCandidates(program).inputs, process, option, "an external input");
+      const input = talkCandidate(listTalkCandidates(program).inputs, process, option, "an external input");
       const result = await backend.writeResidentFifo(program, { processName: process, optionLabel: input.option.label }, message, mode ?? "json");
       if (!result.ok) {
         throw new Refusal(result.error ?? "The message was not written.");
@@ -996,7 +996,7 @@ const residentTools = [
     async (backend, { home_dir, process, option }) => {
       const program = await programWithOutputDir(backend, home_dir);
       requireResident(program, "Talking to FIFOs");
-      const output = talkCandidate(talkCandidates(program).outputs, process, option, "a business output with no connection");
+      const output = talkCandidate(listTalkCandidates(program).outputs, process, option, "a business output with no connection");
       const read = await backend.readResidentFifo(program, { processName: process, optionLabel: output.option.label });
       if (read.error) {
         throw new Refusal(read.error);
@@ -1004,7 +1004,7 @@ const residentTools = [
       if (read.timedOut) {
         return "Nothing arrived yet: read again.";
       }
-      return entryText({ kind: "read", port: `${process} ${option}`, read });
+      return formatTranscriptEntry({ kind: "read", port: `${process} ${option}`, read });
     }
   ),
 

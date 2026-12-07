@@ -44,7 +44,7 @@ from .option_handler_generation import (
     refuse_inputs_with_several_connections,
 )
 from .process_names import find_option_label_problem
-from .resident_generation import resident_program_for_generation
+from .resident_generation import prepare_resident_program_for_generation
 from .topology import get_code_file_path, get_method_file_path, write_code_files
 
 
@@ -904,7 +904,7 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
         # The code of every node is assembled from its parts, never taken
         # from a module that the preamble loads, so there is nothing
         # redundant to leave out.
-        return _build_script(resident_program_for_generation(program))
+        return _build_script(prepare_resident_program_for_generation(program))
     # Code in another language runs from its process file
     program = refer_to_process_files(program)
     # Leave out the code that the preamble already provides. An empty

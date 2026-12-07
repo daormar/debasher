@@ -4,8 +4,8 @@ import { inspectNode } from "../api/executionApi";
 import {
   formatBytes,
   formatTime,
-  inputPortsOf,
-  summaryRows,
+  listInputPorts,
+  buildSummaryRows,
   type InputLogRecord,
   type InputLogView,
   type NodeCheckpoint,
@@ -53,7 +53,7 @@ function SummaryView({ summary, durable }: { summary: NodeSummary; durable: bool
   return (
     <table style={{ borderCollapse: "collapse", fontSize: 14 }}>
       <tbody>
-        {summaryRows(summary, durable).map(row => (
+        {buildSummaryRows(summary, durable).map(row => (
           <tr key={row.label} data-warning={row.warning ? "true" : undefined}>
             <th style={{ ...cellStyle, whiteSpace: "nowrap" }}>{row.label}</th>
             <td style={{ ...cellStyle, color: row.warning ? "#c0392b" : undefined }}>{row.value}</td>
@@ -252,7 +252,7 @@ export default function NodeStateModal({ process, taskIndex, onClose }: Props) {
     void load();
   }, [load]);
 
-  const ports = [...new Set([...inputPortsOf(process, program.edges), ...portsSeen])].sort();
+  const ports = [...new Set([...listInputPorts(process, program.edges), ...portsSeen])].sort();
   const taskSuffix = taskIndex !== undefined ? ` [task ${taskIndex}]` : "";
 
   return (

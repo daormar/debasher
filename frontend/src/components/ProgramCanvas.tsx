@@ -23,10 +23,10 @@ import { RUN_LOG_NAME, showsGeneralIndicator } from "../models/generalRun";
 import { hasSupervisor } from "../models/node";
 import { offersShowBatchRuns, offersShowNodeState, wasLaunched } from "../models/nodeState";
 import {
-  relaunchOutcome,
-  restartNodeWarning,
+  describeRelaunchOutcome,
+  buildRestartNodeWarning,
   restartsWithBothEnds,
-  stoppedInOrder,
+  hasStoppedInOrder,
 } from "../models/residentRun";
 import {
   getProcessOpts,
@@ -163,7 +163,7 @@ export default function ProgramCanvas() {
 
   const isResident = program.programType === "resident";
 
-  const inOrder = stoppedInOrder(processStatuses);
+  const inOrder = hasStoppedInOrder(processStatuses);
 
   // What the indicator of the run shows: its Hide button hides it until that
   // changes, since what it shows is then new
@@ -656,7 +656,7 @@ export default function ProgramCanvas() {
       const result = await relaunchNode(program, process.name);
       setProcessCommandOutput({
         title: `${process.name}: relaunch`,
-        message: relaunchOutcome(result.relaunched, result.exitCode),
+        message: describeRelaunchOutcome(result.relaunched, result.exitCode),
         output: result.output,
       });
     } else {
@@ -694,7 +694,7 @@ export default function ProgramCanvas() {
 
     setRestartConfirm({
       process,
-      warning: restartNodeWarning(process, supervised, losesHeldChannel),
+      warning: buildRestartNodeWarning(process, supervised, losesHeldChannel),
     });
 
   }
@@ -713,7 +713,7 @@ export default function ProgramCanvas() {
       setProcessCommandOutput({
         title: `${process.name}: restart`,
         message: !hasSupervisor(program.processes)
-          ? relaunchOutcome(result.relaunched, result.exitCode)
+          ? describeRelaunchOutcome(result.relaunched, result.exitCode)
           : result.exitCode === 0
           ? "The node was stopped, and the Supervisor relaunches it from its last checkpoint and its input log."
           : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,

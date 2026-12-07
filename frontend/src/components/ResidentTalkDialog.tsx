@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { readResidentFifo, writeResidentFifo } from "../api/executionApi";
 import {
-  draftPayload,
-  entryText,
-  talkCandidates,
+  parseDraftPayload,
+  formatTranscriptEntry,
+  listTalkCandidates,
   type TalkCandidate,
   type TalkEntry,
   type TalkMode,
@@ -17,7 +17,7 @@ interface Props {
 }
 
 // Takes a FIFO offered; returns its name in the transcript: process and label.
-function portOf(candidate: TalkCandidate): string {
+function formatPortName(candidate: TalkCandidate): string {
   return `${candidate.processName} ${candidate.option.label}`;
 }
 
@@ -33,7 +33,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
   const { program: currentProgram } = useProgram();
   const [program] = useState(currentProgram);
 
-  const { inputs, outputs } = talkCandidates(program);
+  const { inputs, outputs } = listTalkCandidates(program);
 
   const [inputId, setInputId] = useState(inputs[0]?.id ?? "");
   const [outputId, setOutputId] = useState(outputs[0]?.id ?? "");
@@ -68,7 +68,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
     }
 
     let stopped = false;
-    const port = portOf(output);
+    const port = formatPortName(output);
 
     void (async () => {
       await readInFlight.current;
@@ -104,7 +104,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
       return;
     }
 
-    const payload = draftPayload(draft, mode);
+    const payload = parseDraftPayload(draft, mode);
     if (payload === undefined) {
       setError("Not JSON, nothing was written. Switch to text mode to send it as a string.");
       return;
@@ -116,7 +116,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
     try {
       const result = await writeResidentFifo(program, { processName: input.processName, optionLabel: input.option.label }, draft, mode);
       if (result.ok) {
-        setTranscript(current => [...current, { kind: "written", port: portOf(input), payload }]);
+        setTranscript(current => [...current, { kind: "written", port: formatPortName(input), payload }]);
         setDraft("");
       } else {
         setError(result.error ?? "Failed to write.");
@@ -146,7 +146,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
         <select id="talk-input" value={inputId} onChange={e => setInputId(e.target.value)}>
           <option value="">(none)</option>
           {inputs.map(c => (
-            <option key={c.id} value={c.id}>{portOf(c)}</option>
+            <option key={c.id} value={c.id}>{formatPortName(c)}</option>
           ))}
         </select>
         <span />
@@ -155,7 +155,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
         <select id="talk-output" value={outputId} onChange={e => setOutputId(e.target.value)}>
           <option value="">(none)</option>
           {outputs.map(c => (
-            <option key={c.id} value={c.id}>{portOf(c)}</option>
+            <option key={c.id} value={c.id}>{formatPortName(c)}</option>
           ))}
         </select>
         <button onClick={() => { setError(null); setPaused(paused => !paused); }} disabled={!output}>
@@ -175,7 +175,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
           ? "Not reading."
           : isPaused
             ? "Reading paused: nothing is taken from the output."
-            : `Reading ${portOf(output)}: each message read is taken from the channel.`}
+            : `Reading ${formatPortName(output)}: each message read is taken from the channel.`}
       </div>
 
       <pre
@@ -194,7 +194,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
           overflow: "auto",
         }}
       >
-        {transcript.map(entryText).join("\n")}
+        {transcript.map(formatTranscriptEntry).join("\n")}
       </pre>
 
       {error && (

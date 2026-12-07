@@ -50,7 +50,7 @@ def _check_fifo(path: Path) -> None:
         raise FifoError(f"{path} is not a FIFO.")
 
 
-def data_line(payload: Any) -> bytes:
+def make_data_line(payload: Any) -> bytes:
     """Takes a payload; returns a DATA envelope with no sequence number, since
     what comes from outside the program is not numbered, as one line of strict
     JSON in UTF-8."""
@@ -58,7 +58,7 @@ def data_line(payload: Any) -> bytes:
     return (line + "\n").encode("utf-8")
 
 
-def payload_of(text: str, mode: str) -> Any:
+def parse_payload(text: str, mode: str) -> Any:
     """Takes the text that the user wrote and the mode, "json" or "text";
     returns the payload: in JSON mode, any JSON value, over several lines if
     need be; in text mode, the text as a JSON string. Raises FifoError for a
@@ -69,13 +69,13 @@ def payload_of(text: str, mode: str) -> Any:
         payload = text
     else:
         try:
-            payload = json.loads(text, parse_constant=_refuse_constant, parse_float=_finite_float)
+            payload = json.loads(text, parse_constant=_refuse_constant, parse_float=_parse_finite_float)
         except ValueError as exc:
             raise FifoError(f"Not JSON, nothing was written: {exc}") from None
     # A lone surrogate, which a JSON escape or the text itself may hold, has
     # no form in UTF-8, the encoding of the wire.
     try:
-        data_line(payload)
+        make_data_line(payload)
     except UnicodeEncodeError:
         raise FifoError("Not UTF-8, nothing was written: the text holds a lone surrogate") from None
     return payload
@@ -85,7 +85,7 @@ def _refuse_constant(name: str) -> Any:
     raise ValueError(f"{name} is not a JSON value: send null, or the text in text mode")
 
 
-def _finite_float(text: str) -> float:
+def _parse_finite_float(text: str) -> float:
     value = float(text)
     if not math.isfinite(value):
         raise ValueError(f"{text} is too large for a float: send the text in text mode")

@@ -151,7 +151,7 @@ const TASK_STATE_TEXT: Record<NodeSummary["task_state"], string> = {
 
 // Takes the node info file and whether the node is durable; returns the row
 // of the outbound backlog, with the limits in force.
-function outboundBacklogRows(info: NodeInfo, durable: boolean): SummaryRow[] {
+function buildOutboundBacklogRows(info: NodeInfo, durable: boolean): SummaryRow[] {
   const { out_backlog_max_bytes: max, out_backlog_fail_bytes: fail } = info.limits;
   const ports = Object.entries(info.out_backlog_bytes);
   const total = ports.reduce((sum, [, bytes]) => sum + bytes, 0);
@@ -175,7 +175,7 @@ function outboundBacklogRows(info: NodeInfo, durable: boolean): SummaryRow[] {
 // that is not alive, it warns only in one that is (one still replaying its
 // input log, or one that runs but does not tick: suspended, kept off the
 // CPU, or inside a call that keeps the GIL).
-function nodeInfoRows(info: NodeInfo | null, alive: boolean, durable: boolean): SummaryRow[] {
+function buildNodeInfoRows(info: NodeInfo | null, alive: boolean, durable: boolean): SummaryRow[] {
   if (info === null) {
     return [{
       label: "Node info",
@@ -193,7 +193,7 @@ function nodeInfoRows(info: NodeInfo | null, alive: boolean, durable: boolean): 
         : `${formatTime(info.updated_at)}, ${Math.round(info.age_secs)} s ago`,
       warning: info.stale && alive,
     },
-    ...outboundBacklogRows(info, durable),
+    ...buildOutboundBacklogRows(info, durable),
   ];
   if (!durable && info.limits.inbound_queue_max_bytes !== undefined) {
     rows.push({
@@ -213,7 +213,7 @@ function nodeInfoRows(info: NodeInfo | null, alive: boolean, durable: boolean): 
 
 // Takes the summary of a durable node; returns the row of its input log,
 // against its cap.
-function inputLogRow(summary: NodeSummary): SummaryRow {
+function buildInputLogRow(summary: NodeSummary): SummaryRow {
   const log = summary.input_log;
   const cap = log.max_bytes === null
     ? ""
@@ -240,7 +240,7 @@ export function isSummaryDurable(summary: NodeSummary, programDurable = true): b
 // its rows, in the order in which "Show node state" lists them. A node of a
 // non-durable program keeps no checkpoints and no input log, so the rows
 // about them are left out and the mode is said instead.
-export function summaryRows(summary: NodeSummary, programDurable = true): SummaryRow[] {
+export function buildSummaryRows(summary: NodeSummary, programDurable = true): SummaryRow[] {
   const durable = isSummaryDurable(summary, programDurable);
   const taskRow = { label: "Task", value: TASK_STATE_TEXT[summary.task_state], warning: summary.task_state === "down" };
   const noticeRow = {
@@ -257,14 +257,14 @@ export function summaryRows(summary: NodeSummary, programDurable = true): Summar
         value: "non-durable: the node keeps no checkpoints and no input log, takes part in no " +
           "round, and starts again with its initial state after a crash or a stop",
       },
-      ...nodeInfoRows(summary.node_info, summary.task_state === "alive", false),
+      ...buildNodeInfoRows(summary.node_info, summary.task_state === "alive", false),
       noticeRow,
     ];
   }
   const latest = summary.checkpoints.at(-1);
   return [
     taskRow,
-    ...nodeInfoRows(summary.node_info, summary.task_state === "alive", true),
+    ...buildNodeInfoRows(summary.node_info, summary.task_state === "alive", true),
     {
       label: "Latest checkpoint",
       value: latest
@@ -275,7 +275,7 @@ export function summaryRows(summary: NodeSummary, programDurable = true): Summar
       label: "Halted",
       value: summary.halted_epoch === null ? "no" : `at epoch ${summary.halted_epoch}`,
     },
-    inputLogRow(summary),
+    buildInputLogRow(summary),
     noticeRow,
     {
       label: "To replay",
@@ -293,7 +293,7 @@ export function summaryRows(summary: NodeSummary, programDurable = true): Summar
 // their leading dash. The control port of an initiator is not
 // in the model (see "The canvas of a resident program"), and shows among
 // the ports of the records read.
-export function inputPortsOf(process: ProgramProcess, edges: ProgramEdge[]): string[] {
+export function listInputPorts(process: ProgramProcess, edges: ProgramEdge[]): string[] {
   return process.options
     .filter(option =>
       option.direction === "input" &&
@@ -333,7 +333,7 @@ const BATCH_RUN_STATE_TEXT: Record<BatchRun["state"], string> = {
 };
 
 // Takes a batch run; returns its state as the list shows it.
-export function batchRunStateText(run: BatchRun): string {
+export function formatBatchRunState(run: BatchRun): string {
   return run.state === "failed" && run.exit_code !== null
     ? `failed with exit code ${run.exit_code}`
     : BATCH_RUN_STATE_TEXT[run.state];
@@ -344,13 +344,13 @@ export const NOTICES_IN_TOOLTIP = 10;
 
 // Takes the notices of a program and the name of a process; returns those of
 // its tasks.
-export function noticesOfProcess(notices: NodeNotice[], processName: string): NodeNotice[] {
+export function filterNoticesOfProcess(notices: NodeNotice[], processName: string): NodeNotice[] {
   return notices.filter(notice => notice.process === processName);
 }
 
 // Takes the notices of the tasks of a process; returns the level of the mark
 // of its canvas node, the highest among them, or null without any.
-export function noticeMarkLevel(notices: NodeNotice[]): Notice["level"] | null {
+export function getNoticeMarkLevel(notices: NodeNotice[]): Notice["level"] | null {
   if (notices.length === 0) {
     return null;
   }
@@ -360,7 +360,7 @@ export function noticeMarkLevel(notices: NodeNotice[]): Notice["level"] | null {
 // Takes the notices of the tasks of a process; returns the tooltip of its
 // mark: the text of the notice, or, for the tasks of an array, each with its
 // task index, as many as NOTICES_IN_TOOLTIP.
-export function noticeTooltip(notices: NodeNotice[]): string {
+export function formatNoticeTooltip(notices: NodeNotice[]): string {
   const lines = notices
     .slice(0, NOTICES_IN_TOOLTIP)
     .map(notice => (notice.task === null ? notice.text : `task ${notice.task}: ${notice.text}`));

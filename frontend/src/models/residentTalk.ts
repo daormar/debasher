@@ -1,4 +1,4 @@
-import { isBusinessOutput, nodeOptionRole } from "./node";
+import { isBusinessOutput, getNodeOptionRole } from "./node";
 import type { ProgramOption } from "./option";
 import type { Program } from "./program";
 
@@ -16,7 +16,7 @@ export interface TalkCandidate {
 // inputs, into which the user writes, and the business outputs with no
 // connection, from which the user reads. The control ports and the rest of the
 // Supervisor wiring are not in the program model, and so are never offered.
-export function talkCandidates(program: Program): { inputs: TalkCandidate[]; outputs: TalkCandidate[] } {
+export function listTalkCandidates(program: Program): { inputs: TalkCandidate[]; outputs: TalkCandidate[] } {
   const inputs: TalkCandidate[] = [];
   const outputs: TalkCandidate[] = [];
   for (const process of program.processes) {
@@ -27,7 +27,7 @@ export function talkCandidates(program: Program): { inputs: TalkCandidate[]; out
     }
     for (const option of process.options) {
       const candidate = { id: option.id, processName: process.name, option };
-      if (nodeOptionRole(option) === "externalInput") {
+      if (getNodeOptionRole(option) === "externalInput") {
         inputs.push(candidate);
       } else if (isBusinessOutput(option) && !program.edges.some(edge => edge.sourceOptionId === option.id)) {
         outputs.push(candidate);
@@ -57,7 +57,7 @@ export type TalkEntry =
 // the backend sends it: in JSON mode the value parsed, in text mode the text
 // as a string, and undefined when JSON mode is given text that does not
 // parse.
-export function draftPayload(draft: string, mode: TalkMode): unknown {
+export function parseDraftPayload(draft: string, mode: TalkMode): unknown {
   if (mode === "text") {
     return draft;
   }
@@ -69,7 +69,7 @@ export function draftPayload(draft: string, mode: TalkMode): unknown {
 }
 
 // Takes the payload of a BARRIER; returns how the transcript shows it.
-function barrierText(payload: unknown): string {
+function formatBarrierText(payload: unknown): string {
   const barrier = (payload ?? {}) as { epoch?: unknown; halt?: unknown };
   return `[round ${String(barrier.epoch)}${barrier.halt ? ", halt" : ""}: the marker of a round (BARRIER)]`;
 }
@@ -77,7 +77,7 @@ function barrierText(payload: unknown): string {
 // Takes a line of the transcript; returns its text: ">" for what was
 // written, "<" for a DATA read, with its sequence number, and brackets for
 // the rest.
-export function entryText(entry: TalkEntry): string {
+export function formatTranscriptEntry(entry: TalkEntry): string {
   if (entry.kind === "written") {
     return `> ${entry.port}: ${JSON.stringify(entry.payload)}`;
   }
@@ -92,7 +92,7 @@ export function entryText(entry: TalkEntry): string {
     case "DATA":
       return `< ${entry.port}${envelope.seq != null ? ` #${envelope.seq}` : ""}: ${JSON.stringify(envelope.payload)}`;
     case "BARRIER":
-      return `< ${entry.port}: ${barrierText(envelope.payload)}`;
+      return `< ${entry.port}: ${formatBarrierText(envelope.payload)}`;
     case "CLOSE":
       return `< ${entry.port}: [the writer closed the channel for good (CLOSE)]`;
     default:

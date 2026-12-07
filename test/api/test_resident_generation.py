@@ -43,7 +43,7 @@ from api.models import (
     ProgramOption,
     ProgramProcess,
 )
-from api.resident_node_code import RUNTIME_CLASSES, node_class_name, node_heredoc, normalized_part
+from api.resident_node_code import RUNTIME_CLASSES, get_node_class_name, build_node_heredoc, normalize_part
 from api.script_generation import generate_script
 
 _ARRAY_CODE = (
@@ -232,8 +232,8 @@ def _function(script, name):
 
 
 def test_the_class_of_a_node_is_named_after_its_process():
-    assert node_class_name("counter") == "Counter"
-    assert node_class_name("org.ns.count_words") == "OrgNsCountWords"
+    assert get_node_class_name("counter") == "Counter"
+    assert get_node_class_name("org.ns.count_words") == "OrgNsCountWords"
 
 
 def _node_source_module(monkeypatch):
@@ -245,7 +245,7 @@ def _node_source_module(monkeypatch):
 
 @pytest.mark.parametrize("name", ["counter", "Counter", "org.ns.count_words", "a__b", "_x", "x_", "a.b_c.d"])
 def test_the_engine_and_the_api_name_the_class_of_a_node_alike(name, monkeypatch):
-    assert _node_source_module(monkeypatch).get_node_class_name(name) == node_class_name(name)
+    assert _node_source_module(monkeypatch).get_node_class_name(name) == get_node_class_name(name)
 
 
 def test_the_engine_and_the_api_know_the_same_classes_of_the_runtime_library(monkeypatch):
@@ -270,12 +270,12 @@ def test_the_engine_and_the_api_read_the_source_of_a_node_alike(source, monkeypa
     engine = _node_source_module(monkeypatch)
     tree = ast.parse(source)
     aliases = engine.get_runtime_aliases(tree)
-    assert resident_node_code._runtime_aliases(tree) == aliases
+    assert resident_node_code._find_runtime_aliases(tree) == aliases
     for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
         for base in cls.bases:
             name = engine.get_base_name(base)
             kind = aliases.get(name, name)
-            assert resident_node_code._base_kind(base, aliases) == (kind if kind in engine.RUNTIME_CLASSES else None)
+            assert resident_node_code._get_base_kind(base, aliases) == (kind if kind in engine.RUNTIME_CLASSES else None)
         for statement in tree.body:
             assert resident_node_code._is_run_call(statement, cls.name) == engine.is_run_line(statement, {cls.name})
 
@@ -284,18 +284,18 @@ def test_the_engine_and_the_api_read_the_source_of_a_node_alike(source, monkeypa
 def test_the_heredoc_that_the_api_writes_passes_the_engine_and_the_harness(kind, monkeypatch):
     _node_source_module(monkeypatch)
     testing = importlib.import_module("debasher_runtime_testing")
-    heredoc = node_heredoc(_process("org.ns.count_words", kind))
+    heredoc = build_node_heredoc(_process("org.ns.count_words", kind))
 
     assert _node_source_module(monkeypatch).check_class_name("org.ns.count_words", heredoc) is None
     assert testing._load_node_class("org.ns.count_words", heredoc).__name__ == "OrgNsCountWords"
 
 
 def test_a_process_name_already_in_camel_case_names_its_class_as_it_is():
-    assert node_class_name("Counter") == "Counter"
+    assert get_node_class_name("Counter") == "Counter"
 
 
 def test_a_part_is_kept_without_its_shared_indentation_and_its_blank_ends():
-    assert normalized_part("\n\n    a = 1\n\n    if a:\n        b = 2\n\n") == "a = 1\n\nif a:\n    b = 2"
+    assert normalize_part("\n\n    a = 1\n\n    if a:\n        b = 2\n\n") == "a = 1\n\nif a:\n    b = 2"
 
 
 def test_the_heredoc_of_a_node_assembles_its_parts_in_order():
@@ -310,7 +310,7 @@ def test_the_heredoc_of_a_node_assembles_its_parts_in_order():
         ),
     )
 
-    assert node_heredoc(process) == (
+    assert build_node_heredoc(process) == (
         "from debasher_runtime_lib import FBPProcess\n"
         "\n"
         "import json\n"
@@ -333,7 +333,7 @@ def test_the_heredoc_of_a_node_assembles_its_parts_in_order():
 def test_a_node_with_no_code_gets_a_class_with_pass():
     process = _process("watch", "DirectoryWatcher", nodeCode=NodeCode())
 
-    assert "class Watch(DirectoryWatcher):\n    pass\n" in node_heredoc(process)
+    assert "class Watch(DirectoryWatcher):\n    pass\n" in build_node_heredoc(process)
 
 
 def test_the_supervisor_has_its_fixed_class():

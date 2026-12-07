@@ -1,4 +1,4 @@
-import { isBusinessOutput, nodeOptionRole, observesOutside, WATCH_DIR_OPTION_LABEL } from "./node";
+import { isBusinessOutput, getNodeOptionRole, observesOutside, WATCH_DIR_OPTION_LABEL } from "./node";
 import type { ProgramOption } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
@@ -165,7 +165,7 @@ function processTestSkeleton(process: ProgramProcess): string {
 function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
   const inputs = process.options.filter(option => isNodeInput(program, process, option)).map(option => bareName(option.label));
   const outputs = process.options.filter(isBusinessOutput).map(option => bareName(option.label));
-  const configuration = process.options.filter(option => nodeOptionRole(option) === "configuration");
+  const configuration = process.options.filter(option => getNodeOptionRole(option) === "configuration");
 
   const name = pythonName(process.name);
   const loadCall = `load_node(${JSON.stringify(process.name)}, opts=opts, inputs=${pythonList(inputs)}, outputs=${pythonList(outputs)})`;
@@ -327,7 +327,7 @@ function pythonList(names: string[]): string {
  * stands for it.
  */
 function isNodeInput(program: Program, process: ProgramProcess, option: ProgramOption): boolean {
-  const role = nodeOptionRole(option);
+  const role = getNodeOptionRole(option);
   if (role === "externalInput") {
     return true;
   }

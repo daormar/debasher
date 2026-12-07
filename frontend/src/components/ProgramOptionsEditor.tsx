@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import { programCommandLineOptions } from "../models/node";
+import { listProgramCommandLineOptions } from "../models/node";
 import type { ProgramOption } from "../models/option";
 import { useProgram } from "../store/ProgramContext";
 import Dialog, { DialogButtons } from "./Dialog";
@@ -17,7 +17,7 @@ export default function ProgramOptionsEditor({ onClose }: Props) {
   } = useProgram();
 
   const options = useMemo(
-    () => programCommandLineOptions(program),
+    () => listProgramCommandLineOptions(program),
     [program.programType, program.processes]
   );
 

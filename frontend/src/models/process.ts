@@ -3,7 +3,7 @@ import type { OptionDataType, ProgramOption } from "./option";
 import { createOption, isValidOptionLabel } from "./option";
 import type { NodeCode, NodeInfo, NodeKind } from "./node";
 import type { ProgramType } from "./program";
-import { emptyNodeCode, isReservedNodeOptionLabel, nodeNameProblem, standardNodeOptions } from "./node";
+import { makeEmptyNodeCode, isReservedNodeOptionLabel, findNodeNameProblem, makeStandardNodeOptions } from "./node";
 
 export type ProcessLanguage =
   | "bash"
@@ -304,7 +304,7 @@ export interface NewProcessSource {
  * A new process, with the ids of its options from `newId`. A node is written
  * in Python, in the parts of NodeCode, and a Supervisor has no code of its
  * own. A new node gets the options that its class relies on (see
- * standardNodeOptions).
+ * makeStandardNodeOptions).
  */
 export function createProcess(
   id: string,
@@ -327,9 +327,9 @@ export function createProcess(
       ? {
           nodeKind,
           initiator: false,
-          nodeCode: nodeKind === "Supervisor" ? undefined : emptyNodeCode(),
+          nodeCode: nodeKind === "Supervisor" ? undefined : makeEmptyNodeCode(),
           language: "python",
-          options: standardNodeOptions(nodeKind, newId),
+          options: makeStandardNodeOptions(nodeKind, newId),
         }
       : {};
 
@@ -376,7 +376,7 @@ export function findProcessNameProblem(
     return "A process or a sequential process already has this name, whatever the case.";
   }
 
-  const nodeProblem = programType === "resident" ? nodeNameProblem(trimmed) : null;
+  const nodeProblem = programType === "resident" ? findNodeNameProblem(trimmed) : null;
 
   return nodeProblem && `${nodeProblem} Choose another name.`;
 

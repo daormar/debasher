@@ -200,7 +200,7 @@ function resolveOne(program: Program, named: NamedEdit, newId: () => string): Ed
       const namedOptions = named.options ?? [];
       // A named option with the label of one that the process starts with
       // (the options of a library process, or those that the class of a
-      // node relies on, see standardNodeOptions) gives that one its fields
+      // node relies on, see makeStandardNodeOptions) gives that one its fields
       // rather than adding a second
       const created = namedOptions.map(
         ({ label }) => process.options.find(option => option.label === label) ?? createOption(newId(), label)

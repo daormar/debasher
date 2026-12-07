@@ -24,7 +24,7 @@ import {
   markTrackingStopped,
 } from "../models/generalRun";
 import type { ResidentRequest } from "../models/residentRun";
-import { residentRunPhase } from "../models/residentRun";
+import { getResidentRunPhase } from "../models/residentRun";
 import type { NodeNotice } from "../models/nodeState";
 
 // What a reading gives when there is nothing to report.
@@ -199,7 +199,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     useState<NodeNotice[]>([]);
 
   const residentPhase =
-    residentRunPhase(processStatuses, hasProgramState, runRequest);
+    getResidentRunPhase(processStatuses, hasProgramState, runRequest);
 
   const runPhase =
     getGeneralRunPhase(generalTracking, runRequest);

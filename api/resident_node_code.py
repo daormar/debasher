@@ -37,7 +37,7 @@ NODE_HOOKS = (
 RUNTIME_CLASSES = ("FBPProcess", "Supervisor", "ProgramLauncher", "DirectoryWatcher")
 
 
-def node_class_name(process_name: str) -> str:
+def get_node_class_name(process_name: str) -> str:
     """Takes the name of a process; returns the name of the class of its node,
     in CamelCase, as the engine requires ("org.ns.count_words" gives
     "OrgNsCountWords")."""
@@ -46,7 +46,7 @@ def node_class_name(process_name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in parts if part)
 
 
-def normalized_part(text: str) -> str:
+def normalize_part(text: str) -> str:
     """Takes a part of the code of a node; returns it as script generation
     writes it: without the indentation that all its lines share, and without
     blank lines at its start or its end."""
@@ -58,44 +58,44 @@ def normalized_part(text: str) -> str:
     return "\n".join(lines)
 
 
-def _indented(text: str, indent: str) -> str:
+def _indent_lines(text: str, indent: str) -> str:
     return "\n".join(indent + line if line.strip() else "" for line in text.splitlines())
 
 
-def node_heredoc(process: ProgramProcess) -> str:
+def build_node_heredoc(process: ProgramProcess) -> str:
     """Takes a node of a resident program; returns the Python heredoc of its
     process: the import of its node kind, the node preamble, the class
     declaration, the class body, each hook that has a body with its fixed
     signature, and the line that runs the node."""
     kind = process.nodeKind
-    name = node_class_name(process.name)
+    name = get_node_class_name(process.name)
     code = process.nodeCode or NodeCode()
 
     lines = [f"from debasher_runtime_lib import {kind}"]
-    preamble = normalized_part(code.preamble)
+    preamble = normalize_part(code.preamble)
     if preamble:
         lines += ["", preamble]
     lines += ["", "", f"class {name}({kind}):"]
 
     blocks = []
-    class_body = normalized_part(code.classBody)
+    class_body = normalize_part(code.classBody)
     if class_body:
-        blocks.append(_indented(class_body, INDENT))
+        blocks.append(_indent_lines(class_body, INDENT))
     for field, hook, params in NODE_HOOKS:
-        body = normalized_part(getattr(code, field))
+        body = normalize_part(getattr(code, field))
         if body:
-            blocks.append(f"{INDENT}def {hook}{params}:\n{_indented(body, INDENT * 2)}")
+            blocks.append(f"{INDENT}def {hook}{params}:\n{_indent_lines(body, INDENT * 2)}")
     lines.append("\n\n".join(blocks) if blocks else f"{INDENT}pass")
 
     lines += ["", "", f"{name}().run()"]
     return "\n".join(lines)
 
 
-def supervisor_heredoc(process: ProgramProcess) -> str:
+def build_supervisor_heredoc(process: ProgramProcess) -> str:
     """Takes the Supervisor of a resident program; returns the Python heredoc
     of its process, a class with the body pass, since the Supervisor has no
     code of its own."""
-    name = node_class_name(process.name)
+    name = get_node_class_name(process.name)
     return "\n".join(
         [
             "from debasher_runtime_lib import Supervisor",
@@ -147,7 +147,7 @@ _RUNTIME_MODULE = "debasher_runtime_lib"
 # code back: the line that starts the node is alone, after the class.
 
 
-def _runtime_aliases(tree: ast.Module) -> dict[str, str]:
+def _find_runtime_aliases(tree: ast.Module) -> dict[str, str]:
     """Takes the tree of a heredoc; returns the class of the runtime library
     that each name imported by the heredoc stands for, as the engine resolves
     them."""
@@ -160,7 +160,7 @@ def _runtime_aliases(tree: ast.Module) -> dict[str, str]:
     return aliases
 
 
-def _base_kind(base: ast.expr, aliases: dict[str, str]) -> str | None:
+def _get_base_kind(base: ast.expr, aliases: dict[str, str]) -> str | None:
     name = base.id if isinstance(base, ast.Name) else base.attr if isinstance(base, ast.Attribute) else None
     kind = aliases.get(name, name)
     return kind if kind in RUNTIME_CLASSES else None
@@ -227,12 +227,12 @@ def _is_hook(statement: ast.stmt) -> bool:
     )
 
 
-def _start_line(statement: ast.stmt) -> int:
+def _get_start_line(statement: ast.stmt) -> int:
     decorators = getattr(statement, "decorator_list", [])
     return min([statement.lineno, *(decorator.lineno for decorator in decorators)])
 
 
-def _loaded_names(statement: ast.stmt) -> set[str]:
+def _find_loaded_names(statement: ast.stmt) -> set[str]:
     """Takes a statement of a class body; returns the names that it reads when
     the class is created, those of the bodies of the functions and classes
     that it defines left out, since they run later."""
@@ -303,12 +303,12 @@ def _find_node_class(tree: ast.Module):
     """Takes the tree of a heredoc; returns (index in the module, class, node
     kind) of the one class that derives from a class of the runtime library,
     or the Misfit of a module with none or several."""
-    aliases = _runtime_aliases(tree)
+    aliases = _find_runtime_aliases(tree)
     node_classes = [
         (index, statement, kind)
         for index, statement in enumerate(tree.body)
         if isinstance(statement, ast.ClassDef)
-        for kind in [next((k for k in map(lambda b: _base_kind(b, aliases), statement.bases) if k), None)]
+        for kind in [next((k for k in map(lambda b: _get_base_kind(b, aliases), statement.bases) if k), None)]
         if kind is not None
     ]
     if len(node_classes) != 1:
@@ -347,7 +347,7 @@ def _check_class_declaration(tree: ast.Module, index: int, cls: ast.ClassDef, ki
         if not _is_run_line(statement, cls.name):
             misfits.append(
                 Misfit(
-                    _start_line(statement),
+                    _get_start_line(statement),
                     f"there is code after the class other than the line {cls.name}().run(), "
                     "which is all that the web UI writes there",
                     "move it into the node preamble, before the class, or into a method of the class; "
@@ -362,7 +362,7 @@ def _get_preamble(lines: list[str], tree: ast.Module, index: int, cls: ast.Class
     node, the class and its node kind; returns the node preamble: what comes
     before the class, comments included, less the import of its node kind when
     it has exactly the form that script generation writes."""
-    preamble_lines = lines[: _start_line(cls) - 1]
+    preamble_lines = lines[: _get_start_line(cls) - 1]
     for statement in tree.body[:index]:
         if (
             isinstance(statement, ast.ImportFrom)
@@ -375,7 +375,7 @@ def _get_preamble(lines: list[str], tree: ast.Module, index: int, cls: ast.Class
             for line in range(statement.lineno, statement.end_lineno + 1):
                 preamble_lines[line - 1] = None
             break
-    return normalized_part("\n".join(line for line in preamble_lines if line is not None))
+    return normalize_part("\n".join(line for line in preamble_lines if line is not None))
 
 
 def _check_supervisor_code(cls: ast.ClassDef, preamble: str) -> list[Misfit]:
@@ -389,7 +389,7 @@ def _check_supervisor_code(cls: ast.ClassDef, preamble: str) -> list[Misfit]:
     ]
     misfits = [
         Misfit(
-            _start_line(statement),
+            _get_start_line(statement),
             "the Supervisor has code of its own, which the web UI does not edit and has nowhere to keep",
             "remove it: the web UI writes the whole Supervisor, with the body pass",
         )
@@ -446,7 +446,7 @@ class _SourceLayout:
         returns the line of the colon that ends its header."""
         # From the first line of the first statement, its decorators
         # included, whose colons are not those of the header
-        body_start = (_start_line(statement.body[0]), 0)
+        body_start = (_get_start_line(statement.body[0]), 0)
         return max(line for line, col in self.colons if (statement.lineno, 0) <= (line, col) < body_start)
 
     def get_block_end(self, statement: ast.stmt, limit: int, lines: list[str], blanks: bool) -> int:
@@ -485,7 +485,7 @@ class _SourceLayout:
             len(indent),
         )
         # A string changes when the indentation that the part loses to
-        # normalized_part and the one it gets back differ, or when a line of
+        # normalize_part and the one it gets back differ, or when a line of
         # it holds only spaces, which both empty
         for start, end in strings:
             spaces_only = any(lines[line - 1] and not lines[line - 1].strip() for line in range(start + 1, end + 1))
@@ -501,7 +501,7 @@ def _split_class(lines, layout, tree, index, cls):
     a hook it follows, and a part with a string that writing it back would
     change."""
     first = layout.get_header_end(cls) + 1
-    limit = _start_line(tree.body[index + 1]) - 1 if index + 1 < len(tree.body) else len(lines)
+    limit = _get_start_line(tree.body[index + 1]) - 1 if index + 1 < len(tree.body) else len(lines)
     last = layout.get_block_end(cls, limit, lines, blanks=False)
     misfits = []
 
@@ -510,31 +510,31 @@ def _split_class(lines, layout, tree, index, cls):
     hooks_seen: set[str] = set()
     for position, statement in enumerate(cls.body):
         if _is_hook(statement) and statement.name not in hooks:
-            following = _start_line(cls.body[position + 1]) - 1 if position + 1 < len(cls.body) else last
+            following = _get_start_line(cls.body[position + 1]) - 1 if position + 1 < len(cls.body) else last
             body_start = layout.get_header_end(statement) + 1
             body_end = layout.get_block_end(statement, following, lines, blanks=True)
-            hooks[statement.name] = normalized_part("\n".join(lines[body_start - 1 : body_end]))
+            hooks[statement.name] = normalize_part("\n".join(lines[body_start - 1 : body_end]))
             misfits += _check_written_back(lines, layout, list(range(body_start, body_end + 1)), INDENT * 2)
             for line in range(statement.lineno, body_end + 1):
                 class_lines.pop(line, None)
             hooks_seen.add(statement.name)
             continue
-        used = _loaded_names(statement) & hooks_seen
+        used = _find_loaded_names(statement) & hooks_seen
         if used:
             hook = sorted(used)[0]
             misfits.append(
                 Misfit(
-                    _start_line(statement),
+                    _get_start_line(statement),
                     f"this statement of the class body uses {hook}, which it follows: the web UI "
                     "writes the hooks after the rest of the class body, where it would come first",
                     f"move the statement above def {hook}, or refer to the method some other way",
                 )
             )
-    # As one text, since normalized_part takes the indentation of the whole
+    # As one text, since normalize_part takes the indentation of the whole
     # class body
     misfits += _check_written_back(lines, layout, sorted(class_lines), INDENT)
     misfits.sort(key=lambda misfit: misfit.line or 0)
-    return normalized_part("\n".join(class_lines.values())), hooks, misfits
+    return normalize_part("\n".join(class_lines.values())), hooks, misfits
 
 
 def _check_written_back(lines, layout, part_lines, indent) -> list[Misfit]:

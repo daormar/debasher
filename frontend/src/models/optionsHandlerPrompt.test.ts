@@ -5,7 +5,7 @@ import type { Program } from "./program";
 import { generateCodeTemplate } from "./codeTemplates";
 import { buildOptionsHandlerPrompt } from "./optionsHandlerPrompt";
 import { ARRAY_TASKS_PY_TEMPLATE, GENERATOR_SIZE_TEMPLATE } from "./codeTemplates";
-import { emptyNodeCode } from "./node";
+import { makeEmptyNodeCode } from "./node";
 
 // An array process with one task per file of a directory given on the
 // command line, as data/programs/debasher_array_example.sh.
@@ -188,13 +188,13 @@ describe("buildOptionsHandlerPrompt", () => {
       name: "Worker",
       language: "python",
       nodeKind: "FBPProcess",
-      nodeCode: { ...emptyNodeCode(), processData: "self.send_data(\"out\", packet)" },
+      nodeCode: { ...makeEmptyNodeCode(), processData: "self.send_data(\"out\", packet)" },
     } as unknown as ProgramProcess;
     const resident = { ...program, programType: "resident", processes: [node] } as unknown as Program;
     const prompt = buildOptionsHandlerPrompt(resident, node, "array", "", "");
     expect(prompt).toContain("# Write the code that builds the array of tasks of the DeBasher node `Worker`");
     expect(prompt).toContain("## The code of the node\n\nFor context only, the parts of the class `Worker` (Python), each task of which is a node of its own:\n\n### process_data\n\n```python\nself.send_data(\"out\", packet)\n```");
-    const unwritten = { ...node, nodeCode: emptyNodeCode() } as ProgramProcess;
+    const unwritten = { ...node, nodeCode: makeEmptyNodeCode() } as ProgramProcess;
     expect(buildOptionsHandlerPrompt(resident, unwritten, "array", "", "")).toContain("The code of the node is not written yet");
   });
 
