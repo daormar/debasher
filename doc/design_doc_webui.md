@@ -3599,28 +3599,40 @@ to change once the program exists. How the mode is written and read:
   program, and leaves the field out otherwise.
 
 **Node kinds.** Every process of a resident program is a node of one node kind
-(`ProgramProcess.nodeKind`), chosen when the process is added: `FBPProcess`, a
-business node; `ProgramLauncher`, which launches a general program for every
-request it receives; `DirectoryWatcher`, which brings in the files that arrive
-in a directory; and `Supervisor`, which a program has at most once. They are the
-classes of the engine's runtime library with the same names (see
-`doc/design_doc_resident.md`). The engine derives the role of a process from the
-base of its class, and the web UI stores the kind instead: the user never writes
-the class declaration, which script generation writes from the kind, so the kind
-and the code cannot disagree. A new `DirectoryWatcher` or `ProgramLauncher` that
-no module of the preamble defines starts with the options that its class needs,
-since without them the node runs and does nothing useful: `-watchdir`, a
-mandatory command line option, and the output port `-outrequests` for the first.
-The second starts with `-pfile`, the general program to launch, whose value the
-user gives; an input option `-requests`, which becomes a port when a connection
-reaches it; and the output port `-outdone`. The user removes those that the node
-does not need. The labels of the options that the classes name are constants of
-the frontend. A test keeps them in step with the runtime library
-(`_WATCH_DIR_OPTION`, `REQUESTS_PORT`, `DONE_PORT`, `_PFILE_OPTION`,
-`_PROCESS_OPTION` and `_RUNS_ROOT_OPTION`). A launcher takes a request from any
-input, so `-requests` is only the label that a new one starts with. An option
-that an agent adds together with the node under one of those labels completes it
-instead of adding a second.
+(`ProgramProcess.nodeKind`), chosen when the process is added. The node kinds
+are the classes of the runtime library of the engine with the same names (see
+"Defining a node" in `doc/design_doc_resident.md`):
+
+- `FBPProcess`, a business node;
+- `ProgramLauncher`, which launches a general program for every request it
+  receives;
+- `DirectoryWatcher`, which brings in the files that arrive in a directory;
+- `Supervisor`, which a program has at most once.
+
+The engine derives the role of a process from the base of its class, and the
+web UI stores the node kind instead. The user never writes the class
+declaration: script generation writes it from the node kind, so the node kind
+and the code cannot disagree.
+
+A new `DirectoryWatcher` or `ProgramLauncher` that no module of the preamble
+defines starts with the options that its class needs, since without them the
+node runs and does nothing useful:
+
+- a `DirectoryWatcher`: `-watchdir`, a mandatory command line option, and the
+  output port `-outrequests`;
+- a `ProgramLauncher`: `-pfile`, the general program to launch, whose value the
+  user gives; an input option `-requests`, which becomes a port when a
+  connection reaches it; and the output port `-outdone`. A launcher takes a
+  request from any input, so `-requests` is only the label that a new launcher
+  starts with.
+
+The user removes the options that the node does not need. An option that an
+agent adds together with the node, under the label of an option that the node
+starts with, gives that option its fields instead of adding a second one. The
+labels of the options that the classes name are constants of the frontend, and a
+test keeps them in step with the runtime library (`_WATCH_DIR_OPTION`,
+`REQUESTS_PORT`, `DONE_PORT`, `_PFILE_OPTION`, `_PROCESS_OPTION` and
+`_RUNS_ROOT_OPTION`).
 
 **Initiators.** `ProgramProcess.initiator` marks a node as an initiator, where
 a round starts. A program made of independent subgraphs needs one initiator in
