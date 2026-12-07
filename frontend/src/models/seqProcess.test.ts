@@ -20,11 +20,28 @@ describe("findSeqProcessesProblem", () => {
   });
 
   it("refuses the name of a process", () => {
-    expect(findSeqProcessesProblem([createSeqProcess("worker")], ["worker"])).toMatch(/name of a process/);
+    expect(findSeqProcessesProblem([createSeqProcess("worker")], ["worker"])).toMatch(/and the process "worker"/);
   });
 
   it("refuses two sequential processes with one name", () => {
     expect(findSeqProcessesProblem([createSeqProcess("a"), createSeqProcess("a")], [])).toMatch(/Two/);
+  });
+
+  it("refuses names that differ only in case, from a process or from another sequential process", () => {
+    expect(findSeqProcessesProblem([createSeqProcess("worker")], ["Worker"])).toBe(
+      '"worker" and the process "Worker" have one name, whatever the case: rename one.'
+    );
+    expect(findSeqProcessesProblem([createSeqProcess("a"), createSeqProcess("A")], [])).toBe(
+      'Two sequential processes, "a" and "A", have one name, whatever the case: rename one.'
+    );
+  });
+
+  it("refuses a list of values for the time, since a step runs only once", () => {
+    const withTime = (time: string) => ({ ...createSeqProcess("a"), computationalSpecs: { time } });
+    expect(findSeqProcessesProblem([withTime("00:01:00,00:02:00")], [])).toBe(
+      '"a" gives a list of values for its time (00:01:00,00:02:00), but a step runs only once: give it a single value.'
+    );
+    expect(findSeqProcessesProblem([withTime("00:01:00")], [])).toBeNull();
   });
 
   it("refuses an alias together with an external alias", () => {

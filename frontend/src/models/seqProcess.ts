@@ -118,18 +118,21 @@ export function definesBashFunction(code: string, name: string): boolean {
 /**
  * Takes the sequential processes of a program and the names of its
  * processes; returns the first problem that the engine would refuse, or
- * null: a blank name, a name shared by two of them or by a process, an alias
- * together with an external alias, and Bash code that defines no function
- * of the name. Whether a name follows the rules of a process name is left
- * to the backend, as for a process.
+ * null: a blank name, a name shared by two of them or by a process, whatever
+ * the case, an alias together with an external alias, Bash code that defines
+ * no function of the name, and a list of values for the time. Whether a name
+ * follows the rules of a process name is left to the backend, as for a
+ * process.
  */
 export function findSeqProcessesProblem(
   seqProcesses: SeqProcess[],
   processNames: string[]
 ): string | null {
 
-  const taken = new Set(processNames.map(name => name.toLowerCase()));
-  const seen = new Set<string>();
+  // Names compared without regard to case, as those of processes (see
+  // findProcessNameProblem)
+  const taken = new Map(processNames.map(name => [name.toLowerCase(), name]));
+  const seen = new Map<string, string>();
 
   for (const seqProcess of seqProcesses) {
     const name = seqProcess.name.trim();
@@ -137,19 +140,26 @@ export function findSeqProcessesProblem(
       return "A sequential process has no name.";
     }
     const key = name.toLowerCase();
-    if (taken.has(key)) {
-      return `"${name}" is the name of a process: a process and a sequential process cannot share a name.`;
+    const process = taken.get(key);
+    if (process !== undefined) {
+      return `"${name}" and the process "${process}" have one name, whatever the case: rename one.`;
     }
-    if (seen.has(key)) {
-      return `Two sequential processes are named "${name}".`;
+    const other = seen.get(key);
+    if (other !== undefined) {
+      return `Two sequential processes, "${other}" and "${name}", have one name, whatever the case: rename one.`;
     }
-    seen.add(key);
+    seen.set(key, name);
     const hasAlias = seqProcess.additionalSpecs.alias || seqProcess.additionalSpecs.externalAlias;
     if (seqProcess.additionalSpecs.alias && seqProcess.additionalSpecs.externalAlias) {
       return `"${name}" has both an alias and an external alias: give only one.`;
     }
     if (!hasAlias && seqProcess.language === "bash" && !definesBashFunction(seqProcess.code, name)) {
       return `The Bash code of "${name}" does not define a function "${name}", which the step runs.`;
+    }
+    // The memory is a number in the model, and so never a list
+    const time = seqProcess.computationalSpecs.time;
+    if (time?.includes(",")) {
+      return `"${name}" gives a list of values for its time (${time}), but a step runs only once: give it a single value.`;
     }
   }
 

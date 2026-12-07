@@ -442,7 +442,8 @@ export function findMergeRefusal(program: Program, loaded: Program): string | nu
   }
 
   // A process and a sequential process share one set of names, in the
-  // engine as here; a clash cannot be solved by renaming, since
+  // engine as here, compared without regard to case (see
+  // findProcessNameProblem); a clash cannot be solved by renaming, since
   // debasher::add_debasher_program knows only the names of the source module
   const existingNames = new Set(
     [...program.processes, ...program.seqProcesses].map(member => member.name.toLowerCase())

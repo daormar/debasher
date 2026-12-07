@@ -141,7 +141,7 @@ export const seqProcessChanges = z.object({
     mem: z.number().optional(),
     time: z.string().optional(),
   }).strict().optional()
-    .describe('Options of srun for its steps, used only when a step goes to Slurm (sched "SLURM", or a call of debasher::seq_execute_slurm); ignored in the shell of the task.'),
+    .describe('Options of srun for its steps, used only when a step goes to Slurm (sched "SLURM", or a call of debasher::seq_execute_slurm); ignored in the shell of the task. time takes a single value (HH:MM:SS), never a comma-separated list: a step runs only once.'),
   additionalSpecs: z.object({
     alias: z.string().optional().describe("The process whose code this one runs: a Bash process, or one in another language or another alias that comes before this one (every process comes before the sequential processes)."),
     aliasOptMap: aliasOptMap.optional(),

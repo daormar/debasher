@@ -669,6 +669,10 @@ def test_a_process_is_added_once(tmp_path):
         prg.add(work)
     with pytest.raises(DefinitionError, match='already has a process named "work"'):
         prg.add(_bash_process(tmp_path, "work"))
+    # Their output directories and code files would be one on a file system
+    # that ignores case
+    with pytest.raises(DefinitionError, match='already has a process named "work"'):
+        prg.add(_bash_process(tmp_path, "WORK"))
 
 
 def test_a_source_process_has_to_be_in_the_program(tmp_path):

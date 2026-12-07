@@ -323,6 +323,14 @@ in the web interface, or writing it with the Python SDK, refuses such a
 name; the engine does not see it, since the rule depends on the name of
 the module, so avoid it in a module written by hand too.
 
+Two processes, or a process and a sequential process, should not have
+names that differ only in case (``count`` and ``COUNT``): the output
+directory and the code file of a process are named after it, and a file
+system that ignores case, as that of macOS by default, takes the two
+names for one. The web interface refuses such names; the engine refuses
+only a name taken exactly, so avoid them in a module written by hand
+too.
+
 **If you are implementing a module that you plan to share with other
 people, it is strongly recommended that you qualify all of its process
 names with a namespace of your own** (for instance, the name of your
@@ -1744,7 +1752,8 @@ built-in scheduler:
   ``explain_opts``, ``define_opts``, ...): DeBasher never schedules it,
   and it has no options, tasks or status of its own.
 * Its name cannot be that of a process or of another sequential
-  process.
+  process (see :ref:`process-naming` for names that differ only in
+  case).
 * A resident program cannot have sequential processes (see
   :ref:`resident`).
 

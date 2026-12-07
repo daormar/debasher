@@ -4052,6 +4052,13 @@ and tests.
   is still running, as it does for the processes of the program.
 - **Reserved names.** Refusing a process or a shared directory whose name is
   that of a file of the engine in the output directory.
+- **Names that differ only in case.** Refusing, when a process or a sequential
+  process is added, a name that differs only in case from one already taken.
+  The output directory of a process is named after it, so on a file system
+  that ignores case, as that of macOS by default, `count` and `COUNT` would
+  write into one directory. The engine refuses only a name taken exactly; the
+  web UI also refuses a name that differs only in case (see "Processes and
+  options" in `doc/design_doc_webui.md`).
 
 ## Schedulers and environments
 

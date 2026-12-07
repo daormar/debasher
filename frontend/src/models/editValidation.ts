@@ -84,6 +84,10 @@ function findEditProblem(program: Program, edit: EditOp): string | null {
     }
 
     case "setSeqProcesses":
+      // Script generation refuses them too
+      if (program.programType === "resident" && edit.seqProcesses.length > 0) {
+        return "A resident program cannot have sequential processes.";
+      }
       return findSeqProcessesProblem(edit.seqProcesses, program.processes.map(process => process.name));
 
     // What "Add program" brings is checked before the edit is built (see

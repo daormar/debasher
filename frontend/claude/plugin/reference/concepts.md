@@ -174,7 +174,9 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   with `debasher::mark_step_done <dir> <id>`, tests them with
   `debasher::is_step_done <dir> <id>`, and removes stale ones with
   `debasher::unmark_steps <dir> <id prefix>`; the markers must survive the reset
-  of the directory that holds them, with a `reset_outfiles` method.
+  of the directory that holds them, with a `reset_outfiles` method. Its name
+  follows the rules of a process name and is unique, ignoring case, among
+  processes and sequential processes.
 
 ## Processes
 
@@ -268,7 +270,9 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   lasts, so that the number of tasks is the same every time.
 - **Specifications.** `computationalSpecs` (`cpus`, `mem` in MB, `time`;
   each one a process leaves unset is 1, 256 and `01:00:00` respectively,
-  except in a sequential process, which keeps only those it gives);
+  except in a sequential process, which keeps only those it gives, and takes a
+  single value of `time`, never a comma-separated list, since a step runs only
+  once);
   `additionalSpecs` (general programs only): `force` to rerun in every run,
   `processdeps` to replace the dependencies inferred from the connections
   (`afterok:<process>`, several joined by `,` when all have to hold or by

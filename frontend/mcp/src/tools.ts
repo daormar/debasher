@@ -359,8 +359,8 @@ const libraryTools = [
 // ---------------------------------------------------------------
 
 const seqProcessEntry = schemas.seqProcessChanges.extend({
-  name: z.string().min(1).describe("The name of the sequential process."),
-  newName: z.string().optional().describe("A new name for an existing one."),
+  name: z.string().min(1).describe("The name of the sequential process: the rules of a process name; unique, ignoring case, among processes and sequential processes."),
+  newName: z.string().optional().describe("A new name for an existing one, under the same rules."),
   remove: z.boolean().optional().describe("Removes it."),
 }).strict();
 

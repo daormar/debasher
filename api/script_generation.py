@@ -495,22 +495,42 @@ def _refuse_bad_seq_processes(program: Program) -> None:
     """
     Takes a program; returns nothing, and raises ValueError when the
     engine would refuse its sequential processes: any in a resident
-    program, and a name that a process and a sequential process, or two
-    sequential processes, share (see debasher::add_debasher_seq_process in
-    engine/debasher_lib_programs.sh).
+    program, and a list of values for the time of one (see
+    debasher::_check_seq_process_specs in engine/debasher_lib_programs.sh).
     """
     if not program.seqProcesses:
         return
     if program.programType == "resident":
         raise ValueError("A resident program cannot have sequential processes.")
-    process_names = {process.name for process in program.processes}
-    seen = set()
     for seq_process in program.seqProcesses:
-        if seq_process.name in process_names:
-            raise ValueError(f'Sequential process "{seq_process.name}" has the name of a process.')
-        if seq_process.name in seen:
-            raise ValueError(f'Two sequential processes are named "{seq_process.name}".')
-        seen.add(seq_process.name)
+        # The memory is a number in the model, and so never a list
+        time = seq_process.computationalSpecs.time
+        if time and "," in time:
+            raise ValueError(
+                f'Sequential process "{seq_process.name}" gives a list of values for its time ({time}), '
+                "but a step runs only once: give it a single value."
+            )
+
+
+def _refuse_colliding_names(program: Program) -> None:
+    """
+    Takes a program; returns nothing, and raises ValueError when two of its
+    processes and sequential processes have one name, compared without
+    regard to case.
+    """
+    # The output directory of a process and its code file are named after
+    # it, and a file system that ignores case, as that of macOS by default,
+    # makes "count" and "COUNT" one
+    seen: dict[str, str] = {}
+    for member in [*program.processes, *program.seqProcesses]:
+        key = member.name.lower()
+        if key in seen:
+            raise ValueError(
+                f'"{member.name}" and "{seen[key]}" name two processes or sequential processes: their names '
+                "cannot be the same, whatever the case, since the output directory and the code file of each "
+                "are named after it."
+            )
+        seen[key] = member.name
 
 
 def _refuse_module_method_names(program: Program) -> None:
@@ -869,6 +889,7 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
     # Refuse what the engine would not take; each option is checked later,
     # as it is written, since its checks need the modes and the connections
     _refuse_bad_seq_processes(program)
+    _refuse_colliding_names(program)
     _refuse_module_method_names(program)
     _refuse_bad_option_labels(program)
     if program.programType == "resident":

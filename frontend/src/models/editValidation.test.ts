@@ -76,7 +76,7 @@ describe("validateEdits", () => {
       // Accepted: the edge of the second edit is there
       { op: "disconnect", edgeId: "e1" },
     ])).toEqual([
-      "A process with this name already exists.",
+      "A process or a sequential process already has this name, whatever the case.",
       'There is no process with id "id-A".',
     ]);
   });
@@ -105,11 +105,18 @@ describe("validateEdits", () => {
     ])).toEqual([]);
   });
 
+  it("refuses sequential processes in a resident program, which has none", () => {
+    const resident = { ...program(), programType: "resident" as const, processes: [], seqProcesses: [] };
+    expect(validateEdits(resident, [{ op: "setSeqProcesses", seqProcesses: [createSeqProcess("step")] }]))
+      .toEqual(["A resident program cannot have sequential processes."]);
+    expect(validateEdits(resident, [{ op: "setSeqProcesses", seqProcesses: [] }])).toEqual([]);
+  });
+
   it("refuses a name that a process or a sequential process has, whatever its case", () => {
     expect(validateEdits(program(), [{ op: "addProcess", process: process("A", []) }]))
-      .toEqual(["A process with this name already exists."]);
+      .toEqual(["A process or a sequential process already has this name, whatever the case."]);
     expect(validateEdits(program(), [{ op: "updateProcess", processId: "id-b", changes: { name: "Step" } }]))
-      .toEqual(["A process with this name already exists."]);
+      .toEqual(["A process or a sequential process already has this name, whatever the case."]);
   });
 
   it("refuses a connection that the rules of the connections forbid", () => {

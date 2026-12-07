@@ -396,15 +396,44 @@ def test_the_scheduler_of_the_steps_of_a_sequential_process_is_written_in_sched(
 
 def test_a_name_shared_by_a_process_and_a_sequential_process_is_refused():
     clash = SeqProcess(id="c", name="count", code="count()\n{\n    :\n}")
-    with pytest.raises(ValueError, match="has the name of a process"):
+    with pytest.raises(ValueError, match="cannot be the same"):
         generate_script(_seq_program([clash], [_make_process([])]), skip_redundant_check=True)
 
 
 def test_two_sequential_processes_with_one_name_are_refused():
     first = SeqProcess(id="a", name="step")
     second = SeqProcess(id="b", name="step")
-    with pytest.raises(ValueError, match="Two sequential processes"):
+    with pytest.raises(ValueError, match="cannot be the same"):
         generate_script(_seq_program([first, second]), skip_redundant_check=True)
+
+
+# On a file system that ignores case, the output directories and the code
+# files of the two would be one
+def test_names_that_differ_only_in_case_are_refused():
+    process = _make_process([])
+    shouted = process.model_copy(update={"id": "p2", "name": process.name.upper()})
+    with pytest.raises(ValueError, match="whatever the case"):
+        generate_script(_seq_program([], [process, shouted]), skip_redundant_check=True)
+
+    first = SeqProcess(id="a", name="step", code="step()\n{\n    :\n}")
+    second = SeqProcess(id="b", name="Step", code="Step()\n{\n    :\n}")
+    with pytest.raises(ValueError, match="whatever the case"):
+        generate_script(_seq_program([first, second]), skip_redundant_check=True)
+
+    clash = SeqProcess(id="c", name=process.name.capitalize(), code="x()\n{\n    :\n}")
+    with pytest.raises(ValueError, match="whatever the case"):
+        generate_script(_seq_program([clash], [process]), skip_redundant_check=True)
+
+
+def test_a_list_of_times_on_a_sequential_process_is_refused():
+    step = SeqProcess(
+        id="s",
+        name="step",
+        code="step()\n{\n    :\n}",
+        computationalSpecs=SeqComputationalSpecs(time="00:01:00,00:02:00"),
+    )
+    with pytest.raises(ValueError, match="a step runs only once"):
+        generate_script(_seq_program([step]), skip_redundant_check=True)
 
 
 # The function of a process named as its program, or as the program

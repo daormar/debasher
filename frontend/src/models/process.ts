@@ -369,8 +369,11 @@ export function findProcessNameProblem(
     return "Please enter a process name.";
   }
 
+  // Compared without regard to case: the output directory of a process and
+  // its code file are named after it, and a file system that ignores case,
+  // as that of macOS by default, makes "count" and "COUNT" one
   if (takenNames.some(taken => taken.toLowerCase() === trimmed.toLowerCase())) {
-    return "A process with this name already exists.";
+    return "A process or a sequential process already has this name, whatever the case.";
   }
 
   const nodeProblem = programType === "resident" ? nodeNameProblem(trimmed) : null;

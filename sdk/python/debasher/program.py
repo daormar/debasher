@@ -184,9 +184,14 @@ class Program:
         for member in self._members:
             if member.process is process:
                 raise DefinitionError(f'Process "{process.name}" is added twice to program "{self.name}".')
-            if member.process.name == process.name:
+            # Compared without regard to case: the output directory of a
+            # process and its code file are named after it, and a file system
+            # that ignores case, as that of macOS by default, takes "count" and
+            # "COUNT" for one name
+            if member.process.name.lower() == process.name.lower():
                 raise DefinitionError(
-                    f'Program "{self.name}" already has a process named "{process.name}".'
+                    f'Program "{self.name}" already has a process named "{member.process.name}" '
+                    f'(names are compared whatever the case): rename "{process.name}".'
                 )
         self._members.append(
             _Member(process, cpus, mem, time, processdeps, force, position, initiator, node_specs or None)

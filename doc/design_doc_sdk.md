@@ -598,7 +598,8 @@ does in the `_program` method, and returns it. A specification it does not give
 is not written into the topology file, and script generation takes the default
 specifications for `cpus`, `mem` and `time` (see "From the model to a module:
 script generation" in the design of the web UI). A process added twice, or a
-process with the name of one already added, is refused. The order of the
+process with the name of one already added, whatever the case, is refused (see
+"Processes and options" in `doc/design_doc_webui.md`). The order of the
 processes is the order they are added in, which is the order of the functions in
 the module and of the processes in the topology file.
 

@@ -639,7 +639,12 @@ A program carries, besides its processes and edges:
 - A `name`, which is the engine's name for it and follows the engine's rules.
   When the editor or an agent names a process, the backend checks the name
   against the same pattern, reserved suffixes and reserved marker as the
-  engine.
+  engine. The name differs from those of the other processes and of the
+  sequential processes of the program, whatever the case: the output directory
+  of a process and its code file are named after it, and a file system that
+  ignores case, as that of macOS by default, takes `count` and `COUNT` for the
+  same name. The editor, `validateEdits` and script generation compare names
+  without regard to case.
 - A `description` and a `position` on the canvas.
 - Its `options` and its `optionsHandler`.
 - Its specifications, `computationalSpecs` and `additionalSpecs`.
@@ -1375,8 +1380,8 @@ Script generation refuses what this table lists, by subject:
 | A task shaping option (any mode) | one that is not a mandatory command line input with a value taken from the command line alone (no option channel, not from the process specifications); one that is a fanout family |
 | The kind of a fanout family | a flag, a command line option or one taken from the process specifications; an output that is the target of a connection, mirrored, or on an option channel other than `none` or `fifo`; an input on an option channel other than `none`, not connected to a process in `array` or `generator` mode, or connected to more than one output, since a family reads one output of the tasks of one process |
 | The count of a fanout family | a `countSourceOptionId` that names no option of the process, or one that is not a command line option or is a task shaping option; without a count source option, a family not connected to exactly one process, in `array` or `generator` mode, at the other end of its connections |
-| Names | a process or a sequential process named as its program, or as its program followed by the suffix of a module method (`_document`, `_program`, `_shared_dirs`, `_program_type`); a sequential process with the name of a process or of another sequential process |
-| A sequential process | one in a resident program (see "Generating and importing a sequential process") |
+| Names | a process or a sequential process named as its program, or as its program followed by the suffix of a module method (`_document`, `_program`, `_shared_dirs`, `_program_type`); two processes or sequential processes with the same name, whatever the case (see "Processes and options") |
+| A sequential process | one in a resident program (see "Generating and importing a sequential process"); one with a list of values for its time (see "Sequential processes in the program model") |
 | The options handler and the methods | an options handler in `manual` mode whose language is Python; Conda environments or Docker images given both as data and as the body of their method |
 | The words written into the module | a path of a Python tasks file or skip file, the name or the YAML file of a Conda environment, or a Docker image that is empty or holds a double quote, `$`, a backquote, a backslash or a newline |
 
@@ -1392,6 +1397,10 @@ Three of the rules need a reason:
   a module method would have that module method as its function. The rule
   that checks a process name catches neither, since both depend on the name
   of the module.
+
+Import keeps a module whose processes or sequential processes have names that
+differ only in case, which the engine runs; the first save refuses the program,
+and the user renames one of them.
 
 ## Environment variables of a program
 
@@ -3078,16 +3087,14 @@ It refuses:
 | a name of a process or a sequential process, a label of an option, a second Supervisor, a list of sequential processes that their dialog would refuse (see "Sequential processes in the editor") | the same functions as the dialogs |
 | a connection | `isValidEdge` (`models/connections.ts`), as the canvas while an edge is drawn, plus a flag as the source and, in a resident program, an input on another option channel than `none` |
 | fields of an option that make no sense together; a data type, option channel or shared directory of a connected input other than those that its option channel or its connection fix | functions of `validateEdits` alone, since the dialogs do not offer these combinations |
-| a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program | functions of `validateEdits` alone, ahead of script generation, which refuses them too |
+| a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program, sequential processes in a resident program | functions of `validateEdits` alone, ahead of script generation, which refuses them too |
 | an id that an edit refers to and does not exist, or that it adds and is taken | functions of `validateEdits` alone, since the dialogs make the ids themselves |
 
 Whether the engine accepts the name of a process is left to the backend, and
 what "Add program" brings is checked before its edit is built
-(`findMergeRefusal`). `validateEdits` does not refuse sequential processes in a
-resident program, which the editor does not offer and script generation refuses
-when the program is saved. The editor compares the names of processes and
-sequential processes without regard to case; script generation compares them
-exactly.
+(`findMergeRefusal`). The editor, `validateEdits` and script generation compare
+the names of processes and sequential processes without regard to case (see
+"Processes and options").
 
 **Unsaved changes.** The store keeps no history, so there is no undo. The
 program holds unsaved changes when it differs from the program as it was last
@@ -3323,9 +3330,9 @@ no position: the engine calls nothing of it but its process function, and it is
 not part of the dependency graph that the canvas draws.
 
 Its name follows the rules of a process name, and is unique across the processes
-and the sequential processes of the program, as the engine requires. Its
-specifications are those that the engine accepts on a sequential process, each
-optional:
+and the sequential processes of the program, whatever the case (see "Processes
+and options"). Its specifications are those that the engine accepts on a
+sequential process, each optional:
 
 | Kind | Specifications |
 |---|---|
@@ -3334,7 +3341,11 @@ optional:
 
 The model has no place for `processdeps` and `force`, which the engine refuses
 on a sequential process, and, as for a process, none for `nodes`, `account` and
-`partition`.
+`partition`. The engine also refuses a list of values in `mem` or `time` of a
+sequential process, since a step runs only once
+(`debasher::_check_seq_process_specs`). `mem` is a number in the model, so only
+`time` can hold a list of values; the editor, `validateEdits` and script
+generation refuse such a list.
 
 ## Generating and importing a sequential process
 
@@ -3366,9 +3377,10 @@ process file (see "Embedded code and external aliases"). Besides:
   into the home directory, under the same conditions as that of a process (see
   "Saving a program").
 
-Script generation refuses a program in which a sequential process and a
-process, or two sequential processes, share a name. It also refuses a resident
-program with sequential processes.
+Script generation refuses a program in which a sequential process and a process,
+or two sequential processes, share a name, whatever the case (see "Processes and
+options"). It also refuses a resident program with sequential processes, and a
+sequential process with a list of values for its time.
 
 **The module documentation.** `debasher_doc_mod` has the flag
 `--show-seq-procs`, which import adds to the flags it always gives. With it,
@@ -3444,12 +3456,13 @@ the user accepts it, once the draft is checked. The check refuses:
 
 - a blank name;
 - a name shared by two sequential processes, or by a sequential process and a
-  process;
+  process, whatever the case;
 - a new or changed name that is not valid as a process name, which the backend
   checks;
 - a sequential process with both an alias and an external alias;
 - one in Bash, without an alias or an external alias, whose code defines no
-  function of its name, which the engine would refuse.
+  function of its name, which the engine would refuse;
+- a list of values for the time, which the engine would refuse.
 
 Accepting a draft that changes or removes a sequential process of a group first
 asks to dissolve the group.
@@ -3699,7 +3712,8 @@ another.
 **Sequential processes.** "Sequential processes in the web UI" does not apply:
 the engine refuses a sequential process in a resident program (see "Defining a
 node" in `doc/design_doc_resident.md`), so the toolbar of a resident program has
-no "Sequential processes" dialog, and the program has none.
+no "Sequential processes" dialog, and `validateEdits` and script generation
+refuse a resident program with any.
 
 **What applies unchanged.** The ids, names and positions of the processes, the
 rule that gives an option its direction, command line options and program
@@ -5405,13 +5419,13 @@ the MCP tools; `tools.ts` the MCP tools themselves; and `server.ts` and
 ## Programs, processes and options by name
 
 An agent names what it acts on as a person would, never by an internal id. A
-program is named by its home directory, a process by its name, an option by
-its process and its label, and an edge by its two ends, each a process and a
-label. Names of processes are unique in a program (sequential processes
-included), and the labels of the options of a process are distinct (see
-"Processes and options"), so a process name, and a process name with a label,
-are enough. A program that still holds repeated labels is refused by an MCP
-tool that names one of them, until the user relabels them.
+program is named by its home directory, a process by its name, an option by its
+process and its label, and an edge by its two ends, each a process and a label.
+Names of processes are unique in a program, whatever the case (sequential
+processes included), and the labels of the options of a process are distinct
+(see "Processes and options"), so a process name, and a process name with a
+label, are enough. A program that still holds repeated labels is refused by an
+MCP tool that names one of them, until the user relabels them.
 
 A **named edit** is an edit written with names: `{op: "connect", from: {process:
 "a", option: "-outf"}, to: {process: "b", option: "-in"}}`. `resolveNamedEdits`

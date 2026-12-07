@@ -234,7 +234,9 @@ edits the selected process, and a toolbar above:
   that the modules of the preamble define are suggested, and choosing
   one brings its options and code in. A name follows the rules of
   :ref:`process-naming`, which the dialog checks, except the one that
-  ties it to the name of the program, which "Save" checks.
+  ties it to the name of the program, which "Save" checks. It differs
+  from the names of the other processes and sequential processes,
+  whatever the case.
 * **Add program**: brings every process of another program saved with
   the web interface into this one (see `Groups`_ below).
 * **Save**, **Run** (the menu described in `Running a General Program`_
@@ -458,9 +460,10 @@ SLURM, through ``srun``, which the machine of the run then needs; see
 :ref:`seq_processes`), computational specifications, alias, and code, in
 Bash or in another language. A new one starts with a Bash function of
 its name that does nothing. Saving the dialog checks the names (not
-blank, not that of a process or of another sequential process, valid as
-a process name) and that the Bash code of each one defines a function of
-its name, which the step runs. Saving the program also refuses a
+blank, not that of a process or of another sequential process, whatever
+the case, valid as a process name), that the Bash code of each one
+defines a function of its name, which the step runs, and that its time
+is a single value, not a list, since a step runs only once. Saving the program also refuses a
 sequential process named as the program or as one of the methods of its
 module (see :ref:`process-naming`).
 
