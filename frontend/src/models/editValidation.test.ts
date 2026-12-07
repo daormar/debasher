@@ -65,6 +65,22 @@ describe("validateEdits", () => {
     ])).toEqual([]);
   });
 
+  it("leaves a refused edit out, and checks the next ones against the program without it", () => {
+    expect(validateEdits(program(), [
+      // Refused: "a" has the name already
+      { op: "addProcess", process: process("A", [createOption("xo", "-outf")]) },
+      // Accepted, and kept for the edits after it
+      { op: "connect", edge: edge("e1", ["a", "ao"], ["b", "bi"]) },
+      // Refused: the process of the first edit is not there
+      { op: "connect", edge: edge("e2", ["A", "xo"], ["b", "bi"]) },
+      // Accepted: the edge of the second edit is there
+      { op: "disconnect", edgeId: "e1" },
+    ])).toEqual([
+      "A process with this name already exists.",
+      'There is no process with id "id-A".',
+    ]);
+  });
+
   it("tells an agent that a flag feeds no input, and how to change it", () => {
     // Only a program edited by hand holds a flag that is an output
     const withFlag = {

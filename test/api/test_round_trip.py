@@ -42,6 +42,7 @@ if int(pydantic.VERSION.split(".")[0]) < 2:
 from api import paths, persistence, script_generation, topology
 from api.models import (
     AdditionalMethods,
+    AliasOptMapping,
     AdditionalSpecs,
     ComputationalSpecs,
     CondaEnv,
@@ -835,6 +836,40 @@ def test_sequential_processes_survive_the_round_trip(tmp_path):
                 code="import sys\nprint(sys.argv)",
                 computationalSpecs=SeqComputationalSpecs(cpus=2, mem=128, time="00:02:00"),
                 additionalSpecs=SeqAdditionalSpecs(sched="SLURM"),
+            ),
+        ],
+    )
+
+    _assert_model_round_trip(program, tmp_path)
+
+
+def test_the_alias_of_a_sequential_process_survives_the_round_trip(tmp_path):
+    source = tmp_path / "source"
+    (source / "tools").mkdir(parents=True)
+    (source / "tools" / "step.py").write_text("import sys\nprint(sys.argv)\n")
+    caller = _process(
+        "caller",
+        [],
+        code='caller()\n{\n    seq_execute extstep -a 1\n}',
+    )
+    program = _program(
+        "rt_seq_alias",
+        [caller],
+        [],
+        importDir=str(source),
+        seqProcesses=[
+            SeqProcess(
+                id="extstep",
+                name="extstep",
+                description="A step whose code is a script beside the module",
+                # Import reads the code from the script, and its language
+                # from the extension
+                language="python",
+                code="import sys\nprint(sys.argv)",
+                additionalSpecs=SeqAdditionalSpecs(
+                    externalAlias="tools/step.py",
+                    aliasOptMap=[AliasOptMapping(fromLabel="-a", toLabel="--alpha")],
+                ),
             ),
         ],
     )

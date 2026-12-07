@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { hasUnsavedChanges, decideDiskDigestAction, getSavedContent } from "./externalChanges";
 import { createEmptyProgram } from "../storage/programStorage";
 import type { Program } from "./program";
+import { createProcess } from "./process";
 
 const saved = (): Program => ({ ...createEmptyProgram("p"), id: "p", homeDir: "/home/p", digest: "3" });
 
@@ -27,6 +28,9 @@ describe("hasUnsavedChanges", () => {
   it("sees any other change, a position included", () => {
     expect(hasUnsavedChanges({ ...saved(), description: "edited" }, saved())).toBe(true);
     expect(hasUnsavedChanges({ ...saved(), envVars: { A: "1" } }, saved())).toBe(true);
+    const withProcess = { ...saved(), processes: [createProcess("w", "work", {}, () => "o")] };
+    const moved = { ...withProcess, processes: [{ ...withProcess.processes[0], position: { x: 300, y: 100 } }] };
+    expect(hasUnsavedChanges(moved, withProcess)).toBe(true);
   });
 
 });

@@ -3398,14 +3398,21 @@ added to the code of the process, as any other function it calls.
 **Import.** Each section of a sequential process becomes a `SeqProcess`, with
 its code replaced by its verbatim source as the code of a process is (see "What
 the engine reports"), and the specifications that the model does not hold
-dropped. The round trip keeps the sequential processes, their code and the
-specifications that the model holds, in both directions, but not their order:
-import gives them in the order of their names. `test/api/test_round_trip.py`
-imports every module of `data/programs/`, generates a module from each program
-model and imports it again, and checks that the second program model is equal to
-the first. That check would pass even if import lost every sequential process,
-since both program models would then lack it; so the test also checks that the
-import of `debasher_cycle_dyn_sched.sh` has its sequential process.
+dropped. For a sequential process with an external alias, the engine reports the
+text of the script that the alias names as the code of the sequential process,
+and the language that the extension of the script gives as its language (see
+"The process files"); import keeps both. The round trip keeps the sequential
+processes, their code and the specifications that the model holds, in both
+directions, but not their order: import gives them in the order of their names.
+`test/api/test_round_trip.py` imports every module of `data/programs/`,
+generates a module from each program model and imports it again, and checks that
+the second program model is equal to the first. That check would pass even if
+import lost every sequential process, since both program models would then lack
+it; so the test also checks that the import of `debasher_cycle_dyn_sched.sh` has
+its sequential process. No module of `data/programs/` holds a sequential process
+with an external alias, so the test builds such a sequential process, with an
+option map (`alias_opt_map`), and checks that the sequential process survives
+the round trip.
 
 **Groups.** "Add program" brings the sequential processes of the other program
 with its processes, marked with the same `groupSource`, and `groupSize` counts

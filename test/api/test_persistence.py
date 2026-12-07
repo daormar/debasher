@@ -29,6 +29,8 @@ from api.models import (  # noqa: E402
     Position,
     Program,
     ProgramProcess,
+    SeqAdditionalSpecs,
+    SeqProcess,
 )
 
 
@@ -108,6 +110,28 @@ def test_the_script_of_an_imported_program_is_copied_beside_its_module(tmp_path)
     persistence.copy_ext_alias_files(_program("prg", [_process("t", "tools/t.sh")], str(source)), str(home))
 
     assert (home / "tools" / "t.sh").read_text() == "echo t\n"
+
+
+def test_the_script_of_a_sequential_process_is_copied_beside_its_module(tmp_path):
+    source = tmp_path / "source"
+    (source / "tools").mkdir(parents=True)
+    (source / "tools" / "s.py").write_text("print('s')\n")
+    home = tmp_path / "home"
+    program = _program("prg", [], str(source))
+    program.seqProcesses = [
+        SeqProcess(
+            id="s",
+            name="s",
+            description="",
+            language="bash",
+            code="",
+            additionalSpecs=SeqAdditionalSpecs(externalAlias="tools/s.py"),
+        )
+    ]
+
+    persistence.copy_ext_alias_files(program, str(home))
+
+    assert (home / "tools" / "s.py").read_text() == "print('s')\n"
 
 
 def test_a_missing_or_absolute_script_is_not_copied_and_stops_nothing(tmp_path):
