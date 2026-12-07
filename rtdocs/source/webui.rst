@@ -463,9 +463,13 @@ its name that does nothing. Saving the dialog checks the names (not
 blank, not that of a process or of another sequential process, whatever
 the case, valid as a process name), that the Bash code of each one
 defines a function of its name, which the step runs, and that its time
-is a single value, not a list, since a step runs only once. Saving the program also refuses a
-sequential process named as the program or as one of the methods of its
-module (see :ref:`process-naming`).
+is a single value, not a list, since a step runs only once. It also
+checks that the CPUs and the memory are positive whole numbers and that
+each entry of the option map of the alias is a pair ``OLD:NEW``. The
+fields of the specifications keep the text as typed until the dialog is
+saved, and a blank one leaves the value unset. Saving the program also
+refuses a sequential process named as the program or as one of the
+methods of its module (see :ref:`process-naming`).
 
 The web interface does not read the code of the processes: renaming or
 removing a sequential process does not change the calls to

@@ -95,6 +95,46 @@ describe("SeqProcessesEditor", () => {
     expect(stored().map(seqProcess => seqProcess.name)).toEqual(["step"]);
   });
 
+  it("keeps the fields of the specifications as typed, one character after another, and reads them on Save", async () => {
+    const onClose = renderDialog([createSeqProcess("step", "s1")]);
+
+    // Takes the label of a field and a text; types the text into the field
+    // one character at a time, as a user does, and returns what the field
+    // shows at the end
+    function typeInto(label: string, text: string): string {
+      for (const character of text) {
+        const input = screen.getByLabelText(label) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: input.value + character } });
+      }
+      return (screen.getByLabelText(label) as HTMLInputElement).value;
+    }
+
+    expect(typeInto("CPUs", "2")).toBe("2");
+    expect(typeInto("Option map of the alias", "-a:-b,-c:-d")).toBe("-a:-b,-c:-d");
+    expect(typeInto("External alias", "my dir/x.py")).toBe("my dir/x.py");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(stored()[0]).toMatchObject({
+      computationalSpecs: { cpus: 2 },
+      additionalSpecs: { externalAlias: "my dir/x.py", aliasOptMap: [{ fromLabel: "-a", toLabel: "-b" }, { fromLabel: "-c", toLabel: "-d" }] },
+    });
+  });
+
+  it("shows a decimal as typed, and refuses it on Save rather than change it", () => {
+    const onClose = renderDialog([createSeqProcess("step", "s1")]);
+
+    for (const text of ["0", "0.", "0.5"]) {
+      fireEvent.change(screen.getByLabelText("CPUs"), { target: { value: text } });
+      expect((screen.getByLabelText("CPUs") as HTMLInputElement).value).toBe(text);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("alert").textContent).toBe('CPUs of "step": "0.5" is not a positive whole number.');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(stored()[0].computationalSpecs).toEqual({});
+  });
+
   it("shows a note in place of the code of a sequential process that is an alias", () => {
     const aliased = { ...createSeqProcess("step", "s1"), additionalSpecs: { alias: "other" } };
     renderDialog([aliased, createSeqProcess("plain", "s2")]);

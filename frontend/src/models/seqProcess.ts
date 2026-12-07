@@ -185,3 +185,110 @@ export function parseAliasOptMap(text: string): AliasOptMapping[] {
       return { fromLabel: fromLabel.trim(), toLabel: rest.join(":").trim() };
     });
 }
+
+// Takes an alias option map as "OLD:NEW,OLD:NEW"; returns its first entry
+// that is not a pair of labels, or undefined when every entry is one.
+function findBadAliasOptMapEntry(text: string): string | undefined {
+  return text
+    .split(",")
+    .map(pair => pair.trim())
+    .filter(pair => pair !== "")
+    .find(pair => {
+      const [fromLabel, ...rest] = pair.split(":");
+      return rest.length === 0 || fromLabel.trim() === "" || rest.join(":").trim() === "";
+    });
+}
+
+// The fields of the specifications of a sequential process that the dialog
+// keeps as the user types them, converted only when the dialog is saved.
+export interface SeqSpecTexts {
+  cpus: string;
+  mem: string;
+  time: string;
+  alias: string;
+  externalAlias: string;
+  aliasOptMap: string;
+}
+
+// A sequential process as the dialog edits it: its other fields, and its
+// specifications as text.
+export interface SeqProcessDraft {
+  seqProcess: SeqProcess;
+  texts: SeqSpecTexts;
+}
+
+// Takes a sequential process; returns its draft, its specifications written
+// as text.
+export function makeSeqProcessDraft(seqProcess: SeqProcess): SeqProcessDraft {
+  const { computationalSpecs: comp, additionalSpecs: add } = seqProcess;
+  return {
+    seqProcess,
+    texts: {
+      cpus: comp.cpus?.toString() ?? "",
+      mem: comp.mem?.toString() ?? "",
+      time: comp.time ?? "",
+      alias: add.alias ?? "",
+      externalAlias: add.externalAlias ?? "",
+      aliasOptMap: formatAliasOptMap(add.aliasOptMap),
+    },
+  };
+}
+
+/**
+ * Takes a draft; returns its sequential process with the specifications
+ * read from their text, the spaces around each one left out and a blank one
+ * unset, or the first problem of the text, which names the field: CPUs or
+ * memory that is not a positive whole number, or an entry of the option map
+ * that is not OLD:NEW.
+ */
+export function parseSeqProcessDraft(draft: SeqProcessDraft): { seqProcess: SeqProcess } | { problem: string } {
+
+  const { seqProcess, texts } = draft;
+  const name = seqProcess.name.trim();
+
+  // A field whose text is as the draft began keeps its value as it was,
+  // unchecked, so that saving the dialog untouched changes nothing in the
+  // program, and a value that came from a module does not block the dialog
+  const original = makeSeqProcessDraft(seqProcess).texts;
+
+  // The engine compares both with the integer arithmetic of Bash, and Slurm
+  // takes whole numbers; a value changed in silence would run otherwise
+  const numbers: Record<"cpus" | "mem", number | undefined> = { cpus: undefined, mem: undefined };
+  for (const [field, what] of [["cpus", "CPUs"], ["mem", "Memory"]] as const) {
+    const text = texts[field].trim();
+    if (texts[field] !== original[field] && text !== "" && !/^[1-9][0-9]*$/.test(text)) {
+      return { problem: `${what} of "${name}": "${text}" is not a positive whole number.` };
+    }
+    numbers[field] = text === "" ? undefined : Number(text);
+  }
+
+  const badEntry = texts.aliasOptMap === original.aliasOptMap ? undefined : findBadAliasOptMapEntry(texts.aliasOptMap);
+  if (badEntry !== undefined) {
+    return { problem: `Option map of the alias of "${name}": "${badEntry}" is not a pair OLD:NEW.` };
+  }
+
+  const { computationalSpecs: comp, additionalSpecs: add } = seqProcess;
+  const read = <T,>(field: keyof SeqSpecTexts, kept: T, parsed: T): T =>
+    texts[field] === original[field] ? kept : parsed;
+  const optional = (text: string) => text.trim() || undefined;
+  const mappings = parseAliasOptMap(texts.aliasOptMap);
+
+  return {
+    seqProcess: {
+      ...seqProcess,
+      computationalSpecs: {
+        ...comp,
+        cpus: read("cpus", comp.cpus, numbers.cpus),
+        mem: read("mem", comp.mem, numbers.mem),
+        time: read("time", comp.time, optional(texts.time)),
+      },
+      additionalSpecs: {
+        ...add,
+        alias: read("alias", add.alias, optional(texts.alias)),
+        externalAlias: read("externalAlias", add.externalAlias, optional(texts.externalAlias)),
+        aliasOptMap: read("aliasOptMap", add.aliasOptMap, mappings.length > 0 ? mappings : undefined),
+      },
+    },
+  };
+
+}

@@ -7,33 +7,22 @@ import { languageExtensions, PROCESS_LANGUAGES } from "./codeLanguages";
 import type { ProcessLanguage } from "../models/process";
 import type {
   SeqAdditionalSpecs,
-  SeqComputationalSpecs,
   SeqProcess,
+  SeqProcessDraft,
   SeqProcessScheduler,
+  SeqSpecTexts,
 } from "../models/seqProcess";
 import {
-  parseAliasOptMap,
-  formatAliasOptMap,
   createSeqProcess,
   findSeqProcessesProblem,
   applySeqProcessChanges,
+  makeSeqProcessDraft,
+  parseSeqProcessDraft,
 } from "../models/seqProcess";
 import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 interface Props {
   onClose: () => void;
-}
-
-// Takes the text of a number field of the specifications; returns its
-// number, or undefined when it is blank or not a number, which leaves the
-// field unset.
-function parseOptionalNumber(text: string): number | undefined {
-  const trimmed = text.trim();
-  if (trimmed === "") {
-    return undefined;
-  }
-  const value = Number(trimmed);
-  return Number.isFinite(value) ? value : undefined;
 }
 
 /**
@@ -46,7 +35,10 @@ export default function SeqProcessesEditor({ onClose }: Props) {
 
   const { program, setSeqProcesses } = useProgram();
 
-  const [drafts, setDrafts] = useState<SeqProcess[]>(program.seqProcesses);
+  // The fields of the specifications stay as typed until "Save" reads them
+  // (see parseSeqProcessDraft): converted at each keystroke, "0.5" would
+  // show "0" and end as "5"
+  const [drafts, setDrafts] = useState<SeqProcessDraft[]>(() => program.seqProcesses.map(makeSeqProcessDraft));
 
   const [selectedId, setSelectedId] = useState<string | null>(
     program.seqProcesses[0]?.id ?? null
@@ -56,20 +48,31 @@ export default function SeqProcessesEditor({ onClose }: Props) {
 
   const [saving, setSaving] = useState(false);
 
-  const selected = drafts.find(draft => draft.id === selectedId) ?? null;
+  const selectedDraft = drafts.find(draft => draft.seqProcess.id === selectedId) ?? null;
 
+  const selected = selectedDraft?.seqProcess ?? null;
+
+  // Takes some fields of a sequential process; sets them on the selected one
+  // of the draft, its code following a new name or language (see
+  // applySeqProcessChanges)
   function update(changes: Partial<SeqProcess>) {
     setDrafts(current =>
-      current.map(draft => (draft.id === selectedId ? applySeqProcessChanges(draft, changes) : draft))
+      current.map(draft =>
+        draft.seqProcess.id === selectedId
+          ? { ...draft, seqProcess: applySeqProcessChanges(draft.seqProcess, changes) }
+          : draft
+      )
     );
   }
 
-  // Takes some computational specifications; sets them on the selected
-  // sequential process, the others kept
-  function updateComputationalSpecs(changes: Partial<SeqComputationalSpecs>) {
-    if (selected) {
-      update({ computationalSpecs: { ...selected.computationalSpecs, ...changes } });
-    }
+  // Takes a field of the specifications and the text typed in it; keeps the
+  // text, as typed, on the selected sequential process of the draft
+  function updateText(field: keyof SeqSpecTexts, text: string) {
+    setDrafts(current =>
+      current.map(draft =>
+        draft.seqProcess.id === selectedId ? { ...draft, texts: { ...draft.texts, [field]: text } } : draft
+      )
+    );
   }
 
   // Takes some additional specifications; sets them on the selected
@@ -80,40 +83,64 @@ export default function SeqProcessesEditor({ onClose }: Props) {
     }
   }
 
-  // The same function while the same sequential process is selected: a new
-  // one at each render would reconfigure the editor (see
-  // languageExtensions).
+  // Takes the code typed; sets it on the selected sequential process. The
+  // same function while the same sequential process is selected: a new one
+  // at each render would reconfigure the editor (see languageExtensions).
   const handleCodeChange = useCallback(
     (value: string) =>
       setDrafts(current =>
-        current.map(draft => (draft.id === selectedId ? applySeqProcessChanges(draft, { code: value }) : draft))
+        current.map(draft =>
+          draft.seqProcess.id === selectedId
+            ? { ...draft, seqProcess: applySeqProcessChanges(draft.seqProcess, { code: value }) }
+            : draft
+        )
       ),
     [selectedId]
   );
 
+  // Adds to the draft a new sequential process named step<n>, n the first
+  // number from the count of sequential processes plus one that no other one
+  // has, and selects it
   function handleAdd() {
     let index = drafts.length + 1;
-    const names = new Set(drafts.map(draft => draft.name));
+    const names = new Set(drafts.map(draft => draft.seqProcess.name));
     while (names.has(`step${index}`)) {
       index += 1;
     }
-    const added = createSeqProcess(`step${index}`);
+    const added = makeSeqProcessDraft(createSeqProcess(`step${index}`));
     setDrafts(current => [...current, added]);
-    setSelectedId(added.id);
+    setSelectedId(added.seqProcess.id);
   }
 
+  // Removes the selected sequential process from the draft and selects the
+  // first one left
   function handleRemove() {
     if (!selected) {
       return;
     }
-    const remaining = drafts.filter(draft => draft.id !== selected.id);
+    const remaining = drafts.filter(draft => draft.seqProcess.id !== selected.id);
     setDrafts(remaining);
-    setSelectedId(remaining[0]?.id ?? null);
+    setSelectedId(remaining[0]?.seqProcess.id ?? null);
   }
 
+  // Reads the text of the specifications of the draft, checks it (the rules
+  // of findSeqProcessesProblem, then the backend for the names new or
+  // changed) and hands it to the store, which may ask to dissolve a group;
+  // closes the dialog once the store takes it. A problem found is shown; a
+  // dissolution declined leaves the dialog open.
   async function handleSave() {
 
-    const trimmed = drafts.map(draft => ({ ...draft, name: draft.name.trim() }));
+    const parsed: SeqProcess[] = [];
+    for (const draft of drafts) {
+      const result = parseSeqProcessDraft(draft);
+      if ("problem" in result) {
+        setError(result.problem);
+        return;
+      }
+      parsed.push(result.seqProcess);
+    }
+
+    const trimmed = parsed.map(seqProcess => ({ ...seqProcess, name: seqProcess.name.trim() }));
 
     const problem = findSeqProcessesProblem(
       trimmed,
@@ -179,7 +206,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
             aria-label="Sequential processes"
             style={{ listStyle: "none", margin: 0, padding: 0, border: "1px solid #ccc", flex: 1, overflow: "auto" }}
           >
-            {drafts.map(draft => (
+            {drafts.map(({ seqProcess: draft }) => (
               <li key={draft.id}>
                 <button
                   onClick={() => setSelectedId(draft.id)}
@@ -200,7 +227,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
 
         </div>
 
-        {selected ? (
+        {selected && selectedDraft ? (
 
           <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
 
@@ -239,31 +266,25 @@ export default function SeqProcessesEditor({ onClose }: Props) {
               <label style={fieldStyle}>
                 CPUs
                 <input
-                  value={selected.computationalSpecs.cpus?.toString() ?? ""}
-                  onChange={event =>
-                    updateComputationalSpecs({ cpus: parseOptionalNumber(event.target.value) })
-                  }
+                  value={selectedDraft.texts.cpus}
+                  onChange={event => updateText("cpus", event.target.value)}
                   style={{ width: 80 }}
                 />
               </label>
               <label style={fieldStyle}>
                 Memory (MB)
                 <input
-                  value={selected.computationalSpecs.mem?.toString() ?? ""}
-                  onChange={event =>
-                    updateComputationalSpecs({ mem: parseOptionalNumber(event.target.value) })
-                  }
+                  value={selectedDraft.texts.mem}
+                  onChange={event => updateText("mem", event.target.value)}
                   style={{ width: 100 }}
                 />
               </label>
               <label style={fieldStyle}>
                 Time
                 <input
-                  value={selected.computationalSpecs.time ?? ""}
+                  value={selectedDraft.texts.time}
                   placeholder="hh:mm:ss"
-                  onChange={event =>
-                    updateComputationalSpecs({ time: event.target.value.trim() || undefined })
-                  }
+                  onChange={event => updateText("time", event.target.value)}
                   style={{ width: 100 }}
                 />
               </label>
@@ -273,29 +294,23 @@ export default function SeqProcessesEditor({ onClose }: Props) {
               <label style={fieldStyle}>
                 Alias
                 <input
-                  value={selected.additionalSpecs.alias ?? ""}
-                  onChange={event =>
-                    updateAdditionalSpecs({ alias: event.target.value.trim() || undefined })
-                  }
+                  value={selectedDraft.texts.alias}
+                  onChange={event => updateText("alias", event.target.value)}
                 />
               </label>
               <label style={fieldStyle}>
                 External alias
                 <input
-                  value={selected.additionalSpecs.externalAlias ?? ""}
-                  onChange={event =>
-                    updateAdditionalSpecs({ externalAlias: event.target.value.trim() || undefined })
-                  }
+                  value={selectedDraft.texts.externalAlias}
+                  onChange={event => updateText("externalAlias", event.target.value)}
                 />
               </label>
               <label style={{ ...fieldStyle, flex: 1 }}>
                 Option map of the alias
                 <input
-                  value={formatAliasOptMap(selected.additionalSpecs.aliasOptMap)}
+                  value={selectedDraft.texts.aliasOptMap}
                   placeholder="-old:-new,..."
-                  onChange={event =>
-                    updateAdditionalSpecs({ aliasOptMap: parseAliasOptMap(event.target.value) })
-                  }
+                  onChange={event => updateText("aliasOptMap", event.target.value)}
                 />
               </label>
             </div>
@@ -313,7 +328,7 @@ export default function SeqProcessesEditor({ onClose }: Props) {
               </select>
             </label>
 
-            {selected.additionalSpecs.alias || selected.additionalSpecs.externalAlias ? (
+            {selectedDraft.texts.alias.trim() || selectedDraft.texts.externalAlias.trim() ? (
               <p style={{ margin: 0, color: "#555" }}>
                 An alias runs the code it names: its own code is not used.
               </p>

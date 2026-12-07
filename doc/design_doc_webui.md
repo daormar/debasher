@@ -3379,7 +3379,10 @@ on a sequential process, and, as for a process, none for `nodes`, `account` and
 sequential process, since a step runs only once
 (`debasher::_check_seq_process_specs`). `mem` is a number in the model, so only
 `time` can hold a list of values; the editor, `validateEdits` and script
-generation refuse such a list.
+generation refuse such a list. `cpus` and `mem` are any number in the model, as
+for a process; only the dialog of sequential processes takes them typed as
+positive whole numbers (see "Sequential processes in the editor"), and import,
+`validateEdits` and script generation accept any number.
 
 ## Generating and importing a sequential process
 
@@ -3486,7 +3489,12 @@ A new sequential process starts with a Bash function of its name that does
 nothing, and this code follows its name and its language (no code in another
 language) until it is edited. As every dialog, the dialog of sequential
 processes edits a draft of the whole list, and hands the draft to the store when
-the user accepts it, once the draft is checked. The check refuses:
+the user accepts it, once the draft is checked. The fields of the specifications
+(CPUs, memory, time, alias, external alias and the option map of the alias) keep
+the text as the user types it, and accepting the draft reads each field from
+its text (`parseSeqProcessDraft`): the spaces around the text are left out and
+the spaces inside it kept, a field left as it was keeps its value, and a field
+left blank is unset. The check refuses:
 
 - a blank name;
 - a name shared by two sequential processes, or by a sequential process and a
@@ -3496,7 +3504,16 @@ the user accepts it, once the draft is checked. The check refuses:
 - a sequential process with both an alias and an external alias;
 - one in Bash, without an alias or an external alias, whose code defines no
   function of its name, which the engine would refuse;
-- a list of values for the time, which the engine would refuse.
+- a list of values for the time, which the engine would refuse;
+- CPUs or memory that is not a positive whole number, since Slurm takes whole
+  numbers and the built-in scheduler compares them with the integer arithmetic
+  of Bash: a value such as `0.5` is refused, never rounded;
+- an entry of the option map of the alias without a colon, or with a blank
+  label on either side of the first one.
+
+These checks of the text apply to the fields that the user changed: a field
+left as it was is not checked, so a value that came from a module does not stop
+the dialog from being accepted.
 
 Accepting a draft that changes or removes a sequential process of a group first
 asks to dissolve the group.

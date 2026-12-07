@@ -7,6 +7,9 @@ import {
   definesBashFunction,
   findSeqProcessesProblem,
   applySeqProcessChanges,
+  makeSeqProcessDraft,
+  parseSeqProcessDraft,
+  type SeqSpecTexts,
 } from "./seqProcess";
 
 describe("findSeqProcessesProblem", () => {
@@ -57,6 +60,52 @@ describe("the option map of an alias as text", () => {
     const mappings = [{ fromLabel: "-a", toLabel: "-b" }, { fromLabel: "-c", toLabel: "-d" }];
     expect(formatAliasOptMap(mappings)).toBe("-a:-b,-c:-d");
     expect(parseAliasOptMap("-a:-b, -c:-d,")).toEqual(mappings);
+  });
+
+});
+
+describe("the draft of a sequential process", () => {
+
+  // Takes some of the texts of the fields; returns what saving them gives
+  function parse(texts: Partial<SeqSpecTexts>) {
+    const draft = makeSeqProcessDraft(createSeqProcess("step", "s1"));
+    return parseSeqProcessDraft({ ...draft, texts: { ...draft.texts, ...texts } });
+  }
+
+  it("reads the text typed, the spaces around each field left out and those inside kept", () => {
+    expect(parse({ cpus: " 4 ", mem: "512", time: " 00:01:00 ", externalAlias: " my dir/x.py ", aliasOptMap: "-a:-b, -c:-d," }))
+      .toMatchObject({
+        seqProcess: {
+          computationalSpecs: { cpus: 4, mem: 512, time: "00:01:00" },
+          additionalSpecs: {
+            externalAlias: "my dir/x.py",
+            aliasOptMap: [{ fromLabel: "-a", toLabel: "-b" }, { fromLabel: "-c", toLabel: "-d" }],
+          },
+        },
+      });
+  });
+
+  it("refuses CPUs or memory that is not a positive whole number, rather than change it", () => {
+    expect(parse({ cpus: "0.5" })).toEqual({ problem: 'CPUs of "step": "0.5" is not a positive whole number.' });
+    expect(parse({ mem: "2x" })).toEqual({ problem: 'Memory of "step": "2x" is not a positive whole number.' });
+    expect(parse({ cpus: "0" })).toHaveProperty("problem");
+  });
+
+  it("refuses an entry of the option map that is not a pair OLD:NEW", () => {
+    expect(parse({ aliasOptMap: "-a:-b,-c" })).toEqual({
+      problem: 'Option map of the alias of "step": "-c" is not a pair OLD:NEW.',
+    });
+    expect(parse({ aliasOptMap: "-a:" })).toHaveProperty("problem");
+  });
+
+  it("gives back the sequential process as it was when nothing was typed, a value it would refuse included", () => {
+    // A value that came from a module, which the dialog would not take typed
+    const step = {
+      ...createSeqProcess("step", "s1"),
+      computationalSpecs: { cpus: 0.5 },
+      additionalSpecs: { alias: "other", aliasOptMap: [] },
+    };
+    expect(parseSeqProcessDraft(makeSeqProcessDraft(step))).toEqual({ seqProcess: step });
   });
 
 });
