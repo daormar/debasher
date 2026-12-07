@@ -159,6 +159,9 @@ refer to it.
 - **connection sentinel**: the value `[<process>;<option>]` that a connected
   input option carries, naming the process and the option it reads from.
 - **fan-in**: more than one connection into the same input option.
+- **back edge**: an edge whose target sits at or above its source, which the
+  canvas draws along a lane to the right of every process (see "From the store
+  to the canvas").
 - **self-loop**: a connection from an output option of a process to an input
   option of the same process.
 - **label edge**: an edge that the canvas draws, instead of as a line between
@@ -3164,13 +3167,20 @@ first of five ways that applies; an edge from a FIFO is dashed.
 | back edge, along a lane to the right of every process | the target sits at or above the source, unless the canvas moved their handles to face each other (see "Connections") |
 | plain edge | otherwise |
 
+The lane of the back edges sits a fixed margin to the right of the left edge of
+the process placed farthest right, since the program model holds the position of
+a canvas node but not its width; a canvas node with many options may reach past
+the lane, and a back edge then crosses that node.
+
 **Canvas nodes.** A canvas node shows:
 
 - the process's name and options;
 - its options handler mode: a double border for `array` and `generator`, a
   dashed one for `manual`;
 - its group: a border color derived from the `groupId`, and a badge with the
-  module's name;
+  module's name; while the canvas node is selected, its border takes the color
+  of the selection instead, and the badge, in the color of the group, still
+  names the group;
 - as its background, the process status.
 
 Some inputs get their value from elsewhere than a connection. Script generation
@@ -3530,8 +3540,13 @@ left blank is unset. The check refuses:
 These checks of the text apply to the fields that the user changed: the value of
 a field left as it was is already valid in the model.
 
-Accepting a draft that changes or removes a sequential process of a group first
-asks to dissolve the group.
+A sequential process that "Add program" brought belongs to a group (see
+"Groups"). Pressing "Save" in the dialog hands the draft to the store and writes
+nothing to disk. When the draft passes these checks and changes or removes such
+a sequential process, the editor first asks, once for all the groups touched,
+whether to dissolve them, so that each member of a group is written on its own
+and the change is kept. If the user declines, nothing changes and the dialog
+stays open.
 
 The web UI does not read the code of the processes, and so does not know which
 of them run which sequential process: renaming or removing a sequential process
