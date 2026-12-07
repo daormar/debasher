@@ -36,7 +36,7 @@ def test_a_node_kind_whose_class_implements_no_hook_inherits_nothing():
 def test_a_runtime_library_that_is_not_found_is_an_error(monkeypatch):
     monkeypatch.setattr(paths, "find_runtime_module", lambda name: None)
 
-    with pytest.raises(inherited_hooks.InheritedHooksError, match="not found"):
+    with pytest.raises(inherited_hooks.RuntimeLibraryError, match="not found"):
         inherited_hooks.read_inherited_hooks("ProgramLauncher")
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from api import node_reference, paths
+from api import inherited_hooks, node_reference, paths
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -55,7 +55,7 @@ def test_a_supervisor_has_no_reference():
 def test_a_runtime_library_that_is_not_found_is_an_error(monkeypatch):
     monkeypatch.setattr(paths, "find_runtime_module", lambda name: None)
 
-    with pytest.raises(node_reference.NodeReferenceError, match="not found"):
+    with pytest.raises(inherited_hooks.RuntimeLibraryError, match="not found"):
         node_reference.build_node_reference("FBPProcess")
 
 
@@ -63,7 +63,7 @@ def test_a_name_that_the_library_does_not_document_is_an_error(tmp_path, monkeyp
     (tmp_path / "debasher_runtime_fbp.py").write_text('class FBPProcess:\n    """Doc."""\n')
     monkeypatch.setenv("DEBASHER_WEBUI_PYTHON_DIR", str(tmp_path))
 
-    with pytest.raises(node_reference.NodeReferenceError, match="no method FBPProcess.process_data"):
+    with pytest.raises(inherited_hooks.RuntimeLibraryError, match="no method FBPProcess.process_data"):
         node_reference.build_node_reference("FBPProcess")
 
 

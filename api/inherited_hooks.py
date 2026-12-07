@@ -23,8 +23,28 @@ _KIND_MODULES = {
 }
 
 
-class InheritedHooksError(Exception):
-    """The runtime library could not be found or read."""
+class RuntimeLibraryError(Exception):
+    """The runtime library could not be found or read, or lacks a class or a
+    name that the web UI reads from it."""
+
+
+def read_runtime_class(cls: str, module: str) -> tuple[str, ast.ClassDef]:
+    """Takes a class of the runtime library and its module; returns the source
+    of the module and the class parsed from it, never imported, the installed
+    copy first. Raises RuntimeLibraryError when the module cannot be found or
+    read, or does not define the class."""
+    path = paths.find_runtime_module(module)
+    if path is None:
+        raise RuntimeLibraryError(f"the runtime library ({module}) was not found")
+    try:
+        source = path.read_text()
+        tree = ast.parse(source)
+    except (OSError, SyntaxError) as exc:
+        raise RuntimeLibraryError(f"cannot read {path}: {exc}") from exc
+    node = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls), None)
+    if node is None:
+        raise RuntimeLibraryError(f"{path} defines no class {cls}")
+    return source, node
 
 
 def read_inherited_hooks(kind: str) -> dict[str, str]:
@@ -32,24 +52,13 @@ def read_inherited_hooks(kind: str) -> dict[str, str]:
     Takes a node kind; returns {field of NodeCode: source of the method} for
     each hook that its class defines, with its signature and its docstring,
     dedented, or an empty dict for a node kind whose class implements no hook
-    (an FBPProcess). Raises InheritedHooksError when the runtime library cannot
+    (an FBPProcess). Raises RuntimeLibraryError when the runtime library cannot
     be found or read.
     """
     module = _KIND_MODULES.get(kind)
     if module is None:
         return {}
-    path = paths.find_runtime_module(module)
-    if path is None:
-        raise InheritedHooksError(f"the runtime library ({module}) was not found")
-    try:
-        source = path.read_text()
-        tree = ast.parse(source)
-    except (OSError, SyntaxError) as exc:
-        raise InheritedHooksError(f"cannot read {path}: {exc}") from exc
-
-    cls = next((node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == kind), None)
-    if cls is None:
-        raise InheritedHooksError(f"{path} defines no class {kind}")
+    source, cls = read_runtime_class(kind, module)
     methods = {node.name: node for node in cls.body if isinstance(node, ast.FunctionDef)}
 
     hooks = {}

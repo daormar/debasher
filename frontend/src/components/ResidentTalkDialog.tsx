@@ -21,6 +21,24 @@ function formatPortName(candidate: TalkCandidate): string {
   return `${candidate.processName} ${candidate.option.label}`;
 }
 
+// Takes the id of the element, the id of the FIFO chosen, the FIFOs offered
+// and what to do on a choice; shows a list of the FIFOs, with "(none)" first.
+function FifoSelect({ id, value, candidates, onChange }: {
+  id: string;
+  value: string;
+  candidates: TalkCandidate[];
+  onChange: (id: string) => void;
+}) {
+  return (
+    <select id={id} value={value} onChange={e => onChange(e.target.value)}>
+      <option value="">(none)</option>
+      {candidates.map(c => (
+        <option key={c.id} value={c.id}>{formatPortName(c)}</option>
+      ))}
+    </select>
+  );
+}
+
 // Takes what to do on close; shows "Talk to FIFOs" for a resident program
 // (see "The FIFOs of a live program" in doc/design_doc_webui.md): the user
 // writes DATA envelopes into an external input, and a loop reads the
@@ -143,21 +161,11 @@ export default function ResidentTalkDialog({ onClose }: Props) {
       <div style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", gap: 8, alignItems: "center", fontSize: 14 }}>
 
         <label htmlFor="talk-input">Write into</label>
-        <select id="talk-input" value={inputId} onChange={e => setInputId(e.target.value)}>
-          <option value="">(none)</option>
-          {inputs.map(c => (
-            <option key={c.id} value={c.id}>{formatPortName(c)}</option>
-          ))}
-        </select>
+        <FifoSelect id="talk-input" value={inputId} candidates={inputs} onChange={setInputId} />
         <span />
 
         <label htmlFor="talk-output">Read from</label>
-        <select id="talk-output" value={outputId} onChange={e => setOutputId(e.target.value)}>
-          <option value="">(none)</option>
-          {outputs.map(c => (
-            <option key={c.id} value={c.id}>{formatPortName(c)}</option>
-          ))}
-        </select>
+        <FifoSelect id="talk-output" value={outputId} candidates={outputs} onChange={setOutputId} />
         <button onClick={() => { setError(null); setPaused(paused => !paused); }} disabled={!output}>
           {isPaused ? "Resume reading" : "Pause reading"}
         </button>

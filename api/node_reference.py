@@ -16,7 +16,7 @@ in step with this module.
 import ast
 import re
 
-from . import paths
+from .inherited_hooks import RuntimeLibraryError, read_runtime_class
 
 # What the code of a node uses of each class, in the order of the page of
 # the documentation: (class, module, hooks, methods, class attributes). A
@@ -60,10 +60,6 @@ _KIND_CLASSES = {
 }
 
 
-class NodeReferenceError(Exception):
-    """The runtime library could not be found or read."""
-
-
 def list_documented_names() -> dict[str, tuple[str, ...]]:
     """Takes nothing; returns {class: every hook, method and class attribute
     that the reference names}."""
@@ -75,7 +71,7 @@ def build_node_reference(kind: str) -> str:
     Takes a node kind; returns the reference, in Markdown, of what the code of
     such a node uses of the runtime library, one section per class from
     FBPProcess down to the class of the node kind, or an empty string for a
-    node kind with no code prompt. Raises NodeReferenceError when the library
+    node kind with no code prompt. Raises RuntimeLibraryError when the library
     cannot be read or lacks a name that the reference documents.
     """
     sections = []
@@ -89,8 +85,8 @@ def _build_class_reference(cls: str, module: str, hooks, methods, attrs) -> str:
     hooks, methods and class attributes to document; returns its section of the
     reference: its documentation, the signature and documentation of each hook
     and method, and each class attribute with its value and its documentation.
-    Raises NodeReferenceError when a name is missing."""
-    source, node = _read_class(cls, module)
+    Raises RuntimeLibraryError when a name is missing."""
+    source, node = read_runtime_class(cls, module)
     lines = [f"### {cls}", "", ast.get_docstring(node) or ""]
     functions = {f.name: f for f in node.body if isinstance(f, ast.FunctionDef)}
     for title, names in (("Hooks", hooks), ("Methods", methods)):
@@ -99,35 +95,17 @@ def _build_class_reference(cls: str, module: str, hooks, methods, attrs) -> str:
             for name in names:
                 function = functions.get(name)
                 if function is None:
-                    raise NodeReferenceError(f"{module} defines no method {cls}.{name}")
+                    raise RuntimeLibraryError(f"{module} defines no method {cls}.{name}")
                 lines += ["", f"`{_get_signature(source, function)}`", "", ast.get_docstring(function) or ""]
     if attrs:
         documented = _read_documented_attributes(source, node)
         lines += ["", f"#### Class attributes of {cls}", ""]
         for name in attrs:
             if name not in documented:
-                raise NodeReferenceError(f"{module} documents no class attribute {cls}.{name}")
+                raise RuntimeLibraryError(f"{module} documents no class attribute {cls}.{name}")
             value, doc = documented[name]
             lines.append(f"- `{name} = {value}`: {doc}")
     return "\n".join(lines)
-
-
-def _read_class(cls: str, module: str) -> tuple[str, ast.ClassDef]:
-    """Takes a class of the runtime library and its module; returns the source
-    of the module and the class parsed from it. Raises NodeReferenceError when
-    the module cannot be found or read, or does not define the class."""
-    path = paths.find_runtime_module(module)
-    if path is None:
-        raise NodeReferenceError(f"the runtime library ({module}) was not found")
-    try:
-        source = path.read_text()
-        tree = ast.parse(source)
-    except (OSError, SyntaxError) as exc:
-        raise NodeReferenceError(f"cannot read {path}: {exc}") from exc
-    node = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls), None)
-    if node is None:
-        raise NodeReferenceError(f"{path} defines no class {cls}")
-    return source, node
 
 
 def _get_signature(source: str, function: ast.FunctionDef) -> str:

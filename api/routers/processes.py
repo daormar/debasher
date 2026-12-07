@@ -321,7 +321,7 @@ def get_inherited_hooks(request: InheritedHooksRequest) -> InheritedHooksRespons
     """
     try:
         return InheritedHooksResponse(hooks=inherited_hooks.read_inherited_hooks(request.kind))
-    except inherited_hooks.InheritedHooksError as exc:
+    except inherited_hooks.RuntimeLibraryError as exc:
         return InheritedHooksResponse(error=str(exc))
 
 
@@ -345,5 +345,5 @@ def get_node_reference(request: NodeReferenceRequest) -> NodeReferenceResponse:
     """
     try:
         return NodeReferenceResponse(reference=node_reference.build_node_reference(request.kind))
-    except node_reference.NodeReferenceError as exc:
+    except inherited_hooks.RuntimeLibraryError as exc:
         return NodeReferenceResponse(error=str(exc))
