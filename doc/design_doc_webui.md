@@ -3820,11 +3820,16 @@ array. A node that reaches no such family gives the count itself: the families
 of the `Supervisor` that face it have no count source option, and count its
 tasks, which the `Supervisor` asks the engine for; for an `array` node not
 defined yet, the engine answers by running its option definition function again
-(see "Option definitions"). A node counted by an option has to build exactly as
-many tasks as the option says. A task too few makes the engine refuse the
-program, since the `Supervisor` would connect to a task that does not exist, and
-so does a task too many, which would otherwise run unsupervised: in a program
-with a `Supervisor`, the engine refuses a node with no heartbeat channel.
+(see "Option definitions").
+
+A node counted by an option has to create exactly as many tasks as the option
+says, or the engine refuses the program:
+
+- with fewer tasks, the `Supervisor` would read the heartbeat channel of a task
+  that does not exist;
+- with more tasks, a task beyond the count would have no heartbeat channel, and
+  in a program with a `Supervisor` the engine refuses a task with no heartbeat
+  channel, which would otherwise run unsupervised.
 
 ## Script generation and import of a resident program
 
