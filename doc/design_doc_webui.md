@@ -3615,8 +3615,8 @@ declaration: script generation writes it from the node kind, so the node kind
 and the code cannot disagree.
 
 A new `DirectoryWatcher` or `ProgramLauncher` that no module of the preamble
-defines starts with the options that its class needs, since without them the
-node runs and does nothing useful:
+defines is created with the options that its class needs, since without them
+the node runs and does nothing useful:
 
 - a `DirectoryWatcher`: `-watchdir`, a mandatory command line option, and the
   output port `-outrequests`;
@@ -3624,13 +3624,15 @@ node runs and does nothing useful:
   user gives; an input option `-requests`, which becomes a port when a
   connection reaches it; and the output port `-outdone`. A launcher takes a
   request from any input, so `-requests` is only the label that a new launcher
-  starts with.
+  is created with.
 
-The user removes the options that the node does not need. An option that an
-agent adds together with the node, under the label of an option that the node
-starts with, gives that option its fields instead of adding a second one. The
-labels of the options that the classes name are constants of the frontend, and a
-test keeps them in step with the runtime library (`_WATCH_DIR_OPTION`,
+The user removes the options that the node does not need. When an agent adds
+a node and gives it, in the same edit, an option with the label of one of the
+options that the node is created with, no second option with that label is
+added: the option that the node was created with takes the fields that the
+agent gives (its description or its value, say) and keeps the others. The
+labels of the options that the classes name are constants of the frontend, and
+a test keeps them in step with the runtime library (`_WATCH_DIR_OPTION`,
 `REQUESTS_PORT`, `DONE_PORT`, `_PFILE_OPTION`, `_PROCESS_OPTION` and
 `_RUNS_ROOT_OPTION`).
 
