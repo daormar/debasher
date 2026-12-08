@@ -50,16 +50,17 @@ _SCOPES = (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp
 
 
 def get_node_class_name(processname):
-    """The name of the class of the node of `processname`, in CamelCase:
-    every part between dots and underscores, with its first letter in upper
-    case ("org.ns.count_words" gives "OrgNsCountWords")."""
+    """Takes the name of a process; returns the name of the class of its node,
+    in CamelCase ("org.ns.count_words" gives "OrgNsCountWords")."""
+    # Every part between dots and underscores, its first letter in upper case
     parts = processname.replace(".", "_").split("_")
     return "".join(part[:1].upper() + part[1:] for part in parts if part)
 
 
 def get_runtime_aliases(tree):
-    """{local name: class of the runtime library} for the classes that the
-    module imports, following `import ... as`."""
+    """Takes the tree of a module; returns the class of the runtime library
+    that each name the module imports stands for, by local name, following
+    `import ... as`."""
     aliases = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
@@ -70,8 +71,8 @@ def get_runtime_aliases(tree):
 
 
 def get_base_name(base):
-    """The name of the base `base` of a class (a Name or an Attribute), or
-    None for another expression."""
+    """Takes a base of a class; returns its name, for a Name or an Attribute,
+    or None for another expression."""
     if isinstance(base, ast.Name):
         return base.id
     if isinstance(base, ast.Attribute):
@@ -80,8 +81,8 @@ def get_base_name(base):
 
 
 def find_node_classes(tree):
-    """The classes at the top level of the module that derive from a class of
-    the runtime library."""
+    """Takes the tree of a module; returns the classes at its top level that
+    derive from a class of the runtime library."""
     aliases = get_runtime_aliases(tree)
     classes = []
     for node in tree.body:
@@ -97,9 +98,9 @@ def find_node_classes(tree):
 
 def classify_role(source):
     """
-    "supervisor", "fbpprocess" or "unknown": the role of the process whose
-    Python heredoc is `source`, from the base of its classes. Raises
-    SyntaxError when `source` is not valid Python.
+    Takes the Python heredoc of a process; returns the role of the process
+    from the bases of its classes: "supervisor", "fbpprocess" or "unknown".
+    Raises SyntaxError when the heredoc is not valid Python.
     """
     tree = ast.parse(source)
     aliases = get_runtime_aliases(tree)
@@ -122,8 +123,8 @@ def classify_role(source):
 
 
 def is_run_line(statement, class_names):
-    """Whether `statement` is the line <Name>().run() of one of the classes
-    named in `class_names`."""
+    """Takes a statement and the names of classes; returns True when the
+    statement is the line <Name>().run() of one of them."""
     if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
         return False
     call = statement.value
@@ -141,8 +142,9 @@ def is_run_line(statement, class_names):
 
 
 def is_main_guard(statement):
-    """Whether `statement` is if __name__ == "__main__":, which holds when the
-    engine runs the heredoc, as python3 -c runs it as the main module."""
+    """Takes a statement; returns True when it is if __name__ == "__main__":,
+    whose body runs when the engine runs the heredoc (python3 -c runs it as
+    the main module)."""
     if not isinstance(statement, ast.If) or not isinstance(statement.test, ast.Compare):
         return False
     test = statement.test
@@ -159,11 +161,11 @@ def is_main_guard(statement):
 
 def is_node_start(statement):
     """
-    Whether the top-level statement `statement` calls a method run() with no
-    arguments, as a node is started, outside a definition and outside
-    if __name__ == "__main__":. A call with arguments, such as
-    subprocess.run([...]), starts no node.
+    Takes a statement at the top level of a module; returns True when it calls
+    a method run() with no arguments, as a node is started, outside a
+    definition and outside if __name__ == "__main__":.
     """
+    # A call with arguments, such as subprocess.run([...]), starts no node
     if isinstance(statement, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) or is_main_guard(statement):
         return False
     return any(
@@ -177,8 +179,9 @@ def is_node_start(statement):
 
 
 def has_run_line(tree, name):
-    """Whether the module has the line <name>().run(), at the top level or
-    under if __name__ == "__main__":."""
+    """Takes the tree of a module and the name of a class; returns True when
+    the module has the line <name>().run(), at the top level or under
+    if __name__ == "__main__":."""
     for statement in tree.body:
         if is_run_line(statement, {name}):
             return True
@@ -188,8 +191,8 @@ def has_run_line(tree, name):
 
 
 def get_bindings(node):
-    """The (name, line) pairs that `node`, a statement at the top level, binds
-    in the module."""
+    """Takes a statement at the top level of a module; yields the (name, line)
+    pairs that it binds in the module."""
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         yield node.name, node.lineno
         return
@@ -208,34 +211,36 @@ def get_bindings(node):
 
 def check_class_name(processname, source):
     """
-    The first rule that the class of the node of `processname`, in its Python
-    heredoc `source`, breaks, as a message, or None. The class is the one that
-    derives from a class of the runtime library; it is named after its
-    process (see get_node_class_name), hides no class of the runtime library,
-    no builtin and nothing that the heredoc binds at its top level, and the
-    heredoc has the line that starts it. Raises SyntaxError when `source` is
-    not valid Python.
+    Takes the name of a process and its Python heredoc; returns the message of
+    the first rule that the class of its node breaks, or None. Raises
+    SyntaxError when the heredoc is not valid Python.
     """
     tree = ast.parse(source)
     expected = get_node_class_name(processname)
 
+    # The name that the class takes from its process hides no class of the
+    # runtime library
     if expected in RUNTIME_CLASSES:
         return (f"the class of process {processname} is named {expected}, after the process, "
                 "which is a class of the runtime library that it would hide: rename the process")
+    # Nor a builtin of the Python that runs the engine
     if expected in dir(builtins):
         return (f"the class of process {processname} is named {expected}, after the process, "
                 "which is a Python builtin that it would hide: rename the process")
 
+    # One class that derives from a class of the runtime library
     classes = find_node_classes(tree)
     if len(classes) != 1:
         names = ", ".join(node.name for node in classes)
         return (f"process {processname} defines {len(classes)} classes deriving from a class of "
                 f"the runtime library ({names}), but a node defines exactly one")
+    # Named after its process
     node_class = classes[0]
     if node_class.name != expected:
         return (f"process {processname} names its class {node_class.name}, but the class of a "
                 f"node is named after its process, in CamelCase: {expected}")
 
+    # Nothing else at the top level of the heredoc has that name
     for statement in tree.body:
         if statement is node_class:
             continue
@@ -244,6 +249,7 @@ def check_class_name(processname, source):
                 return (f"the class of process {processname}, {expected}, has the name of what "
                         f"its code also defines on line {line}, which it would hide")
 
+    # The line that starts the node
     if not has_run_line(tree, expected):
         return (f"process {processname} has no line {expected}().run(), at the top level or "
                 'under if __name__ == "__main__":, which is how a node is started')
@@ -252,9 +258,10 @@ def check_class_name(processname, source):
 
 def main():
     """
-    classify, or check-class-name <process>, on the heredoc read from stdin:
-    prints the role, or nothing. Exits 1, with an error on stderr, on a
-    source that is not valid Python, on a rule of the class broken, or on a
+    Takes the command, classify or check-class-name <process>, from the
+    arguments, and a heredoc from stdin; prints the role for classify, and
+    nothing for check-class-name. Exits 1, with an error on stderr, on a
+    heredoc that is not valid Python, on a rule of the class broken, or on a
     wrong command.
     """
     args = sys.argv[1:]

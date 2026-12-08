@@ -59,6 +59,19 @@ def test_a_runtime_library_that_is_not_found_is_an_error(monkeypatch):
         node_reference.build_node_reference("FBPProcess")
 
 
+def test_the_endpoint_answers_with_the_error_of_a_library_that_is_not_found(monkeypatch):
+    # The router imports fastapi, which only the virtualenv of the API has
+    pytest.importorskip("fastapi")
+    from api.routers.processes import NodeReferenceRequest, get_node_reference
+
+    monkeypatch.setattr(paths, "find_runtime_module", lambda name: None)
+
+    response = get_node_reference(NodeReferenceRequest(kind="FBPProcess"))
+
+    assert response.reference == ""
+    assert "not found" in response.error
+
+
 def test_a_name_that_the_library_does_not_document_is_an_error(tmp_path, monkeypatch):
     (tmp_path / "debasher_runtime_fbp.py").write_text('class FBPProcess:\n    """Doc."""\n')
     monkeypatch.setenv("DEBASHER_WEBUI_PYTHON_DIR", str(tmp_path))

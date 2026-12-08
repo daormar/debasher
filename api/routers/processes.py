@@ -56,20 +56,19 @@ def _run_preamble_tool(
     *extra_args: str,
 ) -> str | None:
     """
-    Run a DeBasher libexec tool that sources a preamble file as its
-    first argument (debasher_list_proc_names, debasher_get_proc_info)
-    and return its stdout, or None if the tool couldn't be found or run.
-
-    These tools source the preamble in a DeBasher-aware Bash process, so
-    DEBASHER_MOD_DIR (used to resolve any `debasher::load_debasher_module` calls
-    the preamble makes) must be forwarded to them: taken from the
-    program's own envVars (what the program will actually run with),
-    not the webui server's environment.
+    Takes the name of a libexec tool that sources a preamble file given as
+    its first argument (debasher_list_proc_names, debasher_get_proc_info),
+    the preamble, the environment variables of the program and the other
+    arguments of the tool; returns what the tool prints, or None when it
+    cannot be found, fails or takes too long.
     """
     script = paths.find_libexec_tool(script_name)
     if script is None:
         return None
 
+    # The tool resolves the debasher::load_debasher_module calls of the
+    # preamble with DEBASHER_MOD_DIR, taken from the environment variables of
+    # the program, which it runs with, not from that of the server
     env = os.environ.copy()
     env["DEBASHER_MOD_DIR"] = program_env_vars.get("DEBASHER_MOD_DIR", "")
 
@@ -96,8 +95,9 @@ def _run_preamble_tool(
 
 def _list_proc_names(preamble: str, program_env_vars: dict[str, str]) -> list[str]:
     """
-    Run debasher_list_proc_names on `preamble` and return the process
-    names it prints (one per line).
+    Takes a preamble and the environment variables of the program; returns
+    the names of the processes that the preamble defines, each once, or none
+    when the preamble cannot be read.
     """
     stdout = _run_preamble_tool(_LIST_PROC_NAMES_SCRIPT, preamble, program_env_vars)
     if stdout is None:
@@ -129,9 +129,10 @@ class SuggestProcessNamesResponse(BaseModel):
 @router.post("/suggest-names", response_model=SuggestProcessNamesResponse)
 def suggest_process_names(request: SuggestProcessNamesRequest) -> SuggestProcessNamesResponse:
     """
-    Suggest process names based on the program's preamble, by sourcing
-    it (via libexec/debasher_list_proc_names) and listing the
-    process-defining functions it declares.
+    Takes a preamble and the environment variables of the program; returns
+    the names of the processes that the preamble defines, which the dialog
+    that names a new process suggests, or none when the preamble cannot be
+    read.
     """
     return SuggestProcessNamesResponse(
         names=_list_proc_names(request.preamble, request.envVars)
@@ -149,8 +150,10 @@ def _get_proc_info(
     preamble: str, name: str, program_env_vars: dict[str, str]
 ) -> ProcessInfo | None:
     """
-    Fetch `name`'s description, options, and code from the program's
-    preamble via libexec/debasher_get_proc_info.
+    Takes a preamble, the name of a process that it defines and the
+    environment variables of the program; returns the description, the
+    options and the code of the process, or None when the preamble cannot be
+    read or defines no such process.
     """
     stdout = _run_preamble_tool(
         _GET_PROC_INFO_SCRIPT, preamble, program_env_vars, name
@@ -197,10 +200,10 @@ class GetProcessInfoResponse(BaseModel):
 @router.post("/get-info", response_model=GetProcessInfoResponse)
 def get_process_info(request: GetProcessInfoRequest) -> GetProcessInfoResponse:
     """
-    Fetch a previously-defined process's description, options, and code
-    from the program's preamble (via libexec/debasher_get_proc_info),
-    so the editor can pre-fill a new process created from a suggested
-    (already-existing) name.
+    Takes a preamble, the environment variables of the program and the name
+    of a process that the preamble defines; returns its description, options
+    and code, with which the editor fills a new process of that name, or no
+    info when the preamble cannot be read or defines no such process.
     """
     return GetProcessInfoResponse(
         info=_get_proc_info(request.preamble, request.name, request.envVars)
@@ -234,12 +237,13 @@ class SuggestNodesResponse(BaseModel):
 @router.post("/suggest-nodes", response_model=SuggestNodesResponse)
 def suggest_nodes(request: SuggestNodesRequest) -> SuggestNodesResponse:
     """
-    The nodes that the modules of the preamble define, with their node
-    kinds, which the dialog that names a new process of a resident program
-    suggests: never a Supervisor, nor a process that is not a node.
-    Suggestions are a convenience: when the preamble cannot be read, there
-    are none.
+    Takes a preamble and the environment variables of the program; returns
+    the nodes that the modules of the preamble define, with their node kinds,
+    which the dialog that names a new process of a resident program suggests:
+    never a Supervisor, nor a process that is not a node.
     """
+    # Suggestions are a convenience: when the preamble cannot be read, there
+    # are none
     names = _list_proc_names(request.preamble, request.envVars)
     try:
         processes, edges = read_preamble_processes(
@@ -278,9 +282,11 @@ class GetNodeInfoResponse(BaseModel):
 @router.post("/get-node-info", response_model=GetNodeInfoResponse)
 def get_node_info(request: GetNodeInfoRequest) -> GetNodeInfoResponse:
     """
-    A node that the modules of the preamble define, by the rules of import,
-    to add it to a resident program. A node that the web UI cannot hold is
-    refused with a 400 that says why, line by line, as import does.
+    Takes a preamble, the environment variables of the program and the name
+    of a node that the modules of the preamble define; returns the node, read
+    by the rules of import, to add it to a resident program. Answers 400,
+    saying why line by line as import does, for a preamble that cannot be read
+    or a node that the web UI cannot hold.
     """
     names = _list_proc_names(request.preamble, request.envVars)
     try:
@@ -315,9 +321,10 @@ class InheritedHooksResponse(BaseModel):
 @router.post("/inherited-hooks", response_model=InheritedHooksResponse)
 def get_inherited_hooks(request: InheritedHooksRequest) -> InheritedHooksResponse:
     """
-    The code of the hooks that a node of `kind` inherits from its class of
-    the runtime library, for the node code editor, which shows it read only
-    next to each hook: a body given for the hook replaces it.
+    Takes a node kind; returns the code of the hooks that a node of that kind
+    inherits from its class of the runtime library, which the node code
+    editor shows read only next to each hook, or an answer with `error` when
+    the library cannot be read.
     """
     try:
         return InheritedHooksResponse(hooks=inherited_hooks.read_inherited_hooks(request.kind))
@@ -339,9 +346,11 @@ class NodeReferenceResponse(BaseModel):
 @router.post("/node-reference", response_model=NodeReferenceResponse)
 def get_node_reference(request: NodeReferenceRequest) -> NodeReferenceResponse:
     """
-    The reference of the runtime library that the code prompt of a node of
-    `kind` carries, read from the library itself: the documentation of the
-    hooks, methods and class attributes that the code of the node uses.
+    Takes a node kind; returns the reference of the runtime library that the
+    code prompt of a node of that kind carries (the documentation of the
+    hooks, methods and class attributes that its code uses, read from the
+    library itself), or an answer with `error` when the library cannot be
+    read.
     """
     try:
         return NodeReferenceResponse(reference=node_reference.build_node_reference(request.kind))

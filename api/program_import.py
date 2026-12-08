@@ -687,14 +687,16 @@ def read_preamble_processes(
     preamble: str, process_names: list[str], debasher_mod_dir: str = ""
 ) -> tuple[list[ProgramProcess], list[ProgramEdge]]:
     """
-    The processes that a preamble defines, `process_names` (see
-    debasher_list_proc_names), and their connections, read as those of a
-    resident module made of the preamble and a program that adds every one
-    of them, so that a node can be read together with its Supervisor (see
-    resident_import.reuse_node). Nothing is refused here.
+    Takes a preamble, the names of the processes that it defines (see
+    debasher_list_proc_names) and the DEBASHER_MOD_DIR; returns those
+    processes and their connections, refusing none. Raises RuntimeError as
+    run_doc_mod does.
     """
     if not process_names:
         return [], []
+    # A resident module made of the preamble and a program that adds every
+    # process, so that a node is read together with the Supervisor that
+    # recognizes its heartbeat channel (see resident_import.reuse_node)
     name = _PREAMBLE_MODULE_NAME
     added = "\n".join(f'    debasher::add_debasher_process "{process}" ""' for process in process_names)
     module = (

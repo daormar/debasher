@@ -40,6 +40,19 @@ def test_a_runtime_library_that_is_not_found_is_an_error(monkeypatch):
         inherited_hooks.read_inherited_hooks("ProgramLauncher")
 
 
+def test_the_endpoint_answers_with_the_error_of_a_library_that_is_not_found(monkeypatch):
+    # The router imports fastapi, which only the virtualenv of the API has
+    pytest.importorskip("fastapi")
+    from api.routers.processes import InheritedHooksRequest, get_inherited_hooks
+
+    monkeypatch.setattr(paths, "find_runtime_module", lambda name: None)
+
+    response = get_inherited_hooks(InheritedHooksRequest(kind="ProgramLauncher"))
+
+    assert response.hooks == {}
+    assert "not found" in response.error
+
+
 def test_the_installed_library_comes_first(tmp_path, monkeypatch):
     (tmp_path / "debasher_runtime_launcher.py").write_text(
         "class ProgramLauncher:\n    def observe(self):\n        return 'installed'\n"

@@ -22,15 +22,15 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 def find_tool(name: str, installed_subdir: str, env_var: str) -> Path | None:
     """
-    Locate a DeBasher engine executable named `name`.
-
-    `installed_subdir` is where `make install` puts it relative to the
-    install prefix ("bin" or "libexec"); `env_var` is the
-    DEBASHER_WEBUI_*_DIR environment variable the installed
-    `debasher_webui` launcher sets to override the lookup.
+    Takes the name of an executable of the engine, the directory where
+    `make install` puts it under the install prefix ("bin" or "libexec") and
+    the environment variable that the installed `debasher_webui` launcher
+    sets to that directory (DEBASHER_WEBUI_*_DIR); returns the path of the
+    executable, or None when it is not found.
     """
     candidate_dirs = []
 
+    # The directory that the installed launcher gives
     override = os.environ.get(env_var)
     if override:
         candidate_dirs.append(Path(override))
@@ -51,24 +51,29 @@ def find_tool(name: str, installed_subdir: str, env_var: str) -> Path | None:
 
 
 def find_bin_tool(name: str) -> Path | None:
-    """Locate a DeBasher tool installed under bin/ (e.g. debasher_exec)."""
+    """Takes the name of a tool installed under bin/ (debasher_exec, say);
+    returns its path, or None when it is not found (see find_tool)."""
     return find_tool(name, "bin", "DEBASHER_WEBUI_BIN_DIR")
 
 
 def find_libexec_tool(name: str) -> Path | None:
-    """Locate a DeBasher tool installed under libexec/ (e.g. debasher_list_proc_names)."""
+    """Takes the name of a tool installed under libexec/
+    (debasher_list_proc_names, say); returns its path, or None when it is not
+    found (see find_tool)."""
     return find_tool(name, "libexec", "DEBASHER_WEBUI_LIBEXEC_DIR")
 
 
 def find_runtime_module(name: str) -> Path | None:
     """
-    Locate a module of the runtime library of resident programs (e.g.
-    debasher_runtime_launcher.py). A node always imports the installed
-    library, $(pythondir), never the sources in engine/, so the installed
-    copy comes first: where the installed debasher_webui launcher says
-    (DEBASHER_WEBUI_PYTHON_DIR), else a local --prefix=<repo root> install,
-    and the sources in engine/ only when nothing is installed.
+    Takes the name of a module of the runtime library of resident programs
+    (debasher_runtime_launcher.py, say); returns its path, or None when it is
+    not found.
     """
+    # A node always imports the installed library, $(pythondir), never the
+    # sources in engine/, so the installed copy comes first: where the
+    # installed debasher_webui launcher says (DEBASHER_WEBUI_PYTHON_DIR),
+    # else a local --prefix=<repo root> install, and the sources in engine/
+    # only when nothing is installed
     candidate_dirs = []
 
     override = os.environ.get("DEBASHER_WEBUI_PYTHON_DIR")
