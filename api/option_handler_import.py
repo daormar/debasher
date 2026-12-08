@@ -134,6 +134,11 @@ class _OptionFacts:
     # `mirror` from this. Recovered the same way as fifo_labels itself
     # (best-effort in "manual" mode, exact otherwise).
     mirrored_fifo_labels: set[str] = field(default_factory=set)
+    # The fifo tag of each fifo whose define_fifo_opt[_generator] call ends
+    # with one ("external" or "control", which only a resident program
+    # writes), by option label: that of a fanout family for the call in its
+    # block. Recovered the same way as mirrored_fifo_labels.
+    fifo_tags: dict[str, str] = field(default_factory=dict)
     # Labels defined via define_procspec_opt: program_import.py sets
     # their option's fromProcessSpec (not channel, see
     # ProgramOption.fromProcessSpec's own docstring for why) from these.
@@ -180,13 +185,6 @@ class OptionHandlerResult:
 
     handler: OptionsHandler
     facts: _OptionFacts = field(default_factory=_OptionFacts)
-    # The fifo tag of each fifo whose define_fifo_opt[_generator] call
-    # carried one as its last token ("external" or "control", see
-    # option_handler_generation.py's _get_fifo_tag_flag), by option label: that of a
-    # fanout family for a call in one of its blocks. Scanned from the source
-    # in every mode (see scan_fifo_tags), since a tag says nothing about the
-    # shape of the function.
-    fifo_tags: dict[str, str] = field(default_factory=dict)
 
 
 _HEADER_BOILERPLATE_RES = [
@@ -345,8 +343,35 @@ _TAGGED_FIFO_SCAN_RE = re.compile(
     r'(?:debasher::)?define_fifo_opt(?:_generator)?\s+"(?P<label>[^"]*)"[^\n]*--(?P<tag>external|control)\b'
 )
 # The tokens that may end a define_fifo_opt[_generator] call after its
-# positional arguments: its mirror, or its fifo tag.
-_FIFO_TRAILING_FLAGS = (("--mirror", False), ("--external", False), ("--control", False))
+# positional arguments, in the order that script generation writes them
+# (_write_option_definition_lines): its mirror, then its fifo tag.
+_MIRROR_FLAG = ("--mirror", False)
+_FIFO_TAG_FLAGS = (("--external", False), ("--control", False))
+
+
+@dataclass(frozen=True)
+class _TrailingFlags:
+    """The flags that end a call: "--mirror" and the fifo tag of a FIFO, and
+    the subpath given with "--subdir" to a shared or task subdirectory."""
+
+    mirror: bool = False
+    fifo_tag: str | None = None
+    subpath: str | None = None
+
+
+def _strip_trailing_fifo_flags(tokens: list) -> tuple[list, _TrailingFlags]:
+    """Takes the tokens of a define_fifo_opt[_generator] call; returns its
+    positional tokens and the flags that end it, its mirror and its fifo
+    tag."""
+    # The fifo tag is written last, after --mirror
+    fifo_tag = None
+    if tokens and tokens[-1] in _FIFO_TAG_FLAGS:
+        fifo_tag = tokens[-1][0].removeprefix("--")
+        tokens = tokens[:-1]
+    mirror = bool(tokens) and tokens[-1] == _MIRROR_FLAG
+    if mirror:
+        tokens = tokens[:-1]
+    return tokens, _TrailingFlags(mirror=mirror, fifo_tag=fifo_tag)
 # The process_spec argument comes first (typically "${process_spec}", one
 # token with no internal space): skipped the same way
 # _TASK_CONNECTION_SCAN_RE skips a task-index argument. Unlike
@@ -502,14 +527,15 @@ def _parse_fanout_count(body: list[str], start: int) -> tuple[int, str, str | No
 
 def _try_parse_fanout_block(
     body: list[str], start: int
-) -> tuple[int, str, str | None, str | None, str | None, ConnectionRef | None, bool] | None:
+) -> tuple[int, str, str | None, str | None, str | None, ConnectionRef | None, _TrailingFlags | None] | None:
     """
     Takes a body and the index of one of its lines; returns, for a
     fanout-family block (see the comment above _FANOUT_COUNT_RE) that
     starts there, (lines it takes, label of the family such as "-outf-ith",
     label of the count source option such as "-w" or None, process whose
     number of tasks counts the family or None, value text or None,
-    ConnectionRef or None, whether the value is a fifo name). Exactly one
+    ConnectionRef or None, the flags that end the call when the value is a
+    fifo name, else None). Exactly one
     of the count source and the process is set, and one of the value and
     the connection. None if the lines there have another shape, for the
     caller to parse that line on its own.
@@ -535,10 +561,14 @@ def _try_parse_fanout_block(
         return None
     func = call_match.group("func")
     tokens = _tokenize(call_match.group("args") or "")
-    # A fifo tag (see scan_fifo_tags) ends a define_fifo_opt of a family
-    # the same way as that of a single option.
-    if func == "define_fifo_opt" and tokens and tokens[-1] in _FIFO_TRAILING_FLAGS[1:]:
-        tokens = tokens[:-1]
+    # The flags end a define_fifo_opt of a family as that of a single option
+    fifo_flags = None
+    if func == "define_fifo_opt":
+        tokens, fifo_flags = _strip_trailing_fifo_flags(tokens)
+        # A mirrored family, which script generation refuses, stays outside
+        # the grammar and is kept as written, in manual mode
+        if fifo_flags.mirror:
+            return None
     if len(tokens) != _CALL_TOKEN_COUNTS.get(func, -1):
         return None
 
@@ -550,7 +580,7 @@ def _try_parse_fanout_block(
         if label_match is None or tokens[-1][0] != "optlist":
             return None
         fanout_label = f"{label_match.group('base')}-ith"
-        return (consumed, fanout_label, count_label, count_process, tokens[1][0], None, func == "define_fifo_opt")
+        return (consumed, fanout_label, count_label, count_process, tokens[1][0], None, fifo_flags)
 
     # A gather: each member reads the output of one task of an array-mode
     # process
@@ -570,7 +600,7 @@ def _try_parse_fanout_block(
             source_process=tokens[1][0],
             source_option=tokens[3][0],
         )
-        return (consumed, fanout_label, count_label, count_process, None, connection, False)
+        return (consumed, fanout_label, count_label, count_process, None, connection, None)
 
     return None
 
@@ -619,7 +649,7 @@ def _record_local(state: _ParseState, line: str) -> bool:
 
 
 def _record_fanout_block(state: _ParseState, fanout_match) -> None:
-    _consumed, fanout_label, count_label, count_process, value_text, connection, is_fifo = fanout_match
+    _consumed, fanout_label, count_label, count_process, value_text, connection, fifo_flags = fanout_match
     if count_label is not None:
         state.facts.fanout_count_source_labels[fanout_label] = count_label
     else:
@@ -628,17 +658,8 @@ def _record_fanout_block(state: _ParseState, fanout_match) -> None:
         state.facts.connections.append(connection)
     else:
         state.facts.values[fanout_label] = value_text
-        if is_fifo:
-            state.facts.fifo_labels.add(fanout_label)
-
-
-@dataclass(frozen=True)
-class _TrailingFlags:
-    """The flags that end a call: "--mirror" of a FIFO, and the subpath given
-    with "--subdir" to a shared or task subdirectory."""
-
-    mirror: bool = False
-    subpath: str | None = None
+        if fifo_flags is not None:
+            _record_fifo_flags(state, fanout_label, fifo_flags)
 
 
 def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, _TrailingFlags]:
@@ -652,26 +673,11 @@ def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, _TrailingFlags
         if len(tokens) >= 2 and tokens[-2] == ("--subdir", False):
             return tokens[:-2], _TrailingFlags(subpath=tokens[-1][0])
         return tokens, _TrailingFlags()
-    # A define_fifo_opt[_generator] call may end with "--mirror" (see
-    # option_handler_generation.py's _write_option_definition_lines), or with a fifo tag
-    # in the same place (see scan_fifo_tags, which recovers it)
-    tokens, mirrored = _strip_trailing_fifo_flags(func, tokens)
-    return tokens, _TrailingFlags(mirror=mirrored)
-
-
-def _strip_trailing_fifo_flags(func: str, tokens: list) -> tuple[list, bool]:
-    """
-    The positional arguments of a define_fifo_opt[_generator] call, and
-    whether it is mirrored (see _strip_trailing_flags).
-    """
-    if func not in ("define_fifo_opt", "define_fifo_opt_generator"):
-        return tokens, False
-    mirrored = bool(tokens) and tokens[-1] == ("--mirror", False)
-    if mirrored:
-        tokens = tokens[:-1]
-    if tokens and tokens[-1] in _FIFO_TRAILING_FLAGS[1:]:
-        tokens = tokens[:-1]
-    return tokens, mirrored
+    # A define_fifo_opt[_generator] call may end with its mirror and its
+    # fifo tag
+    if func in ("define_fifo_opt", "define_fifo_opt_generator"):
+        return _strip_trailing_fifo_flags(tokens)
+    return tokens, _TrailingFlags()
 
 
 # One function for each family of calls of the grammar: each records what the
@@ -777,10 +783,19 @@ def _record_fifo(state: _ParseState, func: str, tokens: list, flags: _TrailingFl
     if not ok:
         return False
     state.facts.values[label[0]] = value_text
-    state.facts.fifo_labels.add(label[0])
-    if flags.mirror:
-        state.facts.mirrored_fifo_labels.add(label[0])
+    _record_fifo_flags(state, label[0], flags)
     return True
+
+
+def _record_fifo_flags(state: _ParseState, label: str, flags: _TrailingFlags) -> None:
+    """Takes the state, the label of a fifo option or family and the flags
+    that end its call; returns nothing. Records that the option is a fifo,
+    with its mirror and its fifo tag."""
+    state.facts.fifo_labels.add(label)
+    if flags.mirror:
+        state.facts.mirrored_fifo_labels.add(label)
+    if flags.fifo_tag:
+        state.facts.fifo_tags[label] = flags.fifo_tag
 
 
 def _record_procspec(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
@@ -1069,8 +1084,10 @@ def scan_fifo_labels(source: str) -> set[str]:
 
 def scan_fifo_tags(source: str) -> dict[str, str]:
     """
-    The fifo tag of every define_fifo_opt[_generator] call of `source` that
-    carries one, by option label. A call in a fanout-family block, whose
+    Takes the source of an option definition function; returns the fifo tag
+    of every define_fifo_opt[_generator] call that carries one, by option
+    label, found by a scan of the text, best effort, for a function outside
+    the grammar (see _scan_facts). A call in a fanout-family block, whose
     label is "<base>${i}", gives the tag to the family, "<base>-ith".
     """
     tags = {}
@@ -1246,9 +1263,6 @@ def recover_options_handler(
         result = _recover_define_opts_handler(define_opts, script_path, debasher_mod_dir)
     else:
         result = _make_handler_result(OptionsHandler(mode="standard"))
-    # A fifo tag says the same in any mode, manual included, so it is read
-    # from the whole text of the functions
-    result.fifo_tags = scan_fifo_tags("\n".join(option_handler_code.values()))
     return result
 
 
@@ -1277,6 +1291,7 @@ def _scan_facts(source: str) -> _OptionFacts:
         value_descriptor_labels=scan_value_descriptor_labels(source),
         fifo_labels=scan_fifo_labels(source),
         mirrored_fifo_labels=scan_mirrored_fifo_labels(source),
+        fifo_tags=scan_fifo_tags(source),
         procspec_labels=scan_procspec_labels(source),
         shared_dir_refs=scan_shared_dir_refs(source),
         process_outdir_labels=scan_process_outdir_labels(source),

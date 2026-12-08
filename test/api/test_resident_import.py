@@ -27,7 +27,8 @@ if int(pydantic.VERSION.split(".")[0]) < 2:
 
 from api.doc_mod import parse_program_durability, parse_program_type
 from api.models import NodeCode
-from api.option_handler_import import scan_fifo_tags
+from api.debasher_constants import PROCESS_METHOD_DEFINE_OPTS_SUFFIX
+from api.option_handler_import import recover_options_handler, scan_fifo_tags
 from api.program_import import import_program_from_script, read_preamble_processes
 from api.resident_import import ResidentImportRefused, find_preamble_node_kinds, reuse_node
 from api.resident_node_code import decompose_heredoc
@@ -249,6 +250,61 @@ def test_code_after_the_class_is_told_how_a_node_is_started():
 
 
 # --- what import reads back ---------------------------------------------------
+
+
+def _define_opts(*lines):
+    """The function _define_opts of a process "w" with the lines given
+    between its header and its footer, as declare -f prints it."""
+    header = ["local cmdline=$1", "local process_spec=$2", "local process_name=$3", "local process_outdir=$4"]
+    body = header + ['local optlist=""', *lines, "debasher::save_opt_list optlist"]
+    return "w_define_opts()\n{\n" + "".join(f"    {line}\n" for line in body) + "}"
+
+
+def test_the_flags_that_end_a_fifo_are_read_back_in_the_order_that_script_generation_writes_them():
+    source = _define_opts(
+        'debasher::define_fifo_opt "-outf" "w_f" optlist --mirror --external || return 1',
+        'local count_n=$(debasher::read_opt_value_from_line "${cmdline}" "-n")',
+        "for ((i=0; i<count_n; i++))",
+        "do",
+        'debasher::define_fifo_opt "-outt${i}" "t_${i}" optlist --control || return 1',
+        "done",
+        'debasher::define_cmdline_opt "${cmdline}" "-n" optlist || return 1',
+    )
+
+    result = recover_options_handler({PROCESS_METHOD_DEFINE_OPTS_SUFFIX: source}, Path("w.sh"))
+
+    assert result.handler.mode == "standard"
+    assert result.facts.mirrored_fifo_labels == {"-outf"}
+    assert result.facts.fifo_tags == {"-outf": "external", "-outt-ith": "control"}
+    assert result.facts.values["-outf"] == "w_f"
+
+
+def test_a_mirrored_fanout_family_is_kept_in_manual_mode(tmp_path):
+    source = _define_opts(
+        'local count_n=$(debasher::read_opt_value_from_line "${cmdline}" "-n")',
+        "for ((i=0; i<count_n; i++))",
+        "do",
+        'debasher::define_fifo_opt "-outt${i}" "t_${i}" optlist --mirror || return 1',
+        "done",
+        'debasher::define_cmdline_opt "${cmdline}" "-n" optlist || return 1',
+    )
+    module = tmp_path / "w.sh"
+    module.write_text(source + "\n")
+
+    assert recover_options_handler({PROCESS_METHOD_DEFINE_OPTS_SUFFIX: source}, module).handler.mode == "manual"
+
+
+def test_the_fifo_tags_of_a_function_outside_the_grammar_are_scanned(tmp_path):
+    source = _define_opts(
+        'if true; then debasher::define_fifo_opt "-ext" "w_ext" optlist --external || return 1; fi',
+    )
+    module = tmp_path / "w.sh"
+    module.write_text(source + "\n")
+
+    result = recover_options_handler({PROCESS_METHOD_DEFINE_OPTS_SUFFIX: source}, module)
+
+    assert result.handler.mode == "manual"
+    assert result.facts.fifo_tags == {"-ext": "external"}
 
 
 def test_the_fifo_tags_are_read_back_for_single_options_and_fanout_families():

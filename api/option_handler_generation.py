@@ -20,8 +20,9 @@ from .topology import get_tasks_file_path
 
 
 def _get_fifo_tag_flag(option) -> str:
-    """The fifo tag of a resident program, written as the last argument of
-    debasher::define_fifo_opt, where a general program writes --mirror."""
+    """Takes an option; returns its fifo tag, which only a resident program
+    gives, as the flag that ends its debasher::define_fifo_opt, after
+    --mirror, or an empty string."""
     return f" --{option.fifoTag}" if option.fifoTag else ""
 
 

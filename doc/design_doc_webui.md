@@ -1554,9 +1554,11 @@ without the prefix `debasher::` (see "Modules and how they load" in
 `doc/design_doc_engine.md`).
 
 What the grammar recognizes gives the values, the subpaths, the option channels,
-the flags `mirror` and `fromProcessSpec`, and the connections. A function kept
-in `manual` mode is still scanned anywhere in its text for the calls that make
-connections and option channels (with their subpaths, FIFOs and mirrors, and
+the flags `mirror` and `fromProcessSpec`, the fifo tag, and the connections. A
+fanout family whose `define_fifo_opt` ends with `--mirror`, which script
+generation refuses, is outside the grammar. A function kept in `manual` mode is
+still scanned anywhere in its text for the calls that make connections and
+option channels (with their subpaths, FIFOs, mirrors and fifo tags, and
 `fromProcessSpec`), so that the canvas can draw them; script generation writes
 that function as it is, so a connection that the scan misses or invents costs a
 wrong line on the canvas, never a wrong module.
@@ -3860,14 +3862,18 @@ declares `program_type "general"` comes back as a general program without the
 function, which behaves the same.
 
 **The fifo tags.** Script generation writes the fifo tag `--external` as the
-last argument of the `define_fifo_opt` of an external input, where it writes
-`--mirror` in a general program, and `--control` only in the Supervisor wiring.
-The grammar of import reads either tag in that same place, as it reads
-`--mirror`. An `--external` becomes the `fifoTag` of the option. A `--control`
-is always part of the Supervisor wiring, which import removes: the engine
-refuses, when it loads the program, a fifo tagged `--control` that neither the
-`Supervisor` writes to a node nor a node reads from outside the program, and
-those two are the initiator ports and the control ports of the wiring.
+last argument of the `define_fifo_opt` of an external input, and `--control`
+only in the Supervisor wiring; a general program writes `--mirror` in that
+place, and when both are present `--mirror` comes first. The grammar of
+import reads the trailing flags of a `define_fifo_opt` in that order, the tag
+last, for a single option and for a fanout family alike; a call with the tag
+before `--mirror` is outside the grammar. A function outside the grammar, kept
+in `manual` mode, gets the flags from a scan of its text. An `--external`
+becomes the `fifoTag` of the option. A `--control` is always part of the
+Supervisor wiring, which import removes: the engine refuses, when it loads the
+program, a fifo tagged `--control` that neither the `Supervisor` writes to a
+node nor a node reads from outside the program, and those two are the
+initiator ports and the control ports of the wiring.
 
 **What script generation refuses of a resident program.** Besides what it
 refuses in a general program, with the same answer (see "What script generation

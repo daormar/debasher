@@ -561,7 +561,7 @@ def _apply_handler_result(options: list[ProgramOption], result: OptionHandlerRes
         # The fifo tag of a resident program ("external" or "control"),
         # written where a general program writes --mirror
         if option.channel == "fifo":
-            option.fifoTag = result.fifo_tags.get(option.label)
+            option.fifoTag = facts.fifo_tags.get(option.label)
         # Not a channel: the value is the name of the specification
         if option.label in facts.procspec_labels:
             option.fromProcessSpec = True
