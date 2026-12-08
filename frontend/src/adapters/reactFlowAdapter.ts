@@ -131,74 +131,115 @@ export function deriveSupervisorWiring(
 
   const nodes = program.processes.filter(process => process !== supervisor);
 
-  const supervisorInputs: WiringHandle[] = [];
-  const supervisorOutputs: WiringHandle[] = [];
+  const backEdgeLaneX = Math.max(...program.processes.map(process => process.position.x)) + BACK_EDGE_MARGIN;
+
+  // A heartbeat channel from every node, and an initiator port to every
+  // initiator
+  const heartbeats = nodes.map(node => makeHeartbeatChannel(node, supervisor, backEdgeLaneX));
+  const initiatorPorts = nodes
+    .filter(node => node.initiator)
+    .map(node => makeInitiatorPort(node, supervisor, backEdgeLaneX));
+  const channels = [...heartbeats, ...initiatorPorts];
+
+  // Each node has its end of each of its channels, the heartbeat first
   const handles: Record<string, WiringHandle[]> = {};
-  const edges: Edge[] = [];
-
-  const maxProcessX = Math.max(...program.processes.map(process => process.position.x));
-
-  function makeWiringEdge(id: string, source: ProgramProcess, sourceHandle: string, target: ProgramProcess, targetHandle: string, familyEnd: "source" | "target"): Edge {
-    const isFanout = isFanoutPartnerMode(familyEnd === "source" ? target : source);
-    const detour = isBackEdge(source, target)
-      ? { detourX: maxProcessX + BACK_EDGE_MARGIN, sourceLeftRank: 0, targetLeftRank: 0 }
-      : undefined;
-    return {
-      id,
-      source: source.id,
-      sourceHandle,
-      target: target.id,
-      targetHandle,
-      selectable: false,
-      deletable: false,
-      focusable: false,
-      ...(isFanout
-        ? { type: "fanout", data: { narrowEnd: familyEnd, isFifo: true, wiring: true, ...detour } }
-        : detour
-        ? { type: "backedge", data: detour }
-        : {}),
-      style: { stroke: WIRING_EDGE_COLOR, strokeDasharray: "2 4" },
-    };
+  for (const channel of channels) {
+    handles[channel.node.id] = [...(handles[channel.node.id] ?? []), channel.nodeHandle];
   }
 
-  for (const node of nodes) {
-
-    const nodeHandles: WiringHandle[] = [
-      { id: "wiring:hb", row: "bottom", type: "source", label: "heartbeat", kind: "heartbeat" },
-    ];
-
-    supervisorInputs.push(
-      { id: `wiring:hb:${node.id}`, row: "top", type: "target", label: node.name, tag: "heartbeat", kind: "heartbeat" }
-    );
-
-    edges.push(makeWiringEdge(`wiring:hb:${node.id}`, node, "wiring:hb", supervisor, `wiring:hb:${node.id}`, "target"));
-
-    if (node.initiator) {
-
-      nodeHandles.push(
-        { id: "wiring:trigger", row: "top", type: "target", label: "control", kind: "trigger" }
-      );
-
-      supervisorOutputs.push(
-        { id: `wiring:trigger:${node.id}`, row: "bottom", type: "source", label: node.name, tag: "initiator", kind: "trigger" }
-      );
-
-      edges.push(makeWiringEdge(`wiring:trigger:${node.id}`, supervisor, `wiring:trigger:${node.id}`, node, "wiring:trigger", "source"));
-
-    }
-
-    handles[node.id] = nodeHandles;
-
-  }
-
+  // The Supervisor has the inputs that face the nodes, then the manual
+  // trigger port, written from outside the program, then the outputs that
+  // face the initiators
   handles[supervisor.id] = [
-    ...supervisorInputs,
+    ...heartbeats.map(channel => channel.supervisorHandle),
     { id: "wiring:manual", row: "top", type: "target", label: "manual", tag: "trigger", kind: "manual" },
-    ...supervisorOutputs,
+    ...initiatorPorts.map(channel => channel.supervisorHandle),
   ];
+
+  // The edges node by node
+  const edges = nodes.flatMap(node =>
+    channels.filter(channel => channel.node === node).map(channel => channel.edge)
+  );
 
   return { handles, edges };
 
+}
+
+// A channel of the Supervisor wiring between a node and the Supervisor: the
+// node, its handle, the handle of the Supervisor and the edge between them.
+interface WiringChannel {
+  node: ProgramProcess;
+  nodeHandle: WiringHandle;
+  supervisorHandle: WiringHandle;
+  edge: Edge;
+}
+
+// Takes a node, the Supervisor and the x of the lane of the back edges;
+// returns the heartbeat channel of the node, which the Supervisor reads.
+function makeHeartbeatChannel(node: ProgramProcess, supervisor: ProgramProcess, backEdgeLaneX: number): WiringChannel {
+  const supervisorHandleId = `wiring:hb:${node.id}`;
+  return {
+    node,
+    nodeHandle: { id: "wiring:hb", row: "bottom", type: "source", label: "heartbeat", kind: "heartbeat" },
+    supervisorHandle: {
+      id: supervisorHandleId, row: "top", type: "target", label: node.name, tag: "heartbeat", kind: "heartbeat",
+    },
+    edge: makeWiringEdge(supervisorHandleId, node, "wiring:hb", supervisor, supervisorHandleId, "target", backEdgeLaneX),
+  };
+}
+
+// Takes an initiator, the Supervisor and the x of the lane of the back
+// edges; returns the initiator port of the Supervisor, which the control
+// port of the initiator reads.
+function makeInitiatorPort(node: ProgramProcess, supervisor: ProgramProcess, backEdgeLaneX: number): WiringChannel {
+  const supervisorHandleId = `wiring:trigger:${node.id}`;
+  return {
+    node,
+    nodeHandle: { id: "wiring:trigger", row: "top", type: "target", label: "control", kind: "trigger" },
+    supervisorHandle: {
+      id: supervisorHandleId, row: "bottom", type: "source", label: node.name, tag: "initiator", kind: "trigger",
+    },
+    edge: makeWiringEdge(supervisorHandleId, supervisor, supervisorHandleId, node, "wiring:trigger", "source", backEdgeLaneX),
+  };
+}
+
+// Takes the id of an edge of the wiring, its source and target with their
+// handles, the end that the Supervisor holds (where a fanout family is
+// narrow) and the x of the lane of the back edges; returns the edge, read
+// only and dotted.
+function makeWiringEdge(
+  id: string,
+  source: ProgramProcess,
+  sourceHandle: string,
+  target: ProgramProcess,
+  targetHandle: string,
+  familyEnd: "source" | "target",
+  backEdgeLaneX: number
+): Edge {
+  // Into or out of a node of several tasks, the Supervisor reads or writes a
+  // fanout family, one option for each task: a fanout edge
+  const isFanout = isFanoutPartnerMode(familyEnd === "source" ? target : source);
+  // An edge that goes back up takes the lane of the back edges, right of
+  // every process
+  const detour = isBackEdge(source, target)
+    ? { detourX: backEdgeLaneX, sourceLeftRank: 0, targetLeftRank: 0 }
+    : undefined;
+  return {
+    id,
+    source: source.id,
+    sourceHandle,
+    target: target.id,
+    targetHandle,
+    selectable: false,
+    deletable: false,
+    focusable: false,
+    ...(isFanout
+      ? { type: "fanout", data: { narrowEnd: familyEnd, isFifo: true, wiring: true, ...detour } }
+      : detour
+      ? { type: "backedge", data: detour }
+      : {}),
+    style: { stroke: WIRING_EDGE_COLOR, strokeDasharray: "2 4" },
+  };
 }
 
 // Takes an option of a general program; returns, for an input, where its

@@ -411,8 +411,8 @@ def test_the_supervisor_counts_an_array_through_another_array_by_the_family_that
 
 
 def test_the_wiring_has_the_topology_that_the_canvas_draws_too():
-    # The canvas draws the wiring by its own copy of the rule, which a test of
-    # the frontend can check on the same case
+    # The canvas draws the wiring by its own copy of the rule, and its test
+    # reads the same case
     import json
 
     from api.resident_supervisor_wiring import add_supervisor_wiring

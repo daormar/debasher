@@ -442,6 +442,30 @@ describe("deriveSupervisorWiring", () => {
     expect(fromArray.data).toMatchObject({ narrowEnd: "target" });
   });
 
+  it("has the topology that script generation gives the same program", () => {
+    // The case that test_resident_generation.py checks script generation on
+    const raw = Object.values(import.meta.glob<string>(
+      "../../../test/api/supervisor_wiring_case.json",
+      { query: "?raw", import: "default", eager: true },
+    ))[0];
+    const wiringCase: {
+      processes: { name: string; kind: string; mode: "standard" | "array" | "generator"; initiator: boolean }[];
+      wiring: [string, string, string, boolean][];
+    } = JSON.parse(raw);
+    const processes = wiringCase.processes.map((p, index) => residentNode(p.name, {
+      nodeKind: p.kind as ProgramProcess["nodeKind"],
+      optionsHandler: { mode: p.mode },
+      initiator: p.initiator,
+    }, index * 100));
+
+    const { edges } = deriveSupervisorWiring(resident(processes));
+
+    const wiring = edges.map(e => [
+      e.source, e.target, e.id.startsWith("wiring:hb:") ? "heartbeat" : "initiator", e.type === "fanout",
+    ]);
+    expect(wiring.map(w => JSON.stringify(w)).sort()).toEqual(wiringCase.wiring.map(w => JSON.stringify(w)).sort());
+  });
+
   it("sends to the tasks of an initiator of several tasks as a fanout family", () => {
     const arrayInitiator = { ...second, initiator: true };
     const { edges } = deriveSupervisorWiring(resident([arrayInitiator, sup]));

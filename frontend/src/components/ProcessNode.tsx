@@ -329,9 +329,11 @@ export default function ProcessNode({
       option => optionRow(option, flippedOptionIds) === "bottom"
     );
 
-  // A business output with no connection is read outside the program. It
-  // depends on the edges, which are not part of the structural key, so it
-  // is read here from the store rather than from the canvas node's data.
+  // Takes an option of the process; returns "externalInput" for an external
+  // input, "readOutside" for a business output that no edge leaves, which
+  // something outside the program reads, or undefined. Read from the store
+  // rather than from the data of the canvas node, since the edges are not
+  // part of the structural key.
   function getOutsideMark(option: ProgramOption): "externalInput" | "readOutside" | undefined {
     if (!isResident) {
       return undefined;
@@ -350,10 +352,10 @@ export default function ProcessNode({
   // no connection can give it, the tag of its hollow handle, or undefined
   // when it has a filled handle
   function getValueSource(option: ProgramOption): string | undefined {
-    // In a resident program, every configuration option has one; in a
-    // general one, an input of the command line, of the process
-    // specifications or a flag, which script generation writes before it
-    // looks at any connection
+    // A value source, and with it a hollow handle: in a resident program,
+    // every configuration option; in a general program, an input of the
+    // command line, of the process specifications or a flag, which script
+    // generation writes before it looks at any connection
     if (isResident) {
       return getNodeOptionRole(option, process.nodeKind) === "configuration" ? getConfigurationSource(option) : undefined;
     }

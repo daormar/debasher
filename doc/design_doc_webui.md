@@ -4817,10 +4817,13 @@ of an initiator already says where they are.
 The wiring shown is derived from the store, by the same rule with which script
 generation derives it: from whether the program has a `Supervisor`, from its
 nodes and from which of them are initiators (see "The Supervisor and its
-wiring"). Drawing it needs that topology only, not the labels that script
-generation gives to its channels, which the frontend therefore does not repeat:
-each handle of the wiring on the `Supervisor` is named after its node, with a
-small tag after the name that says which channel it is, `heartbeat` or
+wiring"). The rule exists twice, in the frontend and in script generation, and a
+test of each copy reads the same case of a program and its wiring, which keeps
+the two topologies in step. Drawing the wiring needs only that topology (whether
+there is a `Supervisor`, the nodes and the initiators), not the labels that
+script generation gives to its channels, which the frontend therefore does not
+repeat: each handle of the wiring on the `Supervisor` is named after its node,
+with a small tag after the name that says which channel it is, `heartbeat` or
 `initiator`, since both channels of an initiator carry its name; the control
 port of an initiator is labeled `control`. The canvas draws:
 

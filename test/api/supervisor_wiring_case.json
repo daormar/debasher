@@ -1,5 +1,5 @@
 {
-  "about": "A resident program and the topology of its Supervisor wiring, as script generation derives it (add_supervisor_wiring, test/api/test_resident_generation.py); the canvas derives the wiring by a copy of the rule of its own (deriveSupervisorWiring), which a test of the frontend can check on the same case. Each wiring edge is [source, target, channel, fanout]: the channel is heartbeat or initiator, and fanout says whether the end on the Supervisor is a fanout family, one option for each task of the node.",
+  "about": "A resident program and the topology of its Supervisor wiring, which script generation (add_supervisor_wiring, test/api/test_resident_generation.py) and the canvas (deriveSupervisorWiring, frontend/src/adapters/reactFlowAdapter.test.ts) both derive, each by its own copy of the rule. Each wiring edge is [source, target, channel, fanout]: the channel is heartbeat or initiator, and fanout says whether the end on the Supervisor is a fanout family, one option for each task of the node.",
   "processes": [
     {"name": "feed", "kind": "FBPProcess", "mode": "standard", "initiator": true},
     {"name": "work", "kind": "FBPProcess", "mode": "array", "initiator": false},
