@@ -3747,14 +3747,18 @@ raises before it opens anything (see "Computational specifications of a resident
 process").
 
 `test/engine/test_hold_fifos.py` kills both endpoints of a FIFO, opened as a
-node opens them, with a single `SIGKILL`, at random moments and with lines
-longer than `PIPE_BUF`. With the `Supervisor` holding it, a new reader finds
-what was left: complete lines with consecutive numbers between at most a
-fragment at each end. Without it, the reader finds nothing. The chaos test does
-it on a real run (see "Acceptance: how reliability is shown"). With `sink`
-frozen, `fanin` writes a backlog to their channel and saves a checkpoint that
-covers it, and both are killed. Without a holder, sink reports the backlog as
-lost (G8). With it, the trace is exact.
+node opens them, with a single `SIGKILL`. One test kills them at random moments,
+with lines longer than `PIPE_BUF`, each time once the writer has filled the FIFO
+to within a line, as a writer faster than its reader keeps it: on a slow or busy
+machine the reader may otherwise empty the FIFO before the kill. With the
+`Supervisor` holding the FIFO, a new reader finds what was left: complete lines
+with consecutive numbers between at most a fragment at each end. Without a
+holder, the reader finds nothing. The chaos test kills both endpoints of a
+channel on a real run (see "Acceptance: how reliability is shown"). With `sink`
+frozen, `fanin` writes a backlog to the channel between them and saves a
+checkpoint that covers it, and both are killed. Without a holder, `sink` reports
+the backlog as lost (G8). With the `Supervisor` holding the FIFO, the trace is
+exact.
 
 ## Failure detection
 

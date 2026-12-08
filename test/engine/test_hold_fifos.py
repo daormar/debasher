@@ -9,13 +9,16 @@ node does (_open_fifo_reader, _open_fifo_writer), and both are killed with a
 single SIGKILL to their process group, so that neither outlives the other.
 """
 
+import fcntl
 import json
 import os
 import random
 import resource
 import signal
 import subprocess
+import struct
 import sys
+import termios
 import time
 
 import pytest
@@ -226,6 +229,38 @@ def _race_sizes(tmp_path):
     return capacity, lines, reads
 
 
+def _wait_until_full(path, capacity, line_size, timeout=10):
+    """
+    Takes a fifo, its capacity and the size of the longest line written to
+    it; returns once the fifo holds all but at most a line. Fails the test
+    when the writer does not fill it within `timeout` seconds, since the
+    test cannot then be made: this is a guard of its preparation, not a
+    check of what the Supervisor holds.
+    """
+    # A read end of its own, which takes nothing from the fifo, to ask how
+    # much it holds
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            unread = struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0\0\0\0"))[0]
+            # As full as a writer of whole lines leaves it: a line that does
+            # not fit in what is free waits whole (a write of up to PIPE_BUF
+            # bytes is atomic), so a writer blocked on a full fifo may leave
+            # up to a line free, and a fifo filled to the last byte may never
+            # come
+            if unread >= capacity - line_size:
+                return
+            if time.monotonic() > deadline:
+                pytest.fail(
+                    f"the test cannot be made: the writer did not fill the fifo in {timeout} s "
+                    f"({unread} of {capacity} bytes)"
+                )
+            time.sleep(0.001)
+    finally:
+        os.close(fd)
+
+
 def _race_writer(path, sizes):
     wfd, _ = _open_fifo_writer(path)
     _write_all(wfd, '\n{"type": "HELLO"}\n')
@@ -247,11 +282,12 @@ def _race_reader(path, sizes):
 def test_what_the_supervisor_holds_survives_both_nodes_killed_at_any_instant(tmp_path, seed):
     """
     A writer that never stops and a slower reader, killed together at a
-    random instant, whatever each was doing: in the middle of a line, of a
-    read, blocked on a full pipe. A new reader finds what was left, complete
-    lines with consecutive numbers between at most a piece of a line at the
-    start (the rest of what the dead reader was taking) and one at the end
-    (what the dead writer was writing).
+    random instant once the writer has filled the fifo, whatever each was
+    doing: in the middle of a line, of a read, blocked on a full pipe. A new
+    reader finds what was left, complete lines with consecutive numbers
+    between at most a piece of a line at the start (the rest of what the
+    dead reader was taking) and one at the end (what the dead writer was
+    writing).
     """
     random.seed(seed)
     capacity, line_sizes, read_sizes = _race_sizes(tmp_path)
@@ -263,6 +299,14 @@ def test_what_the_supervisor_holds_survives_both_nodes_killed_at_any_instant(tmp
         r = _spawn(lambda: _race_reader(path, read_sizes))
         w = _spawn(lambda: _race_writer(path, line_sizes), pgid=r)
         time.sleep(random.uniform(0.02, 0.2))
+        # The test needs something in the fifo when both die: an empty fifo
+        # leaves a new reader nothing, held or not, and tells nothing of the
+        # holder. A writer faster than its reader keeps the fifo full, but on
+        # a slow or busy machine the reader may have emptied it by now, so
+        # both die only once the writer has filled it again. Full, a read of
+        # the dying reader (a third of the fifo at most, see _race_sizes)
+        # still leaves complete lines.
+        _wait_until_full(path, capacity, max(line_sizes))
         _kill_group(r, r, w)
         left = _drain(path)
     finally:
