@@ -92,6 +92,17 @@ refer to it.
 - **Supervisor wiring**: the channels between the `Supervisor` and the nodes
   (heartbeat channels, trigger ports and the manual trigger port), which script
   generation derives and the program model does not hold.
+- **business output**: an output of a node with option channel `fifo` and no
+  fifo tag, which the node writes; with no connection, its reader is outside
+  the program (see "The program model of a resident program").
+- **business input**: an input of a node connected to a business output (see
+  "The program model of a resident program").
+- **external input**: an input of a node with option channel `fifo` and the
+  fifo tag `external`, written by a source outside the program; it takes no
+  connection (see "The program model of a resident program").
+- **configuration option**: an option of a node with option channel `none`
+  that no connection feeds, which the node reads from its options (see "The
+  program model of a resident program").
 - **program model**: the program as the web UI sees it, a tree of plain data
   defined twice with the same shape, as Pydantic models in `api/models.py` and
   as TypeScript types in `frontend/src/models/`, and sent as JSON between the
@@ -3754,13 +3765,17 @@ process's heredoc, ending with the lines that create the object and call
 - one body for each hook: `process_data`, `capture_node_state`,
   `restore_node_state`, `initialize_runtime` and `observe`.
 
-An `FBPProcess` has to give the first four hooks, and `observe` only if it
-watches something outside the program, together with its observe port in the
-class body. A `ProgramLauncher` and a `DirectoryWatcher` already implement
-every hook, so each body given for them overrides that of their class, and
-what they mostly need are class attributes. The class body never declares the
-ports of the node: the engine gives each node its ports from the options of the
-module, and stops a node whose class declares them.
+An `FBPProcess` has to give `process_data` and `initialize_runtime`, and in the
+durable mode also `capture_node_state` and `restore_node_state`: the non-durable
+mode never calls the hooks of the state (see "The non-durable mode" in
+`doc/design_doc_resident.md`), and the node code editor marks the two as never
+called. An `FBPProcess` gives `observe` only if the node watches something
+outside the program, together with its observe port in the class body. A
+`ProgramLauncher` and a `DirectoryWatcher` already implement every hook, so each
+body given for them overrides that of their class, and what they mostly need are
+class attributes. The class body never declares the ports of the node: the
+engine gives each node its ports from the options of the module, and stops a
+node whose class declares them.
 
 The node code editor makes the inheritance visible. Next to each
 hook of a `ProgramLauncher` or a `DirectoryWatcher` it says whether the node
@@ -3891,9 +3906,10 @@ runtime library); and a `Supervisor` with options of its own, or in `array` or
 `generator` mode. The editor offers none of them, and script generation refuses
 them in an artifact written by hand or by another tool, such as the SDK. Code
 given to the `Supervisor` is not refused but ignored: script generation writes
-its class, and a save writes no code file for it. Import does not check the
-options and the connections of a node: a module that has one of them is
-imported, and the first save refuses it.
+its class, and a save writes no code file for it. Import refuses a node in
+`manual` mode (see "What import refuses" in "Generating and importing the code
+of a node"), but does not check the options and the connections of a node: a
+module that has one of the others is imported, and the first save refuses it.
 
 **A node of a module, reused.** In a general program the dialog that names a
 new process suggests the processes that the modules of the preamble define,
@@ -3960,30 +3976,44 @@ From it:
   writes again. The same line under `if __name__ == "__main__":` is taken for
   it, since the engine runs the heredoc as the main module.
 
-**What import refuses.** A heredoc that script generation could not write again
-from these parts is refused: code after the class other than the line that runs
-it; a class with a decorator, more than one base or a keyword such as
-`metaclass=`, or with its body on the line of its declaration; and a statement
-of the class body that uses a hook it follows, such as `handler = process_data`,
-which would come before the hook once script generation writes the hooks after
-the rest of the class body. So is a heredoc with a part whose string of several
-lines would change when script generation writes the part back, with 4 spaces
-per level: a line of the string less indented than its code, code not indented
-with 4 spaces per level, or a line of the string that holds only spaces. Import
-finds the bounds of each part from the syntax of the code, not from the
+**What import refuses.** Import refuses a heredoc that script generation
+could not write again from its parts, and a process that uses what a resident
+program does not offer:
+
+- code that is not valid Python;
+- a heredoc without exactly one class that derives from a class of the runtime
+  library;
+- code after the class other than the line that runs the node;
+- a class with a decorator, with more than one base, or with a keyword such as
+  `metaclass=`;
+- a class with its body on the line of its declaration;
+- a statement of the class body that uses a hook it follows, such as
+  `handler = process_data`, which would come before the hook once script
+  generation writes the hooks after the rest of the class body;
+- a part with a string of several lines that would change when script
+  generation writes the part back with 4 spaces per level: a line of the
+  string less indented than its code, code not indented with 4 spaces per
+  level, or a line of the string that holds only spaces;
+- a process in `manual` mode, or with additional specifications or additional
+  methods (see "The program model of a resident program");
+- a process whose code is not a Python heredoc.
+
+Import finds the bounds of each part from the syntax of the code, not from the
 indentation of its lines; only the comments that follow a part are placed by
-their column. A process with additional specifications or
-additional methods, which a resident program does not offer (see "The program
-model of a resident program"), is refused too, as is one whose code is not a
-Python heredoc. Import then refuses the whole program and lists every node that
-does not fit, each with its line, the shape that the web UI expects and how to
-change the code to fit it. Unless it lacks the line that starts its node (see
-"Defining a node" in `doc/design_doc_resident.md`), such a module is a valid
-resident program, which the engine runs; only the web UI cannot hold it. This
-is where import departs from "What import does not understand, it keeps": the
-code of a node has no counterpart of the `manual` mode of the options handler,
-since the parts of a node already cover what a node can do, and a mode of its
-own would need an editor of its own.
+their column. What import refuses of the `Supervisor` and of the wiring is in
+"What import refuses of the Supervisor wiring".
+
+A node that does not fit makes import refuse the whole program, with a list of
+every node that does not fit, each with its line, the shape that the web UI
+expects and how to change the code to fit it. Unless the module lacks the line
+that starts a node (see "Defining a node" in `doc/design_doc_resident.md`), the
+module is a valid resident program, which the engine runs; only the web UI
+cannot hold it.
+
+This is where import departs from "What import does not understand, it keeps":
+the code of a node has no counterpart of the `manual` mode of the options
+handler, since the parts of a node already cover what a node can do, and a mode
+of its own would need an editor of its own.
 
 **The round trip of the code of a node.** A node built with the web UI comes
 back from script generation and import with the same parts. A node written by
