@@ -4759,31 +4759,30 @@ reach fewer of them in a resident program, only a business output and a
 business input (see "The program model of a resident program"), and a handle
 shows what the option is:
 
-- A business output has a handle along the bottom. With no connection it is
-  read outside the program, and a mark says so: something outside has to read
-  it, or the outbound backlog of the node grows until the node fails, and it is
-  where "Talk to FIFOs" reads.
-- A business input has a handle along the top, which accepts one connection,
-  from a business output. An input that a connection can reach has it before
-  it is connected too, even while it holds a literal value, such as the index
-  of a task (`-id ${task_idx}`): the canvas node draws it as any other input,
-  and the editor of the option shows its value.
-- An external input is drawn along the top with the other inputs, with a
-  handle that accepts no connection and a mark that says that it is written
-  from outside the program. It is where "Talk to FIFOs" writes, and where the
-  activity of the program comes in, which the canvas thus shows.
-- A configuration option that no connection can reach has a hollow handle, which
-  accepts no connection, so that it does not look like an input left
-  unconnected, and a tag after its label that says where its value comes from:
-  `shaping` for a task shaping option, `cmdline` for any other command line
-  option, a flag included, `spec` for an option taken from the process
-  specifications, `flag` for a flag that the module always gives, and `fixed`
-  for an output with option channel `none`. The `Supervisor` has among its
-  options the flag `-no-hold-fifos`, a command line option that script
-  generation writes and each run sets, although the program model does not hold
-  it.
-- The options of the Supervisor wiring are not in the program model, and have
-  no handle unless the wiring is shown.
+| Option | Handle | Takes a connection | Mark |
+|---|---|---|---|
+| business output | along the bottom | yes, as its source | read outside the program, while no connection leaves it |
+| business input, or an input that a connection can reach | along the top | one, from a business output | none |
+| external input | along the top, with the other inputs | none | written from outside the program |
+| configuration option that no connection can reach | hollow | none | a tag after its label: where its value comes from |
+| option of the Supervisor wiring, which the program model does not hold | none, unless the wiring is shown | none | marks of its own (see the Supervisor wiring below) |
+
+A business output that no connection leaves has to be read by something
+outside the program, or the outbound backlog of the node grows until the node
+fails; it is where "Talk to FIFOs" reads. An external input is where "Talk to
+FIFOs" writes, and where the activity of the program comes in, which the canvas
+thus shows. An input that a connection can reach has its handle before it is
+connected too, even while it holds a literal value, such as the index of a task
+(`-id ${task_idx}`), which the editor of the option shows.
+
+The handle of a configuration option is hollow so that it does not look like
+an input left unconnected. Its tag says where its value comes from: `shaping`
+for a task shaping option, `cmdline` for any other command line option, a flag
+included, `spec` for an option taken from the process specifications, `flag`
+for a flag that the module always gives, and `fixed` for an output with option
+channel `none`. The `Supervisor` has among its options the flag
+`-no-hold-fifos`, a command line option that script generation writes and each
+run sets, although the program model does not hold it.
 
 The side of each handle, and the pair of handles that the canvas moves between
 two processes that answer each other, are as in a general program. Every edge
