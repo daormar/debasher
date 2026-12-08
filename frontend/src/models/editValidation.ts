@@ -149,14 +149,16 @@ function findAddProcessProblem(program: Program, edit: EditOf<"addProcess">): st
   }
   return (
     findProcessNameProblem(listTakenNames(program), edit.process.name, program.programType) ??
-    findSpecsNumberProblem(`Process "${edit.process.name}"`, edit.process.computationalSpecs)
+    findSpecsNumberProblem(`Process "${edit.process.name}"`, edit.process.computationalSpecs) ??
+    findSupervisorProblem(edit.process)
   );
 }
 
 // Takes a program and an "updateProcess" edit; returns why it cannot be
 // applied, or null: a missing process, a name that the editor refuses, CPUs
-// or memory that is not a positive whole number, or an options handler or
-// methods that script generation refuses.
+// or memory that is not a positive whole number, an options handler or
+// methods that script generation refuses, or a Supervisor given options, a
+// shape or code.
 function findUpdateProcessProblem(program: Program, edit: EditOf<"updateProcess">): string | null {
   const process = findProcess(program, edit.processId);
   if (!process) {
@@ -167,13 +169,15 @@ function findUpdateProcessProblem(program: Program, edit: EditOf<"updateProcess"
       ? null
       : findProcessNameProblem(listTakenNames(program, edit.processId), edit.changes.name, program.programType)) ??
     findSpecsNumberProblem(`Process "${process.name}"`, edit.changes.computationalSpecs ?? {}) ??
-    findHandlerAndMethodsProblem(process, edit.changes)
+    findHandlerAndMethodsProblem(process, edit.changes) ??
+    findSupervisorProblem({ ...process, ...edit.changes })
   );
 }
 
 // Takes a program and an "addOption" edit; returns why it cannot be
 // applied, or null: a missing process, an id already taken, a label that
-// the editor refuses, or fields that make no sense together.
+// the editor refuses, fields that make no sense together, or an option of
+// the Supervisor.
 function findAddOptionProblem(program: Program, edit: EditOf<"addOption">): string | null {
   const process = findProcess(program, edit.processId);
   if (!process) {
@@ -184,8 +188,29 @@ function findAddOptionProblem(program: Program, edit: EditOf<"addOption">): stri
   }
   return (
     findOptionLabelProblem(process, edit.option.label, program.programType) ??
-    findOptionFieldsProblem(process, edit.option)
+    findOptionFieldsProblem(process, edit.option) ??
+    findSupervisorProblem({ ...process, options: [...process.options, edit.option] })
   );
+}
+
+// Takes a process as an edit leaves it; returns why a Supervisor cannot be
+// so, or null for a Supervisor that has nothing of its own and for any other
+// process. Script generation writes all of the Supervisor and refuses its
+// options and its shape too; it ignores its code, which would be lost.
+function findSupervisorProblem(process: ProgramProcess): string | null {
+  if (process.nodeKind !== "Supervisor") {
+    return null;
+  }
+  if (process.options.length > 0) {
+    return `The Supervisor "${process.name}" takes no options of its own: script generation writes all of them.`;
+  }
+  if ((process.optionsHandler?.mode ?? "standard") !== "standard") {
+    return `The Supervisor "${process.name}" cannot be an array or a generator.`;
+  }
+  if (Object.values(process.nodeCode ?? {}).some(part => part.trim() !== "")) {
+    return `The Supervisor "${process.name}" has no code of its own: script generation writes its class.`;
+  }
+  return null;
 }
 
 // Takes a program and an "updateOption" edit; returns why it cannot be

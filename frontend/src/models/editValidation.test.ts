@@ -81,6 +81,35 @@ describe("validateEdits", () => {
     ]);
   });
 
+  it("refuses to give the Supervisor options, a shape or code, which script generation writes", () => {
+    const supervisor = { ...process("sup", []), language: "python" as const, nodeKind: "Supervisor" as const };
+    const resident: Program = { ...program(), programType: "resident", seqProcesses: [], processes: [supervisor] };
+    const nodeCode = { preamble: "", classBody: "X = 1", processData: "", captureNodeState: "", restoreNodeState: "", initializeRuntime: "", observe: "" };
+
+    expect(validateEdits(resident, [
+      { op: "addOption", processId: "id-sup", option: createOption("x", "-x") },
+      { op: "updateProcess", processId: "id-sup", changes: { optionsHandler: { mode: "array" } } },
+      { op: "updateProcess", processId: "id-sup", changes: { nodeCode } },
+      { op: "addProcess", process: { ...supervisor, id: "id-sup2", name: "sup2", options: [createOption("y", "-y")] } },
+    ])).toEqual([
+      'The Supervisor "sup" takes no options of its own: script generation writes all of them.',
+      'The Supervisor "sup" cannot be an array or a generator.',
+      'The Supervisor "sup" has no code of its own: script generation writes its class.',
+      "This program already has a Supervisor: a program has at most one.",
+    ]);
+    // Its name, its description and its specifications stay its own
+    expect(validateEdits(resident, [
+      { op: "updateProcess", processId: "id-sup", changes: { name: "watch", description: "d", computationalSpecs: { cpus: 2 } } },
+    ])).toEqual([]);
+  });
+
+  it("refuses a new Supervisor with options of its own", () => {
+    const resident: Program = { ...program(), programType: "resident", seqProcesses: [], processes: [] };
+    const supervisor = { ...process("sup", [createOption("y", "-y")]), language: "python" as const, nodeKind: "Supervisor" as const };
+    expect(validateEdits(resident, [{ op: "addProcess", process: supervisor }]))
+      .toEqual(['The Supervisor "sup" takes no options of its own: script generation writes all of them.']);
+  });
+
   it("tells an agent that an input that the class of its node reads by name takes no connection", () => {
     const resident: Program = {
       ...program(),

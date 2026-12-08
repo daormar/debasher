@@ -450,13 +450,14 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   general program for each request), `DirectoryWatcher` (sends the files that
   appear in a directory, once per path, so its names must not repeat, also in
   more than the extension with the default request), `Supervisor` (at most one,
-  with no code, relaunching nodes that are down). A new `DirectoryWatcher` comes
-  with `-watchdir` (the directory to watch) and the output port `-outrequests`,
-  and a new `ProgramLauncher` with `-pfile` (the general program to launch), the
-  input `-requests` (any input that a connection feeds takes requests) and the
-  output port `-outdone`. `-watchdir`, `-pfile`, `-process` and `-runsdir` are
-  read by name and take no connection. `-pfile` and
-  `-watchdir` need a value, or `commandLine: true` so that the run gives it;
+  relaunching nodes that are down, added bare: no options, no code and the
+  options handler mode `standard`, since script generation writes all of it).
+  A new `DirectoryWatcher` comes with `-watchdir` (the directory to watch) and
+  the output port `-outrequests`, and a new `ProgramLauncher` with `-pfile` (the
+  general program to launch), the input `-requests` (any input that a connection
+  feeds takes requests) and the output port `-outdone`. `-watchdir`, `-pfile`,
+  `-process` and `-runsdir` are read by name and take no connection. `-pfile`
+  and `-watchdir` need a value, or `commandLine: true` so that the run gives it;
   left empty, the node stops at its start (see its scheduler output). Either may
   be a fixed value, absolute or relative to the directory of the module that
   defines the node (this program's, for a node of its own). The classes look for

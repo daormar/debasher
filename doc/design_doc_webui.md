@@ -3118,6 +3118,7 @@ It refuses:
 | a connection | `isValidEdge` (`models/connections.ts`), as the canvas while an edge is drawn, plus a flag as the source and, in a resident program, an input on another option channel than `none` or an input that the class of its node reads by name; `validateEdits` gives the reason of each refusal |
 | fields of an option that make no sense together; a data type, option channel or shared directory of a connected input other than those that its option channel or its connection fix | functions of `validateEdits` alone, since the dialogs do not offer these combinations |
 | a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program, sequential processes in a resident program | functions of `validateEdits` alone, ahead of script generation, which refuses them too |
+| given to the `Supervisor`: an option, an options handler mode other than `standard`, or code of its own | functions of `validateEdits` alone; script generation refuses the options and the mode too, and ignores the code |
 | an id that an edit refers to and does not exist, or that it adds and is taken | functions of `validateEdits` alone, since the dialogs make the ids themselves |
 | `cpus` or `mem` of a process or a sequential process that is not a positive whole number | `findSpecsNumberProblem` (`models/process.ts`), which `findSeqProcessesProblem` (`models/seqProcess.ts`) calls too; the dialog of the specifications of a process checks the text typed |
 
@@ -3792,10 +3793,15 @@ join the `Supervisor` to the nodes.
 `Supervisor`, and refused when the program already has one. The user edits
 nothing of it but its name, its description and its computational
 specifications, `heartbeat_timeout_s` and `startup_timeout_s` among them:
-script generation writes its whole class and all its options. Among them is
-the flag `-no-hold-fifos`, a command line option, so that each run can choose
-whether the `Supervisor` holds the business channels (see "Holding the
-business channels" in `doc/design_doc_resident.md`).
+script generation writes its whole class and all its options. The inspector
+offers nothing else, and `validateEdits` refuses an edit that gives the
+`Supervisor` an option, an options handler mode other than `standard` or code
+of its own. Script generation refuses such options and modes as well; it
+ignores code given to the `Supervisor`, so that code would be lost without the
+refusal. Among the options of the `Supervisor` is the flag
+`-no-hold-fifos`, a command line option, so that each run can choose whether
+the `Supervisor` holds the business channels (see "Holding the business
+channels" in `doc/design_doc_resident.md`).
 
 **The Supervisor wiring.** The channels between the `Supervisor` and the nodes
 are not part of the program model. Script generation derives them every time
@@ -3874,9 +3880,11 @@ the user that takes a label of the Supervisor wiring, uses the option channel
 `ProgramLauncher`, labels that a test of the API keeps in step with the
 runtime library); and a `Supervisor` with options of its own, or in `array` or
 `generator` mode. The editor offers none of them, and script generation refuses
-them in an artifact written by hand or by another tool, such as the SDK. Import
-does not check the options and the connections of a node: a module that has one
-of them is imported, and the first save refuses it.
+them in an artifact written by hand or by another tool, such as the SDK. Code
+given to the `Supervisor` is not refused but ignored: script generation writes
+its class, and a save writes no code file for it. Import does not check the
+options and the connections of a node: a module that has one of them is
+imported, and the first save refuses it.
 
 **A node of a module, reused.** In a general program the dialog that names a
 new process suggests the processes that the modules of the preamble define,
