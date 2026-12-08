@@ -6,6 +6,7 @@ import {
   getConfigurationSource,
   describeHookNote,
   describeInheritedHook,
+  describeLaunchedProgram,
   inheritsHooks,
   formatSuperCall,
   makeEmptyNodeCode,
@@ -203,6 +204,28 @@ describe("isRequiredHook", () => {
     expect(isRequiredHook("FBPProcess", "initializeRuntime", false)).toBe(true);
     expect(isRequiredHook("FBPProcess", "captureNodeState", false)).toBe(false);
     expect(isRequiredHook("FBPProcess", "restoreNodeState", false)).toBe(false);
+  });
+});
+
+describe("describeLaunchedProgram", () => {
+  function launcher(options: ProgramOption[]): ProgramProcess {
+    return { ...createProcess("l", "launch", {}, () => "o"), nodeKind: "ProgramLauncher", options };
+  }
+
+  it("names the general program by the base name of -pfile, its whole value as the title", () => {
+    expect(describeLaunchedProgram(launcher([option("-pfile", { value: "../batch/align.sh" })])))
+      .toEqual({ text: "align.sh", title: "General program: ../batch/align.sh", missing: false });
+  });
+
+  it("says when the command line gives it, and warns when nothing does", () => {
+    expect(describeLaunchedProgram(launcher([option("-pfile", { commandLine: true })]))!.text)
+      .toBe("general program from the command line");
+    expect(describeLaunchedProgram(launcher([option("-pfile", { value: "  " })]))!.missing).toBe(true);
+    expect(describeLaunchedProgram(launcher([]))!.missing).toBe(true);
+  });
+
+  it("says nothing of another node kind", () => {
+    expect(describeLaunchedProgram({ ...launcher([option("-pfile", { value: "a.sh" })]), nodeKind: "FBPProcess" })).toBeNull();
   });
 });
 

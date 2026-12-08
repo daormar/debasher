@@ -12,7 +12,13 @@ import type { ProgramProcessData, WiringHandle } from "../adapters/reactFlowAdap
 import type { ProgramOption } from "../models/option";
 import type { ProgramProcess } from "../models/process";
 import { listRepeatedOptionLabels } from "../models/process";
-import { getConfigurationSource, makeNoHoldFifosOption, getNodeOptionRole, observesOutside } from "../models/node";
+import {
+  describeLaunchedProgram,
+  getConfigurationSource,
+  makeNoHoldFifosOption,
+  getNodeOptionRole,
+  observesOutside,
+} from "../models/node";
 import { WIRING_EDGE_COLOR } from "../adapters/reactFlowAdapter";
 import { optionRow } from "../models/optionLayout";
 import { getFanoutBaseLabel, isFanoutOption, getOptionValueSource } from "../models/option";
@@ -230,7 +236,8 @@ function WiringHandleView({ handle }: { handle: WiringHandle }) {
  * The head of a canvas node of a resident program: its name, its node kind
  * and the marks of an initiator, of a node that observes the outside world
  * and of the notice of its node (of its tasks, for an array), on a band that
- * groups them (see HEAD_BAND_COLOR). The notice mark is dimmed while the
+ * groups them (see HEAD_BAND_COLOR), and, for a ProgramLauncher, the general
+ * program that it launches. The notice mark is dimmed while the
  * process is not IN-PROGRESS: the notice is then that of the latest
  * incarnation of a node that no longer runs.
  */
@@ -243,6 +250,10 @@ function ResidentHead({ process, notices, status }: {
   const noticeLevel = getNoticeMarkLevel(notices);
 
   const isSupervisor = process.nodeKind === "Supervisor";
+
+  // The general program that a ProgramLauncher launches, which otherwise
+  // shows only in the inspector
+  const launched = describeLaunchedProgram(process);
 
   return (
 
@@ -273,6 +284,16 @@ function ResidentHead({ process, notices, status }: {
             <NoticeMark level={noticeLevel} title={formatNoticeTooltip(notices)} dimmed={status !== "IN-PROGRESS"} />
           )}
         </div>
+
+        {launched && (
+          <div
+            data-launched-program={launched.missing ? "missing" : "given"}
+            title={launched.title}
+            style={{ fontSize: 11, color: launched.missing ? "#8a5f00" : "#555" }}
+          >
+            {launched.text}
+          </div>
+        )}
 
       </div>
 

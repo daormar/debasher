@@ -63,6 +63,31 @@ export function listOptionsReadByName(kind: NodeKind | null | undefined): string
   }
 }
 
+/**
+ * Takes a process of a resident program; returns, for a ProgramLauncher,
+ * what the head of its canvas node says of the general program that it
+ * launches: the base name of the value of -pfile, with the whole value as
+ * its title, that the command line of each run gives it, or that it has
+ * none, which `missing` marks; null for another node kind.
+ */
+export function describeLaunchedProgram(
+  process: ProgramProcess
+): { text: string; title: string; missing: boolean } | null {
+  if (process.nodeKind !== "ProgramLauncher") {
+    return null;
+  }
+  const pfile = process.options.find(option => option.label === PFILE_OPTION_LABEL);
+  if (pfile?.commandLine) {
+    return { text: "general program from the command line", title: "-pfile is given on the command line of each run", missing: false };
+  }
+  const value = pfile?.value.trim() ?? "";
+  // Without it, the node stops at its start
+  if (!value) {
+    return { text: "no general program", title: "-pfile has no value: give it the general program to launch", missing: true };
+  }
+  return { text: value.split("/").pop() || value, title: `General program: ${value}`, missing: false };
+}
+
 // The input of a new ProgramLauncher. The class takes a request from any
 // input, so this label is only the one that a new node starts with.
 export const LAUNCHER_REQUESTS_LABEL = "-requests";

@@ -166,6 +166,21 @@ describe("ProcessNode in a resident program", () => {
     expect(mark("observe")).toBeNull();
   });
 
+  it("names in the head of a ProgramLauncher the general program that it launches", () => {
+    renderNode(makeNode("ProgramLauncher", { options: [createOption("pfile", "-pfile", { value: "../batch/align.sh" })] }), resident);
+    const launched = document.querySelector("[data-launched-program]") as HTMLElement;
+    expect(launched.textContent).toBe("align.sh");
+    expect(launched.title).toBe("General program: ../batch/align.sh");
+    cleanup();
+
+    renderNode(makeNode("ProgramLauncher", { options: [createOption("pfile", "-pfile")] }), resident);
+    expect((document.querySelector("[data-launched-program]") as HTMLElement).dataset.launchedProgram).toBe("missing");
+    cleanup();
+
+    renderNode(makeNode("FBPProcess"), resident);
+    expect(document.querySelector("[data-launched-program]")).toBeNull();
+  });
+
   it("dims the notice of a node while its process does not run", () => {
     const notice = { process: "work", task: null, level: "warning" as const, text: "slow input", set_at: null };
 
