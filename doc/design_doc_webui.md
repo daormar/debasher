@@ -4841,10 +4841,15 @@ this way:
   belongs to the tab, not to the program, but it adds and removes handles on
   the canvas nodes, which the canvas library takes only when the list of
   canvas nodes is refreshed.
-- The mark of a business output read outside the program depends on the
-  edges, which change with every connection and are not part of the
-  structural key. A canvas node reads it from the store, so that a connection
-  does not refresh the list of canvas nodes.
+- One mark is left out of the structural key: the mark that says that a business
+  output is read outside the program. Whether the mark is shown depends on
+  whether an edge leaves the output, and the edges change with every connection.
+  With the edges in the structural key, each connection would refresh the whole
+  list of canvas nodes, only to show or hide a mark that adds or removes no
+  handle. So the edges stay out of the key, and a canvas node computes the mark
+  itself, from the program that the store holds, each time the store changes: a
+  connection shows or hides the mark, and the list of canvas nodes is not
+  refreshed.
 
 The canvas of a resident program has a legend of its own, which the user folds
 as that of a general program (see "From the store to the canvas"). It says what
