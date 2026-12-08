@@ -248,6 +248,19 @@ def test_the_engine_and_the_api_name_the_class_of_a_node_alike(name, monkeypatch
     assert _node_source_module(monkeypatch).get_node_class_name(name) == get_node_class_name(name)
 
 
+def test_the_editor_knows_every_builtin_that_the_class_of_a_node_would_hide():
+    # The editor refuses, as it is typed, a node named after a capitalized
+    # builtin from a list kept by hand, which the Python that runs the engine
+    # may outgrow
+    import builtins
+    import re
+
+    node_ts = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "models" / "node.ts").read_text()
+    listed = re.search(r"const CAPITALIZED_PYTHON_BUILTINS = \[(.*?)\];", node_ts, re.S).group(1)
+    missing = {name for name in dir(builtins) if name[:1].isupper()} - set(re.findall(r'"(\w+)"', listed))
+    assert not missing, f"add to CAPITALIZED_PYTHON_BUILTINS in frontend/src/models/node.ts: {sorted(missing)}"
+
+
 def test_the_engine_and_the_api_know_the_same_classes_of_the_runtime_library(monkeypatch):
     engine = _node_source_module(monkeypatch)
     assert set(engine.RUNTIME_CLASSES) == set(RUNTIME_CLASSES) == set(engine.BASE_ROLES)

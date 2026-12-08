@@ -36,6 +36,12 @@ const RUNTIME_SOURCES = import.meta.glob<string>(
   { query: "?raw", import: "default", eager: true },
 );
 
+// The module of the runtime library that defines FBPProcess and its hooks
+const FBP_SOURCE = Object.values(import.meta.glob<string>(
+  "../../../engine/debasher_runtime_fbp.py",
+  { query: "?raw", import: "default", eager: true },
+))[0];
+
 // The value of the class attribute `name` in the runtime library
 function runtimeAttribute(name: string): string | undefined {
   for (const source of Object.values(RUNTIME_SOURCES)) {
@@ -204,6 +210,32 @@ describe("isRequiredHook", () => {
     expect(isRequiredHook("FBPProcess", "initializeRuntime", false)).toBe(true);
     expect(isRequiredHook("FBPProcess", "captureNodeState", false)).toBe(false);
     expect(isRequiredHook("FBPProcess", "restoreNodeState", false)).toBe(false);
+  });
+});
+
+describe("the copies of the rules of a node", () => {
+  it("writes the signature of each hook as FBPProcess defines it in the runtime library", () => {
+    const fbpClass = FBP_SOURCE.slice(FBP_SOURCE.indexOf("\nclass FBPProcess("));
+    for (const hook of NODE_HOOKS) {
+      expect(fbpClass, hook.name).toContain(`\n    ${hook.signature}\n`);
+    }
+  });
+
+  it("names the class of a node as the engine and the API do", () => {
+    // The names of test_the_engine_and_the_api_name_the_class_of_a_node_alike
+    // in test/api/test_resident_generation.py, with their classes
+    const classes = {
+      "counter": "Counter",
+      "Counter": "Counter",
+      "org.ns.count_words": "OrgNsCountWords",
+      "a__b": "AB",
+      "_x": "X",
+      "x_": "X",
+      "a.b_c.d": "ABCD",
+    };
+    for (const [name, className] of Object.entries(classes)) {
+      expect(getNodeClassName(name), name).toBe(className);
+    }
   });
 });
 
