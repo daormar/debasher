@@ -9,9 +9,9 @@ import {
   NODE_CODE_PARTS,
   NODE_HOOKS,
   makeEmptyNodeCode,
+  describeHookNote,
   describeInheritedHook,
   inheritsHooks,
-  isRequiredHook,
   getNodeClassName,
 } from "../models/node";
 import { getInheritedHooks, getNodeReference } from "../api/processApi";
@@ -87,11 +87,7 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
     return {
       part: p,
       label,
-      note: hook === undefined ? undefined : isRequiredHook(kind, hook.part, durable)
-        ? "required"
-        : kind === "FBPProcess"
-          ? (hook.part === "observe" ? "only to observe the outside world" : "never called in a non-durable program")
-          : `overrides that of ${kind}`,
+      note: hook === undefined ? undefined : describeHookNote(kind, hook.part, durable),
     };
   });
 

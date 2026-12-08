@@ -4,6 +4,7 @@ import type { ProgramProcess } from "./process";
 import {
   NODE_HOOKS,
   getConfigurationSource,
+  describeHookNote,
   describeInheritedHook,
   inheritsHooks,
   formatSuperCall,
@@ -195,6 +196,27 @@ describe("isRequiredHook", () => {
     expect(isRequiredHook("FBPProcess", "observe")).toBe(false);
     expect(isRequiredHook("ProgramLauncher", "processData")).toBe(false);
     expect(isRequiredHook("DirectoryWatcher", "captureNodeState")).toBe(false);
+  });
+
+  it("requires only process_data and initialize_runtime of an FBPProcess in a non-durable program", () => {
+    expect(isRequiredHook("FBPProcess", "processData", false)).toBe(true);
+    expect(isRequiredHook("FBPProcess", "initializeRuntime", false)).toBe(true);
+    expect(isRequiredHook("FBPProcess", "captureNodeState", false)).toBe(false);
+    expect(isRequiredHook("FBPProcess", "restoreNodeState", false)).toBe(false);
+  });
+});
+
+describe("describeHookNote", () => {
+  it("says which hooks an FBPProcess has to give, in either durability mode", () => {
+    expect(describeHookNote("FBPProcess", "captureNodeState", true)).toBe("required");
+    expect(describeHookNote("FBPProcess", "captureNodeState", false)).toBe("never called in a non-durable program");
+    expect(describeHookNote("FBPProcess", "processData", false)).toBe("required");
+    expect(describeHookNote("FBPProcess", "observe", true)).toBe("only to observe the outside world");
+  });
+
+  it("says that a body given to a node whose class implements the hook replaces it", () => {
+    expect(describeHookNote("ProgramLauncher", "processData", true)).toBe("overrides that of ProgramLauncher");
+    expect(describeHookNote("DirectoryWatcher", "observe", false)).toBe("overrides that of DirectoryWatcher");
   });
 });
 

@@ -183,6 +183,24 @@ export function isRequiredHook(kind: NodeKind, part: NodeHookPart, durable = tru
   return durable || (part !== "captureNodeState" && part !== "restoreNodeState");
 }
 
+/**
+ * Takes a node kind, a hook and whether the program is durable; returns the
+ * note that the node code editor shows under the hook: "required", why an
+ * FBPProcess may leave it empty, or, for a class that implements every
+ * hook, that a body replaces that of the class.
+ */
+export function describeHookNote(kind: NodeKind, part: NodeHookPart, durable: boolean): string {
+  if (isRequiredHook(kind, part, durable)) {
+    return "required";
+  }
+  if (kind === "FBPProcess") {
+    // A hook of an FBPProcess that is not required: observe, or one of the
+    // hooks of the state in a non-durable program
+    return part === "observe" ? "only to observe the outside world" : "never called in a non-durable program";
+  }
+  return `overrides that of ${kind}`;
+}
+
 // Takes a node kind; returns true when its class implements every hook, so
 // that a node inherits them, and a body given for one replaces that of the
 // class.

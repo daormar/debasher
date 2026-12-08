@@ -20,7 +20,18 @@ vi.mock("@xyflow/react", async importOriginal => ({
   ),
 }));
 
-afterEach(cleanup);
+// What the store reads of a run (the statuses and the notices of the nodes),
+// given by a test on top of the store
+const runState = vi.hoisted(() => ({ overrides: {} as Record<string, unknown> }));
+vi.mock("../store/ProgramContext", async importOriginal => {
+  const actual = await importOriginal<typeof import("../store/ProgramContext")>();
+  return { ...actual, useProgram: () => ({ ...actual.useProgram(), ...runState.overrides }) };
+});
+
+afterEach(() => {
+  cleanup();
+  runState.overrides = {};
+});
 
 // Takes a process and a program to put it in; renders its canvas node, as
 // the canvas gives it its data, and returns the outer box of the node.
@@ -128,6 +139,87 @@ describe("ProcessNode", () => {
 
     expect(node.style.border).not.toContain(normalizeColor(getGroupColor("g1")));
     expect(screen.queryByText("lib")).toBeNull();
+  });
+
+});
+
+describe("ProcessNode in a resident program", () => {
+
+  const resident = createEmptyProgram("p", "resident");
+
+  function makeNode(nodeKind: ProgramProcess["nodeKind"], fields: Partial<ProgramProcess> = {}): ProgramProcess {
+    return makeProcess({ language: "python", nodeKind, ...fields });
+  }
+
+  const mark = (name: string) => document.querySelector(`[data-mark="${name}"]`) as HTMLElement | null;
+
+  it("shows in the head the node kind, an initiator and a node that observes the outside world", () => {
+    renderNode(makeNode("ProgramLauncher", { initiator: true }), resident);
+    expect(mark("node-kind")!.dataset.nodeKind).toBe("ProgramLauncher");
+    expect(mark("initiator")).not.toBeNull();
+    expect(mark("observe")).not.toBeNull();
+    cleanup();
+
+    renderNode(makeNode("FBPProcess"), resident);
+    expect(mark("node-kind")!.dataset.nodeKind).toBe("FBPProcess");
+    expect(mark("initiator")).toBeNull();
+    expect(mark("observe")).toBeNull();
+  });
+
+  it("dims the notice of a node while its process does not run", () => {
+    const notice = { process: "work", task: null, level: "warning" as const, text: "slow input", set_at: null };
+
+    runState.overrides = { nodeNotices: [notice], processStatuses: { work: "IN-PROGRESS" } };
+    renderNode(makeNode("FBPProcess"), resident);
+    expect(mark("notice")!.dataset.level).toBe("warning");
+    expect(mark("notice")!.dataset.dimmed).toBeUndefined();
+    cleanup();
+
+    runState.overrides = { nodeNotices: [notice], processStatuses: { work: "FINISHED" } };
+    renderNode(makeNode("FBPProcess"), resident);
+    expect(mark("notice")!.dataset.dimmed).toBe("true");
+  });
+
+  it("marks an external input, and a business output that no edge leaves, from the edges of the store", () => {
+    const node = makeNode("FBPProcess", {
+      options: [
+        createOption("ext", "-ext", { channel: "fifo", fifoTag: "external", value: "w_ext" }),
+        createOption("out", "-outf", { direction: "output", channel: "fifo", value: "w_out" }),
+        createOption("in", "-in"),
+      ],
+    });
+    renderNode(node, resident);
+    expect(mark("externalInput")).not.toBeNull();
+    expect(mark("readOutside")).not.toBeNull();
+    cleanup();
+
+    // A self-loop, in the store only: the copy that the canvas node carries is
+    // the same, since an edge does not change the structural key
+    const edge = { id: "e", sourceProcessId: "w", sourceOptionId: "out", targetProcessId: "w", targetOptionId: "in" };
+    renderNode(node, { ...resident, edges: [edge] });
+    expect(mark("readOutside")).toBeNull();
+  });
+
+  it("lets only a business output and an input that a connection can reach take a connection", () => {
+    renderNode(makeNode("FBPProcess", {
+      options: [
+        createOption("in", "-in"),
+        createOption("out", "-outf", { direction: "output", channel: "fifo", value: "w_out" }),
+        createOption("n", "-n", { commandLine: true }),
+        createOption("ext", "-ext", { channel: "fifo", fifoTag: "external", value: "w_ext" }),
+      ],
+    }), resident);
+
+    expect(screen.getByTestId("handle-in").dataset.connectable).toBe("true");
+    expect(screen.getByTestId("handle-out").dataset.connectable).toBe("true");
+    expect(screen.getByTestId("handle-n").dataset.connectable).toBe("false");
+    expect(screen.getByTestId("handle-ext").dataset.connectable).toBe("false");
+  });
+
+  it("draws the flag -no-hold-fifos among the options of the Supervisor", () => {
+    renderNode(makeNode("Supervisor"), resident);
+    expect(screen.getByTestId("handle-supervisor:no-hold-fifos").dataset.connectable).toBe("false");
+    expect(screen.getByText("-no-hold-fifos")).toBeTruthy();
   });
 
 });
