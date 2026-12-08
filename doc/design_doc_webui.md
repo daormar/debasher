@@ -3970,19 +3970,15 @@ and import recognizes those options and leaves them out of the program model.
 **The Supervisor wiring, generated.** Script generation writes the options of
 the Supervisor wiring with fixed labels, which no option of the user may take:
 
-- on every node of a program with a `Supervisor`, `-outhb`, the output of its
-  heartbeat channel, which nothing would read in a program without one;
-- on the `Supervisor`, `-<process>_hb`, the input that reads the heartbeat
-  channel of a node, or the fanout family `-<process>_hb-ith` for an `array` or
-  `generator` process;
-- on the `Supervisor`, `-out<process>_initiator`, the initiator port to an
-  initiator, or the fanout family `-out<process>_initiator-ith`;
-- on every initiator, `-control`, the input of its control port, connected to
-  the initiator port of the `Supervisor` or, without one, written from outside
-  the program;
-- on the `Supervisor`, `-manual`, its manual trigger port, and the flag
-  `-no-hold-fifos`, together with the count source options of those of its
-  fanout families that have one.
+| Option | On | What it is |
+|---|---|---|
+| `-outhb` | every node of a program with a `Supervisor` | the output of its heartbeat channel, which nothing would read in a program without one |
+| `-<process>_hb`, or the fanout family `-<process>_hb-ith` for an `array` or `generator` process | the `Supervisor` | the input that reads the heartbeat channel of a node |
+| `-out<process>_initiator`, or the fanout family `-out<process>_initiator-ith` | the `Supervisor` | the initiator port to an initiator |
+| `-control` | every initiator | the input of its control port, connected to the initiator port of the `Supervisor` or, without one, written from outside the program |
+| `-manual` | the `Supervisor` | its manual trigger port |
+| `-no-hold-fifos` | the `Supervisor` | the flag with which a run tells the `Supervisor` not to hold the business channels |
+| the count source option of a fanout family of the `Supervisor`, when the family has one | the `Supervisor` | the command line option that gives how many tasks the family faces |
 
 **The Supervisor wiring, imported.** Import recognizes the Supervisor wiring of
 a module by the rules with which the engine gives each process its ports (see
@@ -3992,18 +3988,13 @@ defines each fifo, which one uses it, and with which fifo tag. It removes from
 the program every option of it, whatever its label, and keeps only what the
 program model holds:
 
-- a fifo without a tag that a node writes and the `Supervisor` reads is a
-  heartbeat channel, and both of its options go;
-- a fifo tagged `--control` that the `Supervisor` writes and a node reads is
-  an initiator port: both of its options go, and the node becomes an
-  initiator;
-- a fifo tagged `--control` that the `Supervisor` defines and reads, written
-  from outside the program, is its manual trigger port, and goes;
-- without a `Supervisor`, an input of a node tagged `--control` and written
-  from outside the program is the control port of an initiator: it goes, and
-  the node becomes an initiator;
-- the flag `-no-hold-fifos` of the `Supervisor`, and the command line options
-  that only count its fanout families, go too.
+| What import finds | What it is | What import does |
+|---|---|---|
+| a fifo without a tag that a node writes and the `Supervisor` reads | a heartbeat channel | removes both of its options |
+| a fifo tagged `--control` that the `Supervisor` writes and a node reads | an initiator port | removes both of its options, and makes the node an initiator |
+| a fifo tagged `--control` that the `Supervisor` defines and reads, written from outside the program | the manual trigger port | removes it |
+| without a `Supervisor`, an input of a node tagged `--control` and written from outside the program | the control port of an initiator | removes it, and makes the node an initiator |
+| the flag `-no-hold-fifos` of the `Supervisor`, and the command line options that only count its fanout families | options of the wiring that are not channels | removes them |
 
 The labels and the fifo names of the wiring that script generation writes
 again may differ from those of the module, and a manual trigger port and
