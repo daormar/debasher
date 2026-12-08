@@ -4731,23 +4731,13 @@ handler mode and the color of its border, with a badge, to its group. A
 resident program has no groups and no `manual` mode, and what it adds is shown
 with marks of its own, which take none of those:
 
-- **The node kind**, always, with a mark in the head of the canvas node:
-  `FBPProcess`, `ProgramLauncher`, `DirectoryWatcher` or `Supervisor`. The
-  `Supervisor` also stands apart from the other canvas nodes at a glance, since
-  it is not a business node and the user does not edit its code.
-- **An initiator**, with a mark of its own, since rounds start there, and
-  since a node that no initiator reaches is what the engine refuses when it
-  loads the program; the user sees it without showing the Supervisor wiring.
-- **A node that observes the outside world**, with a mark of its own: an
-  `FBPProcess` with a body for `observe`, and every `ProgramLauncher` and
-  `DirectoryWatcher`, whose classes implement it. The observe port is a name,
-  not a fifo, and has no handle (see "Observing the outside world" in
-  `doc/design_doc_resident.md`).
-- **An `array` or `generator` process**, with the double border, as in a
-  general program, since each of its tasks is a node of its own.
-- **A notice**, with a mark of its level, `info` or `warning`, in the head of
-  the canvas node, dimmed while its process is not `IN-PROGRESS` (see
-  "Observing a live program").
+| What | How | Why |
+|---|---|---|
+| the node kind: `FBPProcess`, `ProgramLauncher`, `DirectoryWatcher` or `Supervisor` | a mark in the head of the canvas node, always; that of the `Supervisor` stands apart at a glance | the `Supervisor` is not a business node, and the user does not edit its code |
+| an initiator | a mark of its own | rounds start there, and the engine refuses, when it loads the program, a node that no initiator reaches; the user sees it without showing the Supervisor wiring |
+| a node that observes the outside world: an `FBPProcess` with a body for `observe`, and every `ProgramLauncher` and `DirectoryWatcher` | a mark of its own | the observe port is a name, not a fifo, and has no handle (see "Observing the outside world" in `doc/design_doc_resident.md`) |
+| an `array` or `generator` process | the double border, as in a general program | each of its tasks is a node of its own |
+| a notice, `info` or `warning` | a mark of its level in the head of the canvas node, dimmed while its process is not `IN-PROGRESS` | a dimmed notice is that of the latest incarnation of a node that no longer runs (see "Observing a live program") |
 
 The color of the border and the badge of a group stay unused in a resident
 program, rather than taken for the node kind, so that the same mark never
