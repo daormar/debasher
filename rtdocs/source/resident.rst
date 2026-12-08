@@ -619,7 +619,8 @@ the node state what it has already acted on, drops the repetitions.
 
 ``DirectoryWatcher``, a class of the runtime library, does this for a
 directory: it watches the directory that the option ``-watchdir`` of the
-process gives (relative to the directory of the module, unless it is
+process gives (a value, which no connection feeds; relative to the
+directory of the module, unless it is
 absolute), and sends a request on its output port ``outrequests`` for
 every file whose name matches ``PATTERN`` once the file is complete,
 that is, once its size and modification time stop changing. A file is
@@ -712,7 +713,9 @@ program. Nothing then schedules or prepares the batch runs, so
 are ignored, and the environments that the process declares have to
 exist already.
 
-Every input port of a launcher node receives requests. A request is a
+``-pfile``, ``-process`` and ``-runsdir`` are values, not ports: none
+of them takes a connection from another node. Every input port of a
+launcher node receives requests. A request is a
 JSON object with two optional fields: ``opts``, the options of the
 general program (names with their dash, values as strings), and
 ``run``, the name of its run directory:

@@ -403,10 +403,12 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   another channel or another shared directory is refused: leave `channel`
   and `value` out, or disconnect it first. In a resident program only an
   input on channel `none` takes a connection, and the connection is what
-  makes it a business input. When its last connection goes (`disconnect`, or
-  the removal of the process or the option at the other end), the input loses
-  that value, except on `shared_dir`, where it keeps the directory it names; a
-  value of its own, brackets included, stays as given.
+  makes it a business input; an input that the class of its node reads by
+  name (`-watchdir`; `-pfile`, `-process`, `-runsdir`) takes none. When its
+  last connection goes (`disconnect`, or the removal of the process or the
+  option at the other end), the input loses that value, except on
+  `shared_dir`, where it keeps the directory it names; a value of its own,
+  brackets included, stays as given.
 - **A file connection** makes the reader wait until the writer finished
   (`afterok`, or task by task, each task after the task of the same index,
   between two processes in `array` or `generator` mode that both have several
@@ -451,8 +453,9 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   with no code, relaunching nodes that are down). A new `DirectoryWatcher` comes
   with `-watchdir` (the directory to watch) and the output port `-outrequests`,
   and a new `ProgramLauncher` with `-pfile` (the general program to launch), the
-  input `-requests` (any input that a connection feeds takes requests; `-pfile`,
-  `-process` and `-runsdir` do not) and the output port `-outdone`. `-pfile` and
+  input `-requests` (any input that a connection feeds takes requests) and the
+  output port `-outdone`. `-watchdir`, `-pfile`, `-process` and `-runsdir` are
+  read by name and take no connection. `-pfile` and
   `-watchdir` need a value, or `commandLine: true` so that the run gives it;
   left empty, the node stops at its start (see its scheduler output). Either may
   be a fixed value, absolute or relative to the directory of the module that

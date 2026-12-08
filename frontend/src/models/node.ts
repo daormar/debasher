@@ -49,6 +49,20 @@ export const PFILE_OPTION_LABEL = "-pfile";
 export const PROCESS_OPTION_LABEL = "-process";
 export const RUNS_ROOT_OPTION_LABEL = "-runsdir";
 
+// Takes a node kind; returns the labels of the inputs that its class reads
+// by name and takes its value from: a connection into one would give the
+// class the path of a FIFO in place of that value.
+export function listOptionsReadByName(kind: NodeKind | null | undefined): string[] {
+  switch (kind) {
+    case "DirectoryWatcher":
+      return [WATCH_DIR_OPTION_LABEL];
+    case "ProgramLauncher":
+      return [PFILE_OPTION_LABEL, PROCESS_OPTION_LABEL, RUNS_ROOT_OPTION_LABEL];
+    default:
+      return [];
+  }
+}
+
 // The input of a new ProgramLauncher. The class takes a request from any
 // input, so this label is only the one that a new node starts with.
 export const LAUNCHER_REQUESTS_LABEL = "-requests";
@@ -281,18 +295,21 @@ export function isBusinessOutput(option: ProgramOption): boolean {
 }
 
 /**
- * Returns true when `option` is an input that a connection can reach in a
- * resident program, to become a business input: one with option channel
- * "none", not a flag, whose value comes from no command line option and no
- * process specification. An external input takes no connection.
+ * Takes an option of a node and the node kind; returns true when the option
+ * is an input that a connection can reach in a resident program, to become a
+ * business input: one with option channel "none", not a flag, whose value
+ * comes from no command line option and no process specification, and that
+ * the class of the node does not read by name (see listOptionsReadByName).
+ * An external input takes no connection.
  */
-export function isBusinessInputCandidate(option: ProgramOption): boolean {
+export function isBusinessInputCandidate(option: ProgramOption, kind: NodeKind | null | undefined): boolean {
   return (
     option.direction === "input" &&
     option.channel === "none" &&
     option.dataType !== "None" &&
     !option.commandLine &&
-    !option.fromProcessSpec
+    !option.fromProcessSpec &&
+    !listOptionsReadByName(kind).includes(option.label)
   );
 }
 
@@ -308,12 +325,13 @@ export type NodeOptionRole =
   | "externalInput"
   | "configuration";
 
-// Takes an option of a node; returns its sort, as the canvas draws it.
-export function getNodeOptionRole(option: ProgramOption): NodeOptionRole {
+// Takes an option of a node and the node kind; returns its sort, as the
+// canvas draws it.
+export function getNodeOptionRole(option: ProgramOption, kind: NodeKind | null | undefined): NodeOptionRole {
   if (isBusinessOutput(option)) {
     return "businessOutput";
   }
-  if (isBusinessInputCandidate(option)) {
+  if (isBusinessInputCandidate(option, kind)) {
     return "businessInput";
   }
   if (option.direction === "input" && option.channel === "fifo" && option.fifoTag === "external") {
@@ -341,8 +359,8 @@ export function observesOutside(process: ProgramProcess): boolean {
 
 // Takes a configuration option of a node; returns where its value comes
 // from, as the canvas tags its hollow handle: see getOptionValueSource, and
-// "fixed" for an output with option channel "none", whose value the module
-// gives.
+// "fixed" for any other value that the module gives (an output with option
+// channel "none", or an input that the class of the node reads by name).
 export function getConfigurationSource(option: ProgramOption): OptionValueSource | "fixed" {
   return getOptionValueSource(option) ?? "fixed";
 }

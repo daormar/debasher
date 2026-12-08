@@ -53,6 +53,16 @@ _REFUSED_IN_A_NODE_OPTION = (
 )
 
 
+# The labels of the inputs that the class of a node kind reads by name and
+# takes its value from (a test keeps them in step with the runtime library):
+# a connection into one would give the class the path of a FIFO in place of
+# that value.
+_OPTIONS_READ_BY_NAME = {
+    "DirectoryWatcher": ("-watchdir",),
+    "ProgramLauncher": ("-pfile", "-process", "-runsdir"),
+}
+
+
 def _check_program(program: Program) -> None:
     """Takes a resident program; returns nothing. Raises ValueError for what a
     resident program does not offer: a second Supervisor (see
@@ -63,7 +73,7 @@ def _check_program(program: Program) -> None:
         if process.nodeKind == "Supervisor":
             _check_supervisor(process)
         else:
-            _check_node(process)
+            _check_node(process, program)
 
 
 def _check_one_supervisor(program: Program) -> None:
@@ -88,11 +98,12 @@ def _check_supervisor(supervisor: ProgramProcess) -> None:
         raise ValueError(f'The Supervisor "{supervisor.name}" cannot be an array or a generator.')
 
 
-def _check_node(process: ProgramProcess) -> None:
-    """Takes a process of a resident program other than the Supervisor;
-    returns nothing. Raises ValueError when it has no node kind, uses the
-    manual mode, or has an option that a node does not offer (see
-    _REFUSED_IN_A_NODE_OPTION)."""
+def _check_node(process: ProgramProcess, program: Program) -> None:
+    """Takes a process of a resident program other than the Supervisor, and
+    the program; returns nothing. Raises ValueError when the process has no
+    node kind, uses the manual mode, has an option that a node does not offer
+    (see _REFUSED_IN_A_NODE_OPTION), or has a connection into an input that
+    the class of its node reads by name (see _OPTIONS_READ_BY_NAME)."""
     if process.nodeKind is None:
         raise ValueError(f'Process "{process.name}" of a resident program has no node kind.')
     # Script generation adds the wiring to the option definitions it writes,
@@ -111,6 +122,16 @@ def _check_node(process: ProgramProcess) -> None:
                     f'Option "{option.label}" of process "{process.name}" '
                     + why.format(channel=option.channel)
                 )
+    read_by_name = _OPTIONS_READ_BY_NAME.get(process.nodeKind, ())
+    connected = {edge.targetOptionId for edge in program.edges if edge.targetProcessId == process.id}
+    for option in process.options:
+        if option.label in read_by_name and option.id in connected:
+            raise ValueError(
+                f'Option "{option.label}" of process "{process.name}" is one that the class of a '
+                f"{process.nodeKind} reads by name, and takes no connection: a connection would "
+                "give the class the path of a FIFO in place of its value. Remove the connection, "
+                "and give the option a value or make it a command line option."
+            )
 
 
 def _write_code(process: ProgramProcess) -> None:

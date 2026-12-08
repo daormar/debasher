@@ -102,28 +102,40 @@ describe("the options of a node", () => {
   });
 
   it("tells an input that a connection can make a business input", () => {
-    expect(isBusinessInputCandidate(option("-inf"))).toBe(true);
-    expect(isBusinessInputCandidate(option("-inf", { channel: "fifo", fifoTag: "external" }))).toBe(false);
-    expect(isBusinessInputCandidate(option("-n", { commandLine: true }))).toBe(false);
-    expect(isBusinessInputCandidate(option("-c", { fromProcessSpec: true, value: "cpus" }))).toBe(false);
-    expect(isBusinessInputCandidate(option("-verbose", { dataType: "None" }))).toBe(false);
-    expect(isBusinessInputCandidate(option("-outf", { channel: "fifo" }))).toBe(false);
+    expect(isBusinessInputCandidate(option("-inf"), "FBPProcess")).toBe(true);
+    expect(isBusinessInputCandidate(option("-inf", { channel: "fifo", fifoTag: "external" }), "FBPProcess")).toBe(false);
+    expect(isBusinessInputCandidate(option("-n", { commandLine: true }), "FBPProcess")).toBe(false);
+    expect(isBusinessInputCandidate(option("-c", { fromProcessSpec: true, value: "cpus" }), "FBPProcess")).toBe(false);
+    expect(isBusinessInputCandidate(option("-verbose", { dataType: "None" }), "FBPProcess")).toBe(false);
+    expect(isBusinessInputCandidate(option("-outf", { channel: "fifo" }), "FBPProcess")).toBe(false);
+  });
+
+  it("tells no input that the class of its node reads by name a business input", () => {
+    for (const label of ["-pfile", "-process", "-runsdir"]) {
+      expect(isBusinessInputCandidate(option(label), "ProgramLauncher")).toBe(false);
+      expect(getNodeOptionRole(option(label), "ProgramLauncher")).toBe("configuration");
+      expect(getConfigurationSource(option(label))).toBe("fixed");
+      expect(isBusinessInputCandidate(option(label), "FBPProcess")).toBe(true);
+    }
+    expect(isBusinessInputCandidate(option("-watchdir"), "DirectoryWatcher")).toBe(false);
+    expect(isBusinessInputCandidate(option("-watchdir"), "ProgramLauncher")).toBe(true);
+    expect(isBusinessInputCandidate(option("-requests"), "ProgramLauncher")).toBe(true);
   });
 });
 
 describe("getNodeOptionRole", () => {
   it("tells the sort of each option of a node", () => {
-    expect(getNodeOptionRole(option("-outf", { channel: "fifo" }))).toBe("businessOutput");
-    expect(getNodeOptionRole(option("-inf"))).toBe("businessInput");
-    expect(getNodeOptionRole(option("-id", { value: "${task_idx}" }))).toBe("businessInput");
-    expect(getNodeOptionRole(option("-ext", { channel: "fifo", fifoTag: "external" }))).toBe("externalInput");
+    expect(getNodeOptionRole(option("-outf", { channel: "fifo" }), "FBPProcess")).toBe("businessOutput");
+    expect(getNodeOptionRole(option("-inf"), "FBPProcess")).toBe("businessInput");
+    expect(getNodeOptionRole(option("-id", { value: "${task_idx}" }), "FBPProcess")).toBe("businessInput");
+    expect(getNodeOptionRole(option("-ext", { channel: "fifo", fifoTag: "external" }), "FBPProcess")).toBe("externalInput");
   });
 
   it("makes a configuration option of whatever no connection can feed", () => {
-    expect(getNodeOptionRole(option("-n", { commandLine: true }))).toBe("configuration");
-    expect(getNodeOptionRole(option("-c", { fromProcessSpec: true, value: "cpus" }))).toBe("configuration");
-    expect(getNodeOptionRole(option("-verbose", { dataType: "None" }))).toBe("configuration");
-    expect(getNodeOptionRole(option("-outv", { value: "/tmp/v" }))).toBe("configuration");
+    expect(getNodeOptionRole(option("-n", { commandLine: true }), "FBPProcess")).toBe("configuration");
+    expect(getNodeOptionRole(option("-c", { fromProcessSpec: true, value: "cpus" }), "FBPProcess")).toBe("configuration");
+    expect(getNodeOptionRole(option("-verbose", { dataType: "None" }), "FBPProcess")).toBe("configuration");
+    expect(getNodeOptionRole(option("-outv", { value: "/tmp/v" }), "FBPProcess")).toBe("configuration");
   });
 });
 
@@ -140,7 +152,7 @@ describe("getConfigurationSource", () => {
   it("gives the flag of the Supervisor a place of its own among its options", () => {
     const flag = makeNoHoldFifosOption();
     expect(flag.label).toBe("-no-hold-fifos");
-    expect(getNodeOptionRole(flag)).toBe("configuration");
+    expect(getNodeOptionRole(flag, "Supervisor")).toBe("configuration");
     expect(getConfigurationSource(flag)).toBe("cmdline");
   });
 });
@@ -272,7 +284,8 @@ describe("the options of a new node", () => {
       ["-requests", "input", "none"],
       ["-outdone", "output", "fifo"],
     ]);
-    expect(isBusinessInputCandidate(options[1])).toBe(true);
+    expect(isBusinessInputCandidate(options[1], "ProgramLauncher")).toBe(true);
+    expect(isBusinessInputCandidate(options[0], "ProgramLauncher")).toBe(false);
   });
 
   it("gives the other kinds none", () => {

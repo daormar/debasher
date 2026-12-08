@@ -18,6 +18,7 @@ import {
   getNodeOptionRole,
   observesOutside,
 } from "../models/node";
+import type { NodeKind } from "../models/node";
 
 /**
  * Data stored inside every React Flow node.
@@ -207,11 +208,11 @@ function getGeneralOptionKey(option: ProgramOption): string {
   return option.direction === "input" ? getOptionValueSource(option) ?? "" : "";
 }
 
-// Takes an option of a node of a resident program; returns its sort and, for
-// a configuration option, where its value comes from (what its handle and
-// its tag show).
-function getResidentOptionKey(option: ProgramOption): string {
-  const role = getNodeOptionRole(option);
+// Takes an option of a node of a resident program and the node kind; returns
+// its sort and, for a configuration option, where its value comes from (what
+// its handle and its tag show).
+function getResidentOptionKey(option: ProgramOption, kind: NodeKind | null | undefined): string {
+  const role = getNodeOptionRole(option, kind);
   return role === "configuration" ? `${role}:${getConfigurationSource(option)}` : role;
 }
 
@@ -234,7 +235,7 @@ export function computeCanvasStructuralKey(program: Program, showWiring = false)
   return program.processes
     .map(process => {
       const options = process.options
-        .map(o => `${o.id}:${o.label}:${o.direction}:${isResident ? getResidentOptionKey(o) : getGeneralOptionKey(o)}`)
+        .map(o => `${o.id}:${o.label}:${o.direction}:${isResident ? getResidentOptionKey(o, process.nodeKind) : getGeneralOptionKey(o)}`)
         .join(",");
       const key = `${process.id}:${process.name}:${process.optionsHandler.mode}:${options}`;
       return isResident

@@ -171,6 +171,16 @@ describe("the skeleton of a node that observes the outside world", () => {
     expect(skeleton.match(/pytest\.fail\(/g)).toHaveLength(3);
   });
 
+  it("lists among the configuration options an input that the class reads by name, with a value of its own", () => {
+    const launch = process("Launch", [
+      createOption("pfile", "-pfile", { value: "batch.sh", description: "the general program" }),
+      createOption("requests", "-requests"),
+    ], { nodeKind: "ProgramLauncher" });
+    const skeleton = testSkeleton(program("resident", [launch]), launch);
+
+    expect(skeleton).toContain("    # Configuration options that opts could give:\n    #   -pfile: the general program");
+  });
+
   describe("a DirectoryWatcher", () => {
     const watchdir = createOption("watchdir", "-watchdir", { commandLine: true });
     const watch = process("Watch", [watchdir, out], { nodeKind: "DirectoryWatcher" });

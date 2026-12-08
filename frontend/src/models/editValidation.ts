@@ -1,6 +1,6 @@
 import { isValidEdge } from "./connections";
 import { findConnectedChannelProblem, findDataTypeProblem } from "./dataTypes";
-import { hasSupervisor } from "./node";
+import { hasSupervisor, listOptionsReadByName } from "./node";
 import type { ProgramOption } from "./option";
 import { DIRECTORY_CHANNELS } from "./option";
 import type { ProgramProcess } from "./process";
@@ -252,6 +252,14 @@ function findConnectProblem(program: Program, edit: EditOf<"connect">): string |
     return (
       `Option "${targetOption.label}" of process "${target.name}" uses the channel "${targetOption.channel}": ` +
       'in a resident program a connection reaches only an input on the channel "none", which it makes a business input.'
+    );
+  }
+  // Script generation refuses it too
+  if (program.programType === "resident" && listOptionsReadByName(target.nodeKind).includes(targetOption.label)) {
+    return (
+      `Option "${targetOption.label}" of process "${target.name}" is one that the class of a ${target.nodeKind} ` +
+      "reads by name, and takes no connection: a connection would give the class the path of a FIFO in place of its value. " +
+      "Remove the connection, and give the option a value or make it a command line option."
     );
   }
   if (!isValidEdge(program, edge)) {

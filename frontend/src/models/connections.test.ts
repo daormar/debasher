@@ -159,3 +159,32 @@ describe("isValidEdge", () => {
   });
 
 });
+
+describe("an input that the class of its node reads by name", () => {
+
+  // A writer, and a ProgramLauncher with its program and its input of
+  // requests
+  const resident: Program = {
+    ...createEmptyProgram("p"),
+    programType: "resident",
+    processes: [
+      { ...process("writer", [option("w-outf", "-outf", { channel: "fifo", value: "w_f" })]), nodeKind: "FBPProcess" },
+      {
+        ...process("launch", [option("l-pfile", "-pfile", { value: "batch.sh" }), option("l-req", "-requests")]),
+        nodeKind: "ProgramLauncher",
+      },
+    ],
+    edges: [],
+  };
+
+  it("takes no connection, and is offered none", () => {
+    expect(isValidEdge(resident, edgeOf("writer", "w-outf", "launch", "l-pfile"))).toBe(false);
+    expect(listConnectionCandidates(resident, "launch", "l-pfile")).toEqual([]);
+  });
+
+  it("leaves the other inputs of the node a connection", () => {
+    expect(isValidEdge(resident, edgeOf("writer", "w-outf", "launch", "l-req"))).toBe(true);
+    expect(listConnectionCandidates(resident, "launch", "l-req").map(candidate => candidate.text)).toEqual(["writer -outf"]);
+  });
+
+});

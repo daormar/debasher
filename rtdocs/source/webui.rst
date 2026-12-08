@@ -599,7 +599,11 @@ requests, and the output port ``-outdone``. The node does not start
 without ``-pfile``; remove the others if the node does not need them.
 The classes look for ``-watchdir``, ``-outrequests``, ``-pfile``,
 ``-process``, ``-runsdir`` and ``-outdone`` by name, so do not rename
-them.
+them. The inputs among them, ``-watchdir``, ``-pfile``, ``-process``
+and ``-runsdir``, give the class a value, not a stream: each is drawn
+as a configuration option and takes no connection, and a save refuses a
+connection into one, since the class would read the path of a FIFO in
+place of the value.
 
 "Edit node code" in the Inspector edits the Python code of a node in
 parts: the *node preamble* (imports, helper functions), the *class
@@ -641,7 +645,9 @@ The options of a node are of four sorts, each drawn in its own way:
   where the activity of the program comes in, marked with an arrow
   above its handle. It takes no connection.
 * a **configuration option**, with a hollow handle, whose value is
-  direct, comes from the command line or from the specifications.
+  direct (tagged ``fixed``), comes from the command line (``cmdline``)
+  or from the specifications (``spec``). An input that the class of the
+  node reads by name, such as ``-pfile``, is always one.
 
 The channels between the ``Supervisor`` and the nodes (the heartbeat
 channels, and the control ports of the initiators) are the

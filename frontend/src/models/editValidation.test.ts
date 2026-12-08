@@ -81,6 +81,23 @@ describe("validateEdits", () => {
     ]);
   });
 
+  it("tells an agent that an input that the class of its node reads by name takes no connection", () => {
+    const resident: Program = {
+      ...program(),
+      programType: "resident",
+      seqProcesses: [],
+      processes: [
+        { ...process("w", [createOption("wo", "-outf", { channel: "fifo", value: "w_f" })]), nodeKind: "FBPProcess" },
+        { ...process("l", [createOption("lp", "-pfile", { value: "batch.sh" })]), nodeKind: "ProgramLauncher" },
+      ],
+    };
+    expect(validateEdits(resident, [{ op: "connect", edge: edge("e1", ["w", "wo"], ["l", "lp"]) }])).toEqual([
+      'Option "-pfile" of process "l" is one that the class of a ProgramLauncher reads by name, and takes no ' +
+      "connection: a connection would give the class the path of a FIFO in place of its value. " +
+      "Remove the connection, and give the option a value or make it a command line option.",
+    ]);
+  });
+
   it("tells an agent that a flag feeds no input, and how to change it", () => {
     // Only a program edited by hand holds a flag that is an output
     const withFlag = {

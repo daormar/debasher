@@ -474,6 +474,46 @@ def test_an_option_that_a_node_does_not_offer_is_refused(fields, match):
     _refused(program, match)
 
 
+def _launcher_fed_by_a_writer(label):
+    """A ProgramLauncher with the inputs -pfile, -process, -runsdir and
+    -requests, the one labelled `label` reached by the business output of a
+    writer."""
+    writer = _process("writer", "FBPProcess", [_option("w-outf", "-outf", "output", channel="fifo", value="w_f")])
+    labels = ["-pfile", "-process", "-runsdir", "-requests"]
+    launch = _process("launch", "ProgramLauncher", [_option(f"l{x}", x, "input", value="v") for x in labels])
+    return _program("launching", [writer, launch], [_edge("writer", "w-outf", "launch", f"l{label}")])
+
+
+@pytest.mark.parametrize("label", ["-pfile", "-process", "-runsdir"])
+def test_a_connection_into_an_input_that_the_class_reads_by_name_is_refused(label):
+    _refused(
+        _launcher_fed_by_a_writer(label),
+        f'Option "{label}" of process "launch" is one that the class of a ProgramLauncher reads by name',
+    )
+
+
+def test_a_connection_into_another_input_of_a_launcher_is_taken():
+    script = generate_script(_launcher_fed_by_a_writer("-requests"))
+    assert 'debasher::define_opt_from_proc_out "-requests" "writer" "-outf"' in script
+
+
+def test_the_inputs_read_by_name_are_those_that_the_runtime_library_names():
+    from api.resident_generation import _OPTIONS_READ_BY_NAME
+
+    engine = Path(__file__).resolve().parents[2] / "engine"
+    attributes = {}
+    for module in ("debasher_runtime_watcher.py", "debasher_runtime_launcher.py"):
+        for statement in ast.parse((engine / module).read_text()).body:
+            if isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Constant):
+                attributes[statement.targets[0].id] = statement.value.value
+    assert _OPTIONS_READ_BY_NAME == {
+        "DirectoryWatcher": (f"-{attributes['_WATCH_DIR_OPTION']}",),
+        "ProgramLauncher": tuple(
+            f"-{attributes[name]}" for name in ("_PFILE_OPTION", "_PROCESS_OPTION", "_RUNS_ROOT_OPTION")
+        ),
+    }
+
+
 def test_a_supervisor_with_options_of_its_own_is_refused():
     program = _relay()
     program.processes[2].options.append(_option("x", "-x", "input"))

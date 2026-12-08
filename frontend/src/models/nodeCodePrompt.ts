@@ -173,7 +173,7 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
   const name = portName(option.label);
   const incoming = program.edges.filter(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
   const outgoing = program.edges.filter(e => e.sourceProcessId === process.id && e.sourceOptionId === option.id);
-  let role = getNodeOptionRole(option);
+  let role = getNodeOptionRole(option, process.nodeKind);
   if (role === "businessInput" && incoming.length === 0) {
     // An input that a connection could reach, but none does: its value is
     // that of a configuration option.

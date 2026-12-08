@@ -27,7 +27,7 @@ export function listTalkCandidates(program: Program): { inputs: TalkCandidate[];
     }
     for (const option of process.options) {
       const candidate = { id: option.id, processName: process.name, option };
-      if (getNodeOptionRole(option) === "externalInput") {
+      if (getNodeOptionRole(option, process.nodeKind) === "externalInput") {
         inputs.push(candidate);
       } else if (isBusinessOutput(option) && !program.edges.some(edge => edge.sourceOptionId === option.id)) {
         outputs.push(candidate);

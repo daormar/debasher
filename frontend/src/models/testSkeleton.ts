@@ -165,7 +165,7 @@ function processTestSkeleton(process: ProgramProcess): string {
 function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
   const inputs = process.options.filter(option => isNodeInput(program, process, option)).map(option => bareName(option.label));
   const outputs = process.options.filter(isBusinessOutput).map(option => bareName(option.label));
-  const configuration = process.options.filter(option => getNodeOptionRole(option) === "configuration");
+  const configuration = process.options.filter(option => getNodeOptionRole(option, process.nodeKind) === "configuration");
 
   const name = pythonName(process.name);
   const loadCall = `load_node(${JSON.stringify(process.name)}, opts=opts, inputs=${pythonList(inputs)}, outputs=${pythonList(outputs)})`;
@@ -327,7 +327,7 @@ function pythonList(names: string[]): string {
  * stands for it.
  */
 function isNodeInput(program: Program, process: ProgramProcess, option: ProgramOption): boolean {
-  const role = getNodeOptionRole(option);
+  const role = getNodeOptionRole(option, process.nodeKind);
   if (role === "externalInput") {
     return true;
   }

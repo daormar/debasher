@@ -103,6 +103,22 @@ describe("ProcessNode", () => {
     expect(screen.queryByText("lib")).toBeNull();
   });
 
+  it("draws an input that the class of its node reads by name as a configuration option", () => {
+    renderNode(
+      makeProcess({
+        nodeKind: "ProgramLauncher",
+        options: [createOption("pfile", "-pfile", { value: "batch.sh" }), createOption("req", "-requests")],
+      }),
+      createEmptyProgram("p", "resident")
+    );
+
+    const pfile = screen.getByTestId("handle-pfile");
+    expect(pfile.dataset.connectable).toBe("false");
+    expect(pfile.style.background).toBe("rgb(255, 255, 255)");
+    expect((document.querySelector("[data-value-source]") as HTMLElement).dataset.valueSource).toBe("fixed");
+    expect(screen.getByTestId("handle-req").dataset.connectable).toBe("true");
+  });
+
   it("shows no group in a resident program", () => {
     const groupSource = { programName: "lib", groupId: "g1", groupSize: 2 };
     const node = renderNode(

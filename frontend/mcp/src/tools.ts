@@ -460,7 +460,7 @@ const editingTools = [
 
   editTool(
     "connect",
-    "Connects an output of a process to an input of another, or of the same one; the input then takes its channel and its value from the output: \"shared_dir\" naming the same directory when the output is on a shared directory (not for the input of a fanout family), \"none\" otherwise, replacing a channel of its own.",
+    "Connects an output of a process to an input of another, or of the same one; the input then takes its channel and its value from the output: \"shared_dir\" naming the same directory when the output is on a shared directory (not for the input of a fanout family), \"none\" otherwise, replacing a channel of its own. In a resident program the input has to be on channel \"none\", and not one that the class of its node reads by name (-watchdir of a DirectoryWatcher; -pfile, -process, -runsdir of a ProgramLauncher).",
     { from: schemas.optionRef, to: schemas.optionRef, display: schemas.connectionDisplay.optional() },
     ({ from, to, display }) => [{ op: "connect", from, to, display }]
   ),

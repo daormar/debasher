@@ -156,7 +156,7 @@ function takesValueElsewhere(target: ConnectionEnd): boolean {
 function breaksResidentPairing(program: Program, source: ConnectionEnd, target: ConnectionEnd): boolean {
   return (
     program.programType === "resident" &&
-    !(isBusinessOutput(source.option) && isBusinessInputCandidate(target.option))
+    !(isBusinessOutput(source.option) && isBusinessInputCandidate(target.option, target.process.nodeKind))
   );
 }
 

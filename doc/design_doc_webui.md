@@ -846,7 +846,7 @@ connection:
 
 | Where | What it does |
 |---|---|
-| The canvas and `connect` | accept a connection into an input on a channel of its own, which the connection replaces: `connect` gives the input the channel and the value that the connection gives it. A resident program is the exception: only an input on `none` takes a connection, which makes it a business input (see "The program model of a resident program") |
+| The canvas and `connect` | accept a connection into an input on a channel of its own, which the connection replaces: `connect` gives the input the channel and the value that the connection gives it. A resident program is the exception: only an input on `none` that the class of its node does not read by name takes a connection, which makes it a business input (see "The program model of a resident program") |
 | The checks of the edits that an agent makes | refuse an `updateOption` that gives a connected input another channel, or another directory, than its connection gives it: the refusal says which, so that the agent learns it rather than seeing its edit undone |
 | `normalizeProgram` | puts every connected input on the channel that its connection gives it, without the fifo tag, the mirror and the subpath that only the channel it leaves takes, when a program is loaded and after every edit: it keeps the directory of an input in step with its output, makes an input follow its output when the output leaves `shared_dir`, and repairs a program saved against the rule |
 | Script generation | applies the same rule to the program it receives (`normalize_connected_inputs` in `option_handler_generation.py`), so that it never writes the channel field of a connected input, even in a program edited by hand; in a resident program, after the refusals of "What script generation refuses of a resident program" (in "Script generation and import of a resident program"), which see the fields as the program holds them |
@@ -3115,7 +3115,7 @@ It refuses:
 | What is refused | Checked by |
 |---|---|
 | a name of a process or a sequential process, a label of an option, a second Supervisor, a list of sequential processes that their dialog would refuse (see "Sequential processes in the editor") | the same functions as the dialogs |
-| a connection | `isValidEdge` (`models/connections.ts`), as the canvas while an edge is drawn, plus a flag as the source and, in a resident program, an input on another option channel than `none` |
+| a connection | `isValidEdge` (`models/connections.ts`), as the canvas while an edge is drawn, plus a flag as the source and, in a resident program, an input on another option channel than `none` or an input that the class of its node reads by name; `validateEdits` gives the reason of each refusal |
 | fields of an option that make no sense together; a data type, option channel or shared directory of a connected input other than those that its option channel or its connection fix | functions of `validateEdits` alone, since the dialogs do not offer these combinations |
 | a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program, sequential processes in a resident program | functions of `validateEdits` alone, ahead of script generation, which refuses them too |
 | an id that an edit refers to and does not exist, or that it adds and is taken | functions of `validateEdits` alone, since the dialogs make the ids themselves |
@@ -3658,7 +3658,11 @@ four sorts:
 - a configuration option: an option with option channel `none` that no
   connection feeds (a literal value, a flag, a command line option or an
   attribute of the process specifications), which the node reads from its
-  options.
+  options. An input that the class of the node reads by name is a
+  configuration option too, and takes no connection, since a connection
+  would give the class the path of a FIFO in place of its value: `-watchdir`
+  of a `DirectoryWatcher`, and `-pfile`, `-process` and `-runsdir` of a
+  `ProgramLauncher`.
 
 The fifo tag `control` is never set by the user: only the Supervisor wiring
 writes it. The option channels `value_desc` and `shared_dir` and the flag
@@ -3673,7 +3677,10 @@ output directory does not.
 **Connections.** The canvas accepts a connection in a resident program only
 from a business output to a business input, of another node or of the same
 node. An external input takes none, nor does a flag, which takes no value,
-and the Supervisor wiring is never drawn by hand.
+nor an input that the class of its node reads by name, and the Supervisor
+wiring is never drawn by hand. `validateEdits` and script generation refuse
+such a connection too, both with the message that it would give the class the
+path of a FIFO in place of the value of the input.
 
 **Options handler modes.** `standard`, `array` and `generator` apply as in a
 general program, and each task of an `array` or `generator` process is a node
@@ -3862,9 +3869,14 @@ refuses"), script generation refuses a resident program with more than one
 `Supervisor`; a process with no node kind; a node in `manual` mode; an option of
 the user that takes a label of the Supervisor wiring, uses the option channel
 `value_desc`, `shared_dir` or `process_outdir`, is mirrored or has the fifo tag
-`control`; and a `Supervisor` with options of its own, or in `array` or
+`control`; a connection into an input that the class of its node reads by name
+(`-watchdir` of a `DirectoryWatcher`; `-pfile`, `-process` and `-runsdir` of a
+`ProgramLauncher`, labels that a test of the API keeps in step with the
+runtime library); and a `Supervisor` with options of its own, or in `array` or
 `generator` mode. The editor offers none of them, and script generation refuses
-them in an artifact written by hand or by another tool, such as the SDK.
+them in an artifact written by hand or by another tool, such as the SDK. Import
+does not check the options and the connections of a node: a module that has one
+of them is imported, and the first save refuses it.
 
 **A node of a module, reused.** In a general program the dialog that names a
 new process suggests the processes that the modules of the preamble define,
@@ -4769,10 +4781,11 @@ The handle of a configuration option is hollow so that it does not look like
 an input left unconnected. Its tag says where its value comes from: `shaping`
 for a task shaping option, `cmdline` for any other command line option, a flag
 included, `spec` for an option taken from the process specifications, `flag`
-for a flag that the module always gives, and `fixed` for an output with option
-channel `none`. The `Supervisor` has among its options the flag
-`-no-hold-fifos`, a command line option that script generation writes and each
-run sets, although the program model does not hold it.
+for a flag that the module always gives, and `fixed` for any other value that
+the module gives (an output with option channel `none`, or an input that the
+class of its node reads by name). The `Supervisor` has among its options the
+flag `-no-hold-fifos`, a command line option that script generation writes and
+each run sets, although the program model does not hold it.
 
 The side of each handle, and the pair of handles that the canvas moves between
 two processes that answer each other, are as in a general program. Every edge
