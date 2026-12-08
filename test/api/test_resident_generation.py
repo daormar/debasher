@@ -386,6 +386,56 @@ def test_the_supervisor_reads_the_heartbeats_of_an_array_as_a_fanout_family():
     assert 'debasher::opt_is_cmdline "-w"' in _function(script, "sup_identify_cmdline_opts")
 
 
+def test_the_supervisor_counts_an_array_through_another_array_by_the_family_that_counts_both():
+    # worker reads the family of start, counted by -w, and polish reads
+    # worker task by task: polish has as many tasks as worker
+    program = _fanout()
+    program.processes = [p for p in program.processes if p.name != "collect"]
+    program.edges = [e for e in program.edges if e.targetProcessId != "collect"]
+    polish = _process(
+        "polish",
+        "FBPProcess",
+        [_option("p-in", "-inf", "input"), _option("p-outf", "-outf", "output", channel="fifo", value="p_${task_idx}")],
+        mode="array",
+    )
+    program.processes.insert(2, polish)
+    program.edges.append(_edge("worker", "w-outf", "polish", "p-in"))
+
+    sup = _function(generate_script(program), "sup_define_opts")
+
+    assert (
+        'local count_w=$(debasher::read_opt_value_from_line "${cmdline}" "-w")\n'
+        "for ((i=0; i<count_w; i++)); do\n"
+        'debasher::define_opt_from_proc_task_out "-polish_hb${i}" "polish" "${i}" "-outhb" optlist || return 1'
+    ) in sup
+
+
+def test_the_wiring_has_the_topology_that_the_canvas_draws_too():
+    # The canvas draws the wiring by its own copy of the rule, which a test of
+    # the frontend can check on the same case
+    import json
+
+    from api.resident_supervisor_wiring import add_supervisor_wiring
+
+    case = json.loads((Path(__file__).parent / "supervisor_wiring_case.json").read_text())
+    processes = [
+        _process(p["name"], p["kind"], mode=p["mode"], initiator=p["initiator"]) for p in case["processes"]
+    ]
+    program = _program("case", processes)
+
+    add_supervisor_wiring(program)
+
+    names = {process.id: process.name for process in program.processes}
+    labels = {option.id: option.label for process in program.processes for option in process.options}
+    wiring = []
+    for edge in program.edges:
+        source, target = names[edge.sourceProcessId], names[edge.targetProcessId]
+        channel = "heartbeat" if target == "sup" else "initiator"
+        supervisor_end = edge.targetOptionId if target == "sup" else edge.sourceOptionId
+        wiring.append([source, target, channel, labels[supervisor_end].endswith("-ith")])
+    assert sorted(wiring) == sorted(case["wiring"])
+
+
 def test_the_supervisor_sends_to_the_tasks_of_an_array_initiator_as_a_fanout_family():
     script = generate_script(_fanout(array_initiator=True))
 

@@ -20,7 +20,7 @@ copy of it that this module prepares (prepare_resident_program_for_generation):
 
 from .models import AdditionalMethods, AdditionalSpecs, Program, ProgramProcess
 from .resident_node_code import build_node_heredoc, build_supervisor_heredoc
-from .resident_supervisor_wiring import RESERVED_NODE_LABELS, SupervisorWiring
+from .resident_supervisor_wiring import RESERVED_NODE_LABELS, add_supervisor_wiring
 
 
 # The options that a node does not offer: for each, whether an option is
@@ -157,10 +157,5 @@ def prepare_resident_program_for_generation(program: Program) -> Program:
     program = program.model_copy(deep=True)
     for process in program.processes:
         _write_code(process)
-    wiring = SupervisorWiring(program)
-    for node in wiring.nodes:
-        wiring.add_heartbeat(node)
-        if node.initiator:
-            wiring.add_control_port(node)
-    wiring.finish()
+    add_supervisor_wiring(program)
     return program

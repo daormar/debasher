@@ -1,0 +1,18 @@
+{
+  "about": "A resident program and the topology of its Supervisor wiring, as script generation derives it (add_supervisor_wiring, test/api/test_resident_generation.py); the canvas derives the wiring by a copy of the rule of its own (deriveSupervisorWiring), which a test of the frontend can check on the same case. Each wiring edge is [source, target, channel, fanout]: the channel is heartbeat or initiator, and fanout says whether the end on the Supervisor is a fanout family, one option for each task of the node.",
+  "processes": [
+    {"name": "feed", "kind": "FBPProcess", "mode": "standard", "initiator": true},
+    {"name": "work", "kind": "FBPProcess", "mode": "array", "initiator": false},
+    {"name": "spawn", "kind": "FBPProcess", "mode": "generator", "initiator": false},
+    {"name": "kick", "kind": "FBPProcess", "mode": "array", "initiator": true},
+    {"name": "sup", "kind": "Supervisor", "mode": "standard", "initiator": false}
+  ],
+  "wiring": [
+    ["feed", "sup", "heartbeat", false],
+    ["sup", "feed", "initiator", false],
+    ["work", "sup", "heartbeat", true],
+    ["spawn", "sup", "heartbeat", true],
+    ["kick", "sup", "heartbeat", true],
+    ["sup", "kick", "initiator", true]
+  ]
+}
