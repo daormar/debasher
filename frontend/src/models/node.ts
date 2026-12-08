@@ -257,7 +257,9 @@ export function describeInheritedHook(kind: NodeKind, name: string, signature: s
 // hide, and the Python builtins whose names a class named in CamelCase can
 // take (those that start with a capital letter): the engine refuses a node
 // whose class hides either (see check_class_name in
-// engine/debasher_node_source.py).
+// engine/debasher_node_source.py). The list is kept by hand, with the
+// builtins of every Python that the engine may run on; a test of the API
+// names the builtin that the Python running it has and the list lacks.
 const RUNTIME_CLASSES = ["FBPProcess", "Supervisor", "ProgramLauncher", "DirectoryWatcher"];
 
 const CAPITALIZED_PYTHON_BUILTINS = [
@@ -268,7 +270,7 @@ const CAPITALIZED_PYTHON_BUILTINS = [
   "DeprecationWarning", "EOFError", "Ellipsis", "EncodingWarning",
   "EnvironmentError", "Exception", "ExceptionGroup", "False",
   "FileExistsError", "FileNotFoundError", "FloatingPointError",
-  "FutureWarning", "GeneratorExit", "IOError", "ImportError",
+  "FutureWarning", "GeneratorExit", "IOError", "ImportCycleError", "ImportError",
   "ImportWarning", "IndentationError", "IndexError", "InterruptedError",
   "IsADirectoryError", "KeyError", "KeyboardInterrupt", "LookupError",
   "MemoryError", "ModuleNotFoundError", "NameError", "None",
