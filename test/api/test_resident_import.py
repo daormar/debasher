@@ -111,6 +111,16 @@ def test_the_import_of_the_node_kind_in_the_form_that_script_generation_writes_i
             "more than one base",
         ),
         (
+            "from debasher_runtime_lib import FBPProcess\n\n\nclass Counter(FBPProcess, metaclass=Meta):\n    pass\n\n\nCounter().run()\n",
+            4,
+            "a keyword such as metaclass=",
+        ),
+        (
+            "from debasher_runtime_lib import FBPProcess\n\n\nclass Counter(FBPProcess): pass\n\n\nCounter().run()\n",
+            4,
+            "the class body is on the line of the class declaration",
+        ),
+        (
             "from debasher_runtime_lib import FBPProcess\n\n\nclass Counter(FBPProcess):\n    pass\n\n\nCounter().run()\nprint('bye')\n",
             9,
             "code after the class",
@@ -127,8 +137,18 @@ def test_the_import_of_the_node_kind_in_the_form_that_script_generation_writes_i
             "the Supervisor has code of its own",
         ),
         ("class Counter(:\n", 1, "not valid Python"),
+        ("from debasher_runtime_lib import FBPProcess\n\n\nclass Counter:\n    pass\n", None, "defines 0 classes"),
+        (
+            "from debasher_runtime_lib import FBPProcess\n\n\nclass Counter(FBPProcess):\n    pass\n\n\n"
+            "class Other(FBPProcess):\n    pass\n\n\nCounter().run()\n",
+            None,
+            "defines 2 classes",
+        ),
     ],
-    ids=["decorator", "two-bases", "code-after-the-class", "hook-used-before", "supervisor-code", "syntax"],
+    ids=[
+        "decorator", "two-bases", "keyword", "one-line-body", "code-after-the-class", "hook-used-before",
+        "supervisor-code", "syntax", "no-node-class", "two-node-classes",
+    ],
 )
 def test_what_the_parts_of_a_node_cannot_hold_is_a_misfit_with_its_line(source, line, problem):
     misfits = decompose_heredoc(source).misfits
@@ -273,6 +293,27 @@ def test_a_control_port_written_from_outside_with_a_supervisor_is_refused():
     message = _refusal(_ENGINE_TEST_DIR / "debasher_startup_ref.sh", str(_ENGINE_TEST_DIR))
 
     assert '- slow: option "-trigger" is a control port written from outside the program' in message
+
+
+@pytest.mark.parametrize(
+    "fields, problem",
+    [
+        ({"additionalSpecs": {"force": True}}, "it has additional specifications"),
+        ({"additionalMethods": {"postCode": "echo done"}}, "it has additional methods"),
+        ({"language": "bash"}, "its code is not a Python heredoc"),
+    ],
+    ids=["additional-specs", "additional-methods", "not-python"],
+)
+def test_a_process_that_a_resident_program_does_not_offer_is_refused(fields, problem):
+    from api.resident_import import import_resident_processes
+
+    node = _wiring_process("counter", None, []).model_copy(
+        update={"code": "from debasher_runtime_lib import FBPProcess\n\n\nclass Counter(FBPProcess):\n    pass\n\n\nCounter().run()\n"}
+    )
+    node = node.model_validate({**node.model_dump(), **fields})
+
+    with pytest.raises(ResidentImportRefused, match=f"- counter: {problem}"):
+        import_resident_processes([node], [])
 
 
 def test_code_that_names_a_port_of_the_wiring_is_refused():

@@ -161,6 +161,8 @@ def _find_runtime_aliases(tree: ast.Module) -> dict[str, str]:
 
 
 def _get_base_kind(base: ast.expr, aliases: dict[str, str]) -> str | None:
+    """Takes a base of a class and the aliases of the heredoc; returns the class
+    of the runtime library that the base names, or None."""
     name = base.id if isinstance(base, ast.Name) else base.attr if isinstance(base, ast.Attribute) else None
     kind = aliases.get(name, name)
     return kind if kind in RUNTIME_CLASSES else None
@@ -257,40 +259,38 @@ def decompose_heredoc(source: str) -> DecomposedHeredoc:
     run. A misfit is what script generation could not write again from the
     parts, or any code of the Supervisor beyond its class with the body pass.
     """
+    # Code that does not parse
     try:
         tree = ast.parse(source)
     except SyntaxError as exc:
-        return DecomposedHeredoc(
-            None, None, [Misfit(exc.lineno, f"the code is not valid Python ({exc.msg})", "fix the syntax error")]
-        )
+        return DecomposedHeredoc(None, None, [_make_syntax_misfit(exc)])
 
-    # The node kind is the base of the one class that derives from a class
-    # of the runtime library
-    found = _find_node_class(tree)
-    if isinstance(found, Misfit):
-        return DecomposedHeredoc(None, None, [found])
+    # The class of the node: the one class that derives from a class of the
+    # runtime library, whose base gives the node kind
+    found, misfit = _find_node_class(tree)
+    if misfit is not None:
+        return DecomposedHeredoc(None, None, [misfit])
     index, cls, kind = found
+
+    # What script generation could not write again around the class: its
+    # declaration, and code after it other than the line that runs the node
     lines = source.split("\n")
     misfits = _check_class_declaration(tree, index, cls, kind)
     preamble = _get_preamble(lines, tree, index, cls, kind)
 
+    # The Supervisor has no parts: script generation writes all of it
     if kind == "Supervisor":
         return DecomposedHeredoc(kind, None, misfits + _check_supervisor_code(cls, preamble))
 
+    # The parts are cut line by line from the line after the declaration, so
+    # a class body on the line of the declaration cannot be cut
     if cls.body[0].lineno == cls.lineno:
-        misfits.append(
-            Misfit(
-                cls.lineno,
-                "the class body is on the line of the class declaration",
-                "write the class body on the lines below the declaration",
-            )
-        )
-        return DecomposedHeredoc(kind, None, misfits)
+        return DecomposedHeredoc(kind, None, misfits + [_make_one_line_body_misfit(cls)])
 
     # The hooks and the rest of the class, which is the class body; after
     # the class comes only the line that runs it (_check_class_declaration)
-    layout = _SourceLayout(source)
-    class_body, hooks, body_misfits = _split_class(lines, layout, tree, index, cls)
+    heredoc = _HeredocSource(lines, _SourceLayout(source), tree)
+    class_body, hooks, body_misfits = _split_class(heredoc, index, cls)
     code = NodeCode(
         preamble=preamble,
         classBody=class_body,
@@ -299,25 +299,51 @@ def decompose_heredoc(source: str) -> DecomposedHeredoc:
     return DecomposedHeredoc(kind, code, misfits + body_misfits)
 
 
-def _find_node_class(tree: ast.Module):
-    """Takes the tree of a heredoc; returns (index in the module, class, node
-    kind) of the one class that derives from a class of the runtime library,
-    or the Misfit of a module with none or several."""
+def _make_syntax_misfit(exc: SyntaxError) -> Misfit:
+    """Takes the error of a heredoc that does not parse; returns its misfit."""
+    return Misfit(exc.lineno, f"the code is not valid Python ({exc.msg})", "fix the syntax error")
+
+
+def _make_one_line_body_misfit(cls: ast.ClassDef) -> Misfit:
+    """Takes the class of a node whose body is on the line of its declaration;
+    returns its misfit."""
+    return Misfit(
+        cls.lineno,
+        "the class body is on the line of the class declaration",
+        "write the class body on the lines below the declaration",
+    )
+
+
+def _find_node_class(tree: ast.Module) -> tuple[tuple[int, ast.ClassDef, str] | None, Misfit | None]:
+    """Takes the tree of a heredoc; returns ((index in the module, class, node
+    kind), None) for the one class that derives from a class of the runtime
+    library, or (None, misfit) for a module with none or several."""
     aliases = _find_runtime_aliases(tree)
-    node_classes = [
-        (index, statement, kind)
-        for index, statement in enumerate(tree.body)
-        if isinstance(statement, ast.ClassDef)
-        for kind in [next((k for k in map(lambda b: _get_base_kind(b, aliases), statement.bases) if k), None)]
-        if kind is not None
-    ]
+    node_classes = []
+    for index, statement in enumerate(tree.body):
+        if not isinstance(statement, ast.ClassDef):
+            continue
+        kind = _find_base_kind(statement, aliases)
+        if kind is not None:
+            node_classes.append((index, statement, kind))
     if len(node_classes) != 1:
-        return Misfit(
+        return None, Misfit(
             None,
             f"the code defines {len(node_classes)} classes that derive from a class of the runtime library",
             "define exactly one, the class of the node",
         )
-    return node_classes[0]
+    return node_classes[0], None
+
+
+def _find_base_kind(cls: ast.ClassDef, aliases: dict[str, str]) -> str | None:
+    """Takes a class of a heredoc and the aliases of the heredoc; returns the
+    class of the runtime library named by its first base that names one, or
+    None."""
+    for base in cls.bases:
+        kind = _get_base_kind(base, aliases)
+        if kind is not None:
+            return kind
+    return None
 
 
 def _check_class_declaration(tree: ast.Module, index: int, cls: ast.ClassDef, kind: str) -> list[Misfit]:
@@ -494,54 +520,85 @@ class _SourceLayout:
         return None
 
 
-def _split_class(lines, layout, tree, index, cls):
-    """Takes the lines, the layout and the tree of a heredoc, the index of the
-    class of its node and the class; returns the class body, the body of each
-    hook, both normalized, and the misfits of the class: a statement that uses
-    a hook it follows, and a part with a string that writing it back would
-    change."""
-    first = layout.get_header_end(cls) + 1
+@dataclass
+class _HeredocSource:
+    """A heredoc as import cuts it into parts: its lines, what its tokens say
+    of them and its tree."""
+
+    lines: list[str]
+    layout: _SourceLayout
+    tree: ast.Module
+
+
+def _split_class(heredoc: _HeredocSource, index: int, cls: ast.ClassDef) -> tuple[str, dict[str, str], list[Misfit]]:
+    """Takes a heredoc, the index of the class of its node in its module and
+    the class; returns the class body, the body of each hook by name, both
+    normalized, and the misfits of the class: a statement that uses a hook it
+    follows, and a part with a string that writing it back would change."""
+    lines, tree = heredoc.lines, heredoc.tree
+    first = heredoc.layout.get_header_end(cls) + 1
     limit = _get_start_line(tree.body[index + 1]) - 1 if index + 1 < len(tree.body) else len(lines)
-    last = layout.get_block_end(cls, limit, lines, blanks=False)
+    last = heredoc.layout.get_block_end(cls, limit, lines, blanks=False)
     misfits = []
 
     class_lines = {line: lines[line - 1] for line in range(first, last + 1)}
     hooks: dict[str, str] = {}
-    hooks_seen: set[str] = set()
     for position, statement in enumerate(cls.body):
+        # A hook, the first of its name, cut out of the class, its header
+        # included; another method of that name stays in the class body
         if _is_hook(statement) and statement.name not in hooks:
-            following = _get_start_line(cls.body[position + 1]) - 1 if position + 1 < len(cls.body) else last
-            body_start = layout.get_header_end(statement) + 1
-            body_end = layout.get_block_end(statement, following, lines, blanks=True)
-            hooks[statement.name] = normalize_part("\n".join(lines[body_start - 1 : body_end]))
-            misfits += _check_written_back(lines, layout, list(range(body_start, body_end + 1)), INDENT * 2)
-            for line in range(statement.lineno, body_end + 1):
+            body_lines = _get_hook_body_lines(heredoc, cls, position, last)
+            hooks[statement.name] = normalize_part("\n".join(lines[line - 1] for line in body_lines))
+            misfits += _check_written_back(heredoc, body_lines, INDENT * 2)
+            for line in range(statement.lineno, body_lines[-1] + 1):
                 class_lines.pop(line, None)
-            hooks_seen.add(statement.name)
             continue
-        used = _find_loaded_names(statement) & hooks_seen
-        if used:
-            hook = sorted(used)[0]
-            misfits.append(
-                Misfit(
-                    _get_start_line(statement),
-                    f"this statement of the class body uses {hook}, which it follows: the web UI "
-                    "writes the hooks after the rest of the class body, where it would come first",
-                    f"move the statement above def {hook}, or refer to the method some other way",
-                )
-            )
+        # Any other statement stays in the class body, which script
+        # generation writes before the hooks
+        misfit = _find_hook_used_before(statement, set(hooks))
+        if misfit is not None:
+            misfits.append(misfit)
     # As one text, since normalize_part takes the indentation of the whole
     # class body
-    misfits += _check_written_back(lines, layout, sorted(class_lines), INDENT)
+    misfits += _check_written_back(heredoc, sorted(class_lines), INDENT)
     misfits.sort(key=lambda misfit: misfit.line or 0)
     return normalize_part("\n".join(class_lines.values())), hooks, misfits
 
 
-def _check_written_back(lines, layout, part_lines, indent) -> list[Misfit]:
-    """Takes the lines and the layout of a heredoc, the line numbers of a part
-    and the indentation with which script generation writes it back; returns
-    the misfit of a part that the writing back would change, or nothing."""
-    line = layout.find_changed_string(lines, part_lines, indent)
+def _get_hook_body_lines(heredoc: _HeredocSource, cls: ast.ClassDef, position: int, last: int) -> list[int]:
+    """Takes a heredoc, the class of its node, the position of a hook in the
+    class body and the last line of the class; returns the numbers of the
+    lines of the body of the hook, with the comments and the blank lines that
+    follow it."""
+    hook = cls.body[position]
+    # The body ends at the latest on the line before the next statement of
+    # the class
+    following = _get_start_line(cls.body[position + 1]) - 1 if position + 1 < len(cls.body) else last
+    body_start = heredoc.layout.get_header_end(hook) + 1
+    body_end = heredoc.layout.get_block_end(hook, following, heredoc.lines, blanks=True)
+    return list(range(body_start, body_end + 1))
+
+
+def _find_hook_used_before(statement: ast.stmt, hooks_seen: set[str]) -> Misfit | None:
+    """Takes a statement of the class body and the hooks that come before it;
+    returns the misfit of a statement that reads one of them, or None."""
+    used = _find_loaded_names(statement) & hooks_seen
+    if not used:
+        return None
+    hook = sorted(used)[0]
+    return Misfit(
+        _get_start_line(statement),
+        f"this statement of the class body uses {hook}, which it follows: the web UI "
+        "writes the hooks after the rest of the class body, where it would come first",
+        f"move the statement above def {hook}, or refer to the method some other way",
+    )
+
+
+def _check_written_back(heredoc: _HeredocSource, part_lines: list[int], indent: str) -> list[Misfit]:
+    """Takes a heredoc, the line numbers of a part and the indentation with
+    which script generation writes it back; returns the misfit of a part that
+    the writing back would change, or nothing."""
+    line = heredoc.layout.find_changed_string(heredoc.lines, part_lines, indent)
     if line is None:
         return []
     return [
