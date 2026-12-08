@@ -23,66 +23,93 @@ from .resident_node_code import build_node_heredoc, build_supervisor_heredoc
 from .resident_supervisor_wiring import RESERVED_NODE_LABELS, SupervisorWiring
 
 
+# The options that a node does not offer: for each, whether an option is
+# one, and why script generation refuses it, said after 'Option "<label>" of
+# process "<name>"' ({channel} is the option channel of the option).
+_REFUSED_IN_A_NODE_OPTION = (
+    (
+        lambda option: option.label in RESERVED_NODE_LABELS,
+        "has a label of the Supervisor wiring, which script generation writes: rename it.",
+    ),
+    (
+        lambda option: option.channel in ("value_desc", "shared_dir"),
+        'uses the option channel "{channel}", which a resident program does not offer: a '
+        "connection that is not a FIFO makes the reader wait for the writer to finish.",
+    ),
+    (
+        lambda option: option.channel == "process_outdir",
+        'uses the option channel "{channel}", which a resident program does not offer: the '
+        "engine never resets the process output directory of a node, so a task subdirectory "
+        "gives a node nothing that its process output directory does not.",
+    ),
+    (
+        lambda option: option.mirror,
+        "is mirrored, and the engine refuses --mirror in a resident program.",
+    ),
+    (
+        lambda option: option.fifoTag == "control",
+        'has the fifo tag "control", which only the Supervisor wiring takes.',
+    ),
+)
+
+
 def _check_program(program: Program) -> None:
     """Takes a resident program; returns nothing. Raises ValueError for what a
-    resident program does not offer: a second Supervisor, a process without a
-    node kind, options or a shape given to the Supervisor, the manual mode, and
-    an option with a label of the wiring, a channel other than a FIFO or a
-    directory, a mirror, or the fifo tag control."""
+    resident program does not offer: a second Supervisor (see
+    _check_one_supervisor), and what the Supervisor or a node does not offer
+    (see _check_supervisor and _check_node)."""
+    _check_one_supervisor(program)
+    for process in program.processes:
+        if process.nodeKind == "Supervisor":
+            _check_supervisor(process)
+        else:
+            _check_node(process)
+
+
+def _check_one_supervisor(program: Program) -> None:
+    """Takes a resident program; returns nothing. Raises ValueError when it has
+    more than one Supervisor."""
     supervisors = [p for p in program.processes if p.nodeKind == "Supervisor"]
     if len(supervisors) > 1:
         names = ", ".join(p.name for p in supervisors)
         raise ValueError(f"A resident program has at most one Supervisor, and this one has {names}.")
-    for process in program.processes:
-        if process.nodeKind is None:
-            raise ValueError(
-                f'Process "{process.name}" of a resident program has no node kind.'
-            )
-        if process.nodeKind == "Supervisor":
-            if process.options:
+
+
+def _check_supervisor(supervisor: ProgramProcess) -> None:
+    """Takes the Supervisor of a resident program; returns nothing. Raises
+    ValueError when it has options of its own (script generation writes all
+    of them) or is an array or a generator."""
+    if supervisor.options:
+        raise ValueError(
+            f'The Supervisor "{supervisor.name}" takes no options of its own: script '
+            "generation writes all of them."
+        )
+    if supervisor.optionsHandler.mode != "standard":
+        raise ValueError(f'The Supervisor "{supervisor.name}" cannot be an array or a generator.')
+
+
+def _check_node(process: ProgramProcess) -> None:
+    """Takes a process of a resident program other than the Supervisor;
+    returns nothing. Raises ValueError when it has no node kind, uses the
+    manual mode, or has an option that a node does not offer (see
+    _REFUSED_IN_A_NODE_OPTION)."""
+    if process.nodeKind is None:
+        raise ValueError(f'Process "{process.name}" of a resident program has no node kind.')
+    # Script generation adds the wiring to the option definitions it writes,
+    # which the manual mode leaves to the user
+    if process.optionsHandler.mode == "manual":
+        raise ValueError(
+            f'Process "{process.name}" uses the manual mode of the options handler, which '
+            "a resident program does not offer: the Supervisor wiring has to be added to "
+            "the option definitions of every node."
+        )
+    # The first refusal of the table that an option meets
+    for option in process.options:
+        for is_refused, why in _REFUSED_IN_A_NODE_OPTION:
+            if is_refused(option):
                 raise ValueError(
-                    f'The Supervisor "{process.name}" takes no options of its own: script '
-                    "generation writes all of them."
-                )
-            if process.optionsHandler.mode != "standard":
-                raise ValueError(f'The Supervisor "{process.name}" cannot be an array or a generator.')
-            continue
-        if process.optionsHandler.mode == "manual":
-            raise ValueError(
-                f'Process "{process.name}" uses the manual mode of the options handler, which '
-                "a resident program does not offer: the Supervisor wiring has to be added to "
-                "the option definitions of every node."
-            )
-        for option in process.options:
-            if option.label in RESERVED_NODE_LABELS:
-                raise ValueError(
-                    f'Option "{option.label}" of process "{process.name}" has a label of the '
-                    "Supervisor wiring, which script generation writes: rename it."
-                )
-            if option.channel in ("value_desc", "shared_dir"):
-                raise ValueError(
-                    f'Option "{option.label}" of process "{process.name}" uses the option '
-                    f'channel "{option.channel}", which a resident program does not offer: '
-                    "a connection that is not a FIFO makes the reader wait for the writer "
-                    "to finish."
-                )
-            if option.channel == "process_outdir":
-                raise ValueError(
-                    f'Option "{option.label}" of process "{process.name}" uses the option '
-                    'channel "process_outdir", which a resident program does not offer: the '
-                    "engine never resets the process output directory of a node, so a task "
-                    "subdirectory gives a node nothing that its process output directory "
-                    "does not."
-                )
-            if option.mirror:
-                raise ValueError(
-                    f'Option "{option.label}" of process "{process.name}" is mirrored, and '
-                    "the engine refuses --mirror in a resident program."
-                )
-            if option.fifoTag == "control":
-                raise ValueError(
-                    f'Option "{option.label}" of process "{process.name}" has the fifo tag '
-                    '"control", which only the Supervisor wiring takes.'
+                    f'Option "{option.label}" of process "{process.name}" '
+                    + why.format(channel=option.channel)
                 )
 
 

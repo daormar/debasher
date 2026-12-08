@@ -443,28 +443,35 @@ def test_a_second_supervisor_is_refused():
     _refused(program, "at most one Supervisor")
 
 
+def test_a_process_without_a_node_kind_is_refused():
+    program = _relay()
+    program.processes[1].nodeKind = None
+    _refused(program, 'Process "sink" of a resident program has no node kind')
+
+
 def test_the_manual_mode_is_refused():
     program = _relay()
     program.processes[1].optionsHandler = OptionsHandler(mode="manual", manualCode=":")
     _refused(program, "manual mode")
 
 
-def test_an_option_of_the_user_with_a_label_of_the_wiring_is_refused():
+@pytest.mark.parametrize(
+    "fields, match",
+    [
+        ({"label": "-outhb"}, 'Option "-outhb" of process "sink" has a label of the Supervisor wiring'),
+        ({"channel": "value_desc"}, 'uses the option channel "value_desc", which a resident program'),
+        ({"channel": "shared_dir"}, 'uses the option channel "shared_dir", which a resident program'),
+        ({"channel": "process_outdir"}, 'uses the option channel "process_outdir", which a resident program'),
+        ({"mirror": True}, "is mirrored, and the engine refuses --mirror in a resident program"),
+        ({"fifoTag": "control"}, 'has the fifo tag "control", which only the Supervisor wiring takes'),
+    ],
+    ids=["wiring-label", "value-desc", "shared-dir", "process-outdir", "mirror", "control-tag"],
+)
+def test_an_option_that_a_node_does_not_offer_is_refused(fields, match):
     program = _relay()
-    program.processes[1].options.append(_option("s-hb", "-outhb", "output", channel="fifo", value="x"))
-    _refused(program, "label of the")
-
-
-def test_a_channel_that_is_not_a_fifo_is_refused():
-    program = _relay()
-    program.processes[1].options.append(_option("s-v", "-outv", "output", channel="value_desc"))
-    _refused(program, "value_desc")
-
-
-def test_the_process_output_directory_channel_is_refused():
-    program = _relay()
-    program.processes[1].options.append(_option("s-p", "-outp", "output", channel="process_outdir"))
-    _refused(program, "process_outdir")
+    option = {"option_id": "s-x", "label": "-outx", "direction": "output", "channel": "fifo", "value": "x"}
+    program.processes[1].options.append(_option(**{**option, **fields}))
+    _refused(program, match)
 
 
 def test_a_supervisor_with_options_of_its_own_is_refused():
