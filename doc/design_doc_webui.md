@@ -4365,12 +4365,16 @@ to be stuck, whose orderly stop would only reach the hard kill after the
 timeout. The warning depends on the mode: in a durable program, each node
 resumes from its checkpoint and its input log and a gap in the FIFOs is
 reported; in a non-durable one, what the nodes held and what the FIFOs held is
-lost, nothing reports it, and the next launch starts every node afresh. The
-indicator of a stopped program says the same of the next launch, whether the
-program stopped in order or abruptly. The "Hide" button of this indicator
-follows the rule of the general indicator (see "Following a run"): what the
-indicator shows is the run phase and, for `stopped`, whether the program
-stopped in order, and a change of either shows the indicator again.
+lost, nothing reports it, and the next launch starts every node afresh.
+
+**The indicator of the run.** The indicator shows the run phase of the
+program and, once the program has stopped, how it stopped, in order or
+abruptly, and what the next launch starts from, which depends on the mode as
+for the warning above. Its "Hide" button hides the indicator until what the
+indicator shows changes, as for a general program (see "Following a run"):
+here, the run phase and, for `stopped`, whether the program stopped in
+order. So a launch, a stop, or a change in how the program stopped shows the
+indicator again.
 
 Both actions are offered only while there is a run in progress, as "Stop
 program" of a general program is (see "Stopping" in "Execution and
