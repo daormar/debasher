@@ -4080,6 +4080,15 @@ reaches import: the engine refuses to load it.
 
 ## The directories of a resident program
 
+A resident program has the two directories of a general program, the home
+directory and the output directory. The home directory keeps its role. The
+output directory takes a new role: it holds the program state, from which
+every launch resumes the program. So the web UI resets that state instead of
+emptying the output directory, and before a launch resumes that state, the
+web UI compares the program and its options with those of the last launch,
+kept in the launch record. This section describes the two directories, the
+reset and that comparison.
+
 **The home directory** is the same as for a general program (see "The home
 directory"): the artifact, the local state, the generated script and the user
 files, with the same guarantees.
