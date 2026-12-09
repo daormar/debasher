@@ -4142,14 +4142,28 @@ is a run in progress. Between a stop and the next launch the program can
 change, and the web UI lets the user save it. So the web UI checks the
 program when the program is launched, not when it is saved.
 
+The output directory alone does not say which program produced the state.
+The engine saves there, in `command_line.sh`, the command of `debasher_exec`:
+the module by its path, the output directory and the program options, not
+the code of the program. The generated script in the home directory is
+replaced at each save, so it does not keep the code of the last launch
+either. For a general program this is enough: the engine compares the
+options of each process with those of the previous run and runs again the
+processes whose options changed. A change of code alone goes unseen, unless
+the run asks for `--rerun-outdated-procs`, which compares the modification
+times of the files, not their code; at worst a stale result is left, which
+the user can run again. A resident program cannot afford to miss a change of
+code, since its nodes would resume their state with the new code (see the
+list above). So the web UI keeps, beside the state, the generated script and
+the program options of the last launch: the launch record.
+
 Before "Run program" launches a resident program over program state, the
 web UI checks that the program and its program options are those of the
 last launch from the web UI that ended well on the output directory, whose
-state the nodes would resume. The launch record keeps that program and its
-program options. The list that follows says what the launch record holds,
-when "Run program" asks the user, what the comparison leaves out, and two
-cases that change the question: no launch record, and a change of the
-durability mode.
+state the nodes would resume. The list that follows says what the launch
+record holds, when "Run program" asks the user, what the comparison leaves
+out, and two cases that change the question: no launch record, and a change
+of the durability mode.
 
 - **The launch record.** Every launch from the web UI that ends well writes
   the launch record in the output directory. The launch record holds the
@@ -4221,10 +4235,12 @@ process is launched, `/run` waits for it, as for a general program with Slurm,
 and answers with its exit code and what it printed, which the frontend shows
 when the launch fails. A program that the engine refuses when it loads it, such
 as a node that no initiator reaches, is thus reported at once, as "Validate
-program" reports it, and not only in the run log. The output of `debasher_exec`
-still goes to the run log, a file, and the backend reads it once `debasher_exec`
-ends: a pipe would be inherited by the processes it launches, and the request
-would wait for them.
+program" reports it, and not only in the run log. The output of
+`debasher_exec` goes to a file, the run log, and not to a pipe: the processes
+that `debasher_exec` launches inherit its output, so a pipe would stay open
+and the request would wait until every process launched had ended, which for
+a resident program happens only at a stop. With a file, the backend waits
+only for `debasher_exec` to end, and then reads the file.
 
 **The launch record at launch time.** `/run` goes through these steps:
 
@@ -4243,14 +4259,30 @@ would wait for them.
 5. It writes the launch record only when `debasher_exec` ends with 0, and
    leaves the previous one otherwise.
 
-The last step errs on the side of asking. Take a program P1 that left program
-state and the launch record R1, changed into P2 and launched. When the launch
-fails before starting any process, the state is still that of P1, and R1 has
-to stay so that the next launch asks again. When it fails after starting some
-node, part of the state is already that of P2, and R1 only makes the next
-launch ask when it need not. A record written before the launch, or after any
-launch, would do the reverse: miss a question when the state comes from
-another program.
+**Why the launch record is written only after a launch that ended well.**
+The launch record has to describe the program that produced the program
+state, and a launch that fails leaves in doubt which program produced it.
+When there is no launch record, or it differs from the program, "Run
+program" asks the user whether to resume the program state with the program
+as it is now or to reset it and start afresh (see step 2 and "The
+directories of a resident program"). Take a program P1 that left program
+state and the launch record R1, changed into P2 and launched:
+
+- When the launch of P2 fails before any process starts, the state is still
+  that of P1. R1 stays, so the next launch of P2 asks again whether to
+  resume that state, as it should.
+- When the launch of P2 fails after some node started, the state is partly
+  that of P2 and partly that of P1. R1 stays, so the next launch of P2 asks,
+  which the nodes that had not started still need; when every node had
+  started, the question is one too many.
+- When the launch of P2 ends well, every node resumed with P2, and the
+  launch record R2 replaces R1.
+
+A launch record written before the launch, or after every launch whether or
+not it ended well, would be wrong in the first case: it would describe P2
+while the state is that of P1, and the next launch would resume that state
+without asking. So the web UI prefers one question too many to one question
+missed.
 
 "Validate program" and "Check program options" apply unchanged.
 
