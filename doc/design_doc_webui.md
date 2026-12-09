@@ -4125,39 +4125,57 @@ placed there, which goes on after a stop and which the check of a run in
 progress does not see. The MCP tool `reset_output_dir`, which goes through the
 backend, is refused too.
 
-**Launching a program with state.** A node resumes from its checkpoint and
-replays its input log with the code that the program has when it is launched,
-not the code that produced them. A program changed since its state was
-produced may therefore not resume correctly: a new `restore_node_state` may
-not read an old node state, a new `process_data` replays the input log to
-another result, and a checkpoint keys its bookkeeping by the names of the
-ports, which the engine does not compare with the ports the node has now. A
-change of the command line options, such as the number of tasks of an array,
-needs a fresh start too. While the program lives, it cannot change, since a
-save is refused while there is a run in progress. Between a stop and the next
-launch it can, and saving stays free: the check is made when the program is
-launched.
+**Launching a program with state.** A launch over program state resumes each
+node from its checkpoint and replays its input log, with the code that the
+program has at that launch, not the code that produced the state. So a
+program changed since its state was produced may not resume correctly:
 
-- Every launch from the web UI that ends well leaves the launch record in the
-  output directory.
-- When "Run program" finds program state in the output directory, and the
-  program, compared as below, or the program options differ from the launch
-  record, the frontend asks whether to resume with the changed program, the user
-  answering for its compatibility, or to reset the program state first and start
-  afresh.
-- The comparison leaves out every description, of the program, of its
-  processes and of their options, so that a change of a description asks
-  nothing: the record holds the script generated with them left out, and the
+- a new `restore_node_state` may not read an old node state;
+- a new `process_data` replays the input log to another result;
+- a checkpoint keys its bookkeeping by the names of the ports, and the engine
+  does not compare those names with the ports that the node has now;
+- a change of the command line options, such as the number of tasks of an
+  array, needs a fresh start.
+
+The program cannot change while it runs, since a save is refused while there
+is a run in progress. Between a stop and the next launch the program can
+change, and the web UI lets the user save it. So the web UI checks the
+program when the program is launched, not when it is saved.
+
+Before "Run program" launches a resident program over program state, the
+web UI checks that the program and its program options are those of the
+last launch from the web UI that ended well on the output directory, whose
+state the nodes would resume. The launch record keeps that program and its
+program options. The list that follows says what the launch record holds,
+when "Run program" asks the user, what the comparison leaves out, and two
+cases that change the question: no launch record, and a change of the
+durability mode.
+
+- **The launch record.** Every launch from the web UI that ends well writes
+  the launch record in the output directory. The launch record holds the
+  generated script of the program, without its descriptions (see "What is
+  compared"), and the program options of that launch.
+- **When "Run program" asks.** When the output directory holds program
+  state, and there is no launch record or the program or its program
+  options differ from the launch record. The dialog then offers two
+  choices, besides cancelling:
+  - resume the program state with the program as it is now, the user
+    answering for whether this program can still read that state;
+  - reset the program state and start afresh.
+- **What is compared.** Every description is left out, of the program, of
+  its processes and of their options, so that a change of a description asks
+  nothing: the launch record holds the script generated without them, and the
   program is compared the same way. The positions on the canvas are not in
-  the script.
-- With program state and no launch record, as when the state comes from a run
-  launched outside the web UI, the frontend asks all the same, and says that it
-  cannot tell which program produced the state.
-- When the durability mode of the program differs from the one declared in the
-  script of the launch record, the engine refuses the launch over the state (see
-  "The non-durable mode" in `doc/design_doc_resident.md`), so the dialog says
-  that the mode changed and offers only to reset the program state and start
-  afresh. `/launch-check` says so in `durabilityChanged`, read from the
+  the script either.
+- **No launch record.** With program state and no launch record, as when the
+  state comes from a run launched outside the web UI, "Run program" asks all
+  the same, and says that it cannot tell which program produced the state.
+- **A change of the durability mode.** When the durability mode of the
+  program differs from the one that the script of the launch record
+  declares, the engine refuses the launch over the state (see "The
+  non-durable mode" in `doc/design_doc_resident.md`). So the dialog says that
+  the mode changed and offers only the second choice, the reset.
+  `/launch-check` says so in `durabilityChanged`, read from the
   `program_type` line of the recorded script.
 
 The backend finds the program state by the names that the engine gives to it
