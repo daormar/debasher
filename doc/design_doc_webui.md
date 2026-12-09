@@ -4180,9 +4180,9 @@ durability mode.
 
 The backend finds the program state by the names that the engine gives to it
 in the output directory, the same that `debasher_reset_resident` takes away,
-and would have to change with them. The check sees only the generated script
-and the program options: a change in a module that the preamble loads goes
-unseen.
+and would have to change with them. The comparison with the launch record
+sees only the generated script and the program options: a change in a module
+that the preamble of the script loads goes unseen.
 
 ## Launching a resident program
 
