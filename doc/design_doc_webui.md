@@ -4425,10 +4425,13 @@ On an `array` or `generator` process the action restarts every task, since
 
 **Relaunching a node.** In a program without a `Supervisor`, a node that goes
 down stays down: nothing relaunches it, and "Run program" launches nothing
-while there is a run in progress. Meanwhile each node that writes to it blocks
-once the pipe is full, and its outbound backlog grows until the node fails.
-"Relaunch node", in the context menu of a node of such a program, relaunches
-it as the `Supervisor` would:
+while there is a run in progress. Meanwhile a node that writes to the downed
+node goes on sending: once the pipe between the two is full, its writes
+block, and its outbound backlog grows until a message would take the
+backlog over `OUT_BACKLOG_FAIL_BYTES`. The writing node then fails too (see
+"Checkpoint persistence" in `doc/design_doc_resident.md`). "Relaunch node",
+in the context menu of a node of such a program, relaunches the downed node
+as the `Supervisor` would:
 
 - The backend relaunches each task of the process that is down, and only
   those, with `debasher_launch_process -d <output directory> -p <process>`,
