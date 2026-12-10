@@ -63,29 +63,46 @@ export function listOptionsReadByName(kind: NodeKind | null | undefined): string
   }
 }
 
+// What the head of a canvas node says of the option that the class of its
+// node kind takes its target from: the general program of a ProgramLauncher,
+// the directory of a DirectoryWatcher.
+const NODE_TARGETS: Partial<Record<NodeKind, { label: string; what: string; none: string }>> = {
+  ProgramLauncher: { label: PFILE_OPTION_LABEL, what: "General program", none: "no general program" },
+  DirectoryWatcher: { label: WATCH_DIR_OPTION_LABEL, what: "Watched directory", none: "no directory to watch" },
+};
+
 /**
- * Takes a process of a resident program; returns, for a ProgramLauncher,
- * what the head of its canvas node says of the general program that it
- * launches: the base name of the value of -pfile, with the whole value as
- * its title, that the command line of each run gives it, or that it has
- * none, which `missing` marks; null for another node kind.
+ * Takes a process of a resident program and the program options; returns,
+ * for a ProgramLauncher or a DirectoryWatcher, what the head of its canvas
+ * node says of its target: the base name of the value of -pfile or
+ * -watchdir, with the whole value as its title, or that it has none, which
+ * `missing` marks; null for another node kind.
  */
-export function describeLaunchedProgram(
-  process: ProgramProcess
+export function describeNodeTarget(
+  process: ProgramProcess,
+  programOptions: Record<string, string>
 ): { text: string; title: string; missing: boolean } | null {
-  if (process.nodeKind !== "ProgramLauncher") {
+  const target = process.nodeKind ? NODE_TARGETS[process.nodeKind] : undefined;
+  if (!target) {
     return null;
   }
-  const pfile = process.options.find(option => option.label === PFILE_OPTION_LABEL);
-  if (pfile?.commandLine) {
-    return { text: "general program from the command line", title: "-pfile is given on the command line of each run", missing: false };
-  }
-  const value = pfile?.value.trim() ?? "";
-  // Without it, the node stops at its start
+  const option = process.options.find(candidate => candidate.label === target.label);
+  // An option of the command line takes the value that the next launch
+  // gives it, the program option, never that of the .opts of a run, which
+  // "Show options" shows
+  const fromCommandLine = option?.commandLine ?? false;
+  const value = ((fromCommandLine ? programOptions[target.label] : option?.value) ?? "").trim();
+  // Without it, the node stops at its start, or watches nothing
   if (!value) {
-    return { text: "no general program", title: "-pfile has no value: give it the general program to launch", missing: true };
+    const where = fromCommandLine ? "the program options give it no value" : `${target.label} has no value`;
+    return { text: target.none, title: `${where}: give it the ${target.what.toLowerCase()}`, missing: true };
   }
-  return { text: value.split("/").pop() || value, title: `General program: ${value}`, missing: false };
+  const source = fromCommandLine ? " (a program option)" : "";
+  return {
+    text: value.replace(/\/+$/, "").split("/").pop() || value,
+    title: `${target.what}${source}: ${value}`,
+    missing: false,
+  };
 }
 
 // The input of a new ProgramLauncher. The class takes a request from any

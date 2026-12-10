@@ -166,19 +166,25 @@ describe("ProcessNode in a resident program", () => {
     expect(mark("observe")).toBeNull();
   });
 
-  it("names in the head of a ProgramLauncher the general program that it launches", () => {
+  it("names in the head the general program of a launcher and the directory of a watcher", () => {
+    const target = () => document.querySelector("[data-node-target]") as HTMLElement | null;
     renderNode(makeNode("ProgramLauncher", { options: [createOption("pfile", "-pfile", { value: "../batch/align.sh" })] }), resident);
-    const launched = document.querySelector("[data-launched-program]") as HTMLElement;
-    expect(launched.textContent).toBe("align.sh");
-    expect(launched.title).toBe("General program: ../batch/align.sh");
+    expect(target()!.textContent).toBe("align.sh");
+    expect(target()!.title).toBe("General program: ../batch/align.sh");
     cleanup();
 
     renderNode(makeNode("ProgramLauncher", { options: [createOption("pfile", "-pfile")] }), resident);
-    expect((document.querySelector("[data-launched-program]") as HTMLElement).dataset.launchedProgram).toBe("missing");
+    expect(target()!.dataset.nodeTarget).toBe("missing");
+    cleanup();
+
+    // On the command line, the value that the next launch gives it
+    const watcher = makeNode("DirectoryWatcher", { options: [createOption("w", "-watchdir", { commandLine: true })] });
+    renderNode(watcher, { ...resident, programOptions: { "-watchdir": "/data/in" } });
+    expect(target()!.textContent).toBe("in");
     cleanup();
 
     renderNode(makeNode("FBPProcess"), resident);
-    expect(document.querySelector("[data-launched-program]")).toBeNull();
+    expect(target()).toBeNull();
   });
 
   it("dims the notice of a node while its process does not run", () => {

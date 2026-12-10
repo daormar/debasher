@@ -109,8 +109,19 @@ describe("buildSummaryRows", () => {
     expect(rows.find(row => row.label === "Node info")?.value).toMatch(/never written/);
   });
 
+  it("lists the rows of a durable node in their order, what the node reports after the task", () => {
+    const labels = buildSummaryRows(summary()).map(row => row.label);
+    const own = ["Task", "Latest checkpoint", "Halted", "Input log", "Notice", "To replay"];
+
+    expect(labels.filter(label => own.includes(label))).toEqual(own);
+    expect(labels[0]).toBe("Task");
+    expect(labels.indexOf("Latest heartbeat tick")).toBeLessThan(labels.indexOf("Latest checkpoint"));
+  });
+
   it("counts the records that a relaunch would go through, none on a checkpoint of another schema", () => {
     expect(buildSummaryRows(summary()).find(row => row.label === "To replay")?.value).toMatch(/^2 records /);
+    const one = summary({ input_log: { ...summary().input_log, to_replay: 1 } });
+    expect(buildSummaryRows(one).find(row => row.label === "To replay")?.value).toMatch(/^1 record above/);
     const log = summary().input_log;
     const rows = buildSummaryRows(summary({ input_log: { ...log, to_replay: null } }));
     expect(rows.find(row => row.label === "To replay")?.value).toMatch(/^none: .*another schema version/);
@@ -124,10 +135,12 @@ describe("listInputPorts", () => {
       option("-inf"),
       option("-threshold"),
       option("-outsum", { channel: "fifo" }),
+      option("--extra", { channel: "fifo", fifoTag: "external" }),
     ]);
     const edges = [{ id: "e", sourceProcessId: "P", sourceOptionId: "-outf", targetProcessId: "Accumulate", targetOptionId: "-inf" }];
 
-    expect(listInputPorts(node, edges)).toEqual(["numbers", "inf"]);
+    // A label of two dashes loses both, as the runtime names the port
+    expect(listInputPorts(node, edges)).toEqual(["numbers", "inf", "extra"]);
   });
 });
 

@@ -596,11 +596,13 @@ the output port ``-outrequests``. A new ``ProgramLauncher`` comes with
 the directory of this program (set it, or make it a command line
 option), an input ``-requests``, for the connection that brings its
 requests, and the output port ``-outdone``. The node does not start
-without ``-pfile``. The head of the node names the general program, by
-the base name of ``-pfile`` (its whole value in the tooltip), says
-"general program from the command line" when ``-pfile`` is a command
-line option, and warns "no general program" when it has no value.
-Remove the other options if the node does not need them.
+without ``-pfile``. The head of a launcher names the general program,
+and the head of a watcher the directory it watches, by the base name of
+``-pfile`` or ``-watchdir`` (the whole value in the tooltip). When the
+option is a command line option, the head uses the value that "Set
+program options" gives it. The head warns "no general program" or "no
+directory to watch" when nothing gives the option a value. Remove the
+other options if the node does not need them.
 The classes look for ``-watchdir``, ``-outrequests``, ``-pfile``,
 ``-process``, ``-runsdir`` and ``-outdone`` by name, so do not rename
 them. The inputs among them, ``-watchdir``, ``-pfile``, ``-process``

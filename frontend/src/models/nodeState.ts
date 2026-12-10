@@ -236,61 +236,80 @@ export function isSummaryDurable(summary: NodeSummary, programDurable = true): b
   return reported ? reported !== "non-durable" : programDurable;
 }
 
-// Takes the summary of a node and whether the program is durable; returns
-// its rows, in the order in which "Show node state" lists them. A node of a
-// non-durable program keeps no checkpoints and no input log, so the rows
-// about them are left out and the mode is said instead.
-export function buildSummaryRows(summary: NodeSummary, programDurable = true): SummaryRow[] {
-  const durable = isSummaryDurable(summary, programDurable);
-  const taskRow = { label: "Task", value: TASK_STATE_TEXT[summary.task_state], warning: summary.task_state === "down" };
-  const noticeRow = {
+// The row of the mode of a node of a non-durable program, which keeps none of
+// what the rows of a durable node show.
+const NON_DURABLE_ROW: SummaryRow = {
+  label: "Durability",
+  value: "non-durable: the node keeps no checkpoints and no input log, takes part in no " +
+    "round, and starts again with its initial state after a crash or a stop",
+};
+
+// Takes the summary of a node; returns the row of its notice, or of none.
+function buildNoticeRow(summary: NodeSummary): SummaryRow {
+  return {
     label: "Notice",
     value: summary.notice
       ? `${summary.notice.level}: ${summary.notice.text} (set ${formatTime(summary.notice.set_at)})`
       : "none",
   };
-  if (!durable) {
-    return [
-      taskRow,
-      {
-        label: "Durability",
-        value: "non-durable: the node keeps no checkpoints and no input log, takes part in no " +
-          "round, and starts again with its initial state after a crash or a stop",
-      },
-      ...buildNodeInfoRows(summary.node_info, summary.task_state === "alive", false),
-      noticeRow,
-    ];
-  }
+}
+
+// Takes the summary of a durable node; returns the row of its latest retained
+// checkpoint, or of none yet.
+function buildLatestCheckpointRow(summary: NodeSummary): SummaryRow {
   const latest = summary.checkpoints.at(-1);
+  return {
+    label: "Latest checkpoint",
+    value: latest
+      ? `epoch ${latest.epoch}, written ${formatTime(latest.written_at)} (${summary.checkpoints.length} retained)`
+      : "none yet",
+  };
+}
+
+// Takes the summary of a durable node; returns the row of the records that a
+// relaunch now would replay.
+function buildReplayRow(summary: NodeSummary): SummaryRow {
+  const toReplay = summary.input_log.to_replay;
+  return {
+    label: "To replay",
+    // No count when the latest checkpoint is of another schema version
+    value: toReplay === null
+      ? "none: the latest checkpoint is of another schema version, on which the node does not start"
+      : `${toReplay} record${toReplay === 1 ? "" : "s"} above the latest checkpoint, which a relaunch now would go through`,
+  };
+}
+
+// Takes the summary of a node and whether the program is durable; returns
+// its rows, in the order in which "Show node state" lists them.
+export function buildSummaryRows(summary: NodeSummary, programDurable = true): SummaryRow[] {
+  const durable = isSummaryDurable(summary, programDurable);
+  const alive = summary.task_state === "alive";
+  const taskRow = { label: "Task", value: TASK_STATE_TEXT[summary.task_state], warning: summary.task_state === "down" };
+
+  // A non-durable node: the task, the mode said instead of the rows about
+  // checkpoints and the input log, what the node reports, its notice
+  if (!durable) {
+    return [taskRow, NON_DURABLE_ROW, ...buildNodeInfoRows(summary.node_info, alive, false), buildNoticeRow(summary)];
+  }
+
+  // A durable node: the task, what the node reports, its latest checkpoint,
+  // the round it halted at, its input log, its notice, what a relaunch would
+  // replay
   return [
     taskRow,
-    ...buildNodeInfoRows(summary.node_info, summary.task_state === "alive", true),
-    {
-      label: "Latest checkpoint",
-      value: latest
-        ? `epoch ${latest.epoch}, written ${formatTime(latest.written_at)} (${summary.checkpoints.length} retained)`
-        : "none yet",
-    },
-    {
-      label: "Halted",
-      value: summary.halted_epoch === null ? "no" : `at epoch ${summary.halted_epoch}`,
-    },
+    ...buildNodeInfoRows(summary.node_info, alive, true),
+    buildLatestCheckpointRow(summary),
+    { label: "Halted", value: summary.halted_epoch === null ? "no" : `at epoch ${summary.halted_epoch}` },
     buildInputLogRow(summary),
-    noticeRow,
-    {
-      label: "To replay",
-      value: summary.input_log.to_replay === null
-        ? "none: the latest checkpoint is of another schema version, on which the node does not start"
-        : `${summary.input_log.to_replay} record${summary.input_log.to_replay === 1 ? "" : "s"} ` +
-          "above the latest checkpoint, which a relaunch now would go through",
-    },
+    buildNoticeRow(summary),
+    buildReplayRow(summary),
   ];
 }
 
 // Takes a process and the edges of its program; returns the input ports of
 // its node that the model knows, by the names under which its input log
 // records them: its external inputs and its connected inputs, named without
-// their leading dash. The control port of an initiator is not
+// their leading dashes. The control port of an initiator is not
 // in the model (see "The canvas of a resident program"), and shows among
 // the ports of the records read.
 export function listInputPorts(process: ProgramProcess, edges: ProgramEdge[]): string[] {
@@ -299,7 +318,8 @@ export function listInputPorts(process: ProgramProcess, edges: ProgramEdge[]): s
       option.direction === "input" &&
       (option.fifoTag === "external" || edges.some(edge => edge.targetOptionId === option.id))
     )
-    .map(option => option.label.replace(/^-/, ""));
+    // Every leading dash off, as the runtime names a port after its option
+    .map(option => option.label.replace(/^-+/, ""));
 }
 
 // Takes a process of a resident program; returns true when "Show node state"

@@ -1095,6 +1095,7 @@ def _make_inspection_args(request: InspectNodeRequest) -> list[str]:
         if request.port is not None:
             args += ["--port", request.port]
         return args
+    # "summary" and "runs" take no argument
     return [request.command]
 
 

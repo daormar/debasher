@@ -13,7 +13,7 @@ import type { ProgramOption } from "../models/option";
 import type { ProgramProcess } from "../models/process";
 import { listRepeatedOptionLabels } from "../models/process";
 import {
-  describeLaunchedProgram,
+  describeNodeTarget,
   getConfigurationSource,
   makeNoHoldFifosOption,
   getNodeOptionRole,
@@ -236,24 +236,27 @@ function WiringHandleView({ handle }: { handle: WiringHandle }) {
  * The head of a canvas node of a resident program: its name, its node kind
  * and the marks of an initiator, of a node that observes the outside world
  * and of the notice of its node (of its tasks, for an array), on a band that
- * groups them (see HEAD_BAND_COLOR), and, for a ProgramLauncher, the general
- * program that it launches. The notice mark is dimmed while the
+ * groups them (see HEAD_BAND_COLOR), and, for a ProgramLauncher or a
+ * DirectoryWatcher, its target: the general program that it launches, or the
+ * directory that it watches. The notice mark is dimmed while the
  * process is not IN-PROGRESS: the notice is then that of the latest
  * incarnation of a node that no longer runs.
  */
-function ResidentHead({ process, notices, status }: {
+function ResidentHead({ process, notices, status, programOptions }: {
   process: ProgramProcess;
   notices: NodeNotice[];
   status: string | undefined;
+  programOptions: Record<string, string>;
 }) {
 
   const noticeLevel = getNoticeMarkLevel(notices);
 
   const isSupervisor = process.nodeKind === "Supervisor";
 
-  // The general program that a ProgramLauncher launches, which otherwise
-  // shows only in the inspector
-  const launched = describeLaunchedProgram(process);
+  // The general program that a ProgramLauncher launches, or the directory
+  // that a DirectoryWatcher watches, which otherwise show only in the
+  // inspector
+  const target = describeNodeTarget(process, programOptions);
 
   return (
 
@@ -285,13 +288,13 @@ function ResidentHead({ process, notices, status }: {
           )}
         </div>
 
-        {launched && (
+        {target && (
           <div
-            data-launched-program={launched.missing ? "missing" : "given"}
-            title={launched.title}
-            style={{ fontSize: 11, color: launched.missing ? "#8a5f00" : "#555" }}
+            data-node-target={target.missing ? "missing" : "given"}
+            title={target.title}
+            style={{ fontSize: 11, color: target.missing ? "#8a5f00" : "#555" }}
           >
-            {launched.text}
+            {target.text}
           </div>
         )}
 
@@ -466,6 +469,7 @@ export default function ProcessNode({
           process={process}
           notices={filterNoticesOfProcess(nodeNotices, process.name)}
           status={status}
+          programOptions={program.programOptions}
         />
 
       ) : (

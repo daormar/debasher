@@ -6,7 +6,7 @@ import {
   getConfigurationSource,
   describeHookNote,
   describeInheritedHook,
-  describeLaunchedProgram,
+  describeNodeTarget,
   inheritsHooks,
   formatSuperCall,
   makeEmptyNodeCode,
@@ -239,25 +239,39 @@ describe("the copies of the rules of a node", () => {
   });
 });
 
-describe("describeLaunchedProgram", () => {
-  function launcher(options: ProgramOption[]): ProgramProcess {
-    return { ...createProcess("l", "launch", {}, () => "o"), nodeKind: "ProgramLauncher", options };
+describe("describeNodeTarget", () => {
+  function node(nodeKind: ProgramProcess["nodeKind"], options: ProgramOption[]): ProgramProcess {
+    return { ...createProcess("n", "node", {}, () => "o"), nodeKind, options };
   }
 
-  it("names the general program by the base name of -pfile, its whole value as the title", () => {
-    expect(describeLaunchedProgram(launcher([option("-pfile", { value: "../batch/align.sh" })])))
+  it("names the general program of a launcher by the base name of -pfile, its whole value as the title", () => {
+    expect(describeNodeTarget(node("ProgramLauncher", [option("-pfile", { value: "../batch/align.sh" })]), {}))
       .toEqual({ text: "align.sh", title: "General program: ../batch/align.sh", missing: false });
   });
 
-  it("says when the command line gives it, and warns when nothing does", () => {
-    expect(describeLaunchedProgram(launcher([option("-pfile", { commandLine: true })]))!.text)
-      .toBe("general program from the command line");
-    expect(describeLaunchedProgram(launcher([option("-pfile", { value: "  " })]))!.missing).toBe(true);
-    expect(describeLaunchedProgram(launcher([]))!.missing).toBe(true);
+  it("names the directory of a watcher by the base name of -watchdir", () => {
+    expect(describeNodeTarget(node("DirectoryWatcher", [option("-watchdir", { value: "/data/incoming/" })]), {}))
+      .toEqual({ text: "incoming", title: "Watched directory: /data/incoming/", missing: false });
+  });
+
+  it("takes the program option when the option is on the command line", () => {
+    const watcher = node("DirectoryWatcher", [option("-watchdir", { commandLine: true, value: "/stale" })]);
+    expect(describeNodeTarget(watcher, { "-watchdir": "/data/in" }))
+      .toEqual({ text: "in", title: "Watched directory (a program option): /data/in", missing: false });
+    const missing = describeNodeTarget(watcher, {})!;
+    expect(missing.missing).toBe(true);
+    expect(missing.text).toBe("no directory to watch");
+    expect(missing.title).toMatch(/^the program options give it no value/);
+  });
+
+  it("warns when nothing gives the target", () => {
+    expect(describeNodeTarget(node("ProgramLauncher", [option("-pfile", { value: "  " })]), {}))
+      .toEqual({ text: "no general program", title: "-pfile has no value: give it the general program", missing: true });
+    expect(describeNodeTarget(node("ProgramLauncher", []), {})!.missing).toBe(true);
   });
 
   it("says nothing of another node kind", () => {
-    expect(describeLaunchedProgram({ ...launcher([option("-pfile", { value: "a.sh" })]), nodeKind: "FBPProcess" })).toBeNull();
+    expect(describeNodeTarget(node("FBPProcess", [option("-pfile", { value: "a.sh" })]), {})).toBeNull();
   });
 });
 

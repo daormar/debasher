@@ -3641,15 +3641,19 @@ defines is created with the options that its class needs, since without them
 the node runs and does nothing useful:
 
 - a `DirectoryWatcher`: `-watchdir`, a mandatory command line option, and the
-  output port `-outrequests`;
+  output port `-outrequests`. Until the program options give `-watchdir` a
+  value, the head of the canvas node of the watcher says, in the color of a
+  warning, that the watcher has no directory to watch (see "The canvas of a
+  resident program");
 - a `ProgramLauncher`: `-pfile`, the general program to launch, whose value the
   user gives; an input option `-requests`, which becomes a port when a
   connection reaches it; and the output port `-outdone`. A launcher takes a
   request from any input, so `-requests` is only the label that a new launcher
-  is created with. Until `-pfile` has a value, or is made a command line
-  option, the head of the canvas node of the launcher says, in the color of a
-  warning, that the launcher has no general program to launch (see "The canvas
-  of a resident program").
+  is created with. Until `-pfile` has a value (its own value or, when `-pfile`
+  is a command line option, the value that the program options give it), the
+  head of the canvas node of the launcher says, in the color of a warning, that
+  the launcher has no general program to launch (see "The canvas of a resident
+  program").
 
 The user removes the options that the node does not need. When an agent adds
 a node and gives it, in the same edit, an option with the label of one of the
@@ -5003,7 +5007,7 @@ with marks of its own, which take none of those:
 | a node that observes the outside world: an `FBPProcess` with a body for `observe`, and every `ProgramLauncher` and `DirectoryWatcher` | a mark of its own | the observe port is a name, not a fifo, and has no handle (see "Observing the outside world" in `doc/design_doc_resident.md`) |
 | an `array` or `generator` process | the double border, as in a general program | each of its tasks is a node of its own |
 | a notice, `info` or `warning` | a mark of its level in the head of the canvas node, dimmed while its process is not `IN-PROGRESS` | a dimmed notice is that of the latest incarnation of a node that no longer runs (see "Observing a live program") |
-| the general program that a `ProgramLauncher` launches | a line in the head of the canvas node, one of: the base name of the value of `-pfile`, with the whole value in the tooltip; a note that the value comes from the command line, when `-pfile` is a command line option; or, in the color of a warning, a note that `-pfile` has no value | the line tells one launcher from another, and a launcher without a value of `-pfile` stops at its start; without the line, the general program would show only as the value of `-pfile` in the inspector |
+| the general program that a `ProgramLauncher` launches, or the directory that a `DirectoryWatcher` watches | a line in the head of the canvas node, one of: the base name of the value of `-pfile` or `-watchdir`, with the whole value in the tooltip (for a command line option, the value that the program options give it for the next run, never the value of the `.opts` of a run, which "Show options" shows); or, in the color of a warning, a note that nothing gives the option a value | the line tells one launcher or watcher from another, and a launcher without a value of `-pfile` stops at its start; without the line, the general program or the directory would show only as a value in the inspector or in the program options |
 
 The color of the border and the badge of a group stay unused in a resident
 program, rather than taken for the node kind, so that the same mark never

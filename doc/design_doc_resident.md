@@ -103,8 +103,8 @@ So do the entries below that refer to it.
   `Supervisor` is a process of the program but not a business node, and it takes
   no part in the barrier.
 - **port**: an option of a node that is connected to a FIFO, named without its
-  leading dash. The engine gives each node run by it its input and output ports,
-  taken from the options of its module (see "Ports from the engine"), in
+  leading dashes. The engine gives each node run by it its input and output
+  ports, taken from the options of its module (see "Ports from the engine"), in
   `INPUT_PORTS` and `OUTPUT_PORTS`; a node built without the engine declares
   them in these class attributes. The engine gives the `Supervisor` its ports
   too, and the `Supervisor` names its input ports after the nodes it watches
