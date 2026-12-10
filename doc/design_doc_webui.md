@@ -4897,10 +4897,13 @@ some is not:
 **What is not guaranteed**, besides what "A run that outlives the tab" says:
 
 - **A restart of the machine.** The program then shows as stopped abruptly,
-  since its processes did not end, and "Run program" resumes it. As after a
-  hard kill, what the pipes held is lost, which the nodes that read them report
-  as a gap in the sequence numbers. Starting resident programs with the machine
-  would need mechanisms of the operating system that are not portable.
+  since its processes did not end, and "Run program" resumes it. As after a hard
+  kill, what the pipes held is lost, which the nodes that read them report as a
+  gap in the sequence numbers. Nothing launches the program again when the
+  machine starts. That would mean registering the program with the service
+  manager of the operating system (systemd on Linux, launchd on macOS), and each
+  system has its own. The web UI uses only what works the same way on every
+  system.
 - **Being told that the program stopped.** A program that stops by itself, when
   its `Supervisor` gives up on a node, while no tab follows it, is not reported
   to anyone. The next tab that opens it sees it in its run phase.
