@@ -4,9 +4,10 @@ doc/design_doc_webui.md): what the backend writes into an external input and
 reads from a business output with no reader. Every line on a channel of a
 resident program is an envelope, a JSON object of one line, and a node reads a
 line that does not parse as the fragment of a writer that died in the middle of
-a message: a second one in a row, or one not followed by a HELLO, kills its
-reader thread, and with it the node. So nothing here ever leaves part of a line
-in a FIFO, whether written or read.
+a message: unless a HELLO follows it, it kills the reader thread of its port,
+and with it the node (see "The resync line (`HELLO`)" in
+doc/design_doc_resident.md). So nothing here ever leaves part of a line in a
+FIFO, whether written or read.
 """
 
 import errno
@@ -129,41 +130,63 @@ def write_line(path: Path, line: bytes, timeout_secs: float = WRITE_TIMEOUT_SECS
     Raises FifoError when the line is longer than PIPE_BUF, or when nothing
     holds the read end or the FIFO stays full until the timeout.
     """
-    # A single write(), which POSIX makes atomic for at most PIPE_BUF bytes:
-    # with O_NONBLOCK it writes the whole line or nothing, even when it gives
-    # up. The open without blocking fails while nothing holds the read end,
-    # so the open and the write are tried again until the timeout
     _check_fifo(path)
+    # Before waiting for a reader, which would not make the line fit
+    _check_line_fits(path, line)
     deadline = time.monotonic() + timeout_secs
-    fd = None
-    while fd is None:
+    fd = _open_for_writing(path, deadline)
+    try:
+        _write_whole(fd, line, deadline)
+    finally:
+        os.close(fd)
+
+
+def _check_line_fits(path: Path, line: bytes) -> None:
+    """Takes the path of a FIFO and a line; returns nothing. Raises FifoError
+    when the line is longer than what the FIFO takes in one write."""
+    # A single write() is atomic for at most PIPE_BUF bytes, which POSIX lets
+    # ask of the path of a FIFO
+    pipe_buf = os.pathconf(path, "PC_PIPE_BUF")
+    if len(line) > pipe_buf:
+        raise FifoError(
+            f"The message takes {len(line)} bytes as a line, and at most {pipe_buf} "
+            "can be written at once without the risk of leaving part of it."
+        )
+
+
+def _open_for_writing(path: Path, deadline: float) -> int:
+    """Takes the path of a FIFO and a deadline; returns a descriptor open for
+    writing without blocking. Raises FifoError when the FIFO cannot be opened,
+    or nothing holds its read end until the deadline."""
+    while True:
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+            return os.open(path, os.O_WRONLY | os.O_NONBLOCK)
         except OSError as exc:
             if exc.errno != errno.ENXIO:
                 raise FifoError(f"Cannot open {path}: {exc.strerror}") from None
-            if time.monotonic() >= deadline:
-                raise FifoError(
-                    "Nothing holds the read end of the FIFO: its node is down."
-                ) from None
-            time.sleep(_RETRY_SECS)
-    try:
-        pipe_buf = os.fpathconf(fd, "PC_PIPE_BUF")
-        if len(line) > pipe_buf:
-            raise FifoError(
-                f"The message takes {len(line)} bytes as a line, and at most {pipe_buf} "
-                "can be written at once without the risk of leaving part of it."
-            )
-        while True:
-            try:
-                os.write(fd, line)
-                return
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise FifoError("The FIFO is full: its node is not reading it.") from None
-                time.sleep(_RETRY_SECS)
-    finally:
-        os.close(fd)
+        # ENXIO: nothing holds the read end yet, as while its node is
+        # relaunched, so the open is tried again until the deadline
+        if time.monotonic() >= deadline:
+            raise FifoError("Nothing holds the read end of the FIFO: its node is down.")
+        time.sleep(_RETRY_SECS)
+
+
+def _write_whole(fd: int, line: bytes, deadline: float) -> None:
+    """Takes a descriptor open without blocking, a line that fits in PIPE_BUF
+    and a deadline; writes the line in one write(). Returns nothing. Raises
+    FifoError when the FIFO stays full until the deadline."""
+    while True:
+        # With O_NONBLOCK, a write of at most PIPE_BUF bytes writes the whole
+        # line or nothing, so a line given up on leaves no part behind
+        try:
+            os.write(fd, line)
+            return
+        except BlockingIOError:
+            pass
+        # The pipe is full: its node is not reading, for now
+        if time.monotonic() >= deadline:
+            raise FifoError("The FIFO is full: its node is not reading it.")
+        time.sleep(_RETRY_SECS)
 
 
 def _read_line(fd: int, first_byte_deadline: float) -> bytes | None:
@@ -179,23 +202,31 @@ def _read_line(fd: int, first_byte_deadline: float) -> bytes | None:
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
+            # Its writer writes a line whole, so part of a line at the
+            # deadline is a writer that stopped in the middle of it
             if line:
                 raise FifoError(
                     f"A line was cut: its writer stopped in the middle of it ({bytes(line[:60])!r})."
                 )
             return None
+        # Waits for a byte without going past the deadline, which the top of
+        # the loop checks again
         readable, _, _ = select.select([fd], [], [], remaining)
         if not readable:
             continue
         try:
             byte = os.read(fd, 1)
         except BlockingIOError:
+            # Another reader of the FIFO took the byte that select saw
             continue
         if not byte:
             # No writer holds the FIFO (its node is down): nothing to read
-            # for now.
+            # for now. With O_NONBLOCK, select reports such a FIFO readable at
+            # once, so the loop sleeps rather than spin
             time.sleep(_RETRY_SECS)
             continue
+        # With the first byte, the deadline goes from the time for a line to
+        # start to the time to finish it
         if not line:
             deadline = time.monotonic() + LINE_TIMEOUT_SECS
         if byte == b"\n":

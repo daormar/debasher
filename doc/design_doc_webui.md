@@ -4819,12 +4819,13 @@ a single `write()` on a FIFO opened without blocking, which POSIX makes atomic
 up to `PIPE_BUF` bytes (at least 512, 4096 on Linux): the whole line goes into
 the pipe or nothing does, even when the attempt is given up, and it never
 interleaves with a line of another writer of the same input. A message whose
-line is longer than that is refused. The open and the write are tried again for
-eight seconds, and what makes them fail says what is wrong: nothing holds the
-read end of the FIFO (its node is down: the `Supervisor` holds only the business
-channels between two nodes, never an external input), or the pipe is full (its
-node is not reading it). A write ends once the line is in the pipe, not once the
-node has logged it, which its input log shows afterwards.
+line is longer than that is refused immediately, before the FIFO is opened,
+since waiting for a reader would not make it fit. The open and the write are
+tried again for eight seconds, and what makes them fail says what is wrong:
+nothing holds the read end of the FIFO (its node is down: the `Supervisor` holds
+only the business channels between two nodes, never an external input), or the
+pipe is full (its node is not reading it). A write ends once the line is in the
+pipe, not once the node has logged it, which its input log shows afterwards.
 
 The web UI never writes a `CLOSE` into an external input. A `CLOSE` closes the
 port for good, across every resume until the program state is reset, and the

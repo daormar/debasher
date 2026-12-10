@@ -7,6 +7,8 @@ one line and nothing after it.
 import importlib
 import json
 import os
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -92,6 +94,21 @@ def test_a_line_reaches_the_reader_whole(fifo):
         os.close(reader)
 
 
+def test_a_write_waits_for_a_node_that_opens_its_input_later(fifo):
+    # As a node being relaunched opens its input a moment after the write
+    readers = []
+    opener = threading.Timer(0.3, lambda: readers.append(_reader(fifo)))
+    opener.start()
+    try:
+        resident_fifos.write_line(fifo, resident_fifos.make_data_line(1), timeout_secs=3)
+        opener.join()
+        assert _drain(readers[0]) == resident_fifos.make_data_line(1)
+    finally:
+        opener.join()
+        for reader in readers:
+            os.close(reader)
+
+
 def test_a_fifo_with_nothing_on_its_read_end_is_reported(fifo):
     # An external input is held by its node alone: the Supervisor holds only
     # the channels between two nodes.
@@ -108,6 +125,16 @@ def test_a_line_longer_than_what_is_written_at_once_is_refused_and_nothing_is_wr
         assert _drain(reader) == b""
     finally:
         os.close(reader)
+
+
+def test_a_line_too_long_is_refused_at_once_even_with_nothing_on_the_read_end(fifo):
+    # Too long is said before waiting for a reader that would not change it
+    pipe_buf = os.pathconf(fifo, "PC_PIPE_BUF")
+
+    started = time.monotonic()
+    with pytest.raises(FifoError, match="at most"):
+        resident_fifos.write_line(fifo, resident_fifos.make_data_line("x" * pipe_buf), timeout_secs=3)
+    assert time.monotonic() - started < 1
 
 
 def test_a_full_pipe_is_reported_and_leaves_no_part_of_the_line(fifo):
