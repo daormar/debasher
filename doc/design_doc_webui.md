@@ -4551,9 +4551,11 @@ been given up is known only to the `Supervisor`, which writes it in its log,
 and the web UI does not guess it.
 
 **Inspecting a process.** The actions of "Inspecting a process" apply
-unchanged, with the same choice of task for an `array` or `generator`
-process: "Show stdout", "Show scheduler output", which for the `Supervisor` is
-its log, "Show options" and "Show inputs and outputs".
+unchanged to a node: "Show stdout", "Show scheduler output", which for the
+`Supervisor` is its log, "Show options" and "Show inputs and outputs". On a
+`standard` process, each action reads the files of its only task; on an
+`array` or `generator` process, the action first asks for the task when the
+process ran as more than one, as for a general program.
 
 **The notices of the nodes.** A node may leave one notice for whoever watches
 the program, `info` or `warning`, which says how it is now, such as that its
