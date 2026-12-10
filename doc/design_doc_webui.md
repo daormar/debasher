@@ -4470,32 +4470,38 @@ outside the program. `debasher_snapshot_resident` writes that trigger (see
 size cap stops the nodes. A non-durable program takes no snapshots: the run menu
 does not offer "Take snapshot", `/snapshot` refuses it as the tool does, the
 dialog of the execution options hides the snapshot period, and `/run` starts no
-periodic snapshots whatever snapshot period its execution options hold. The web
-UI starts rounds in two ways.
+periodic snapshots whatever snapshot period its execution options hold.
 
-"Take snapshot" starts one round: it runs
-`debasher_snapshot_resident -d <output directory>` within the request, with
-the default timeout of the tool, and shows what its exit code means. With 0,
-the round closed at every node, and the frontend shows its epoch. With 2, the
-round did not close at some node: the timeout passed, because the node is down
-or has a halt open, or is an initiator that has halted or is reached only
-through one; or a trigger could not be written; or the program stopped
-meanwhile. The frontend names the nodes only when the timeout passed. With 1,
-an error of usage or setup. The action is offered only while there is a run in
-progress, and works as well on a program launched from the command line.
+The web UI starts rounds in two ways:
 
-Periodic snapshots are off by default, and the user turns them on with
-`executionOptions.snapshotEverySecs`, a field of the execution options of a
-resident program, saved in the topology file. The dialog says what an empty
-field means (no rounds but those of "Take snapshot", and input logs that grow
-until their size cap), and that the period has to be longer than a round takes,
-or each round replaces the one before it and none closes. With a period, `/run`,
-once `debasher_exec` has ended with 0, starts `debasher_snapshot_resident -d
-<output directory> --every <period>` detached, in a session of its own, with its
-output in the snapshot log, and answers without waiting for it. The tool ends by
-itself once no node of the program runs, whatever stopped the program, so
-nothing has to stop it and the backend keeps nothing of it. Every launch from
-the web UI starts it again, as a program that is resumed needs.
+- **"Take snapshot"** starts one round. It runs
+  `debasher_snapshot_resident -d <output directory>` within the request, with
+  the default timeout of the tool, and shows what its exit code means:
+  - 0: the round closed at every node, and the frontend shows its epoch.
+  - 2: the round did not close at some node, because the timeout passed (the
+    node is down or has a halt open, or is an initiator that has halted or is
+    reached only through one), or a trigger could not be written, or the
+    program stopped meanwhile. The frontend names the nodes only when the
+    timeout passed.
+  - 1: an error of usage or setup.
+
+  The action is offered only while there is a run in progress, and works as
+  well on a program launched from the command line.
+- **Periodic snapshots** are off by default, and the user turns them on with
+  `executionOptions.snapshotEverySecs`, a field of the execution options of a
+  resident program, saved in the topology file. The dialog says what an empty
+  field means (no rounds but those of "Take snapshot", and input logs that
+  grow until their size cap), and that the period has to be longer than a
+  round takes, or each round replaces the one before it and none closes.
+  With a period, `/run`, once `debasher_exec` has ended with 0, starts
+  `debasher_snapshot_resident -d <output directory> --every <period>`
+  detached, in a session of its own, with its output in the snapshot log,
+  and answers without waiting for it. The tool ends by itself once no node
+  of the program runs, whatever stopped the program, so nothing has to stop
+  it and the backend keeps nothing of it. Every launch from the web UI
+  starts the tool again, as a program that is resumed needs.
+
+Four rules hold for the periodic snapshots:
 
 - The period cannot change while the program lives, since changing it would
   mean finding the running tool, which leaves no PID on disk. A new period
