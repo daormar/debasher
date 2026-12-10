@@ -4741,10 +4741,15 @@ one line, and `process_data` receives it with its type: an object, a list, a
 number. Text that is not strict JSON is refused (also `NaN`, `Infinity`, or a
 number too large for a float such as `1e999`, which Python's parser takes), and
 so is a payload that cannot be written in UTF-8; nothing is written. In text
-mode what the user writes is sent as a JSON string. A raw line is never written:
-a reader takes a line that is not JSON for the fragment of a writer that died in
-the middle of a message, and a second one in a row kills its thread, and with it
-the node.
+mode what the user writes is sent as a JSON string. A raw line, text that is not
+JSON, is never written, since it would bring the node down. The reader thread of
+a port takes a line that does not parse for the fragment that a writer leaves
+when it is killed in the middle of a message, and drops it only if the next line
+is the `HELLO` with which the next incarnation of that writer starts; in any
+other case the line is an error, which ends the reader thread of the port, and
+with it the node (see "The resync line (`HELLO`)" in
+`doc/design_doc_resident.md`). What comes from outside the program is followed
+by no `HELLO`, so one raw line is enough, once anything else follows it.
 
 For the same reason a line is never written in part. The backend writes it with
 a single `write()` on a FIFO opened without blocking, which POSIX makes atomic
