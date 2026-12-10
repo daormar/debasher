@@ -485,6 +485,19 @@ def _exec_dir(outdir, process, *entries):
         (exec_dir / entry).write_text("")
 
 
+def test_a_resident_program_gives_an_array_partly_down_as_unfinished(tmp_path, monkeypatch):
+    printed = "PROCESS: Relay ; STATUS: IN-PROGRESS\nPROCESS: Sink ; STATUS: UNFINISHED_BUT_RUNNABLE\n"
+    monkeypatch.setattr(execution, "_run_debasher_dir_tool", lambda program, tool, outdir=None: (printed, 2))
+    monkeypatch.setattr(execution, "_read_node_notices", lambda program: [])
+
+    resident = execution.get_process_statuses(_relay(tmp_path))
+    general = execution.get_process_statuses(_general(tmp_path))
+
+    assert resident.statuses == {"Relay": "IN-PROGRESS", "Sink": "UNFINISHED"}
+    assert resident.output == printed
+    assert general.statuses["Sink"] == "UNFINISHED_BUT_RUNNABLE"
+
+
 def test_an_output_directory_never_launched_has_no_program_state(tmp_path):
     assert not program_state.has_program_state(str(tmp_path / "missing"))
     assert not program_state.has_program_state(str(tmp_path))
@@ -496,11 +509,24 @@ def test_the_files_of_the_engine_alone_are_no_program_state(tmp_path):
     assert not program_state.has_program_state(str(tmp_path))
 
 
-@pytest.mark.parametrize("entry", ["checkpoints", "log", "halted", "checkpoints_3", "log_0"])
+@pytest.mark.parametrize("entry", ["checkpoints", "log", "halted", "notice", "checkpoints_3", "log_0", "notice_2"])
 def test_what_a_node_keeps_in_its_exec_directory_is_program_state(tmp_path, entry):
     _exec_dir(tmp_path, "Relay", "Relay.opts", entry)
 
     assert program_state.has_program_state(str(tmp_path))
+
+
+def test_the_program_state_is_what_the_engine_resets():
+    # The entries of the exec directory of a node that
+    # debasher::_resident_tool_list_state_paths_of_process lists, which
+    # debasher_reset_resident takes away
+    tools = (Path(__file__).resolve().parents[2] / "engine" / "debasher_lib_resident_tools.sh").read_text()
+    names = re.search(r"for name in ([a-z_ ]+); do\n\s+path=\$\(debasher::_resident_tool_get_node_execdir_entry", tools)
+
+    assert names is not None
+    for name in names.group(1).split():
+        assert program_state._STATE_ENTRY_RE.match(name), name
+        assert program_state._STATE_ENTRY_RE.match(f"{name}_4"), name
 
 
 def test_what_a_process_left_in_its_output_directory_is_program_state(tmp_path):

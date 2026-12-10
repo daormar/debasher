@@ -32,15 +32,6 @@ export function getProcessNodeBackground(
   return DEFAULT_BACKGROUND;
 }
 
-// Takes the status of a process of a resident program; returns the one that the
-// canvas shows.
-export function getResidentProcessStatus(
-  status: string | undefined
-): string | undefined {
-  // In a resident program no process waits to be run later
-  return status === "UNFINISHED_BUT_RUNNABLE" ? "UNFINISHED" : status;
-}
-
 // What each process status means in a general program, as the legend of the
 // canvas says it (see "Process status" in doc/design_doc_engine.md).
 export const GENERAL_STATUS_MEANINGS: { status: ProcessRunStatus; meaning: string }[] = [

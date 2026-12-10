@@ -22,7 +22,7 @@ import {
 import { WIRING_EDGE_COLOR } from "../adapters/reactFlowAdapter";
 import { optionRow } from "../models/optionLayout";
 import { getFanoutBaseLabel, isFanoutOption, getOptionValueSource } from "../models/option";
-import { getProcessNodeBackground, getResidentProcessStatus } from "../models/processStatus";
+import { getProcessNodeBackground } from "../models/processStatus";
 import {
   HEAD_BAND_COLOR,
   InitiatorMark,
@@ -322,9 +322,9 @@ export default function ProcessNode({
 
   const status = processStatuses[process.name];
 
-  const background = getProcessNodeBackground(
-    isResident ? getResidentProcessStatus(status) : status
-  );
+  // The backend gives UNFINISHED_BUT_RUNNABLE of a resident program as
+  // UNFINISHED
+  const background = getProcessNodeBackground(status);
 
   const optionsHandlerMode = process.optionsHandler.mode;
   const isStandard = optionsHandlerMode === "standard";

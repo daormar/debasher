@@ -5,8 +5,8 @@ its nodes keep across runs, from which the next launch resumes them.
 
 The state is found by the names that the engine gives to it, the same that
 debasher_reset_resident takes away, and has to change with them: in the
-__exec__ directory of each process, the checkpoints, the input log and the
-halted marker of each task (with the suffix _<idx> when the process has
+__exec__ directory of each process, the checkpoints, the input log, the
+halted marker and the notice of each task (with the suffix _<idx> when the process has
 more than one task), and what the process left in its output directory,
 which the web UI never renames, so that it is <output directory>/<process>.
 An empty output directory of a process is no state: the engine creates it
@@ -18,13 +18,13 @@ from pathlib import Path
 
 _EXEC_DIRNAME = "__exec__"
 
-_STATE_ENTRY_RE = re.compile(r"^(checkpoints|log|halted)(_\d+)?$")
+_STATE_ENTRY_RE = re.compile(r"^(checkpoints|log|halted|notice)(_\d+)?$")
 
 
 def has_program_state(output_dir: str) -> bool:
     """Takes an output directory; returns whether it holds program state: a
     process with something in its output directory, or with a checkpoint, an
-    input log or a halted marker in its exec directory."""
+    input log, a halted marker or a notice in its exec directory."""
     outdir = Path(output_dir)
     exec_dir = outdir / _EXEC_DIRNAME
 

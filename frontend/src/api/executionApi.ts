@@ -175,7 +175,8 @@ export async function getProgramState(program: Program): Promise<ProgramState> {
 export interface ProcessStatusesResult {
   // Per-process statuses as reported by debasher_status (e.g. "FINISHED",
   // "IN-PROGRESS", "UNFINISHED", "UNFINISHED_BUT_RUNNABLE", "TO-DO"),
-  // keyed by process name.
+  // keyed by process name; for a resident program, UNFINISHED_BUT_RUNNABLE
+  // is given as UNFINISHED.
   statuses: Record<string, string>;
   // Whether debasher_status reports the run in progress: some process is
   // in progress, or debasher_exec is preparing the run or launching its

@@ -285,8 +285,8 @@ refer to it.
   resident program, where the web UI sends everything that the
   `debasher_snapshot_resident --every` it starts prints.
 - **program state**: what the nodes of a resident program keep across runs in
-  its output directory, their checkpoints, input logs and halted markers, and
-  what their processes left in their own output directories: what
+  its output directory, their checkpoints, input logs, halted markers and
+  notices, and what their processes left in their own output directories: what
   `debasher_reset_resident` takes away (see "The directories of a resident
   program"). An empty output directory of a process is no program state: the
   engine creates it empty before a first run, and a reset leaves it so.
@@ -4101,16 +4101,16 @@ directory"): the artifact, the local state, the generated script and the user
 files, with the same guarantees.
 
 **The output directory** holds, besides what a general run leaves there, the
-program state: what each node keeps across runs, its checkpoints, its input log
-and its halted marker, in its execdir, and what its process left in its own
-output directory, which the engine does not empty when it launches a node again
-(see "Ordered shutdown" in `doc/design_doc_resident.md`). A resident program is
-resumed from that state every time it is launched on the same output directory,
-so the output directory of a resident program is part of the program in a way
-that the output directory of a general program is not. The rules that keep the
-two directories apart apply unchanged. Besides the run log, the web UI adds to
-it the launch record (see below) and the snapshot log (see "Snapshots of a
-resident program").
+program state: what each node keeps across runs, its checkpoints, its input log,
+its halted marker and its notice, in its execdir, and what its process left in
+its own output directory, which the engine does not empty when it launches a
+node again (see "Ordered shutdown" in `doc/design_doc_resident.md`). A resident
+program is resumed from that state every time it is launched on the same output
+directory, so the output directory of a resident program is part of the program
+in a way that the output directory of a general program is not. The rules that
+keep the two directories apart apply unchanged. Besides the run log, the web UI
+adds to it the launch record (see below) and the snapshot log (see "Snapshots of
+a resident program").
 
 **Resetting.** "Reset output directory" gives way to "Reset program state",
 which runs `debasher_reset_resident` on the output directory: it takes the
@@ -4217,9 +4217,11 @@ durability mode.
 
 The backend finds the program state by the names that the engine gives to it in
 the output directory, the same that `debasher_reset_resident` takes away, and
-would have to change with them. The comparison sees only the generated script
-and the program options: a change in a module that the preamble of the script
-loads goes unseen.
+has to change with them. `test/api/test_execution.py` checks that the entries of
+the execdir that the backend counts are those that the engine lists for a reset;
+the rule for the output directory of a process is not checked against the
+engine. The comparison sees only the generated script and the program options: a
+change in a module that the preamble of the script loads goes unseen.
 
 ## Launching a resident program
 
@@ -4575,7 +4577,8 @@ FIFOs of a live program" how the user talks to the channels.
 **The process statuses.** The canvas colors each node by the status of its
 process, read with `debasher_status` every five seconds, as for a general
 program (see "Following a run"). The statuses are the same, but mean something
-of their own in a resident program, which the legend of the canvas says:
+of their own in a resident program. The legend of the canvas says what each
+means, except `UNFINISHED_BUT_RUNNABLE`, which the canvas never receives:
 
 - `IN-PROGRESS`: the node is alive, which it still is after a halt and until
   its stop signal.
@@ -4584,8 +4587,10 @@ of their own in a resident program, which the legend of the canvas says:
   relaunching it or has given up on it, or, without a `Supervisor`, it stays
   down until "Relaunch node" relaunches it. In a program that is not live, it
   stopped abruptly.
-- `UNFINISHED_BUT_RUNNABLE`: shown as `UNFINISHED`, since in a resident program
-  no process waits to be run later.
+- `UNFINISHED_BUT_RUNNABLE`: given as `UNFINISHED` by the backend, to the
+  canvas and to `get_status` of the MCP server alike, since in a resident
+  program no process waits to be run later; the output of `debasher_status`
+  is left as the tool printed it.
 - `TO-DO`: the node has not been launched.
 
 The status is that of a process, not of each of its tasks: an `array` or

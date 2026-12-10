@@ -818,7 +818,7 @@ const runningTools = [
 
   tool(
     "reset_program_state",
-    "Sets the program state of a resident program aside, or deletes it, so that the next launch starts afresh. Needs confirm. Refused while a run or a validation is in progress, and while a batch run of a launcher node runs: a batch run goes on after the program stops, and stop_program does not stop it. Then follow the batch runs with inspect_node (what: runs) until they end, or have the user stop each one with `debasher_stop -d <run directory>` (a command, not a tool).",
+    "Sets the program state of a resident program aside, or deletes it: the checkpoints, input logs, halted markers and notices of its nodes, and what each process left in its output directory, so that the next launch starts afresh. Needs confirm. Refused while a run or a validation is in progress, and while a batch run of a launcher node runs: a batch run goes on after the program stops, and stop_program does not stop it. Then follow the batch runs with inspect_node (what: runs) until they end, or have the user stop each one with `debasher_stop -d <run directory>` (a command, not a tool).",
     { home_dir: schemas.homeDir, delete: z.boolean().optional().describe("Delete it rather than set it aside."), confirm },
     DELETES,
     async (backend, { home_dir, delete: deleteState, confirm: confirmed }) => {

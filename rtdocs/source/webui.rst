@@ -693,11 +693,13 @@ snapshot** are offered only while the program is live:
   state of a run needs "Reset program state" first, which "Run program"
   offers in that case instead of resuming.
 * **Reset program state**, while the program is stopped, runs
-  ``debasher_reset_resident``, so that the next launch starts every node
-  afresh. It is refused while a run of the program is in progress,
-  even one that only validates it ("Validate program"), and while a
-  batch run of a launcher node is still in progress ("Show batch
-  runs" lists them).
+  ``debasher_reset_resident``, which sets aside the checkpoints, input
+  log, halted marker and notice of every node and what its process left
+  in its output directory, so that the next launch starts every node
+  afresh. It is refused while a run of the program is in progress, even
+  one that only validates it ("Validate program"), and while a batch run
+  of a launcher node is still in progress ("Show batch runs" lists
+  them).
 * **Talk to FIFOs**, while the program is live, writes messages into an
   external input and reads, continuously, what a business output that
   no node reads carries. A message is written as JSON, or as text sent

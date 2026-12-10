@@ -683,13 +683,23 @@ def _read_node_notices(program: Program) -> list[NodeNotice]:
 def get_process_statuses(program: Program) -> ProcessStatusesResponse:
     """Takes a program; returns the status of each process, whether there is a
     run in progress, what debasher_status printed and, for a resident program,
-    whether there is program state and the notices of its nodes. Without a run
+    whether there is program state and the notices of its nodes. The status
+    UNFINISHED_BUT_RUNNABLE of a resident program is given as UNFINISHED. Without a run
     to report there are no statuses, and nothing is raised."""
     # A tool that fails prints no line of a process, which the frontend, that
     # asks all the time, shows as no color
     output, exit_code = _run_debasher_dir_tool(program, "debasher_status")
     statuses = _parse_process_statuses(output)
     resident = _is_resident(program)
+    if resident:
+        # No process of a resident program waits to be run later: an array
+        # with some tasks ended cleanly and others down is down, as the
+        # canvas, its legend and get_status of the MCP server show it. The
+        # output is left as the tool printed it
+        statuses = {
+            name: "UNFINISHED" if status == "UNFINISHED_BUT_RUNNABLE" else status
+            for name, status in statuses.items()
+        }
     return ProcessStatusesResponse(
         statuses=statuses,
         runInProgress=exit_code == run_guard.STATUS_IN_PROGRESS,

@@ -726,8 +726,8 @@ export default function RunMenu() {
         >
           <p style={{ margin: 0 }}>
             The state of every node is taken away: its checkpoints, its input
-            log, its halted marker and what its process left in its output
-            directory. The next launch starts every node afresh.
+            log, its halted marker, its notice and what its process left in
+            its output directory. The next launch starts every node afresh.
           </p>
           <p style={{ margin: 0 }}>
             It is set aside under __reset__/&lt;timestamp&gt;/ in the output

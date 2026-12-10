@@ -659,10 +659,13 @@ such as that its configuration file is missing, with
 ``warning``), and take it away with ``self.clear_notice()``. A node
 has at most one notice, and a new one replaces the previous one. The
 notice is not part of the node state: every start of the node begins
-without one, so a notice that follows from the node state is set
-again in ``restore_node_state``. ``debasher_inspect_resident`` shows
-the notices, and the web interface marks the node that has one. A
-``DirectoryWatcher`` without the output port ``-outrequests``, and a
+without one, so a notice that follows from the node state is set again
+in ``restore_node_state``. A notice stays in the output directory
+after the node stops, until the node starts again: it is part of the
+program state, which ``debasher_reset_resident`` (and "Reset program
+state" in the web interface) takes away. ``debasher_inspect_resident``
+shows the notices, and the web interface marks the node that has one.
+A ``DirectoryWatcher`` without the output port ``-outrequests``, and a
 ``ProgramLauncher`` without an input port, leave a warning notice of
 their own when they start, since they would otherwise run doing
 nothing useful.
