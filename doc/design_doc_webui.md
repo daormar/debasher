@@ -320,6 +320,20 @@ refer to it.
 ## Execution and observation
 
 - **run**: as defined in the design of the engine.
+- **launch**: the start of `debasher_exec` on a program to run it. From the web
+  UI it is the last step of "Run program", after its guards and the save (see
+  "Launching a run"); a run started from the command line is a launch too. A
+  launch that `/run` waits for (with Slurm, and for a resident program, whose
+  `debasher_exec` ends once it has launched every process) ends well when
+  `debasher_exec` ends with 0; with the built-in scheduler, `/run` waits only
+  for the validation before the run.
+- **session of its own**: the session of the operating system (`setsid`) in
+  which the backend runs a tool, with the tool as its leader: a signal meant for
+  the server does not reach the tool, and the processes that the tool launches
+  inherit that session, or start one of their own, never that of the server (see
+  "A run that outlives the tab"). "The session of" a process (of the server, of
+  a tool) is this kind of session too; "session" alone is a session of Claude
+  Code, not to be confused with this one.
 - **tab**: one browser tab with the web UI open, holding its own store.
 - **store**: the state of the frontend in a tab (`ProgramContext`): the program
   being edited and what the tab last read of its run.
@@ -378,6 +392,14 @@ refer to it.
 - **notice**: as defined in the design of resident programs: the one message,
   `info` or `warning`, that the code of a node leaves for whoever watches the
   program, and which the canvas node shows with a mark.
+- **envelope**: as defined in the design of resident programs: one JSON line on
+  a channel, `{"type": ..., "payload": ...}`; a `DATA` envelope carries a packet
+  of the business data, and the other types (`BARRIER`, `INTERACT`, `CLOSE`,
+  `HELLO`) belong to the runtime.
+- **input log**: as defined in the design of resident programs: the log, one per
+  node of a durable program, of every envelope that the node queues (`DATA`,
+  `BARRIER`, `INTERACT`, `CLOSE`), in the order in which it processes them; the
+  node replays its `DATA` from it after a crash, and "Show node state" shows it.
 - **durability mode**: as defined in the design of resident programs (see "The
   non-durable mode" in `doc/design_doc_resident.md`): the **durable mode**,
   where every node keeps checkpoints and an input log and comes back from a
@@ -460,6 +482,11 @@ See "Editing a program from an agent: the MCP server".
 
 See "Claude Code on a program".
 
+- **session**: a session of Claude Code on a program, started by
+  `debasher_claude`, from a terminal of the user or by the backend for the page
+  (a session in the page); unqualified,
+  the word always has this meaning (see "session of its own" for the session
+  of the operating system in which the backend runs a tool).
 - **launcher of Claude Code**: the command, run as `debasher_claude`, that
   starts Claude Code on one program with the MCP server, the permissions of
   its MCP tools and the plugin of DeBasher.
@@ -3652,14 +3679,14 @@ the node runs and does nothing useful:
   value, the head of the canvas node of the watcher says, in the color of a
   warning, that the watcher has no directory to watch (see "The canvas of a
   resident program");
-- a `ProgramLauncher`: `-pfile`, the general program to launch, whose value the
+- a `ProgramLauncher`: `-pfile`, the general program to run, whose value the
   user gives; an input option `-requests`, which becomes a port when a
   connection reaches it; and the output port `-outdone`. A launcher takes a
   request from any input, so `-requests` is only the label that a new launcher
   is created with. Until `-pfile` has a value (its own value or, when `-pfile`
   is a command line option, the value that the program options give it), the
   head of the canvas node of the launcher says, in the color of a warning, that
-  the launcher has no general program to launch (see "The canvas of a resident
+  the launcher has no general program to run (see "The canvas of a resident
   program").
 
 The user removes the options that the node does not need. When an agent adds
@@ -3742,7 +3769,7 @@ offers neither the additional specifications of a general process nor its
 additional methods. Of the first, `processdeps` is a dependency, which the
 engine refuses in a resident program, whose processes it launches all at once;
 `force` reruns a process that finished, where every launch of a resident
-program already launches every node again; and an alias or an external alias
+program already starts every node again; and an alias or an external alias
 takes the code of the process from another one, which the engine does not
 follow in a resident program, since it looks for the Python heredoc of each
 process under the name of that process (see "Future work"). Of the second,
@@ -4740,7 +4767,7 @@ launcher node names (see "A single process" in `doc/design_doc_resident.md`),
 comes from the node info file of the launcher node, as `summary` gives it. The
 action is enabled when "Show node state" is. The list of batch runs is read when
 the dialog opens and again with Refresh, never polled, as each view of "Show
-node state" is. Launching again a batch run that failed is not offered until the
+node state" is. Starting again a batch run that failed is not offered until the
 engine has a command for it (see "Future work" in `doc/design_doc_resident.md`).
 
 **A `DirectoryWatcher`** has no view of its own. The files that it has asked
@@ -5193,8 +5220,8 @@ The tests of a program are meant to be quick, so the backend waits for them
 within the request, as it does for a validation, rather than starting them in
 the background and following them. The wait is bounded: after
 `RUN_TESTS_TIMEOUT_SECS` (ten minutes) the backend kills the process group of
-`debasher_test`, which its own session makes it the leader of, so that no test
-is left running.
+`debasher_test`, which runs in a session of its own and leads that group, so
+that no test is left running.
 
 The answer gives an outcome, from the exit status of `debasher_test`, and its
 output, the reports of bats and pytest, cut like the output of any other tool to
@@ -6386,8 +6413,8 @@ $XDG_RUNTIME_DIR/debasher/webui-<port>.token
 ```
 
 The runtime directory of the XDG specification fits the token: it belongs to one
-user, lives in memory and is emptied when the user's session ends; macOS has
-none, hence the fallback. The token file holds the token and the PID of the
+user, lives in memory and is emptied when the user's login session ends; macOS
+has none, hence the fallback. The token file holds the token and the PID of the
 backend that wrote it, with the time at which that process started, as
 `ps -o lstart=` prints it in the C locale and in UTC, so that the backend and
 `debasher_mcp` read the same text whatever their environment. Where there is no
@@ -7022,10 +7049,16 @@ programs too.
 
 **A program that outlives the tab**
 
-- **Nothing that happens to a tab or to the backend stops the program, or
-  cuts a tool in the middle.** No event of a tab stops a resident program, and
-  every tool that acts on it runs in a session of its own and writes into a
-  file (see "A program that outlives the tab").
+- **Nothing that happens to a tab or to the backend stops the program, or cuts
+  in the middle a tool that acts on it.** No event of a tab stops a resident
+  program, and every tool that acts on it runs in a session of its own and
+  writes into a file (see "A program that outlives the tab"). A validation asked
+  for with "Validate program", or a check of the program options, is not
+  covered, as for a general program. What a request that the backend does not
+  finish leaves behind besides its answer (a launch without its launch record, a
+  round of "Take snapshot", a "Restart node" without a `Supervisor` that leaves
+  the node down until "Relaunch node" brings it back) is in "A program that
+  outlives the tab".
 - **Nothing is lost when the backend restarts**, as for a general program.
 
 **Non-goals**
@@ -7133,7 +7166,7 @@ work they wait for; and the assistants, Claude Code and the documentation.
   written to disk; a single ordered shutdown at a time; a single periodic
   `debasher_snapshot_resident`, which leaves its PID in the output directory;
   the execution options of the batch runs of a `ProgramLauncher`; a hook for
-  the code of a node to learn that a port closed; a command to launch again a
+  the code of a node to learn that a port closed; a command to start again a
   batch run that failed; and an alias of a node. Restarting one task of a node
   needs, besides, `debasher_stop` to stop a single task.
 - **The consistent cut of an epoch.** A view of the whole program at a round
