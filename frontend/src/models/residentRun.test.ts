@@ -18,23 +18,29 @@ import {
 
 describe("getResidentRunPhase", () => {
   it("is new with no program state and nothing in progress", () => {
-    expect(getResidentRunPhase({}, false, null)).toBe("new");
-    expect(getResidentRunPhase({ A: "FINISHED" }, false, null)).toBe("new");
+    expect(getResidentRunPhase({}, false, false, null)).toBe("new");
+    expect(getResidentRunPhase({ A: "FINISHED" }, false, false, null)).toBe("new");
   });
 
   it("is live while some process is in progress, whoever launched it", () => {
-    expect(getResidentRunPhase({ A: "IN-PROGRESS", B: "UNFINISHED" }, true, null)).toBe("live");
-    expect(getResidentRunPhase({ A: "IN-PROGRESS" }, false, null)).toBe("live");
+    expect(getResidentRunPhase({ A: "IN-PROGRESS", B: "UNFINISHED" }, true, false, null)).toBe("live");
+    expect(getResidentRunPhase({ A: "IN-PROGRESS" }, false, false, null)).toBe("live");
   });
 
   it("is stopped with program state and nothing in progress", () => {
-    expect(getResidentRunPhase({ A: "FINISHED" }, true, null)).toBe("stopped");
-    expect(getResidentRunPhase({ A: "UNFINISHED" }, true, null)).toBe("stopped");
+    expect(getResidentRunPhase({ A: "FINISHED" }, true, false, null)).toBe("stopped");
+    expect(getResidentRunPhase({ A: "UNFINISHED" }, true, false, null)).toBe("stopped");
+  });
+
+  it("is launching while a run is in progress with no process in progress yet, whoever launched it", () => {
+    expect(getResidentRunPhase({ A: "FINISHED" }, true, true, null)).toBe("launching");
+    expect(getResidentRunPhase({}, false, true, null)).toBe("launching");
+    expect(getResidentRunPhase({ A: "IN-PROGRESS" }, true, true, null)).toBe("live");
   });
 
   it("follows a request of this tab until it is answered", () => {
-    expect(getResidentRunPhase({}, false, "launching")).toBe("launching");
-    expect(getResidentRunPhase({ A: "IN-PROGRESS" }, true, "stopping")).toBe("stopping");
+    expect(getResidentRunPhase({}, false, false, "launching")).toBe("launching");
+    expect(getResidentRunPhase({ A: "IN-PROGRESS" }, true, false, "stopping")).toBe("stopping");
   });
 });
 

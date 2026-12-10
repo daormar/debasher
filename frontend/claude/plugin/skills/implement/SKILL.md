@@ -159,8 +159,8 @@ tasks left on the next run; for every task of it to run with the fixed code,
 offer to set `force` on it for one run (and unset it after) or to empty the
 output directory. For a resident program, emptying the output directory is
 refused: to start afresh, offer `reset_program_state` (only when the user
-agrees). While a run or a validation is in progress, saving and running
-are refused: wait for it to end.
+agrees). While a run or a validation is in progress, saving, running and
+resetting the program state are refused: wait for it to end.
 
 If a tool refuses a save because the program changed on disk, the user (or
 another tab) saved it meanwhile, or a file of the program was edited: read

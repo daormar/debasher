@@ -199,7 +199,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     useState<NodeNotice[]>([]);
 
   const residentPhase =
-    getResidentRunPhase(processStatuses, hasProgramState, runRequest);
+    getResidentRunPhase(processStatuses, hasProgramState, isRunInProgress, runRequest);
 
   const runPhase =
     getGeneralRunPhase(generalTracking, runRequest);

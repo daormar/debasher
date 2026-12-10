@@ -257,7 +257,7 @@ describe("stopping a run", () => {
       killProgram: stop,
     });
     await expect(call(stoppedResident, "stop_program", { home_dir: HOME }))
-      .rejects.toThrow("The program is not live, so there is nothing to stop. A batch run of a launcher node");
+      .rejects.toThrow("The program is not live, so there is nothing to stop. While get_status says launching");
     await expect(call(stoppedResident, "stop_program", { home_dir: HOME, kill: true, confirm: true }))
       .rejects.toThrow("not live");
 
@@ -781,6 +781,17 @@ describe("talking to a resident program", () => {
     expect(shown).toContain("still running: /o/launch/s17");
   });
 
+  it("says that a program that another launch prepares is launching, not stopped", async () => {
+    const backend = fakeBackend([resident()], {
+      getProcessStatuses: async () => ({
+        statuses: { n: "FINISHED" }, runInProgress: true, hasProgramState: true, output: "", notices: [],
+      }),
+    });
+
+    expect(await text(backend, "get_status", { home_dir: HOME })).toContain("Run phase: launching");
+    await expect(call(backend, "stop_program", { home_dir: HOME })).rejects.toThrow("While get_status says launching, wait");
+  });
+
   it("says that a stopped program stopped in order when every process finished", async () => {
     const backend = fakeBackend([resident()], {
       getProcessStatuses: async () => ({
@@ -823,6 +834,27 @@ describe("talking to a resident program", () => {
 
     expect(shown).toContain("Read first the scheduler output of the Supervisor");
     expect(shown).toContain("the last lines of the scheduler output of each node it relaunched");
+  });
+
+  it.each([
+    ["stopped", { statuses: { n: "FINISHED" }, runInProgress: false }],
+    ["launching", { statuses: { n: "FINISHED" }, runInProgress: true }],
+  ])("neither restarts nor relaunches a node of a program that is %s", async (phase, reading) => {
+    const backend = fakeBackend([resident()], {
+      getProcessStatuses: async () => ({ ...reading, hasProgramState: true, notices: [], output: "" }),
+      restartNode: async () => {
+        throw new Error("the node was restarted");
+      },
+      relaunchNode: async () => {
+        throw new Error("the node was relaunched");
+      },
+    });
+
+    const wayOut = phase === "launching" ? "wait until get_status says live" : "launch it with run_program first";
+    await expect(call(backend, "restart_node", { home_dir: HOME, process: "n", confirm: true }))
+      .rejects.toThrow(`only while the program is live, and it is ${phase}: ${wayOut}`);
+    await expect(call(backend, "relaunch_node", { home_dir: HOME, process: "n" }))
+      .rejects.toThrow(`only while the program is live, and it is ${phase}: ${wayOut}`);
   });
 
   it("tells an AI to read the scheduler output of a node before relaunching it", () => {

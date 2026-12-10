@@ -4119,8 +4119,9 @@ every node afresh. By default the tool sets the state aside under
 `__reset__/<timestamp>/` in the output directory, since a checkpoint that is
 lost cannot be made again, and the dialog offers to delete it instead
 (`--delete`). As for a general program, the frontend refuses to reset while
-there is a run in progress, and the backend and the tool refuse it too; the
-tool also refuses while a batch run of a launcher node is still running (see
+there is a run in progress, and the backend and the tool refuse it too. The
+backend refuses it also while a `debasher_exec` only validates the program, and
+the tool while a batch run of a launcher node is still running (see
 "`debasher_reset_resident`: a clean start" in `doc/design_doc_resident.md`).
 The action is offered while the program is `stopped`, since a program that is
 `new` has nothing to reset. What is set aside stays in the output directory
@@ -4322,12 +4323,12 @@ program has not finished but stopped, and resumes at the next launch. The run
 phase of a resident program is therefore derived from the same readings, whoever
 launched the program, with values of its own:
 
-- `new`: there is no program state in the output directory, and the next
-  launch starts every node afresh.
+- `new`: there is no run in progress and no program state in the output
+  directory, and the next launch starts every node afresh.
 - `live`: at least one process is in progress. A node that is down, or being
   relaunched by the `Supervisor`, shows in the color of its canvas node, not
   in the run phase.
-- `stopped`: no process is in progress, and there is program state. The
+- `stopped`: there is no run in progress, and there is program state. The
   frontend tells a program stopped in order, every process of which is
   finished, from one stopped abruptly, some process of which is not: after a
   hard kill, a `Supervisor` that gave up on a node, which stays down, or a node
@@ -4335,7 +4336,11 @@ launched the program, with values of its own:
   before launching it again, whether the program may have lost something
   when it stopped.
 - `launching` and `stopping`: while a request of the tab to launch the
-  program, or to stop or kill it, has not been answered.
+  program, or to stop or kill it, has not been answered. The program is also
+  `launching` while there is a run in progress with no process in progress
+  yet, whoever launched the run: a `debasher_exec` holds the lock of the output
+  directory and prepares the program, and another tab or an agent sees it as
+  `launching`, not as `stopped` or `new`.
 
 A program may stop with no action of the web UI, when its `Supervisor` gives up
 on a node, and the run phase goes from `live` to `stopped` at the next reading.
@@ -4348,14 +4353,16 @@ scheduler only.
 **The guards.** The guards that depend on a run in progress apply unchanged,
 since they read the engine's files (whether `debasher_status` reports a run in
 progress, and, in the backend, the lock of the output directory), and not the
-run phase: while the program is `live`, the frontend refuses to save, to reset
-the program state and to change the output directory, and the backend refuses
-them too and `/run` refuses to launch. What changes is which actions are offered
-only while the program is `live`: "Stop program", "Kill program", "Restart
-node", "Relaunch node" and "Take snapshot", while "Reset program state" is
-offered only while it is `stopped`. What the tab does with a live program when
-it is closed, reloaded or leaves the editor is in "A run that outlives the tab",
-and what a resident program adds to it in "A program that outlives the tab".
+run phase: while there is a run in progress (the program is `live`, or
+`launching`, whoever launches it), the frontend refuses to save, to reset the
+program state and to change the output directory, and the backend refuses them
+too, also while a `debasher_exec` only validates the program, and `/run` refuses
+to launch. What changes is which actions are offered only while the program is
+`live`: "Stop program", "Kill program", "Restart node", "Relaunch node" and
+"Take snapshot", while "Reset program state" is offered only while it is
+`stopped`. What the tab does with a live program when it is closed, reloaded or
+leaves the editor is in "A run that outlives the tab", and what a resident
+program adds to it in "A program that outlives the tab".
 
 ## Stopping a resident program
 
@@ -4404,8 +4411,9 @@ here, the run phase and, for `stopped`, whether the program stopped in
 order. So a launch, a stop, or a change in how the program stopped shows the
 indicator again.
 
-Both actions are offered only while there is a run in progress, as "Stop
-program" of a general program is (see "Stopping" in "Execution and
+Both actions are offered only while the program is `live` (see "Launching a
+resident program"), unlike "Stop program" of a general program, which is
+offered while there is a run in progress (see "Stopping" in "Execution and
 observation"). The orderly stop of a program with no node alive would find no
 reader for its triggers, and would end in a hard kill that kills nothing,
 reported as exit code 2.
@@ -4417,6 +4425,17 @@ others go on. "Restart node" kills a node, which then resumes from its last
 checkpoint, or starts afresh in a non-durable program; "Relaunch node" launches
 again a node that went down in a program without a `Supervisor`.
 
+Both act only on a `live` program: the context menu offers them disabled
+otherwise, and the backend and the MCP tools `restart_node` and `relaunch_node`
+refuse them. The backend refuses also while a `debasher_exec` holds the lock of
+the output directory: a launch may not have launched the node yet. The `.id` of
+the node, left by the run before, then names a process that is gone, and a
+relaunch would give the node a second incarnation. A node relaunched alone in a
+stopped program would run outside any `debasher_exec`, and leave the output
+directory with a run in progress, so that "Run program" refuses to launch until
+the node is stopped. `/restart-node` also refuses a general program and the
+`Supervisor`, for which the context menu does not offer "Restart node";
+`/relaunch-node` refuses any program but a resident one without a `Supervisor`.
 **Restarting a node.** "Stop process" runs `debasher_stop -p <process>`, which
 kills every task of the process at once. In a resident program that is a crash
 of the node, not a stop: the node leaves no mark of a clean end, and resumes
@@ -4513,8 +4532,8 @@ The web UI starts rounds in two ways:
     timeout passed.
   - 1: an error of usage or setup.
 
-  The action is offered only while there is a run in progress, and works as
-  well on a program launched from the command line.
+  The action is offered only while the program is `live`, and works as well
+  on a program launched from the command line.
 - **Periodic snapshots** are off by default, and the user turns them on with
   `executionOptions.snapshotEverySecs`, a field of the execution options of a
   resident program, saved in the topology file. The dialog says what an empty
@@ -4890,15 +4909,15 @@ Three requests lose more than their answer:
 **Opening a live program again.** A tab opens a live program by loading it from
 its home directory, like any program: its local state (or its program metadata,
 for a program still saved as one) gives the output directory, the process
-statuses give the run phase `live`, and every action on a live program is
-offered, whoever launched it, another tab or the command line. What the tab does
-not have is the answer to a request of another tab; the run log of a launch that
-it did not make is still there to read. The period of the periodic snapshots
-comes from the topology file, which a save cannot change while the program is
-`live`, so it is the period of the launch, unless the program was launched from
-the command line, with no periodic snapshots of the web UI; the dialog of the
-execution options therefore says that a period applies from the next launch from
-the web UI.
+statuses give the run phase `live` (or `launching` while a `debasher_exec` still
+prepares it), and every action on a live program is offered, whoever launched
+it, another tab or the command line. What the tab does not have is the answer to
+a request of another tab; the run log of a launch that it did not make is still
+there to read. The period of the periodic snapshots comes from the topology
+file, which a save cannot change while the program is `live`, so it is the
+period of the launch, unless the program was launched from the command line,
+with no periodic snapshots of the web UI; the dialog of the execution options
+therefore says that a period applies from the next launch from the web UI.
 
 A live program can be edited in the tab, but not saved (see "Launching a
 resident program"). Its changes are saved once it has stopped, and the next
@@ -4915,6 +4934,9 @@ some is not:
   prepares and launches a run, and at the files that each process leaves in
   its exec directory, which `debasher_status` reads to report the processes
   in progress.
+- A restart or a relaunch of a node is refused while another tab launches
+  the program: the backend looks at the lock of the output directory (see
+  "Restarting and relaunching a node").
 - Two relaunches of the same task, the exception, are kept apart by the web
   UI itself: the relaunch lock lets one tab relaunch the task at a time (see
   "Restarting and relaunching a node").
@@ -5932,13 +5954,14 @@ fails, answers with the reason as an error.
   three are refused unless the call says `confirm`.
 - **Resident programs.** `inspect_node` (the summary of a node, a checkpoint,
   its input log, or the batch runs of a launcher node), `snapshot`,
-  `restart_node` (refused unless the call says `confirm`, with the warning
-  that "Restart node" asks the user to confirm) and `relaunch_node`, offered
-  on the nodes on which the canvas offers them, whose description says to
-  read the scheduler output of the node first, since the relaunch rewrites
-  it; and `list_fifos`, `write_fifo`
-  and `read_fifo`, which talk to the FIFOs that "Talk to FIFOs" offers, with
-  its rules (see "The FIFOs of a live program").
+  `restart_node` (refused unless the call says `confirm`, with the warning that
+  "Restart node" asks the user to confirm) and `relaunch_node`, offered on the
+  nodes on which the canvas offers them and refused unless the program is
+  `live`, as the canvas offers them disabled otherwise, whose description says
+  to read the scheduler output of the node first, since the relaunch rewrites
+  it; and `list_fifos`, `write_fifo` and `read_fifo`, which talk to the FIFOs
+  that "Talk to FIFOs" offers, with its rules (see "The FIFOs of a live
+  program").
 - **Business tests.** `run_tests` and `add_test` (see "Business tests from the
   MCP server").
 - **User files.** `list_program_files`, `read_program_file`,
@@ -6919,10 +6942,10 @@ programs too.
   the program state aside by default, and the backend refuses to empty the
   output directory of a resident program (see "The directories of a resident
   program").
-- **No change under a live program.** While the program is `live`, the frontend
-  refuses to save, to reset the program state and to change the output
-  directory, and the backend refuses them too (see "Launching a resident
-  program").
+- **No change under a live program.** While there is a run in progress, the
+  frontend refuses to save, to reset the program state and to change the output
+  directory, and the backend refuses them too, also while a `debasher_exec` only
+  validates the program (see "Launching a resident program").
 
 **Execution and observation**
 
@@ -6934,8 +6957,10 @@ programs too.
   `debasher_stop_resident` reports that it fell back to `debasher_stop` is
   shown as such (see "Stopping a resident program").
 - **A relaunch never doubles a task.** "Relaunch node", and "Restart node" in a
-  program without a `Supervisor`, relaunch only a task whose PID no longer
-  exists, under the relaunch lock (see "Restarting and relaunching a node").
+  program without a `Supervisor`, act only on a `live` program with no
+  `debasher_exec` holding the lock of the output directory, and relaunch only a
+  task whose PID no longer exists, under the relaunch lock (see "Restarting and
+  relaunching a node").
 - **Nothing that the web UI writes can bring a node down.** "Talk to FIFOs"
   writes only `DATA` envelopes into external inputs, never a raw line, a
   `CLOSE` or a command into a control port (see "The FIFOs of a live program").

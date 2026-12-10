@@ -52,8 +52,10 @@ const REQUIRES_OUTPUT_DIR = new Set<MenuItem>([
   "Reset program state",
 ]);
 
-// The actions on a program that the run menu does not offer while a request
-// of this tab to launch, stop or kill it has not been answered.
+// The actions on a program that the run menu does not offer while it is
+// launched or stopped: while a request of this tab to launch, stop or kill
+// it has not been answered, and, for a resident program, while a launch of
+// anyone prepares it.
 const ACTS_ON_PROGRAM = new Set<MenuItem>([
   "Set output directory",
   "Check program options",
@@ -141,10 +143,11 @@ export default function RunMenu() {
   // doc/design_doc_resident.md)
   const durable = isDurable(program);
 
-  // A request of this tab to launch, stop or kill the program has not been
-  // answered yet.
+  // The program is being launched or stopped: a request of this tab has not
+  // been answered yet, or, for a resident program, a launch of anyone
+  // prepares it.
   const phase = isResident ? residentPhase : runPhase;
-  const isRequestPending = phase === "launching" || phase === "stopping";
+  const isLaunchingOrStopping = phase === "launching" || phase === "stopping";
 
   const [isOpen, setOpen] =
     useState(false);
@@ -585,9 +588,9 @@ export default function RunMenu() {
                 // during a run.
                 (item === "Run tests" && isRunInProgress) ||
                 (item === "Check program options" && isRunInProgress) ||
-                // Nothing else acts on the program while this tab
-                // launches, stops or kills it.
-                (ACTS_ON_PROGRAM.has(item) && isRequestPending) ||
+                // Nothing else acts on the program while it is launched
+                // or stopped.
+                (ACTS_ON_PROGRAM.has(item) && isLaunchingOrStopping) ||
                 // Stopping a resident program, or starting a round in it,
                 // with no node alive would find no reader for its triggers.
                 (LIVE_ONLY.has(item) && isResident && residentPhase !== "live") ||

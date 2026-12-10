@@ -14,6 +14,7 @@ that the Supervisor relaunches, or the backend without a Supervisor, as
 at a time or periodically from the launch.
 """
 
+import fcntl
 import json
 import os
 import re
@@ -1211,6 +1212,83 @@ def test_a_node_is_not_relaunched_by_hand_where_a_supervisor_relaunches_it(tmp_p
         execution.relaunch_node(_node_request(_relay(tmp_path), "Sink"))
 
     assert refused.value.status_code == 400
+
+
+# --- the actions on a node act on a live program only -----------------------------
+
+
+def _with_statuses(monkeypatch, statuses):
+    """Makes debasher_status report `statuses`, by process name, and the tools
+    that act on a node fail the test if they run."""
+    output = "".join(f"PROCESS: {name} ; STATUS: {status}\n" for name, status in statuses.items())
+    monkeypatch.setattr(execution, "_run_debasher_dir_tool", lambda program, tool, outdir=None: (output, 0))
+    monkeypatch.setattr(
+        execution, "_run_debasher_dir_tool_in_own_session", lambda *args, **kwargs: pytest.fail("a tool ran")
+    )
+    monkeypatch.setattr(node_relaunch, "relaunch_down_tasks", lambda *args: pytest.fail("a task was relaunched"))
+
+
+def _hold_outdir_lock(output_dir):
+    """Holds the lock of `output_dir` as a debasher_exec that launches the
+    program does; returns the open lock file, which holds it until closed."""
+    os.makedirs(output_dir, exist_ok=True)
+    lock_file = open(os.path.join(output_dir, run_guard.OUTDIR_LOCK_BASENAME), "a")
+    fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return lock_file
+
+
+@pytest.mark.parametrize("statuses", [{"Relay": "FINISHED", "Sink": "UNFINISHED"}, {}], ids=["stopped", "new"])
+def test_a_node_of_a_program_that_is_not_live_is_neither_restarted_nor_relaunched(tmp_path, monkeypatch, statuses):
+    _with_statuses(monkeypatch, statuses)
+    program = _relay(tmp_path, with_supervisor=False)
+
+    for action in (execution.restart_node, execution.relaunch_node):
+        with pytest.raises(execution.HTTPException) as refused:
+            action(_node_request(program, "Sink"))
+        assert refused.value.status_code == 409
+        assert "not live" in refused.value.detail
+
+
+def test_a_node_is_not_relaunched_while_a_debasher_exec_launches_the_program(tmp_path, monkeypatch):
+    # Relay already runs, Sink not yet: its .id of the run before names a PID
+    # that is gone, and a relaunch now would give it a second incarnation
+    _with_statuses(monkeypatch, {"Relay": "IN-PROGRESS", "Sink": "UNFINISHED"})
+    program = _relay(tmp_path, with_supervisor=False)
+
+    with _hold_outdir_lock(program.outputDir):
+        for action in (execution.restart_node, execution.relaunch_node):
+            with pytest.raises(execution.HTTPException) as refused:
+                action(_node_request(program, "Sink"))
+            assert refused.value.status_code == 409
+            assert "still launching or validating the program" in refused.value.detail
+
+
+def test_a_node_of_a_live_program_is_relaunched(tmp_path, monkeypatch):
+    _with_statuses(monkeypatch, {"Relay": "IN-PROGRESS", "Sink": "UNFINISHED"})
+    relaunched = []
+    monkeypatch.setattr(
+        node_relaunch,
+        "relaunch_down_tasks",
+        lambda output_dir, process, env: relaunched.append(process) or node_relaunch.RelaunchResult([process], "", 0),
+    )
+
+    program = _relay(tmp_path, with_supervisor=False)
+    os.makedirs(program.outputDir)
+
+    response = execution.relaunch_node(_node_request(program, "Sink"))
+
+    assert response.relaunched == ["Sink"] and relaunched == ["Sink"]
+
+
+def test_only_a_node_of_a_resident_program_other_than_the_supervisor_is_restarted(tmp_path, monkeypatch):
+    _with_statuses(monkeypatch, {"Relay": "IN-PROGRESS", "Sink": "IN-PROGRESS"})
+    resident = _relay(tmp_path)
+    supervisor = next(process.name for process in resident.processes if process.nodeKind == "Supervisor")
+
+    for program, process in ((_general(tmp_path), "Step"), (resident, supervisor)):
+        with pytest.raises(execution.HTTPException) as refused:
+            execution.restart_node(_node_request(program, process))
+        assert refused.value.status_code == 400
 
 
 def _dead_pid():

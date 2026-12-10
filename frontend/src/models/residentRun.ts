@@ -10,19 +10,22 @@ import type { Program } from "./program";
 
 // The run phase of a resident program. Unlike the run phase of a general
 // program, it does not follow a run of this tab: it is derived from the
-// process statuses, read whoever launched the program, and from whether the
-// output directory holds program state. Only "launching" and "stopping" come
-// from this tab: a request to launch the program, or to stop or kill it,
-// that has not been answered yet.
+// process statuses and the run in progress, read whoever launched the program,
+// and from whether the output directory holds program state. Besides a run in
+// progress with no process in progress yet, "launching" and "stopping" come
+// from this tab: a request to launch the program, or to stop or kill it, that
+// has not been answered yet.
 export type ResidentRunPhase = "new" | "live" | "stopped" | "launching" | "stopping";
 
 export type ResidentRequest = "launching" | "stopping";
 
 // Takes the process statuses, whether the output directory holds program
-// state and the request of this tab not answered yet; returns the run phase.
+// state, whether a run is in progress there and the request of this tab not
+// answered yet; returns the run phase.
 export function getResidentRunPhase(
   statuses: Record<string, string>,
   hasProgramState: boolean,
+  runInProgress: boolean,
   request: ResidentRequest | null
 ): ResidentRunPhase {
 
@@ -32,6 +35,13 @@ export function getResidentRunPhase(
 
   if (Object.values(statuses).includes("IN-PROGRESS")) {
     return "live";
+  }
+
+  // With no process in progress, the run in progress is a debasher_exec
+  // that holds the lock of the output directory and prepares the program,
+  // launched by this tab or by anyone else
+  if (runInProgress) {
+    return "launching";
   }
 
   return hasProgramState ? "stopped" : "new";

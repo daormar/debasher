@@ -172,6 +172,18 @@ function requireResident(program: Program, what: string): void {
   }
 }
 
+// Takes the backend, a resident program and an action in words ("A node is
+// restarted"); returns once the program is live, as the canvas offers the
+// action. Throws a Refusal otherwise.
+async function requireLive(backend: Backend, program: Program, what: string): Promise<void> {
+  const { statuses, hasProgramState, runInProgress } = await backend.getProcessStatuses(program);
+  const phase = getResidentRunPhase(statuses, hasProgramState, runInProgress, null);
+  if (phase !== "live") {
+    const wayOut = phase === "launching" ? "wait until get_status says live" : "launch it with run_program first";
+    throw new Refusal(`${what} only while the program is live, and it is ${phase}: ${wayOut}.`);
+  }
+}
+
 function withOutput(text: string, output: string | null | undefined, lines: number): string {
   return output?.trim() ? `${text}\nWhat the tool printed:\n${lastLines(output, lines)}` : text;
 }
@@ -698,9 +710,9 @@ const runningTools = [
           : `The stop of some process failed (debasher_stop ended with exit code ${exitCode}). Check the run with get_status, and call stop_program again or stop what still runs.`;
         return withOutput(answer, output, OUTPUT_LINES);
       }
-      const { statuses, hasProgramState } = await backend.getProcessStatuses(program);
-      if (getResidentRunPhase(statuses, hasProgramState, null) !== "live") {
-        throw new Refusal("The program is not live, so there is nothing to stop. A batch run of a launcher node is not stopped by stop_program: follow it with inspect_node (what: runs), or have the user run `debasher_stop -d <run directory>`.");
+      const { statuses, hasProgramState, runInProgress } = await backend.getProcessStatuses(program);
+      if (getResidentRunPhase(statuses, hasProgramState, runInProgress, null) !== "live") {
+        throw new Refusal("The program is not live, so there is nothing to stop. While get_status says launching, wait until it says live, then stop it. A batch run of a launcher node is not stopped by stop_program: follow it with inspect_node (what: runs), or have the user run `debasher_stop -d <run directory>`.");
       }
       if (kill) {
         if (!confirmed) {
@@ -724,10 +736,10 @@ const runningTools = [
     READS,
     async (backend, { home_dir, lines: count }) => {
       const program = await programWithOutputDir(backend, home_dir);
-      const { statuses, hasProgramState, notices, output } = await backend.getProcessStatuses(program);
+      const { statuses, hasProgramState, runInProgress, notices, output } = await backend.getProcessStatuses(program);
       const lines = statusLines(statuses);
       if (program.programType === "resident") {
-        const phase = getResidentRunPhase(statuses, hasProgramState, null);
+        const phase = getResidentRunPhase(statuses, hasProgramState, runInProgress, null);
         return [
           `Run phase: ${phase}`,
           ...(phase === "stopped" ? [stoppedHow(statuses, hasSupervisor(program.processes), isDurable(program))] : []),
@@ -806,7 +818,7 @@ const runningTools = [
 
   tool(
     "reset_program_state",
-    "Sets the program state of a resident program aside, or deletes it, so that the next launch starts afresh. Needs confirm. Refused while a run is in progress, and while a batch run of a launcher node runs: a batch run goes on after the program stops, and stop_program does not stop it. Then follow the batch runs with inspect_node (what: runs) until they end, or have the user stop each one with `debasher_stop -d <run directory>` (a command, not a tool).",
+    "Sets the program state of a resident program aside, or deletes it, so that the next launch starts afresh. Needs confirm. Refused while a run or a validation is in progress, and while a batch run of a launcher node runs: a batch run goes on after the program stops, and stop_program does not stop it. Then follow the batch runs with inspect_node (what: runs) until they end, or have the user stop each one with `debasher_stop -d <run directory>` (a command, not a tool).",
     { home_dir: schemas.homeDir, delete: z.boolean().optional().describe("Delete it rather than set it aside."), confirm },
     DELETES,
     async (backend, { home_dir, delete: deleteState, confirm: confirmed }) => {
@@ -910,7 +922,7 @@ const residentTools = [
 
   tool(
     "restart_node",
-    "Kills a node of a live resident program, as in a crash, and has it relaunched: from its last checkpoint in a durable program, with its initial state in a non-durable one. Needs confirm. Without a Supervisor, the relaunch rewrites the scheduler output of the node: read it first if it matters (get_process_output, kind: scheduler).",
+    "Kills a node of a live resident program, as in a crash, and has it relaunched: from its last checkpoint in a durable program, with its initial state in a non-durable one. Needs confirm. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. Without a Supervisor, the relaunch rewrites the scheduler output of the node: read it first if it matters (get_process_output, kind: scheduler).",
     { home_dir: schemas.homeDir, process: schemas.processName, confirm },
     DELETES,
     async (backend, { home_dir, process, confirm: confirmed }) => {
@@ -919,6 +931,7 @@ const residentTools = [
       if (!offersRestartNode(program, node)) {
         throw new Refusal("Only a node of a resident program, other than the Supervisor, can be restarted.");
       }
+      await requireLive(backend, program, "A node is restarted");
       if (!confirmed) {
         const supervised = hasSupervisor(program.processes);
         const bothEnds = restartsWithBothEnds(program.edges, node.id);
@@ -935,7 +948,7 @@ const residentTools = [
 
   tool(
     "relaunch_node",
-    "Relaunches the tasks of a node that are down, in a resident program without a Supervisor. The relaunch rewrites the scheduler output of each task, where the cause of its crash is: read it first with get_process_output (kind: scheduler).",
+    "Relaunches the tasks of a node that are down, in a live resident program without a Supervisor. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. The relaunch rewrites the scheduler output of each task, where the cause of its crash is: read it first with get_process_output (kind: scheduler).",
     { home_dir: schemas.homeDir, process: schemas.processName },
     EDITS,
     async (backend, { home_dir, process }) => {
@@ -944,6 +957,7 @@ const residentTools = [
       if (!offersRelaunchNode(program)) {
         throw new Refusal("Only a node of a resident program without a Supervisor is relaunched this way.");
       }
+      await requireLive(backend, program, "A node is relaunched");
       const { output, exitCode, relaunched } = await backend.relaunchNode(program, process);
       return withOutput(describeRelaunchOutcome(relaunched, exitCode), exitCode === 0 ? "" : output, OUTPUT_LINES);
     }

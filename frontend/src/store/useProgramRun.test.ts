@@ -56,6 +56,18 @@ describe("useProgramRun", () => {
     expect(requests.runProgram).not.toHaveBeenCalled();
   });
 
+  it("shows a resident program that another launch prepares as launching", async () => {
+    requests.getProcessStatuses.mockResolvedValue({
+      ...NOTHING, statuses: { node: "FINISHED" }, runInProgress: true, hasProgramState: true,
+    });
+    const programRef = { current: { ...createEmptyProgram("p"), programType: "resident", outputDir: "/out" } as Program };
+    const { result } = renderHook(() => useProgramRun(programRef.current, programRef, writeProgram));
+
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(result.current.residentPhase).toBe("launching");
+  });
+
   it("reads the process statuses at once, then every five seconds", async () => {
     renderRun("/out");
     await act(() => vi.advanceTimersByTimeAsync(0));

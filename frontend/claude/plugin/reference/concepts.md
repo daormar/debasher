@@ -620,13 +620,16 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   after `stop_program`, and `reset_program_state` refuses while one runs, naming
   its run directory: follow them with `inspect_node` (`what: runs`) until they
   end, or offer the user to stop each one with `debasher_stop -d <run
-  directory>`. `restart_node` kills a live node, as in a crash, and has it
-  relaunched from its last checkpoint (with its initial state in a non-durable
-  program); `relaunch_node` relaunches a node that is down in a program without
-  a Supervisor; it rewrites the scheduler output of each task, where the cause
-  of its crash is, so read that first (`get_process_output`, `kind: scheduler`),
-  as before `restart_node` without a Supervisor. Every node runs at once: when
-  the `cpus` or `mem` of all the nodes together exceed `builtinSchedCpus` or
+  directory>`. `restart_node` and `relaunch_node` act only while the program is
+  `live`: they are refused while it is `launching` (wait for `live` with
+  `get_status`) and once it is `stopped` (launch it with `run_program`).
+  `restart_node` kills a live node, as in a crash, and has it relaunched from
+  its last checkpoint (with its initial state in a non-durable program);
+  `relaunch_node` relaunches a node that is down in a live program without a
+  Supervisor; it rewrites the scheduler output of each task, where the cause of
+  its crash is, so read that first (`get_process_output`, `kind: scheduler`), as
+  before `restart_node` without a Supervisor. Every node runs at once: when the
+  `cpus` or `mem` of all the nodes together exceed `builtinSchedCpus` or
   `builtinSchedMem`, the launch is refused before any node starts; raise those
   limits, leave them empty, or lower the specifications of the nodes.
 - **Notices of a live program.** `get_status` lists the notices of the
@@ -682,18 +685,22 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   the processes, and the program options.
 - `run_program` saves and launches the program in its output directory; a
   general program runs in the background (follow it with `get_status`:
-  `in-progress`, `finished`, `unfinished`; a resident one is `new`, `live` or
-  `stopped`). A run is in progress from the moment `debasher_exec` starts
-  preparing it, maybe before any process runs, and the statuses of the processes
-  may then still be those of the run before. Each `get_status` of a general
+  `in-progress`, `finished`, `unfinished`; a resident one is `new`, `live`,
+  `stopped` or `launching`). A run is in progress from the moment
+  `debasher_exec` starts preparing it, maybe before any process runs, and the
+  statuses of the processes may then still be those of the run before; a
+  resident program is `launching` meanwhile, whoever launched it, and turns
+  `live` once a node runs. Each `get_status` of a general
   program is one reading: under Slurm, read again before taking `unfinished` for
   the end of the run. `unfinished` also covers a program that has not run yet,
   with no process listed. `stop_program` stops a run in progress, and refuses
-  when no run is in progress, as the web UI offers no stop in that case.
+  when no run is in progress, as the web UI offers no stop in that case; a
+  resident program is stopped only once `live`: while `launching`, wait for
+  `live`.
 - **While a run or a validation is in progress** in the output directory,
-  saving, running, validating, running the tests and resetting the output
-  directory are refused: wait for it to end, or stop a run with `stop_program`
-  (a validation cannot be stopped).
+  saving, running, validating, running the tests, resetting the output directory
+  and resetting the program state are refused: wait for it to end, or stop a run
+  with `stop_program` (a validation cannot be stopped).
 - **Running a general program again on the same output directory** resumes
   it: it launches what did not finish (for an array, the tasks that did not
   finish) and leaves alone what finished, except a process with `force`, one

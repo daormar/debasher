@@ -67,12 +67,12 @@ the web UI shows them.
   process and, for a general program, its run state (`in-progress`, `finished`,
   `unfinished`), from one reading (see "Running and following" in the concepts
   before taking an `unfinished` for the end); for a resident program, its run
-  phase (`new`, `live`, `stopped`), the notices of its nodes and, once stopped,
-  whether it stopped in order or abruptly. A resident program with a Supervisor
-  that stopped by itself: read the scheduler output of the Supervisor
-  (`get_process_output`, `kind: scheduler`), which names the node it gave up on
-  and whether the stop was forced. The cause of a crash after which the
-  Supervisor relaunched a node is there too, since the relaunch rewrites the
+  phase (`new`, `launching`, `live`, `stopped`), the notices of its nodes and,
+  once stopped, whether it stopped in order or abruptly. A resident program with
+  a Supervisor that stopped by itself: read the scheduler output of the
+  Supervisor (`get_process_output`, `kind: scheduler`), which names the node it
+  gave up on and whether the stop was forced. The cause of a crash after which
+  the Supervisor relaunched a node is there too, since the relaunch rewrites the
   output of the node. Without a Supervisor, read the scheduler output of a node
   before `relaunch_node`.
 - Use the words of DeBasher with the meaning that the reference gives them.

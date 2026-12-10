@@ -1211,6 +1211,30 @@ def _has_supervisor(program: Program) -> bool:
     return any(p.nodeKind == "Supervisor" for p in program.processes)
 
 
+def _refuse_unless_live(program: Program, action: str) -> None:
+    """Takes a resident program and an action in words ("restart a node");
+    returns nothing. Raises HTTPException 409 unless the program is live: some
+    process in progress, and no debasher_exec holding the lock of the output
+    directory."""
+    # A node of a stopped program would be launched alone, outside any
+    # debasher_exec, and make the output directory a run in progress
+    output, _ = _run_debasher_dir_tool(program, "debasher_status")
+    if "IN-PROGRESS" not in _parse_process_statuses(output).values():
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot {action}: the program is not live. Wait until it is, or launch it first.",
+        )
+    # A debasher_exec that launches the program may not have launched the node
+    # yet: its .id, left by the run before, names a PID that is gone, and the
+    # node would get two incarnations
+    if run_guard.debasher_exec_holds_lock(program.outputDir):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot {action}: a debasher_exec is still launching or validating the program. "
+            "Wait for it to end, then try again.",
+        )
+
+
 class RelaunchNodeResponse(BaseModel):
     output: str
     exitCode: int
@@ -1225,8 +1249,18 @@ def restart_node(request: StopProcessRequest) -> RelaunchNodeResponse:
     """Takes a resident program and a process name; kills every task of the
     process and, without a Supervisor to do it, relaunches them once all are
     down. Returns what the tools printed, the exit code of the one that failed
-    or 0, and the tasks relaunched here."""
+    or 0, and the tasks relaunched here. Raises HTTPException 400 for a
+    general program and for the Supervisor, and 409 unless the program is
+    live."""
     program = request.program
+
+    if program.programType != "resident":
+        raise HTTPException(status_code=400, detail="Only a node of a resident program is restarted.")
+    # Nothing supervises the Supervisor: the nodes would go on with no one to
+    # relaunch them or to hold their FIFOs
+    if any(p.name == request.processName and p.nodeKind == "Supervisor" for p in program.processes):
+        raise HTTPException(status_code=400, detail="The Supervisor is not restarted: nothing would relaunch it.")
+    _refuse_unless_live(program, "restart a node")
 
     # The Supervisor relaunches the node, which resumes from its last
     # checkpoint and its input log
@@ -1267,7 +1301,7 @@ def relaunch_node(request: StopProcessRequest) -> RelaunchNodeResponse:
     """Takes a resident program without a Supervisor and a process name;
     relaunches the tasks of the process that are down. Returns what the tool
     printed, its exit code and the tasks relaunched. Raises HTTPException 400
-    for any other program."""
+    for any other program, and 409 unless the program is live."""
     program = request.program
 
     if program.programType != "resident" or _has_supervisor(program):
@@ -1275,6 +1309,7 @@ def relaunch_node(request: StopProcessRequest) -> RelaunchNodeResponse:
             status_code=400,
             detail="A node is relaunched by hand only in a resident program without a Supervisor.",
         )
+    _refuse_unless_live(program, "relaunch a node")
 
     with node_relaunch.hold_relaunch_lock(program.outputDir):
         result = node_relaunch.relaunch_down_tasks(
@@ -1372,19 +1407,15 @@ def reset_program_state(request: ResetProgramStateRequest) -> ResetProgramStateR
     """Takes a resident program; sets its program state aside with
     debasher_reset_resident, or deletes it with `delete`. Returns what the tool
     printed and its exit code. Raises HTTPException 400 for a general program
-    and 409 while a run is in progress."""
+    and 409 while a run or a validation is in progress."""
     program = request.program
 
     if not _is_resident(program):
         raise HTTPException(status_code=400, detail="Only a resident program has program state.")
 
-    # The tool refuses it too
-    state, _ = _get_program_state(program)
-    if state == "in-progress":
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot reset the program state while a run is in progress.",
-        )
+    # The tool refuses it too, but not while a debasher_exec only validates
+    # the program
+    run_guard.refuse_while_running(program, "reset the program state")
 
     output, exit_code = _run_debasher_dir_tool_in_own_session(
         program, "debasher_reset_resident", ["--delete"] if request.delete else []

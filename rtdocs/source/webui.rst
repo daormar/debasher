@@ -669,8 +669,12 @@ Running, Stopping and Resuming
 "Run program" launches a resident program, always with the built-in
 scheduler, and launches it again, resuming every node, after it has
 been stopped. The indicator of the canvas says whether the program is
-*live*, *stopped in order* or *stopped abruptly*, and the "Run" menu
-changes accordingly:
+*launching*, *live*, *stopped in order* or *stopped abruptly*, and the
+"Run" menu changes accordingly. The program is *launching* while a
+launch prepares it, whether that launch comes from this tab, another
+tab, an AI agent or ``debasher_exec`` in a shell, until one of its
+processes is running. **Stop program**, **Kill program** and **Take
+snapshot** are offered only while the program is live:
 
 * **Stop program** stops it in order, with
   ``debasher_stop_resident``, and says whether the stop was orderly or
@@ -690,8 +694,10 @@ changes accordingly:
   offers in that case instead of resuming.
 * **Reset program state**, while the program is stopped, runs
   ``debasher_reset_resident``, so that the next launch starts every node
-  afresh. It is refused while a batch run of a launcher node is still
-  in progress ("Show batch runs" lists them).
+  afresh. It is refused while a run of the program is in progress,
+  even one that only validates it ("Validate program"), and while a
+  batch run of a launcher node is still in progress ("Show batch
+  runs" lists them).
 * **Talk to FIFOs**, while the program is live, writes messages into an
   external input and reads, continuously, what a business output that
   no node reads carries. A message is written as JSON, or as text sent
@@ -729,6 +735,13 @@ general program but "Watch FIFO":
   program, starts again with its initial state).
 * **Relaunch node**, in a program without a ``Supervisor``: relaunches
   the tasks of the node that are down.
+
+Both are offered only while the program is live, and are refused
+while a launch still prepares it: a node relaunched alone in a
+stopped program would run outside any launch, and "Run program"
+would refuse to launch the program until that node is stopped.
+Launch the program first, or wait until it is live. An AI agent
+through ``debasher_mcp`` is refused the same way.
 
 Both rewrite the scheduler output of the node: read it first with "Show
 scheduler output" to keep why it went down. With a ``Supervisor``, the

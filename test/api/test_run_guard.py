@@ -192,6 +192,20 @@ def test_a_save_and_a_reset_are_refused_while_a_debasher_exec_validates_the_prog
     assert persistence.load_program(program.homeDir).description == "changed"
 
 
+def test_a_reset_of_the_program_state_is_refused_while_a_debasher_exec_validates_it(tmp_path, running_in, monkeypatch):
+    program = _program(tmp_path).model_copy(update={"programType": "resident"})
+    monkeypatch.setattr(
+        execution, "_run_debasher_dir_tool_in_own_session", lambda *args, **kwargs: pytest.fail("the tool ran")
+    )
+
+    # debasher_status reports no run, as for a validation
+    with _hold_validation_lock(program.outputDir):
+        detail = _refused(lambda: execution.reset_program_state(execution.ResetProgramStateRequest(program=program)))
+
+    assert "reset the program state" in detail
+    assert "a run or a validation is in progress" in detail
+
+
 def test_the_lock_is_looked_at_without_creating_it(tmp_path):
     from api import run_guard
 
