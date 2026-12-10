@@ -4676,11 +4676,16 @@ and outputs" opens.
 
 ## The FIFOs of a live program
 
-Every line on a channel of a resident program is an envelope (see "Control
-envelope" in `doc/design_doc_resident.md`), and the nodes read the channels
-themselves. The actions of "FIFOs" change accordingly: the input log of a node
-takes the place of watching a FIFO, and talking to a FIFO writes and reads
-envelopes.
+In a general program the user watches a FIFO defined with `--mirror` through its
+mirror log, and talks to a FIFO with plain lines (see "FIFOs"). A resident
+program changes both. The engine refuses `--mirror` in a resident program, so
+there is no mirror log; the nodes of a resident program read the channels
+themselves and keep what they read in their input log, which takes the place of
+watching a FIFO for the channels read inside the program. And every line on the
+channels of a resident program is an envelope, a JSON object of one line (see
+"Control envelope" in `doc/design_doc_resident.md`), so talking to a FIFO writes
+and reads envelopes. This section describes both, and then how a line is written
+and how it is read.
 
 **Watching a FIFO.** "Watch FIFO" is not offered, since the engine refuses
 `--mirror` in a resident program, and there is no mirror log to read. The
@@ -4690,11 +4695,9 @@ takes nothing from it. What a node writes out of the program, through a
 business output with no reader, is recorded nowhere; "Talk to FIFOs" reads it.
 
 **Talking to FIFOs.** "Talk to FIFOs" stays, and changes in what it offers and
-in what it writes and reads, since every line on a channel of a resident
-program is an envelope, a JSON object of one line (see "Control envelope" in
-`doc/design_doc_resident.md`). It is offered while the program is `live`,
-whoever launched the program (as for a general program, where the dialog is
-offered while a run is in progress on the output directory), and only for two
+in what it writes and reads: envelopes. It is offered while the program is
+`live`, whoever launched the program (as for a general program, where the dialog
+is offered while a run is in progress on the output directory), and only for two
 sorts of FIFO:
 
 - An external input, into which the user writes.
@@ -4711,22 +4714,23 @@ own, "Take snapshot" and "Stop program", which number a trigger and send it to
 every initiator at once, where a command written by hand into one port would
 open a round that never closes.
 
-The two halves of the dialog are independent, and both optional. In a general
-program a line written into an input usually brings one line back from an
-output, and the dialog pairs them: it writes, and waits for the answer (see
-"FIFOs"). A node of a resident
-program owes no such answer. It may send nothing for a message, or several
-messages, or send on its own, from `observe`, and its business output also
-carries the `BARRIER` of every round, which answers nothing the user wrote. A
-dialog that waited for an answer to each write would block on a node that
+The dialog has two halves: one writes into an external input, the other reads
+from a business output. Unlike the dialog of a general program, the two halves
+are not paired, and the user may use either one alone. In a general program a
+line written into an input usually brings one line back from an output, and the
+dialog pairs them: it writes, and waits for the answer (see "FIFOs"). A node of
+a resident program owes no such answer. It may send nothing for a message, or
+several messages, or send on its own, from `observe`, and its business output
+also carries the `BARRIER` of every round, which answers nothing the user wrote.
+A dialog that waited for an answer to each write would block on a node that
 sends every third message, and would take a `BARRIER`, or the answer to an
-earlier write, for the answer to the last one. And a program may have only one
-half: a node fed from outside that writes only files, or a node that sends on
-its own and takes nothing in. So the user picks an external input to write
-into, a business output to read from, or both; writing never waits for a
-read, a loop reads the output for as long as the dialog is open, and what is
-written and what is read go into one transcript, in the order in which they
-happened.
+earlier write, for the answer to the last one. And a program may offer only one
+of the two sorts of FIFO: a node fed from outside that writes only files, or a
+node that sends on its own and takes nothing in. So the user picks an external
+input to write into, a business output to read from, or both; writing never
+waits for a read, a loop reads the output while the dialog is open, unless the
+user pauses it (see below), and what is written and what is read go into one
+transcript, in the order in which they happened.
 
 **Writing.** The user gives the payload, and the backend wraps it in a `DATA`
 envelope with no sequence number, since what comes from outside the program is
