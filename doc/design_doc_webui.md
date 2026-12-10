@@ -4576,7 +4576,14 @@ the canvas without notices, and the statuses are shown as usual.
 
 ## Inspecting a node
 
-"Show node state", a new action of the context menu of a node, shows what the
+The process statuses say whether the process of a node runs, not what the
+node holds: its checkpoints, its input log and its outbound backlog. This
+section describes how the web UI shows them, read only: "Show node state" on
+any node but the `Supervisor`, "Show batch runs" on a `ProgramLauncher`, and,
+for a `DirectoryWatcher`, which has no view of its own, "Show node state" and
+"Show inputs and outputs".
+
+"Show node state", an action of the context menu of a node, shows what the
 node keeps in its execdir, read only, in three views:
 
 - The summary: whether the task is alive, finished or down, read as
