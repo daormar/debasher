@@ -4664,10 +4664,10 @@ function that decides the state is written once. Whether a batch run is a whole
 general program, or the single process that the option `-process` of the
 launcher node names (see "A single process" in `doc/design_doc_resident.md`),
 comes from the node info file of the launcher node, as `summary` gives it. The
-action is enabled when "Show node state" is, and its list is read as every view
-here is, never polled. Launching again a batch run that failed is not offered
-until the engine has a command for it (see "Future work" in
-`doc/design_doc_resident.md`).
+action is enabled when "Show node state" is. The list of batch runs is read when
+the dialog opens and again with Refresh, never polled, as each view of "Show
+node state" is. Launching again a batch run that failed is not offered until the
+engine has a command for it (see "Future work" in `doc/design_doc_resident.md`).
 
 **A `DirectoryWatcher`** has no view of its own. The files that it has asked
 to launch are in its node state, which "Show node state" shows, and the
