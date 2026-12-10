@@ -4790,12 +4790,18 @@ whole, and only a writer that died in the middle of it leaves it cut, which the
 dialog reports, pausing the reading.
 
 Reading takes the message from the channel, as it does for a general program,
-and so competes with any other reader outside the program. The user can pause
-the loop, and nothing is then taken; the read in flight still ends, and what
-it took is shown. The short bound keeps small what a read in flight when the
-dialog closes can take and show to nobody: at most one message. A business
-output that nobody reads fills its pipe, and then the outbound backlog of its
-node, until the node fails; "Show node state" shows the backlog growing.
+and so competes with any other reader outside the program. Since each read waits
+at most two seconds for a line to start, and the frontend sends the next read as
+soon as a read is answered, one read is always in flight while the loop runs.
+The user can pause the loop, and nothing is then taken; the read in flight still
+ends, and what it took is shown. Closing the dialog ends the loop but does not
+stop the read in flight: that read may still take a message from the channel,
+and nobody sees that message. The read in flight takes no line that starts more
+than two seconds after that read began, and no read follows it, so the loss is
+at most one message: the one that the read is taking when the dialog closes, or
+the first to start arriving within its two seconds. A business output that
+nobody reads fills its pipe, and then the outbound backlog of its node, until
+the node fails; "Show node state" shows the backlog growing.
 
 ## A program that outlives the tab
 
