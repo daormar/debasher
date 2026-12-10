@@ -4815,20 +4815,29 @@ them.
 "Restarting and relaunching a node" for the escalation). The message shown when
 leaving the editor speaks of a program that is `live`.
 
-**The backend.** A live program depends on the backend for nothing: once
-`debasher_exec` has ended, its nodes, its `Supervisor` and the periodic
-`debasher_snapshot_resident` run on their own. Every tool that acts on it
-(`debasher_exec`, `debasher_stop_resident`, `debasher_stop`,
-`debasher_launch_process` and `debasher_snapshot_resident`, once or with
-`--every`) runs in a session of its own, as the batch runs of a
-`ProgramLauncher` do, and writes into a file, never into a pipe: `debasher_exec`
-into the run log, the periodic snapshots into the snapshot log, and the stop,
-the hard kill, a relaunch and a single snapshot into a temporary file of their
-own. An orderly stop cut by the backend going away could otherwise leave the
-`Supervisor` stopped and the nodes alive, with nobody to relaunch them. Whatever
-the program launches later, the relaunches of the `Supervisor` included,
-inherits the session of `debasher_exec`, and a node that the web UI relaunches
-that of its `debasher_launch_process`, both away from the server.
+**The backend.** The backend going away, by a restart, a crash or a Ctrl-C
+in its terminal, neither stops a live program nor cuts a tool that acts on
+it in the middle:
+
+- The program runs on its own. Once `debasher_exec` has ended, the nodes,
+  the `Supervisor` and the periodic `debasher_snapshot_resident` need
+  nothing of the backend.
+- Each tool that acts on the program runs in a session of its own
+  (`debasher_exec`, `debasher_stop_resident`, `debasher_stop`,
+  `debasher_launch_process` and `debasher_snapshot_resident`, once or with
+  `--every`), as the batch runs of a `ProgramLauncher` do, so a signal sent
+  to the session of the server does not reach the tool. What a tool launches
+  inherits the session of the tool, not that of the server: the nodes and
+  what the `Supervisor` relaunches, that of `debasher_exec`; a node that the
+  web UI relaunches, that of its `debasher_launch_process`.
+- Each of those tools writes into a file, never into a pipe, which would
+  break when the backend goes away: `debasher_exec` into the run log, the
+  periodic snapshots into the snapshot log, and the stop, the hard kill, a
+  relaunch and a single snapshot into a temporary file of their own.
+
+Without a session of its own and a file for its output, an orderly stop cut
+by the backend going away could leave the `Supervisor` stopped and the nodes
+alive, with nobody to relaunch them.
 
 A request that the backend does not finish still reaches its end in the tool, as
 for a general program, and two of them leave more than the answer behind:
