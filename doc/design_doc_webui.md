@@ -4876,14 +4876,23 @@ A live program can be edited in the tab, but not saved (see "Launching a
 resident program"). Its changes are saved once it has stopped, and the next
 launch compares them with the launch record.
 
-Two tabs on the same live program are not coordinated, as for a general program
-(see "Non-goals" in "Guarantees and non-goals"). What the engine's files guard
-still holds: a second launch is refused while there is a run in progress.
-Relaunches are the exception: the relaunch lock keeps two tabs from relaunching
-the same task. Two orderly stops at the same time, or an orderly stop and
-"Restart node", are not coordinated by the web UI; a single orderly stop for
-each output directory is left to the engine (see "Future work" in
-`doc/design_doc_resident.md`).
+Two tabs on the same live program are not coordinated by the web UI, with
+one exception, as for a general program (see "Non-goals" in "Guarantees and
+non-goals"). Some of what two tabs could do at once is still kept apart, and
+some is not:
+
+- A second launch is refused while there is a run in progress, whichever
+  tab asks. Before a launch, the backend and `debasher_exec` both look at
+  the lock of the output directory, which `debasher_exec` holds while it
+  prepares and launches a run, and at the files that each process leaves in
+  its exec directory, which `debasher_status` reads to report the processes
+  in progress.
+- Two relaunches of the same task, the exception, are kept apart by the web
+  UI itself: the relaunch lock lets one tab relaunch the task at a time (see
+  "Restarting and relaunching a node").
+- Two orderly stops at the same time, or an orderly stop and "Restart node",
+  are not kept apart: a single orderly stop for each output directory is
+  left to the engine (see "Future work" in `doc/design_doc_resident.md`).
 
 **What is not guaranteed**, besides what "A run that outlives the tab" says:
 
