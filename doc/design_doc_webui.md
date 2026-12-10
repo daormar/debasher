@@ -2909,10 +2909,11 @@ each task gives the FIFO a name of its own; the dialog is opened again to see
 the tasks that started later.
 
 - **What is offered.** The dialog is offered only while there is a run in
-  progress, and only for unconnected FIFOs that are not part of a fanout
-  family, since reading a FIFO that another process also reads would steal its
-  data. It is the frontend that keeps these rules: the backend opens the FIFO
-  it is asked for, and refuses a path that is not a FIFO.
+  progress, and only for unconnected FIFOs that are not part of a fanout family,
+  since reading a FIFO that another process also reads would steal its data. It
+  is the frontend that keeps these rules: the backend opens the FIFO it is asked
+  for, and refuses a path that is not a FIFO (for a resident program the backend
+  keeps them too, see "The FIFOs of a live program").
 - **Finding the FIFO.** "Watch FIFO" and "Talk to FIFOs" name a FIFO by its
   process, the label of its option and the task; the dialog that talks to a
   resident program, and the MCP tools that do, name it by its process and the
@@ -4762,7 +4763,13 @@ sorts of FIFO:
 The dialog names a FIFO by its process and its label, with no task, so it
 offers nothing of a node of an array or a generator, whose FIFOs differ by task
 (see "FIFOs"). The MCP tools that talk to a resident program list and reach the
-same FIFOs.
+same FIFOs. The backend refuses to write into or read from any other FIFO of the
+program model that the request carries, whatever FIFO the client names
+(`get_talk_role` in `resident_fifos.py`): a write into a business input would
+mix with the messages of the node that writes into it, and a read from an output
+that a node reads would take messages from that node. The rule is kept in two
+copies, in the backend and in the models of the frontend (`listTalkCandidates`),
+and a shared case, `test/api/talk_candidates_case.json`, checks both.
 
 The control ports, the manual trigger port of the `Supervisor` and the rest of
 the Supervisor wiring are not offered. Their commands have actions of their
@@ -5969,8 +5976,8 @@ fails, answers with the reason as an error.
   `live`, as the canvas offers them disabled otherwise, whose description says
   to read the scheduler output of the node first, since the relaunch rewrites
   it; and `list_fifos`, `write_fifo` and `read_fifo`, which talk to the FIFOs
-  that "Talk to FIFOs" offers, with its rules (see "The FIFOs of a live
-  program").
+  that "Talk to FIFOs" offers, with its rules, which the backend enforces too
+  (see "The FIFOs of a live program").
 - **Business tests.** `run_tests` and `add_test` (see "Business tests from the
   MCP server").
 - **User files.** `list_program_files`, `read_program_file`,
@@ -6971,8 +6978,13 @@ programs too.
   task whose PID no longer exists, under the relaunch lock (see "Restarting and
   relaunching a node").
 - **Nothing that the web UI writes can bring a node down.** "Talk to FIFOs"
-  writes only `DATA` envelopes into external inputs, never a raw line, a
-  `CLOSE` or a command into a control port (see "The FIFOs of a live program").
+  and the MCP tools write only `DATA` envelopes into external inputs, never a
+  raw line, a `CLOSE` or a command into a control port, and the backend
+  refuses a write into any other FIFO (see "The FIFOs of a live program").
+- **Nothing read from outside takes a message from a node.** "Talk to FIFOs"
+  and the MCP tools read only a business output that no connection leaves,
+  and the backend refuses a read from any other FIFO (see "The FIFOs of a
+  live program").
 - **Inspecting takes nothing from the program.** "Show node state" only reads,
   with the rules of recovery, and the input log shows what arrived through a
   channel without reading the channel (see "Inspecting a node" and "The FIFOs of

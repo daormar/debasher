@@ -1167,6 +1167,24 @@ def test_text_that_is_not_json_is_never_written(tmp_path):
         _hard_kill(program)
 
 
+def test_nothing_but_what_talk_to_fifos_offers_is_written_or_read_from_outside(tmp_path, monkeypatch):
+    # The FIFOs exist: only the rule of what is reached from outside refuses
+    monkeypatch.setattr(execution, "_find_existing_fifo", lambda request: pytest.fail("the FIFO was looked for"))
+    program = _relay(tmp_path)
+
+    # -inf of Sink is fed by Relay inside the program
+    written = execution.write_resident_fifo(
+        execution.ResidentFifoWriteRequest(program=program, processName="Sink", optionLabel="-inf", text="1")
+    )
+    # -outf of Relay is read by Sink
+    read = execution.read_resident_fifo(
+        execution.FifoRequest(program=program, processName="Relay", optionLabel="-outf")
+    )
+
+    assert not written.ok and "Only an external input of a node is written from outside" in written.error
+    assert "Only a business output that no node reads is read from outside" in read.error
+
+
 # --- relaunching a node without a Supervisor ---------------------------------------
 
 

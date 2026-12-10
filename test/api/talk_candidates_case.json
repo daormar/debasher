@@ -1,0 +1,34 @@
+{
+  "about": "A resident program and the FIFOs that \"Talk to FIFOs\" reaches from outside, which the backend (get_talk_role in api/resident_fifos.py, test/api/test_resident_fifos.py) and the dialog and the MCP tools (listTalkCandidates in frontend/src/models/residentTalk.ts, residentTalk.test.ts) both decide, each by its own copy of the rule. Each option is [label, direction, channel, fifoTag]; each edge is [source process, source label, target process, target label]; inputs and outputs are the expected candidates, as \"process label\".",
+  "processes": [
+    {
+      "name": "feed", "kind": "FBPProcess", "mode": "standard",
+      "options": [
+        ["-ext", "input", "fifo", "external"],
+        ["-cfg", "input", "none", null],
+        ["-out", "output", "fifo", null],
+        ["-free", "output", "fifo", null],
+        ["-ctl", "input", "fifo", "control"]
+      ]
+    },
+    {
+      "name": "sink", "kind": "FBPProcess", "mode": "standard",
+      "options": [
+        ["-in", "input", "none", null],
+        ["-res", "output", "process_outdir", null]
+      ]
+    },
+    {
+      "name": "work", "kind": "FBPProcess", "mode": "array",
+      "options": [
+        ["-ext", "input", "fifo", "external"],
+        ["-free", "output", "fifo", null]
+      ]
+    }
+  ],
+  "edges": [
+    ["feed", "-out", "sink", "-in"]
+  ],
+  "inputs": ["feed -ext"],
+  "outputs": ["feed -free"]
+}

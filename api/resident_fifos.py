@@ -18,7 +18,37 @@ import stat
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from .models import Program
+
+# The labels of the roles of a FIFO that "Talk to FIFOs" reaches from outside.
+TalkRole = Literal["input", "output"]
+
+
+def get_talk_role(program: Program, process_name: str, option_label: str) -> TalkRole | None:
+    """Takes a resident program, a process name and an option label; returns
+    "input" for an external input of a node, which is written from outside,
+    "output" for a business output that no node reads, which is read from
+    outside, and None for any other option, which nothing outside the program
+    may write or read. The same rule as listTalkCandidates in
+    frontend/src/models/residentTalk.ts, which a shared case checks."""
+    process = next((p for p in program.processes if p.name == process_name), None)
+    # Each task of a node of an array or a generator gives its FIFOs names of
+    # its own, and the frontend asks for a FIFO with no task
+    if process is None or process.optionsHandler.mode != "standard":
+        return None
+    option = next((o for o in process.options if o.label == option_label), None)
+    if option is None or option.channel != "fifo":
+        return None
+    if option.direction == "input":
+        return "input" if option.fifoTag == "external" else None
+    # A business output read inside the program would lose to the reader
+    # outside the messages it takes; a tagged output is part of the wiring
+    if option.fifoTag is not None or any(edge.sourceOptionId == option.id for edge in program.edges):
+        return None
+    return "output"
+
 
 # How long a write waits for a reader, or for room in the pipe.
 WRITE_TIMEOUT_SECS = 8

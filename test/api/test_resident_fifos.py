@@ -260,3 +260,33 @@ def test_the_api_reads_what_the_runtime_writes(runtime_envelope, fifo):
     finally:
         os.close(writer)
         os.close(reader)
+
+
+def test_only_what_talk_to_fifos_offers_is_written_or_read_from_outside():
+    # The dialog and the MCP tools decide the same by their own copy of the
+    # rule, and their test reads the same case
+    from test_resident_generation import _edge, _option, _process, _program
+
+    case = json.loads((Path(__file__).parent / "talk_candidates_case.json").read_text())
+    processes = []
+    for process in case["processes"]:
+        options = [
+            _option(f"{process['name']} {label}", label, direction, channel=channel, fifoTag=fifo_tag)
+            for label, direction, channel, fifo_tag in process["options"]
+        ]
+        processes.append(_process(process["name"], process["kind"], options, mode=process["mode"]))
+    edges = [
+        _edge(source, f"{source} {source_label}", target, f"{target} {target_label}")
+        for source, source_label, target, target_label in case["edges"]
+    ]
+    program = _program("case", processes, edges)
+
+    roles = {"input": [], "output": []}
+    for process in case["processes"]:
+        for label, *_ in process["options"]:
+            role = resident_fifos.get_talk_role(program, process["name"], label)
+            if role is not None:
+                roles[role].append(f"{process['name']} {label}")
+
+    assert roles == {"input": case["inputs"], "output": case["outputs"]}
+    assert resident_fifos.get_talk_role(program, "missing", "-ext") is None

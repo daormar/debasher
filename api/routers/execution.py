@@ -949,6 +949,14 @@ def write_resident_fifo(request: ResidentFifoWriteRequest) -> FifoWriteResponse:
     the FIFO as a DATA envelope on one line, whole or not at all. Returns
     whether it did and, if not, the error. Done once the line is in the pipe,
     not once the node has logged it."""
+    # A write into a FIFO that a node reads from another node, or into a
+    # control port, would mix with the messages of the program
+    if resident_fifos.get_talk_role(request.program, request.processName, request.optionLabel) != "input":
+        return FifoWriteResponse(
+            ok=False,
+            error=f"Only an external input of a node is written from outside: {request.processName} "
+            f"{request.optionLabel} is not one.",
+        )
     try:
         path = _find_existing_fifo(request)
     except FifoUnavailable as exc:
@@ -966,6 +974,12 @@ def read_resident_fifo(request: FifoRequest) -> ResidentFifoReadResponse:
     takes the next envelope from the FIFO, skipping blank lines and HELLO.
     Returns the envelope, the line as it was when it is not one, that none came
     in time, or the error."""
+    # A read from a FIFO that a node reads would take its messages
+    if resident_fifos.get_talk_role(request.program, request.processName, request.optionLabel) != "output":
+        return ResidentFifoReadResponse(
+            error=f"Only a business output that no node reads is read from outside: {request.processName} "
+            f"{request.optionLabel} is not one."
+        )
     try:
         path = _find_existing_fifo(request)
     except FifoUnavailable as exc:

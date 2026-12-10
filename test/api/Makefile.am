@@ -2,7 +2,7 @@ EXTRA_DIST = conftest.py test_fs_browse.py test_paths.py test_doc_mod.py test_ma
 test_resident_model.py test_resident_generation.py test_resident_import.py test_execution.py \
 test_inherited_hooks.py test_node_reference.py test_resident_fifos.py test_digests.py test_environment_variables.py test_reachable_shared_dirs.py test_run_guard.py test_program_files.py test_webui_info.py test_token_auth.py test_serve.py test_claude_sessions.py test_page_files.py test_topology.py \
 test_process_names.py test_persistence.py test_model_definitions.py test_process_inspection.py \
-supervisor_wiring_case.json
+supervisor_wiring_case.json talk_candidates_case.json
 
 if HAVE_PYTEST
 check-local:

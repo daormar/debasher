@@ -45,6 +45,43 @@ describe("listTalkCandidates", () => {
   });
 });
 
+describe("listTalkCandidates against the backend", () => {
+  it("offers the FIFOs that the backend lets write and read from outside", () => {
+    // The case that test_resident_fifos.py checks the backend on
+    const raw = Object.values(import.meta.glob<string>(
+      "../../../test/api/talk_candidates_case.json",
+      { query: "?raw", import: "default", eager: true },
+    ))[0];
+    const talkCase: {
+      processes: { name: string; kind: string; mode: string; options: [string, string, string, string | null][] }[];
+      edges: [string, string, string, string][];
+      inputs: string[];
+      outputs: string[];
+    } = JSON.parse(raw);
+    const program = {
+      processes: talkCase.processes.map(p => ({
+        name: p.name,
+        nodeKind: p.kind,
+        optionsHandler: { mode: p.mode },
+        options: p.options.map(([label, direction, channel, fifoTag]) => option(label, {
+          id: `${p.name} ${label}`,
+          direction: direction as ProgramOption["direction"],
+          channel: channel as ProgramOption["channel"],
+          ...(fifoTag ? { fifoTag: fifoTag as ProgramOption["fifoTag"] } : {}),
+        })),
+      })),
+      edges: talkCase.edges.map(([sp, sl, tp, tl], i) => ({
+        id: `e${i}`, sourceProcessId: sp, sourceOptionId: `${sp} ${sl}`, targetProcessId: tp, targetOptionId: `${tp} ${tl}`,
+      })),
+    } as unknown as Program;
+
+    const { inputs, outputs } = listTalkCandidates(program);
+
+    expect(inputs.map(c => `${c.processName} ${c.option.label}`)).toEqual(talkCase.inputs);
+    expect(outputs.map(c => `${c.processName} ${c.option.label}`)).toEqual(talkCase.outputs);
+  });
+});
+
 describe("listTalkCandidates of a node with several tasks", () => {
   it("offers nothing of a node of an array or a generator, whose FIFOs differ by task", () => {
     const program = {
