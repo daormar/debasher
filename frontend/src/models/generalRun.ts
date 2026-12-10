@@ -3,13 +3,17 @@
 // reading, whoever launched the run, and from the requests of the tab not
 // answered yet.
 
+// A request of this tab to launch the program, or to stop or kill it, that
+// has not been answered yet: the run phase of either program type shows it
+// until the answer comes.
+export type RunRequest = "launching" | "stopping";
+
 export type GeneralRunPhase =
   | "idle"
   | "running"
   | "finished"
   | "unfinished"
-  | "launching"
-  | "stopping";
+  | RunRequest;
 
 // The run log that the backend writes in the output directory, with what
 // debasher_exec printed (_RUN_LOG_NAME in api/routers/execution.py).
@@ -122,7 +126,7 @@ export function advanceGeneralTracking(
 // returns the run phase that the tab shows, that of the request first.
 export function getGeneralRunPhase(
   tracking: GeneralRunTracking,
-  request: "launching" | "stopping" | null
+  request: RunRequest | null
 ): GeneralRunPhase {
   return request ?? tracking.phase;
 }

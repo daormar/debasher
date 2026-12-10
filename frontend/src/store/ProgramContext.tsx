@@ -133,9 +133,10 @@ interface ProgramContextType {
   // the backend waits for (a resident program, or Slurm) resolves with
   // the exit code of debasher_exec and what it printed;
   // `resumeChangedProgram` resumes the program state of a resident
-  // program with a program that differs from the launch record (see
-  // runProgram). Nothing that happens to the tab stops the run.
-  startProgramRun: (resumeChangedProgram?: boolean) => Promise<RunProgramResult>;
+  // program that may differ from the program that produced it (see
+  // runProgram in api/executionApi.ts). Nothing that happens to the tab
+  // stops the run.
+  runProgram: (resumeChangedProgram?: boolean) => Promise<RunProgramResult>;
 
   // "Validate program" and "Check program options": both save the program
   // first, and answer with what debasher_exec printed.
@@ -158,7 +159,7 @@ interface ProgramContextType {
   // the exit code of the tool. "Kill program": the hard kill of a resident
   // program. Both show the run phase "stopping" meanwhile, and throw on a
   // failed request.
-  stopRun: () => Promise<StopResult>;
+  stopProgram: () => Promise<StopResult>;
 
   killResidentProgram: () => Promise<StopResult>;
 
@@ -508,11 +509,11 @@ export function ProgramProvider({
     processStatuses,
     nodeNotices,
     residentPhase,
-    startProgramRun,
+    runProgram,
     validateProgram,
     checkProgramOptions,
     runTests,
-    stopRun,
+    stopProgram,
     killResidentProgram,
     resetOutputDir,
     resetProgramState,
@@ -808,7 +809,7 @@ export function ProgramProvider({
 
     resetProgramState,
 
-    startProgramRun,
+    runProgram,
 
     validateProgram,
 
@@ -822,7 +823,7 @@ export function ProgramProvider({
 
     residentPhase,
 
-    stopRun,
+    stopProgram,
 
     killResidentProgram,
 

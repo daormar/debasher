@@ -50,7 +50,7 @@ describe("useProgramRun", () => {
     requests.getProgramState.mockResolvedValue("in-progress");
     const { result } = renderRun("/out");
 
-    await expect(act(() => result.current.startProgramRun())).rejects.toThrow(
+    await expect(act(() => result.current.runProgram())).rejects.toThrow(
       "A run is already in progress for this output directory."
     );
     expect(requests.runProgram).not.toHaveBeenCalled();

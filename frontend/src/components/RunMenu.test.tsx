@@ -97,7 +97,7 @@ function openResidentMenu(
     runPhase: "idle",
     isRunInProgress: false,
     residentPhase,
-    startProgramRun: vi.fn().mockResolvedValue({ started: true, exitCode: 0, output: "" }),
+    runProgram: vi.fn().mockResolvedValue({ started: true, exitCode: 0, output: "" }),
     resetProgramState: vi.fn().mockResolvedValue({ exitCode: 0, output: "" }),
     ...actions,
   };
@@ -135,7 +135,7 @@ describe("RunMenu of a resident program", () => {
     api.checkLaunch.mockResolvedValue(makeCheck({ needsConfirmation: false }));
     const actions = openResidentMenu("stopped");
     fireEvent.click(screen.getByRole("button", { name: "Run program" }));
-    await waitFor(() => expect(actions.startProgramRun).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(actions.runProgram).toHaveBeenCalledWith(false));
     expect(screen.queryByText("Resume the program state?")).toBeNull();
   });
 
@@ -144,7 +144,7 @@ describe("RunMenu of a resident program", () => {
     const actions = openResidentMenu("stopped");
     fireEvent.click(screen.getByRole("button", { name: "Run program" }));
     fireEvent.click(await screen.findByRole("button", { name: "Resume with this program" }));
-    await waitFor(() => expect(actions.startProgramRun).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(actions.runProgram).toHaveBeenCalledWith(true));
     expect(actions.resetProgramState).not.toHaveBeenCalled();
   });
 
@@ -153,7 +153,7 @@ describe("RunMenu of a resident program", () => {
     const actions = openResidentMenu("stopped");
     fireEvent.click(screen.getByRole("button", { name: "Run program" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reset the program state and start afresh" }));
-    await waitFor(() => expect(actions.startProgramRun).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(actions.runProgram).toHaveBeenCalledWith(false));
     expect(actions.resetProgramState).toHaveBeenCalledWith(false);
   });
 
@@ -165,7 +165,7 @@ describe("RunMenu of a resident program", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run program" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reset the program state and start afresh" }));
     expect(await screen.findByText("cannot reset")).toBeTruthy();
-    expect(actions.startProgramRun).not.toHaveBeenCalled();
+    expect(actions.runProgram).not.toHaveBeenCalled();
   });
 
   it("offers only a fresh start when the durability mode changed", async () => {
@@ -183,12 +183,12 @@ describe("RunMenu of a resident program", () => {
       .mockResolvedValueOnce(makeCheck({ needsConfirmation: false }))
       .mockResolvedValueOnce(makeCheck({ durabilityChanged: true }));
     const actions = openResidentMenu("stopped", {
-      startProgramRun: vi.fn().mockRejectedValue(new LaunchRecordConflict(true)),
+      runProgram: vi.fn().mockRejectedValue(new LaunchRecordConflict(true)),
     });
     fireEvent.click(screen.getByRole("button", { name: "Run program" }));
     expect(await screen.findByText("Resume the program state?")).toBeTruthy();
     expect(api.checkLaunch).toHaveBeenCalledTimes(2);
-    expect(actions.startProgramRun).toHaveBeenCalledTimes(1);
+    expect(actions.runProgram).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Resume with this program" })).toBeNull();
   });
 

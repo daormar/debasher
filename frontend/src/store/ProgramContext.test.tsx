@@ -834,7 +834,7 @@ describe("the requests of a run that save the program", () => {
 
     let error: unknown = null;
     await act(async () => {
-      await result.current.startProgramRun().catch(err => { error = err; });
+      await result.current.runProgram().catch(err => { error = err; });
     });
 
     expect(confirm).not.toHaveBeenCalled();

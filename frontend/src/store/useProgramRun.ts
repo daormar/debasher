@@ -9,13 +9,13 @@ import {
   killProgram as requestKill,
   resetOutputDir as requestOutputDirReset,
   resetProgramState as requestProgramStateReset,
-  runProgram,
-  stopProgram,
+  runProgram as requestRun,
+  stopProgram as requestStop,
   checkProgramOptions as requestOptionsCheck,
   runTests as requestTests,
   validateProgram as requestValidation,
 } from "../api/executionApi";
-import type { GeneralRunTracking } from "../models/generalRun";
+import type { GeneralRunTracking, RunRequest } from "../models/generalRun";
 import {
   INITIAL_GENERAL_TRACKING,
   LAUNCHED_GENERAL_TRACKING,
@@ -23,7 +23,6 @@ import {
   advanceGeneralTracking,
   markTrackingStopped,
 } from "../models/generalRun";
-import type { ResidentRequest } from "../models/residentRun";
 import { getResidentRunPhase } from "../models/residentRun";
 import type { NodeNotice } from "../models/nodeState";
 
@@ -76,7 +75,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   // output directory, whoever launched it (see "A run that outlives the tab"
   // in doc/design_doc_webui.md).
   const [runRequest, setRunRequest] =
-    useState<ResidentRequest | null>(null);
+    useState<RunRequest | null>(null);
 
   // The phase of a run of a general program as the readings of the process
   // statuses leave it (see models/generalRun.ts).
@@ -92,7 +91,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   // with the phase of the request shown, and returns what the action returns.
   // Throws what it throws.
   async function sendRunRequest<T>(
-    request: ResidentRequest,
+    request: RunRequest,
     action: () => Promise<T>
   ): Promise<T> {
 
@@ -113,13 +112,13 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
   // Takes whether a resident program resumes the state of a program that
   // differs from it, false for a general program; launches the program and
   // returns the answer of /run. Throws when there is a run in progress, and
-  // what runProgram throws.
-  async function startProgramRun(resumeChangedProgram = false) {
+  // what the request throws.
+  async function runProgram(resumeChangedProgram = false) {
 
     if (program.programType === "resident") {
       return sendRunRequest("launching", async () => {
         await ensureNoRunInProgress();
-        return writeProgram(program, programToWrite => runProgram(programToWrite, resumeChangedProgram));
+        return writeProgram(program, programToWrite => requestRun(programToWrite, resumeChangedProgram));
       });
     }
 
@@ -130,7 +129,7 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
 
     try {
       await ensureNoRunInProgress();
-      const result = await writeProgram(program, runProgram);
+      const result = await writeProgram(program, requestRun);
       // Only a run that started is followed as launched: the tracking starts
       // again at "launching", with no quiet reading counted, so that the
       // readings that may still show the run before do not end it
@@ -167,9 +166,9 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
 
   // "Stop program". Takes nothing; returns what the tool printed and its exit
   // code.
-  function stopRun() {
+  function stopProgram() {
     return sendRunRequest("stopping", async () => {
-      const result = await stopProgram(program);
+      const result = await requestStop(program);
       if (program.programType !== "resident") {
         setGeneralTracking(markTrackingStopped);
       }
@@ -355,11 +354,11 @@ export function useProgramRun(program: Program, programRef: RefObject<Program>, 
     processStatuses,
     nodeNotices,
     residentPhase,
-    startProgramRun,
+    runProgram,
     validateProgram,
     checkProgramOptions,
     runTests,
-    stopRun,
+    stopProgram,
     killResidentProgram,
     resetOutputDir,
     resetProgramState,

@@ -4,6 +4,7 @@
 // snapshot of it mean, "Restart node" and "Relaunch node".
 
 import type { ProgramEdge } from "./edge";
+import type { RunRequest } from "./generalRun";
 import { hasSupervisor } from "./node";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
@@ -11,13 +12,9 @@ import type { Program } from "./program";
 // The run phase of a resident program. Unlike the run phase of a general
 // program, it does not follow a run of this tab: it is derived from the
 // process statuses and the run in progress, read whoever launched the program,
-// and from whether the output directory holds program state. Besides a run in
-// progress with no process in progress yet, "launching" and "stopping" come
-// from this tab: a request to launch the program, or to stop or kill it, that
-// has not been answered yet.
-export type ResidentRunPhase = "new" | "live" | "stopped" | "launching" | "stopping";
-
-export type ResidentRequest = "launching" | "stopping";
+// from whether the output directory holds program state, and from a request
+// of this tab not answered yet.
+export type ResidentRunPhase = "new" | "live" | "stopped" | RunRequest;
 
 // Takes the process statuses, whether the output directory holds program
 // state, whether a run is in progress there and the request of this tab not
@@ -26,7 +23,7 @@ export function getResidentRunPhase(
   statuses: Record<string, string>,
   hasProgramState: boolean,
   runInProgress: boolean,
-  request: ResidentRequest | null
+  request: RunRequest | null
 ): ResidentRunPhase {
 
   if (request !== null) {

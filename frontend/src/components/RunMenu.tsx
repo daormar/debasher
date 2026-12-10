@@ -124,13 +124,13 @@ export default function RunMenu() {
     program,
     runPhase,
     isRunInProgress,
-    startProgramRun,
+    runProgram,
     validateProgram,
     checkProgramOptions,
     runTests,
     resetOutputDir,
     residentPhase,
-    stopRun,
+    stopProgram,
     killResidentProgram,
     resetProgramState,
   } = useProgram();
@@ -201,8 +201,29 @@ export default function RunMenu() {
   const containerRef =
     useRef<HTMLDivElement>(null);
 
-  // "Run program" on a resident program asks first when its output
-  // directory holds program state that another program may have produced.
+  // Takes whether the output directory has a launch record and whether the
+  // durability mode changed; closes the menu and opens the dialog of the
+  // launch record. Returns nothing.
+  function openLaunchConfirm(hasLaunchRecord: boolean, durabilityChanged: boolean) {
+    setOpen(false);
+    setLaunchConfirm({ hasLaunchRecord, durabilityChanged });
+  }
+
+  // Takes the message of a launch that failed and whether the launch came
+  // from the open menu; shows the message inline in the menu, or in a modal
+  // after the dialog of the launch record. Returns nothing.
+  function showLaunchError(message: string, fromMenu: boolean) {
+    if (fromMenu) {
+      setActionError(message);
+    } else {
+      setCommandOutput({ title: "Run program", output: message });
+    }
+  }
+
+  // "Run program". Takes nothing; launches the program and, for a resident
+  // program, asks /launch-check first and opens the dialog of the launch
+  // record instead when it has to ask. Returns nothing; an error is shown in
+  // the menu.
   async function handleRunProgram() {
 
     setActionError(null);
@@ -214,38 +235,38 @@ export default function RunMenu() {
       try {
         const check = await checkLaunch(program);
         if (check.needsConfirmation) {
-          setPendingAction(null);
-          setOpen(false);
-          setLaunchConfirm({ hasLaunchRecord: check.hasLaunchRecord, durabilityChanged: check.durabilityChanged });
+          openLaunchConfirm(check.hasLaunchRecord, check.durabilityChanged);
           return;
         }
       } catch (err) {
-        setPendingAction(null);
-        setActionError(err instanceof Error ? err.message : "Failed to run program.");
+        showLaunchError(err instanceof Error ? err.message : "Failed to run program.", true);
         return;
+      } finally {
+        setPendingAction(null);
       }
 
     }
 
-    await launch(false, true);
+    await runProgramAndReport(false, true);
 
   }
 
-  // `fromMenu`: the launch comes from the open menu, which shows an error
-  // inline; after the dialog of the launch record, it comes in a modal.
-  async function launch(resumeChangedProgram: boolean, fromMenu: boolean) {
+  // Takes whether a resident program resumes the program state of a program
+  // that may differ from it, and whether the launch comes from the open menu;
+  // runs the program and reports what went wrong: an error inline in the menu,
+  // or in a modal after the dialog of the launch record, and a launch that
+  // debasher_exec refused. Returns nothing.
+  async function runProgramAndReport(resumeChangedProgram: boolean, fromMenu: boolean) {
 
     setPendingAction("Run program");
 
     let result: RunProgramResult;
 
     try {
-      result = await startProgramRun(resumeChangedProgram);
+      result = await runProgram(resumeChangedProgram);
     } catch (err) {
-      setPendingAction(null);
       // Another tab may have launched a changed program in between.
       if (err instanceof LaunchRecordConflict) {
-        setOpen(false);
         // Whether the mode changed too is asked again: the conflict does
         // not say it, and the engine would refuse the resume
         let durabilityChanged = false;
@@ -254,19 +275,15 @@ export default function RunMenu() {
         } catch {
           // Asked as if only the program changed
         }
-        setLaunchConfirm({ hasLaunchRecord: err.hasLaunchRecord, durabilityChanged });
+        openLaunchConfirm(err.hasLaunchRecord, durabilityChanged);
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to run program.";
-      if (fromMenu) {
-        setActionError(message);
-      } else {
-        setCommandOutput({ title: "Run program", output: message });
-      }
+      showLaunchError(err instanceof Error ? err.message : "Failed to run program.", fromMenu);
       return;
+    } finally {
+      setPendingAction(null);
     }
 
-    setPendingAction(null);
     setOpen(false);
 
     // The launch of a resident program, or one with Slurm, is waited for, so
@@ -333,7 +350,7 @@ export default function RunMenu() {
     setOpen(false);
 
     try {
-      const result = await stopRun();
+      const result = await stopProgram();
       setCommandOutput({
         title: "Stop program",
         // A resident program says how it stopped: in order, or by the hard
@@ -377,7 +394,7 @@ export default function RunMenu() {
 
   function handleResumeChanged() {
     setLaunchConfirm(null);
-    launch(true, false);
+    runProgramAndReport(true, false);
   }
 
   // Starting afresh resets the program state first, set aside as "Reset
@@ -404,7 +421,7 @@ export default function RunMenu() {
       return;
     }
 
-    await launch(false, false);
+    await runProgramAndReport(false, false);
 
   }
 
