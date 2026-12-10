@@ -81,7 +81,7 @@ debasher::_builtin_sched_launch_id_info()
 # it first, so that a process that later got the id of a task that has
 # ended is never signalled: the status of a process (through
 # debasher::_builtin_sched_id_exists), the scheduler when it launches a
-# task again, debasher_stop, and the orderly stop of a resident program.
+# task again, debasher_stop, and debasher_stop_resident.
 # A task runs while a process with that id exists, can be signalled by this
 # user and, when the id has a start time, started at that time. A start
 # time that cannot be read now, with no ps to ask, leaves the process id

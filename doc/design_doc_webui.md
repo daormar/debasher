@@ -351,10 +351,16 @@ refer to it.
   running it; one that only validates the program does not count.
 - **quiet reading**: a reading of `debasher_status` that does not report a run
   in progress (see "Following a run").
-- **orderly stop**: the stop of a resident program with
-  `debasher_stop_resident`, which, in a durable program, halts every node in one
-  round before stopping it, so that the next launch resumes the program with
-  nothing lost; in a non-durable program it stops the nodes without a halt.
+- **ordered shutdown**: as defined in the design of resident programs: the stop
+  of a whole durable program that loses nothing a resume cannot bring back,
+  which `debasher_stop_resident` performs as a halt of every node in one round
+  followed by a stop signal to each. A non-durable program has none: "Stop
+  program" stops its nodes without a halt.
+- **stop in order**: a stop of a resident program with `debasher_stop_resident`
+  in which every node ends cleanly: an ordered shutdown in a durable program,
+  every node stopped without a halt in a non-durable one. "Stop program" makes
+  one, and so does the escalation of the `Supervisor` for the nodes it does not
+  give up on (see "Stopping a resident program").
 - **hard kill**: the stop of a program with `debasher_stop`, which stops the
   `debasher_exec` of the run if it still runs and then kills every process at
   once; for a resident program, what its FIFOs held may be lost.
@@ -2621,8 +2627,8 @@ its artifact, and `make installcheck` runs the generated script of all of them
 but three. A general program is run to its end. A resident program, which does
 not end on its own, is launched, fed through its external input or the directory
 it watches (`webui_readfish` through both) until its output read outside the
-program carries the expected message, and stopped in an orderly way, after which
-every node has to be finished.
+program carries the expected message, and stopped with `debasher_stop_resident`,
+after which every node has to be finished.
 
 The other three are run in another way: `webui_read_lengths` as the batch run of
 `webui_readfish`, and `webui_skip_py` and `webui_conda_envs` through the
@@ -4325,7 +4331,7 @@ ask until one from the web UI ends well.
 
 **The run phase of a resident program.** The run phase of a general program
 becomes `finished` once every process has finished (see "Following a run"). That
-does not fit a resident program: after an orderly stop every node has ended
+does not fit a resident program: after a stop in order every node has ended
 cleanly, and `debasher_status` reports every process finished, although the
 program has not finished but stopped, and resumes at the next launch. The run
 phase of a resident program is therefore derived from the same readings, whoever
@@ -4378,37 +4384,42 @@ A resident program is stopped in one of two ways: in order, with every node
 halted in the same round (stopped without a halt in a non-durable program), or
 at once, with the hard kill.
 
-**Stopping in order.** "Stop program" is replaced by the orderly stop, which
-runs `debasher_stop_resident -d <output directory>` with its default timeout:
-the tool halts every node in one round, then stops the nodes, the `Supervisor`
-first (see "`debasher_stop_resident`: the ordered shutdown tool" in
-`doc/design_doc_resident.md`). It runs within the request, which lasts until the
-program has stopped, up to about the timeout of the tool, and the frontend shows
-the program as stopping and offers no other action on it meanwhile. A tab closed
-during the stop does not interrupt it. The options `-x`, `--kill` and
-`--keep-supervisor` are not offered, since they exist for the escalation of the
-`Supervisor`. The frontend tells the user what the exit code of the tool means:
+**Stopping in order.** "Stop program" runs `debasher_stop_resident -d <output
+directory>` with its default timeout, which in a durable program performs the
+ordered shutdown: the tool halts every node in one round, then stops the nodes,
+the `Supervisor` first (see "`debasher_stop_resident`: the ordered shutdown
+tool" in `doc/design_doc_resident.md`). It runs within the request, which lasts
+until the program has stopped, up to about the timeout of the tool, and the
+frontend shows the program as stopping and offers no other action on it
+meanwhile. A tab closed during the stop does not interrupt it. The options `-x`,
+`--kill` and `--keep-supervisor` are not offered, since they exist for the
+escalation of the `Supervisor`. The frontend tells the user what the exit code
+of the tool means:
 
-- 0: an orderly stop. Every node halted in the same round, and the next launch
-  resumes the program with nothing lost. In a non-durable program, where the
-  tool stops the nodes without a halt, the text says instead that every node
-  ended and that the next launch starts every node afresh.
-- 2: the orderly stop did not end (a node ended before it halted, or the timeout
-  passed), and the tool fell back to the hard kill of `debasher_stop`. The
-  program has ended, but was killed: each node resumes from its last checkpoint
-  and its input log, and what the FIFOs held may be lost, at most what a pipe
-  holds for each business channel, which the nodes that read them report as a
-  gap in the sequence numbers when they resume.
+- 0: a stop in order. In a durable program, an ordered shutdown: every node
+  halted in the same round, and the next launch resumes the program with nothing
+  lost. In a non-durable program, where the tool stops the nodes without a halt,
+  the text says instead that every node ended and that the next launch starts
+  every node afresh.
+- 2: the stop did not end (in a durable program, a node ended before it halted
+  or the timeout passed; in a non-durable one, the timeout passed), and the tool
+  fell back to the hard kill of `debasher_stop`. The program has ended, but was
+  killed. In a durable program each node resumes from its last checkpoint and
+  its input log, and what the FIFOs held may be lost, at most what a pipe holds
+  for each business channel, which the nodes that read them report as a gap in
+  the sequence numbers when they resume. In a non-durable program, what the
+  nodes and the FIFOs held is lost, nothing reports it, and the next launch
+  starts every node afresh.
 - 1: an error of usage or setup, reported with what the tool printed.
 
 **Killing.** "Kill program" runs `debasher_stop` on the output directory, the
 hard kill, after the user confirms it with the same warning as for exit code 2.
-It stays as an action of its own, next to "Stop program", for a program known
-to be stuck, whose orderly stop would only reach the hard kill after the
-timeout. The warning depends on the mode: in a durable program, each node
-resumes from its checkpoint and its input log and a gap in the FIFOs is
-reported; in a non-durable one, what the nodes held and what the FIFOs held is
-lost, nothing reports it, and the next launch starts every node afresh.
+It stays as an action of its own, next to "Stop program", for a program known to
+be stuck, whose stop with `debasher_stop_resident` would only reach the hard
+kill after the timeout. The warning depends on the mode: in a durable program,
+each node resumes from its checkpoint and its input log and a gap in the FIFOs
+is reported; in a non-durable one, what the nodes held and what the FIFOs held
+is lost, nothing reports it, and the next launch starts every node afresh.
 
 **The indicator of the run.** The indicator shows the run phase of the
 program and, once the program has stopped, how it stopped, in order or
@@ -4420,11 +4431,11 @@ order. So a launch, a stop, or a change in how the program stopped shows the
 indicator again.
 
 Both actions are offered only while the program is `live` (see "Launching a
-resident program"), unlike "Stop program" of a general program, which is
-offered while there is a run in progress (see "Stopping" in "Execution and
-observation"). The orderly stop of a program with no node alive would find no
-reader for its triggers, and would end in a hard kill that kills nothing,
-reported as exit code 2.
+resident program"), unlike "Stop program" of a general program, which is offered
+while there is a run in progress (see "Stopping" in "Execution and
+observation"). In a durable program, a stop with `debasher_stop_resident` with
+no node alive would find no reader for its triggers, and would end in a hard
+kill that kills nothing, reported as exit code 2.
 
 ## Restarting and relaunching a node
 
@@ -4494,7 +4505,7 @@ as the `Supervisor` would:
 - The backend relaunches each task of the process that is down, and only
   those, with `debasher_launch_process -d <output directory> -p <process>`,
   and `-t <task index>` for a task of an `array` or `generator` process. A
-  task that ended cleanly, as a node does in an orderly stop, is not down,
+  task that ended cleanly, as a node does after a stop in order, is not down,
   and neither is a task with no `.id` file or whose PID exists: relaunching a
   task that runs would give two incarnations of it reading the same FIFOs.
   The backend looks for the tasks that are down and relaunches them under the
@@ -4592,7 +4603,8 @@ means, except `UNFINISHED_BUT_RUNNABLE`, which the canvas never receives:
 
 - `IN-PROGRESS`: the node is alive, which it still is after a halt and until
   its stop signal.
-- `FINISHED`: the node ended cleanly, after an orderly stop.
+- `FINISHED`: the node ended cleanly, after a stop in order, by "Stop program"
+  or by the escalation of the `Supervisor` after it gave up on another node.
 - `UNFINISHED`: the node is down. In a live program, the `Supervisor` is
   relaunching it or has given up on it, or, without a `Supervisor`, it stays
   down until "Relaunch node" relaunches it. In a program that is not live, it
@@ -4904,9 +4916,9 @@ it in the middle:
   periodic snapshots into the snapshot log, and the stop, the hard kill, a
   relaunch and a single snapshot into a temporary file of their own.
 
-Without a session of its own and a file for its output, an orderly stop cut
-by the backend going away could leave the `Supervisor` stopped and the nodes
-alive, with nobody to relaunch them.
+Without a session of its own and a file for its output, a stop with
+`debasher_stop_resident` cut by the backend going away could leave the
+`Supervisor` stopped and the nodes alive, with nobody to relaunch them.
 
 When the backend goes away in the middle of a request, the tool that the
 request started still runs to its end, as for a general program: what is
@@ -4962,9 +4974,10 @@ some is not:
 - Two relaunches of the same task, the exception, are kept apart by the web
   UI itself: the relaunch lock lets one tab relaunch the task at a time (see
   "Restarting and relaunching a node").
-- Two orderly stops at the same time, or an orderly stop and "Restart node",
-  are not kept apart: a single orderly stop for each output directory is
-  left to the engine (see "Future work" in `doc/design_doc_resident.md`).
+- Two stops with `debasher_stop_resident` at the same time, or one and "Restart
+  node", are not kept apart: a single ordered shutdown at a time for each output
+  directory is left to the engine (see "Future work" in
+  `doc/design_doc_resident.md`).
 
 **What is not guaranteed**, besides what "A run that outlives the tab" says:
 
@@ -5954,32 +5967,33 @@ fails, answers with the reason as an error.
   at all. Each takes `dry_run` and `detach_groups`. "Add program" is not
   offered.
 - **Running.** `validate_program` (validating the program and checking its
-  options, as the Run menu does), `run_program`, `stop_program` (an orderly
-  stop, or a hard kill; refused when a general program has no run in progress or
-  a resident program is not live, as the Run menu offers no stop in either
-  case), `get_status` (the process statuses; for a resident program, its run
-  phase, the notices of its nodes and, once stopped, whether it stopped in order
-  or abruptly, with where to read the cause; for a general program, what a
-  single reading says, since the run phase of a general program needs earlier
-  readings, which the MCP server does not keep), `get_process_output` (the
-  standard output, the scheduler output, the options or the resolved options of
-  a process, or of one of its tasks) and `get_process_tasks`. The launch of a
-  general program runs in the background, and the first readings of the process
-  statuses after it may still show the run before, so `run_program` answers once
-  they report a run in progress, or show statuses other than those before the
-  launch (mostly of a run that already ended), or after a few seconds. A run in
-  progress with no process `IN-PROGRESS` usually means that `debasher_exec` is
-  still preparing it, and the statuses may still be those of the run before; the
-  answer then says that no process is running yet, instead of listing them. A
-  resident program whose output directory holds program state that this program
-  may not have produced (see "The directories of a resident program") is
-  launched only when the call says `resume_changed_program`, as the Run menu
-  asks; the answer of the refusal says so, and that `reset_program_state` starts
-  afresh instead. `reset_output_dir` deletes what a run left, and is refused on
-  a resident program, which `reset_program_state` resets instead (see "The
-  directories of a resident program"). `reset_program_state` sets the program
-  state aside or deletes it, and a hard kill loses what the FIFOs held, so these
-  three are refused unless the call says `confirm`.
+  options, as the Run menu does), `run_program`, `stop_program` (a stop with
+  `debasher_stop_resident`, or a hard kill; refused when a general program has
+  no run in progress or a resident program is not live, as the Run menu offers
+  no stop in either case), `get_status` (the process statuses; for a resident
+  program, its run phase, the notices of its nodes and, once stopped, whether it
+  stopped in order or abruptly, with where to read the cause; for a general
+  program, what a single reading says, since the run phase of a general program
+  needs earlier readings, which the MCP server does not keep),
+  `get_process_output` (the standard output, the scheduler output, the options
+  or the resolved options of a process, or of one of its tasks) and
+  `get_process_tasks`. The launch of a general program runs in the background,
+  and the first readings of the process statuses after it may still show the run
+  before, so `run_program` answers once they report a run in progress, or show
+  statuses other than those before the launch (mostly of a run that already
+  ended), or after a few seconds. A run in progress with no process
+  `IN-PROGRESS` usually means that `debasher_exec` is still preparing it, and
+  the statuses may still be those of the run before; the answer then says that
+  no process is running yet, instead of listing them. A resident program whose
+  output directory holds program state that this program may not have produced
+  (see "The directories of a resident program") is launched only when the call
+  says `resume_changed_program`, as the Run menu asks; the answer of the refusal
+  says so, and that `reset_program_state` starts afresh instead.
+  `reset_output_dir` deletes what a run left, and is refused on a resident
+  program, which `reset_program_state` resets instead (see "The directories of a
+  resident program"). `reset_program_state` sets the program state aside or
+  deletes it, and a hard kill loses what the FIFOs held, so these three are
+  refused unless the call says `confirm`.
 - **Resident programs.** `inspect_node` (the summary of a node, a checkpoint,
   its input log, or the batch runs of a launcher node), `snapshot`,
   `restart_node` (refused unless the call says `confirm`, with the warning that
@@ -6983,7 +6997,7 @@ programs too.
   and shows what it printed (see "Launching a resident program").
 - **One live program per output directory.** A launch is refused while there
   is a run in progress.
-- **A hard kill is never taken for an orderly stop.** The exit code with which
+- **A hard kill is never taken for a stop in order.** The exit code with which
   `debasher_stop_resident` reports that it fell back to `debasher_stop` is
   shown as such (see "Stopping a resident program").
 - **A relaunch never doubles a task.** "Relaunch node", and "Restart node" in a
@@ -7016,9 +7030,9 @@ programs too.
 
 **Non-goals**
 
-- **Coordinating two tabs.** Two orderly stops of the same program at the same
-  time, or a stop and "Restart node", are not coordinated by the web UI; a
-  single orderly stop at a time is left to the engine.
+- **Coordinating two tabs.** Two stops of the same program at the same time,
+  or a stop and "Restart node", are not coordinated by the web UI; a single
+  ordered shutdown at a time is left to the engine.
 - **Surviving a restart of the machine.** Nothing launches a resident program
   again when the machine starts.
 - **Telling anyone that a program stopped by itself.** The next tab that opens
@@ -7116,7 +7130,7 @@ work they wait for; and the assistants, Claude Code and the documentation.
 - **What the web UI waits for from the engine.** Several parts of the design
   of resident programs rely on engine work listed in the Future work of
   `doc/design_doc_resident.md`: what the `Supervisor` knows of each node,
-  written to disk; a single orderly stop at a time; a single periodic
+  written to disk; a single ordered shutdown at a time; a single periodic
   `debasher_snapshot_resident`, which leaves its PID in the output directory;
   the execution options of the batch runs of a `ProgramLauncher`; a hook for
   the code of a node to learn that a port closed; a command to launch again a

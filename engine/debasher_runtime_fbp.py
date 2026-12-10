@@ -635,11 +635,11 @@ class FBPProcess(_PortWorker):
         # A thread that died ends the process: the node would otherwise stay
         # up without its part of the work, which only a relaunch brings back.
         # Unless the node was being stopped anyway: then the death is a
-        # result of the stop signal, and the stop stays an orderly one
+        # result of the stop signal, and the stop stays a clean one
         if self._thread_error is not None and not self._is_dead_thread_part_of_stop():
             self._stop_after_dead_thread()
-        # A halt is an orderly stop that the whole program is resumed from
-        # later, not the end of this node. CLOSE is what a writer says when
+        # A halt is part of an ordered shutdown, which the whole program is
+        # resumed from later, not the end of this node. CLOSE is what a writer says when
         # it has finished for good, and a peer that read one at a halt would
         # take this node for a finished one when it comes back. This is why
         # close=False here does not depend on whether this node ever

@@ -611,29 +611,31 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   with `resume_changed_program` only if the program can still read that state,
   otherwise use `reset_program_state`; when the durability mode differs from
   that of the last launch, only the reset works. `stop_program`, while the
-  program is `live`, stops it in order (a non-durable program without a halt),
-  and refuses otherwise; `snapshot`, `inspect_node`, `restart_node` and
-  `reset_program_state` act on its state (`inspect_node` shows no checkpoint or
-  input log of a non-durable node). `reset_output_dir` is refused on a resident
-  program: start afresh with `reset_program_state`, which sets the program state
-  aside (or deletes it with `delete`): the checkpoints, input logs, halted
-  markers and notices of the nodes, and what each process left in its output
-  directory. The batch runs of a launcher node go on after `stop_program`, and
-  `reset_program_state` refuses while one runs, naming its run directory: follow
-  them with `inspect_node` (`what: runs`) until they end, or offer the user to
-  stop each one with `debasher_stop -d <run directory>`. `restart_node` and
-  `relaunch_node` act only while the program is `live`: they are refused while
-  it is `launching` (wait for `live` with `get_status`) and once it is `stopped`
-  (launch it with `run_program`). `restart_node` kills a live node, as in a
-  crash, and has it relaunched from its last checkpoint and its input log (with
-  its initial state in a non-durable program); `relaunch_node` relaunches a node
-  that is down in a live program without a Supervisor, in the same way; it
-  rewrites the scheduler output of each task, where the cause of its crash is,
-  so read that first (`get_process_output`, `kind: scheduler`), as before
-  `restart_node` without a Supervisor. Every node runs at once: when the `cpus`
-  or `mem` of all the nodes together exceed `builtinSchedCpus` or
-  `builtinSchedMem`, the launch is refused before any node starts; raise those
-  limits, leave them empty, or lower the specifications of the nodes.
+  program is `live`, stops it: a durable program in order, every node halting in
+  the same round; a non-durable one without a halt, and its next launch starts
+  every node afresh. It refuses otherwise; `snapshot`, `inspect_node`,
+  `restart_node` and `reset_program_state` act on its state (`inspect_node`
+  shows no checkpoint or input log of a non-durable node). `reset_output_dir` is
+  refused on a resident program: start afresh with `reset_program_state`, which
+  sets the program state aside (or deletes it with `delete`): the checkpoints,
+  input logs, halted markers and notices of the nodes, and what each process
+  left in its output directory. The batch runs of a launcher node go on after
+  `stop_program`, and `reset_program_state` refuses while one runs, naming its
+  run directory: follow them with `inspect_node` (`what: runs`) until they end,
+  or offer the user to stop each one with `debasher_stop -d <run directory>`.
+  `restart_node` and `relaunch_node` act only while the program is `live`: they
+  are refused while it is `launching` (wait for `live` with `get_status`) and
+  once it is `stopped` (launch it with `run_program`). `restart_node` kills a
+  live node, as in a crash, and has it relaunched from its last checkpoint and
+  its input log (with its initial state in a non-durable program);
+  `relaunch_node` relaunches a node that is down in a live program without a
+  Supervisor, in the same way; it rewrites the scheduler output of each task,
+  where the cause of its crash is, so read that first (`get_process_output`,
+  `kind: scheduler`), as before `restart_node` without a Supervisor. Every node
+  runs at once: when the `cpus` or `mem` of all the nodes together exceed
+  `builtinSchedCpus` or `builtinSchedMem`, the launch is refused before any node
+  starts; raise those limits, leave them empty, or lower the specifications of
+  the nodes.
 - **Notices of a node.** `get_status` lists the notices of the nodes, and
   `inspect_node` (`summary`) the one of a node. The canvas marks a node that
   has one, an "i" in a blue circle for `info` and an "!" in an amber triangle

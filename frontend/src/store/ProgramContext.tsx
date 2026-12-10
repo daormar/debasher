@@ -154,8 +154,8 @@ interface ProgramContextType {
   // Meaningless for a general program.
   residentPhase: ResidentRunPhase;
 
-  // "Stop program": debasher_stop on a general program, and the orderly stop
-  // on a resident one, which resolves once the program has stopped, with
+  // "Stop program": debasher_stop on a general program, and
+  // debasher_stop_resident on a resident one, which resolves once the program has stopped, with
   // the exit code of the tool. "Kill program": the hard kill of a resident
   // program. Both show the run phase "stopping" meanwhile, and throw on a
   // failed request.

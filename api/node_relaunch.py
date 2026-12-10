@@ -7,8 +7,8 @@ that two tabs never relaunch the same task.
 
 A task is down when it has no .finished file, the mark of a clean end, and
 the PID in its .id file no longer exists: the test of the Supervisor, which
-never relaunches a node that ended cleanly, as the nodes do in an orderly
-stop. The files are read by the names that the engine gives to them, as the
+never relaunches a node that ended cleanly, as the nodes do after a stop
+in order. The files are read by the names that the engine gives to them, as the
 Supervisor does: <process>.id and <process>.finished for a process that runs
 as one task, <process>_<idx>.id and <process>_<idx>.finished for each task
 of an array.

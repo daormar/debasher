@@ -431,8 +431,8 @@ wait_for_every_process()
 
 ########
 # Checks the resident program of the module `pfile`, which does not end on
-# its own: launches it, waits until every node is alive, and stops it in an
-# orderly way, after which every node has to be finished. Given an external
+# its own: launches it, waits until every node is alive, and stops it with
+# debasher_stop_resident, after which every node has to be finished. Given an external
 # input `input_fifo`, it also writes each of `input_payloads` into it as a
 # DATA message, and waits until the output read outside the program
 # `output_fifo` carries a DATA message whose payload is `expected_payload`.

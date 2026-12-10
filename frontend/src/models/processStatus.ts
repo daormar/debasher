@@ -46,7 +46,7 @@ export const GENERAL_STATUS_MEANINGS: { status: ProcessRunStatus; meaning: strin
 // canvas says it.
 export const RESIDENT_STATUS_MEANINGS: { status: ProcessRunStatus; meaning: string }[] = [
   { status: "IN-PROGRESS", meaning: "alive, also after a halt, until stopped" },
-  { status: "FINISHED", meaning: "ended cleanly, by an orderly stop" },
+  { status: "FINISHED", meaning: "ended cleanly, after a stop in order" },
   { status: "UNFINISHED", meaning: "down; if the program is not live, stopped abruptly" },
   { status: "TO-DO", meaning: "not launched" },
 ];

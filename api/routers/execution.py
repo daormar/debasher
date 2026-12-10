@@ -1191,8 +1191,8 @@ def inspect_path(request: InspectPathRequest) -> InspectPathResponse:
 
 class StopProgramResponse(BaseModel):
     output: str
-    # The exit code of the tool, which for a resident program tells an
-    # orderly stop from one that fell back to the hard kill.
+    # The exit code of the tool, which for a resident program tells a stop in
+    # order from one that fell back to the hard kill.
     exitCode: int | None = None
 
 
@@ -1200,7 +1200,7 @@ class StopProgramResponse(BaseModel):
 def stop_program(program: Program) -> StopProgramResponse:
     """Takes a program; stops it, with debasher_stop, or in order for a resident
     one, and waits for the tool. Returns what it printed and its exit code: 2
-    for an orderly stop that fell back to the hard kill."""
+    for a stop of debasher_stop_resident that fell back to the hard kill."""
     # debasher_stop_resident halts every node in one round and then stops them,
     # and falls back to debasher_stop when the round does not close in time
     tool = "debasher_stop_resident" if _is_resident(program) else "debasher_stop"

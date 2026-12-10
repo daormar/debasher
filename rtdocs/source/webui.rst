@@ -679,11 +679,13 @@ processes is running. **Stop program**, **Kill program** and **Take
 snapshot** are offered only while the program is live:
 
 * **Stop program** stops it in order, with
-  ``debasher_stop_resident``, and says whether the stop was orderly or
-  had to fall back to killing the program.
+  ``debasher_stop_resident``: in a durable program, an *ordered
+  shutdown*, which halts every node in one round first; a non-durable
+  program has none, and every node simply ends. It says whether the
+  stop ended in order or had to fall back to killing the program.
 * **Kill program** kills every process at once, with
-  ``debasher_stop``, for a program that is stuck; what its FIFOs held
-  may be lost.
+  ``debasher_stop`` and without stopping the nodes in order first, for a
+  program that is stuck; what its FIFOs held may be lost.
 * **Take snapshot** takes a snapshot of every node. "Set execution
   options" also sets a *snapshot period*: with one, every launch from
   the web interface also starts ``debasher_snapshot_resident --every``,

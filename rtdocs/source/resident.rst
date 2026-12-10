@@ -315,9 +315,9 @@ of ``program_type``:
 Without a second argument, or with ``"durable"``, the program is
 *durable*: every node keeps an input log and checkpoints, a node that
 crashes is relaunched from its latest checkpoint and processes again
-what it received since, an orderly stop halts every node in one round so
-that the next launch resumes the program with nothing lost, and the
-program takes snapshots regularly so that the input logs do not grow
+what it received since, an *ordered shutdown* halts every node in one
+round so that the next launch resumes the program with nothing lost, and
+the program takes snapshots regularly so that the input logs do not grow
 until their cap (see `Stopping, Resuming and Resetting`_ below). It
 needs the rules of the previous section: a deterministic
 ``process_data``, a complete node state, idempotent effects outside the
@@ -848,8 +848,8 @@ first and the fourth, see `Durable and Non-Durable Programs`_ above):
   threads, which ends its process) and is relaunched returns to the
   state it would have had without the crash, and its readers receive
   neither duplicates nor gaps.
-* A snapshot captures a consistent state of every node, and an orderly
-  stop followed by a new launch loses nothing.
+* A snapshot captures a consistent state of every node, and an ordered
+  shutdown followed by a new launch loses nothing.
 * A crashed node is detected within a bounded time when the program
   has a ``Supervisor``.
 * When a guarantee cannot be kept, the failure is reported, never

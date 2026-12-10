@@ -2,7 +2,7 @@ import { describeAbruptStop, describeStopInOrder, type ResidentRunPhase } from "
 
 interface Props {
   phase: Exclude<ResidentRunPhase, "new">;
-  // For "stopped": whether every process finished, an orderly stop.
+  // For "stopped": whether every process finished, as after a stop in order.
   inOrder: boolean;
   // For "stopped": whether the program is durable, which decides what the
   // next launch starts from.

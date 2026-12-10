@@ -90,8 +90,8 @@ export function describeAbruptStop(durable: boolean): string {
 }
 
 // Takes whether the program is durable; returns what a hard kill leaves,
-// said both when the user is asked to confirm "Kill program" and when an
-// orderly stop falls back to it.
+// said both when the user is asked to confirm "Kill program" and when
+// debasher_stop_resident falls back to it.
 export function describeHardKillConsequences(durable: boolean): string {
   return durable
     ? "Each node resumes from its last checkpoint and its input log, and what " +
@@ -115,7 +115,7 @@ export function describeStopOutcome(exitCode: number | null, durable = true): st
 
   if (exitCode === 2) {
     return (durable
-      ? "The orderly stop did not end (a node ended before it halted, or " +
+      ? "The ordered shutdown did not end (a node ended before it halted, or " +
         "the timeout passed), and fell back to the hard kill of debasher_stop. "
       : "The stop did not end within the timeout, and fell back to the hard " +
         "kill of debasher_stop. ") +

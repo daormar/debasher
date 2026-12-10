@@ -2195,15 +2195,14 @@ the other to end, each FIFO exists before its owner runs, and each has one
 reader. When every link of the loop has the dependency type `none`, both
 processes start in the same round; with `after` on one link, the process that
 has the `after` dependency starts in the next round, once the other has started
-(see "Running both ends together"). It
-does not guarantee that the loop ends, or that it does not stop with each
-process waiting for the other: when the loop ends is decided by a protocol
-between the processes, for which the engine only provides
-`DEBASHER_SHUTDOWN_TOKEN` as a conventional value, and a loop in which every
-process waits to read before it writes blocks for good, with no error from the
-engine. Resident programs are built on such loops and give them what general
-programs lack, such as rounds, checkpoints and an orderly stop (see
-`doc/design_doc_resident.md`).
+(see "Running both ends together"). It does not guarantee that the loop ends, or
+that it does not stop with each process waiting for the other: when the loop
+ends is decided by a protocol between the processes, for which the engine only
+provides `DEBASHER_SHUTDOWN_TOKEN` as a conventional value, and a loop in which
+every process waits to read before it writes blocks for good, with no error from
+the engine. Resident programs are built on such loops, and durable ones give
+them what general programs lack, such as rounds, checkpoints and an ordered
+shutdown (see `doc/design_doc_resident.md`).
 
 ## Mirror taps
 
@@ -2510,8 +2509,8 @@ so that every tool gets the same text, and its blanks turned into `_`:
 `<pid>@<start time>`. The task runs while a process with that process id exists,
 can be signalled by the user who asks, and started at that time. The scheduler,
 `debasher_stop`, a new launch of the same task (which first stops the one before
-it if it still runs) and the orderly stop of a resident program signal only such
-a process, never one that merely has the process id of a task that has ended.
+it if it still runs) and `debasher_stop_resident` signal only such a process,
+never one that merely has the process id of a task that has ended.
 `debasher_status`, `debasher_stop` and the scheduler do not ask about the id of
 a task that has its completion marker either. Without `ps`, the id is the
 process id alone, and the process id then decides by itself whether the task
@@ -3853,10 +3852,10 @@ leaves, by design, to the program or to whoever runs it.
 - **Process ids.** Without `ps`, a process id that the system gives again to an
   unrelated process can make a task of the built-in scheduler that ended without
   its completion marker look running, and `debasher_stop`, a new launch of the
-  task or the orderly stop of a resident program may then signal that process
-  (see "The built-in scheduler"). `ps` is left optional, since the conda package
-  cannot bring it on every system and some containers lack it; `debasher_exec`
-  warns when it runs a program on the built-in scheduler without it.
+  task or `debasher_stop_resident` may then signal that process (see "The
+  built-in scheduler"). `ps` is left optional, since the conda package cannot
+  bring it on every system and some containers lack it; `debasher_exec` warns
+  when it runs a program on the built-in scheduler without it.
 - **Names.** A process, or a shared directory, may have the name of a file of
   the engine at the top of the output directory, and the engine does not
   refuse it (see "The output directory").

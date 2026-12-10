@@ -141,8 +141,8 @@ class Supervisor(_PortWorker):
     #: How many times in a row a node is relaunched without sending a
     #: heartbeat before the Supervisor gives up on it.
     MAX_RELAUNCH_ATTEMPTS = 3
-    #: How long, in seconds, the orderly stop that follows giving up on a
-    #: node may take before the program is killed.
+    #: How long, in seconds, the stop of the program that follows giving up
+    #: on a node may take before the program is killed.
     FORCE_STOP_TIMEOUT_SECS = 60
 
     # The field of DEBASHER_PROCESS_PORTS that gives each of the class
@@ -284,7 +284,7 @@ class Supervisor(_PortWorker):
         every supervised node is resolved (cleanly done, or given up on
         after exhausting its relaunch budget) and no shutdown escalation
         is still in flight, or until told to stop by signal (see
-        _on_stop_signal): a graceful-stop tool that finds a Supervisor
+        _on_stop_signal): debasher_stop_resident, when it finds a Supervisor,
         stops it first, before touching any node it watches, precisely
         so it cannot relaunch one out from under it.
         """
@@ -885,7 +885,7 @@ class Supervisor(_PortWorker):
     def _escalate_shutdown(self, node_name):
         """
         Runs debasher_stop_resident on the program, leaving `node_name` out
-        of the graceful stop and killing it, and this Supervisor running;
+        of the stop in order and killing it, and this Supervisor running;
         logs an error if the tool fails. Ends the escalation either way.
         """
         node = self._format_node_for_stop_resident(node_name)

@@ -481,8 +481,9 @@ async function postStop(endpoint: string, body: unknown, fallback: string): Prom
 }
 
 // Takes a program; stops it, a resident one in order, and returns once it has
-// stopped, with what the tool printed and its exit code: 0 for a stop, 2 for an
-// orderly stop that fell back to the hard kill, 1 for an error.
+// stopped, with what the tool printed and its exit code: 0 for a stop, 2 for a
+// stop of debasher_stop_resident that fell back to the hard kill, 1 for an
+// error.
 export async function stopProgram(program: Program): Promise<StopResult> {
   return postStop("/api/execution/stop", program, "Failed to stop program");
 }

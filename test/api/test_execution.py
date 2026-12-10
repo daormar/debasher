@@ -7,7 +7,7 @@ program, which /run waits for, in a session of its own and with its output
 in the run log, and whose failure it reports at once; the program state
 that tells a program never launched from one stopped, and "Reset program
 state", which takes it away; the launch record, against which a launch on
-program state compares the program; the orderly stop and
+program state compares the program; the stop in order and
 the hard kill of a resident program; "Restart node", a crash of the node
 that the Supervisor relaunches, or the backend without a Supervisor, as
 "Relaunch node" does under the relaunch lock; and the snapshots, one round
@@ -1386,7 +1386,7 @@ def test_only_the_tasks_that_did_not_end_cleanly_and_whose_pid_is_gone_are_down(
     assert [(task.stem, task.index) for task in tasks] == [
         ("Work_0", 0), ("Work_1", 1), ("Work_2", 2), ("Work_3", 3), ("Work_4", 4), ("Work_5", 5)
     ]
-    # Work_3 ended cleanly, as a node does in an orderly stop.
+    # Work_3 ended cleanly, as a node does after a stop in order.
     assert [node_relaunch._is_down(task) for task in tasks] == [False, True, False, False, True, False]
 
 

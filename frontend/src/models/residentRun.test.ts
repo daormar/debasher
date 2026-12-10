@@ -54,7 +54,7 @@ describe("hasStoppedInOrder", () => {
 });
 
 describe("describeStopOutcome", () => {
-  it("never takes a hard kill for an orderly stop", () => {
+  it("never takes a hard kill for a stop in order", () => {
     expect(describeStopOutcome(0)).toMatch(/^Stopped in order/);
     expect(describeStopOutcome(2)).toMatch(/fell back to the hard kill/);
     expect(describeStopOutcome(2)).not.toMatch(/^Stopped in order/);

@@ -345,8 +345,8 @@ export default function RunMenu() {
   // outcome in a dialog, with what the tool printed, or the error.
   async function handleStop() {
 
-    // The stop may last, an orderly stop of a resident program up to about the
-    // timeout of the tool: the run phase shows the program as stopping meanwhile
+    // The stop may last, that of a resident program up to about the timeout of
+    // debasher_stop_resident: the run phase shows the program as stopping meanwhile
     setOpen(false);
 
     try {
@@ -354,7 +354,7 @@ export default function RunMenu() {
       setCommandOutput({
         title: "Stop program",
         // A resident program says how it stopped: in order, or by the hard
-        // kill that the orderly stop fell back to
+        // kill that debasher_stop_resident fell back to
         message: isResident
           ? describeStopOutcome(result.exitCode, durable)
           : result.exitCode === 0
@@ -697,9 +697,10 @@ export default function RunMenu() {
           onCancel={() => setKillConfirmOpen(false)}
         >
           <p style={{ margin: 0 }}>
-            debasher_stop kills every process of the program at once, with
-            no orderly stop: use it for a program known to be stuck, whose
-            orderly stop would only reach the hard kill after its timeout.
+            debasher_stop kills every process of the program at once,
+            without stopping the nodes in order first: use it for a program
+            known to be stuck, whose stop would only reach the hard kill after
+            its timeout.
           </p>
           <p style={{ margin: 0 }}>
             {describeHardKillConsequences(durable)}
