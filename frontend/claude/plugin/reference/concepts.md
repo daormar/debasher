@@ -604,9 +604,15 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   program again.
 - **Running.** Always the built-in scheduler; `run_program` waits for the launch
   and resumes the saved program state (a non-durable program has none to resume:
-  every launch starts its nodes afresh); `stop_program`, while the program is
-  `live`, stops it in order (a non-durable program without a halt), and refuses
-  otherwise; `snapshot`, `inspect_node`, `restart_node` and
+  every launch starts its nodes afresh). Over program state, `run_program`
+  refuses when that state may come from another program: no launch record, the
+  program or its program options changed since the last launch from the web UI,
+  or a launch since then failed or came from outside the web UI. Call it again
+  with `resume_changed_program` only if the program can still read that state,
+  otherwise use `reset_program_state`; when the durability mode differs from
+  that of the last launch, only the reset works. `stop_program`, while the
+  program is `live`, stops it in order (a non-durable program without a halt),
+  and refuses otherwise; `snapshot`, `inspect_node`, `restart_node` and
   `reset_program_state` act on its state (`inspect_node` shows no checkpoint or
   input log of a non-durable node). `reset_output_dir` is refused on a resident
   program: start afresh with `reset_program_state`, which sets the program state

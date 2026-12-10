@@ -1,8 +1,9 @@
 import Dialog, { DialogButtons } from "./Dialog";
 
 interface Props {
-  // Whether the output directory has a launch record, which then differs
-  // from the program; with none, the web UI cannot tell which program
+  // Whether the output directory has a launch record; with one, the program
+  // differs from it, or a launch since then did not end well or came from
+  // outside the web UI; with none, the web UI cannot tell which program
   // produced the program state.
   hasLaunchRecord: boolean;
   // Whether the program declares a durability mode other than the one of
@@ -34,8 +35,10 @@ export default function LaunchRecordDialog({
 
       <p style={{ margin: 0 }}>
         {hasLaunchRecord
-          ? "The program has changed since the program state in its output " +
-            "directory was produced."
+          ? "The program state in the output directory may come from another " +
+            "program: the program has changed since its last launch from the " +
+            "web UI, or a launch since then did not end well or came from " +
+            "outside the web UI."
           : "The output directory holds program state, but no launch record: " +
             "the web UI cannot tell which program produced it, as when it " +
             "comes from a run launched outside the web UI."}

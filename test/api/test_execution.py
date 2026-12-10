@@ -16,6 +16,7 @@ at a time or periodically from the launch.
 
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -519,9 +520,24 @@ def test_an_empty_output_directory_of_a_process_is_no_program_state(tmp_path):
 # --- /run of a resident program -------------------------------------------------
 
 
+# What debasher_exec saves of a launch before it launches anything: the
+# command line, with the durability mode of a resident program added from its
+# module (not for a validation, which launches nothing)
+_SAVE_COMMAND_LINE = (
+    'case " $* " in *" --validate "*|*" --check-proc-opts "*) ;; *)\n'
+    '  prev=""; for word in "$@"; do\n'
+    '    [ "$prev" = --outdir ] && outdir=$word; [ "$prev" = --pfile ] && pfile=$word; prev=$word\n'
+    '  done\n'
+    '  mode=durable; grep -q \'program_type "resident" "non-durable"\' "$pfile" && mode=non-durable\n'
+    '  mkdir -p "$outdir"\n'
+    '  { echo "cd /"; echo "$0 $* --durability $mode"; } > "$outdir/command_line.sh";;\n'
+    "esac\n"
+)
+
+
 def _fake_debasher_exec(tmp_path, monkeypatch, body):
     tool = tmp_path / "debasher_exec"
-    tool.write_text(f"#!/bin/sh\n{body}\n")
+    tool.write_text(f"#!/bin/sh\n{_SAVE_COMMAND_LINE}{body}\n")
     tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setattr(paths, "find_bin_tool", lambda name: tool if name == "debasher_exec" else None)
     monkeypatch.setattr(execution, "_get_program_state", lambda program: ("unfinished", ""))
@@ -1348,20 +1364,21 @@ def test_a_launch_that_ends_well_leaves_its_record(tmp_path, monkeypatch):
 
     record = launch_record.read(program.outputDir)
     assert record is not None
-    assert not launch_record.differs(record, program, [])
+    assert not launch_record.differs(record, program)
+    assert set(record) == {"script"}
 
 
 def test_a_launch_that_fails_leaves_the_previous_record(tmp_path, monkeypatch):
     _fake_debasher_exec(tmp_path, monkeypatch, "exit 1")
     program = _relay(tmp_path)
     (tmp_path / "out").mkdir()
-    launch_record.write(program.outputDir, program, [])
+    launch_record.write(program.outputDir, program)
     _with_program_state(tmp_path)
     changed = _with_code(program, "pass")
 
     assert execution.run_program(changed, resumeChangedProgram=True).exitCode == 1
 
-    assert launch_record.differs(launch_record.read(program.outputDir), changed, [])
+    assert launch_record.differs(launch_record.read(program.outputDir), changed)
 
 
 def test_the_same_program_resumes_its_state_without_asking(tmp_path, monkeypatch):
@@ -1535,12 +1552,69 @@ def test_a_general_program_that_the_engine_refuses_is_reported_before_anything_i
 # --- a non-durable program ----------------------------------------------------------
 
 
-def test_the_durability_of_a_launch_record_is_read_from_its_script():
-    assert launch_record.get_script_durability('x_program_type()\n{\n    debasher::program_type "resident"\n}\n') == "durable"
-    assert launch_record.get_script_durability(
-        'x_program_type()\n{\n    debasher::program_type "resident" "non-durable"\n}\n'
-    ) == "non-durable"
-    assert launch_record.get_script_durability("# no declaration\n") == "durable"
+def test_the_command_line_of_the_last_launch_gives_its_mode_and_program_options(tmp_path):
+    (tmp_path / "command_line.sh").write_text(
+        "cd /home/user\n"
+        "/bin/debasher_exec --pfile /p/prog.sh --outdir /out --sched BUILTIN --builtinsched-cpus 4 "
+        "--builtinsched-oneshot -text $'two\\nlines' -n 3 --conda-support -flag --durability non-durable\n"
+    )
+
+    command_line = launch_record.read_last_command_line(str(tmp_path))
+
+    assert launch_record.get_durability(command_line) == "non-durable"
+    assert launch_record.get_program_option_words(command_line) == ["-text", "two\nlines", "-n", "3", "-flag"]
+    assert launch_record.get_durability(["--pfile", "/p/prog.sh"]) == "durable"
+    assert launch_record.read_last_command_line(str(tmp_path / "missing")) is None
+
+
+def test_the_options_of_debasher_exec_are_those_its_parser_takes():
+    parser = (Path(__file__).resolve().parents[2] / "engine" / "debasher_exec.sh").read_text()
+    labels = set(re.findall(r'^\s+"(--[a-z-]+)"\)', parser, re.MULTILINE))
+    with_value = set(re.findall(r'require_opt_value "(--[a-z-]+)"', parser))
+
+    assert labels == set(launch_record.DEBASHER_EXEC_OPTIONS)
+    assert with_value == {label for label, takes_value in launch_record.DEBASHER_EXEC_OPTIONS.items() if takes_value}
+
+
+def test_the_mode_is_read_from_the_command_line_that_the_engine_reads(tmp_path, monkeypatch):
+    _fake_debasher_exec(tmp_path, monkeypatch, "echo launched")
+    program = _launched(_relay(tmp_path))
+    _with_program_state(tmp_path)
+    # A launch from outside the web UI in the other mode, after the record
+    command_line = tmp_path / "out" / "command_line.sh"
+    command_line.write_text(command_line.read_text().replace("--durability durable", "--durability non-durable"))
+
+    check = execution.check_launch(program)
+
+    assert check.needsConfirmation and check.durabilityChanged
+
+
+def test_a_launch_since_the_record_that_did_not_end_well_asks(tmp_path, monkeypatch):
+    _fake_debasher_exec(tmp_path, monkeypatch, "echo launched")
+    program = _launched(_relay(tmp_path))
+    _with_program_state(tmp_path)
+    assert not execution.check_launch(program).needsConfirmation
+
+    # A launch of a changed program that failed after it started nodes: the
+    # engine saved its command line, and the web UI left the record as it was
+    _fake_debasher_exec(tmp_path, monkeypatch, "exit 1")
+    changed = _with_code(program, "pass")
+    assert execution.run_program(changed, resumeChangedProgram=True).exitCode == 1
+
+    assert execution.check_launch(changed).needsConfirmation
+    assert execution.check_launch(program).needsConfirmation
+
+
+def test_a_record_written_with_the_program_options_still_counts_by_its_script(tmp_path, monkeypatch):
+    _fake_debasher_exec(tmp_path, monkeypatch, "echo launched")
+    program = _launched(_relay(tmp_path))
+    _with_program_state(tmp_path)
+    record_path = tmp_path / "out" / launch_record.RECORD_NAME
+    record = json.loads(record_path.read_text())
+    record_path.write_text(json.dumps({**record, "programOptions": ["-old", "value"]}))
+
+    assert not execution.check_launch(program).needsConfirmation
+    assert execution.check_launch(_with_code(program, "pass")).needsConfirmation
 
 
 def test_a_program_whose_mode_changed_asks_and_says_that_the_mode_changed(tmp_path, monkeypatch):

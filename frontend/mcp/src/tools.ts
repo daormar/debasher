@@ -630,7 +630,7 @@ const runningTools = [
     {
       home_dir: schemas.homeDir,
       resume_changed_program: z.boolean().optional()
-        .describe("For a resident program whose output directory holds program state that another program produced: resume it with this program."),
+        .describe("For a resident program whose output directory holds program state that may come from another program (no launch record, the program or its program options changed since its last launch from the web UI, or a launch since then did not end well or came from outside the web UI): resume it with this program, which has to be able to read that state."),
     },
     EDITS,
     async (backend, { home_dir, resume_changed_program }) => {
@@ -656,9 +656,12 @@ const runningTools = [
           }
           throw new Refusal(
             "The output directory holds program state that " +
-            (err.hasLaunchRecord ? "another program produced" : "no launch record describes") +
-            ": call again with resume_changed_program to resume it with this program, or reset it with " +
-            "reset_program_state to start afresh."
+            (err.hasLaunchRecord
+              ? "may come from another program: the program or its program options changed since its last " +
+                "launch from the web UI, or a launch since then did not end well or came from outside the web UI"
+              : "no launch record describes") +
+            ". If this program can read that state, call again with resume_changed_program; otherwise reset it " +
+            "with reset_program_state (confirm) to start afresh."
           );
         }
         throw err;

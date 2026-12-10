@@ -34,13 +34,15 @@ export interface SavedOutput {
 }
 
 // /run refused to resume the program state of a resident program, since the
-// program differs from the launch record, or there is none: the user has to
+// program or its program options differ from its last launch, or a launch
+// since the launch record did not end well or came from outside the web UI,
+// or there is no launch record: the user has to
 // choose between resuming with the changed program and starting afresh.
 export class LaunchRecordConflict extends Error {
   readonly hasLaunchRecord: boolean;
 
   constructor(hasLaunchRecord: boolean) {
-    super("The program state in the output directory was produced by another program.");
+    super("The program state in the output directory may come from another program.");
     this.hasLaunchRecord = hasLaunchRecord;
   }
 }
@@ -79,8 +81,9 @@ export interface LaunchCheckResult {
   durabilityChanged: boolean;
   hasProgramState: boolean;
   hasLaunchRecord: boolean;
-  // There is program state, and no launch record or one that differs from
-  // the program: "Run program" asks before launching.
+  // There is program state, and the program may differ from the one that
+  // produced it (see "The directories of a resident program" in
+  // doc/design_doc_webui.md): "Run program" asks before launching.
   needsConfirmation: boolean;
 }
 

@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import shlex
 import shutil
 import stat
 import subprocess
@@ -12,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import (
+    bash_text,
     file_inspection,
     launch_record,
     node_relaunch,
@@ -385,7 +385,7 @@ def _launch_resident_program(command: list[str], program: Program) -> RunProgram
         # Only a launch that ended well leaves its record: after a failed
         # one, the program state may still be that of the previous record,
         # which has to stay so that the next launch asks again.
-        launch_record.write(program.outputDir, program, _make_program_option_args(program))
+        launch_record.write(program.outputDir, program)
         # A non-durable program takes no snapshots: a period it kept from
         # its durable days is left alone
         if period is not None and program.durability != "non-durable":
@@ -414,15 +414,36 @@ def _check_launch(program: Program) -> LaunchCheckResponse:
     # Without a record, the state comes from a run launched outside the web UI
     has_state = program_state.has_program_state(program.outputDir)
     record = launch_record.read(program.outputDir)
-    needs_confirmation = has_state and (
-        record is None or launch_record.differs(record, program, _make_program_option_args(program))
-    )
+    # The program options and the durability mode of the last launch, from
+    # the command line that the engine saved, as the engine reads the mode
+    command_line = launch_record.read_last_command_line(program.outputDir)
     return LaunchCheckResponse(
         hasProgramState=has_state,
         hasLaunchRecord=record is not None,
-        needsConfirmation=needs_confirmation,
-        durabilityChanged=has_state and record is not None and launch_record.has_durability_changed(record, program),
+        needsConfirmation=has_state and _differs_from_last_launch(program, record, command_line),
+        durabilityChanged=(
+            has_state
+            and command_line is not None
+            and launch_record.get_durability(command_line) != program.durability
+        ),
     )
+
+
+def _differs_from_last_launch(program: Program, record: dict | None, command_line: list[str] | None) -> bool:
+    """Takes a resident program, its launch record and the words of the command
+    line of its last launch, either None when there is none; returns whether
+    the program may differ from the one that left the program state."""
+    if record is None or command_line is None:
+        return True
+    # A launch since the record that did not end well, or that came from
+    # outside the web UI, may have left state of another program: it errs on
+    # the side of asking
+    if launch_record.is_command_line_newer(program.outputDir):
+        return True
+    if launch_record.differs(record, program):
+        return True
+    # In the order in which the web UI gives them, as at the last launch
+    return launch_record.get_program_option_words(command_line) != _make_program_option_args(program)
 
 
 @router.post("/launch-check", response_model=LaunchCheckResponse)
@@ -977,58 +998,6 @@ def get_process_opts(request: ProcessOutputRequest) -> ProcessOutputResponse:
     return ProcessOutputResponse(output=output)
 
 
-# A word quoted by Bash as $'...', which printf '%q' writes for a value with a
-# control character or, in the C locale, a letter that is not ASCII; not one
-# whose "$" is escaped, which is part of a value
-_ANSI_C_WORD_RE = re.compile(r"(?<!\\)\$'((?:[^'\\]|\\.)*)'", re.DOTALL)
-
-# The escapes of $'...' that stand for one character
-_ANSI_C_ESCAPES = {
-    "a": 0x07, "b": 0x08, "e": 0x1B, "E": 0x1B, "f": 0x0C, "n": 0x0A, "r": 0x0D,
-    "t": 0x09, "v": 0x0B, "\\": 0x5C, "'": 0x27, '"': 0x22, "?": 0x3F,
-}
-
-
-def _decode_ansi_c(body: str) -> str:
-    """Takes the text between the quotes of a $'...' word; returns the value
-    that Bash gives it."""
-    # Bytes first: an octal or hexadecimal escape is one byte, and a letter
-    # that is not ASCII may be written as several
-    value = bytearray()
-    i = 0
-    while i < len(body):
-        if body[i] != "\\" or i + 1 == len(body):
-            value += body[i].encode()
-            i += 1
-            continue
-        escape = body[i + 1]
-        octal = re.match(r"[0-7]{1,3}", body[i + 1:])
-        hexadecimal = re.match(r"x([0-9a-fA-F]{1,2})", body[i + 1:])
-        if escape in _ANSI_C_ESCAPES:
-            value.append(_ANSI_C_ESCAPES[escape])
-            i += 2
-        elif octal:
-            value.append(int(octal.group(), 8) & 0xFF)
-            i += 1 + len(octal.group())
-        elif hexadecimal:
-            value.append(int(hexadecimal.group(1), 16))
-            i += 1 + len(hexadecimal.group())
-        else:
-            # An escape that Bash leaves as it is
-            value += body[i:i + 2].encode()
-            i += 2
-    return value.decode(errors="replace")
-
-
-def _split_bash_words(line: str) -> list[str]:
-    """Takes a line written with printf '%q'; returns its words as Bash reads
-    them. Raises ValueError for a line that cannot be split."""
-    # shlex knows the quotes and the backslashes of printf '%q', not $'...':
-    # each such word is quoted again in a form that shlex reads
-    requoted = _ANSI_C_WORD_RE.sub(lambda match: shlex.quote(_decode_ansi_c(match.group(1))), line)
-    return shlex.split(requoted)
-
-
 def _parse_opts_file(opts_path: Path) -> dict[str, str]:
     """Takes the path of an ".opts" file; returns the value of each option, by
     label, empty for a flag. No options for a missing file; a line that cannot
@@ -1043,7 +1012,7 @@ def _parse_opts_file(opts_path: Path) -> dict[str, str]:
         # An option on each line, its label and its value escaped with
         # printf '%q', as in `-i input\ file` or `--flag`
         try:
-            tokens = _split_bash_words(line)
+            tokens = bash_text.split_bash_words(line)
         except ValueError:
             continue
         if tokens:

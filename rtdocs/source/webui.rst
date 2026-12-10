@@ -702,12 +702,18 @@ changes accordingly:
   a line read that is not an envelope (not JSON, or not UTF-8) as "[not
   an envelope]".
 
-When the output directory holds the state of an earlier run and the
-program changed since that run was launched, "Run program" asks
-whether to resume the old state with the changed program, or to reset
-the state and start afresh: a node resumed with code other than the
-code that produced its state may not resume correctly. A change of a
-description asks nothing.
+When the output directory holds the state of an earlier run that may
+come from another program, "Run program" asks whether to resume the old
+state with this program, or to reset the state and start afresh: a node
+resumed with code other than the code that produced its state may not
+resume correctly. It asks when the program or its program options
+changed since its last launch from the web interface, when a launch
+since then did not end well or was made outside the web interface
+(``debasher_exec`` on the command line), and when the state comes from a
+run that the web interface never launched. The program options of the
+last launch are read from the ``command_line.sh`` that ``debasher_exec``
+saved in the output directory. A change of a description, or of the
+positions on the canvas, asks nothing.
 
 The right-button menu of a node offers, besides the entries of a
 general program but "Watch FIFO":

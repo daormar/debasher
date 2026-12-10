@@ -291,9 +291,11 @@ refer to it.
   program"). An empty output directory of a process is no program state: the
   engine creates it empty before a first run, and a reset leaves it so.
 - **launch record**: `.debasher_webui_launch_record.json` in the output
-  directory of a resident program: the generated script with every description
-  left out, and the program options, of the last launch from the web UI whose
-  `debasher_exec` ended with 0. The next launch compares the program with it.
+  directory of a resident program: the generated script of the last launch from
+  the web UI whose `debasher_exec` ended with 0, with every description left
+  out. The next launch compares the program with it, and the program options
+  with those of the command line that the engine saved (see "The directories of
+  a resident program").
 
 ## Translation
 
@@ -2883,7 +2885,12 @@ process apart, each with its value:
   them. The backend also reads each line of an `.opts` file as Bash reads the
   words that `printf '%q'` writes, a word quoted as `$'...'` included (a value
   with a control character or, in the C locale, a letter that is not ASCII), and
-  would have to change with the way the engine quotes that file.
+  would have to change with the way the engine quotes that file. For a resident
+  program the backend reads the last line of `command_line.sh` the same way, and
+  tells a program option from an option of `debasher_exec` by a list of the
+  options of `debasher_exec` (`DEBASHER_EXEC_OPTIONS` in `launch_record.py`),
+  which has to change with its parser; a test checks the list against
+  `debasher_exec.sh`.
 
 ## FIFOs
 
@@ -4086,8 +4093,8 @@ output directory takes a new role: it holds the program state, from which
 every launch resumes the program. So the web UI resets that state instead of
 emptying the output directory, and before a launch resumes that state, the
 web UI compares the program and its options with those of the last launch,
-kept in the launch record. This section describes the two directories, the
-reset and that comparison.
+kept in the launch record and in the command line that the engine saved. This
+section describes the two directories, the reset and that comparison.
 
 **The home directory** is the same as for a general program (see "The home
 directory"): the artifact, the local state, the generated script and the user
@@ -4154,25 +4161,40 @@ the run asks for `--rerun-outdated-procs`, which compares the modification
 times of the files, not their code; at worst a stale result is left, which
 the user can run again. A resident program cannot afford to miss a change of
 code, since its nodes would resume their state with the new code (see the
-list above). So the web UI keeps, beside the state, the generated script and
-the program options of the last launch: the launch record.
+list above). So the web UI keeps, beside the state, the generated script of
+the last launch: the launch record. The program options and the durability
+mode of the last launch need no copy: the web UI reads them from
+`command_line.sh`, where the engine reads the mode too. Unlike a copy,
+`command_line.sh` also records a launch from outside the web UI.
 
-Before "Run program" launches a resident program over program state, the
-web UI checks that the program and its program options are those of the
-last launch from the web UI that ended well on the output directory, whose
-state the nodes would resume. The list that follows says what the launch
-record holds, when "Run program" asks the user, what the comparison leaves
-out, and two cases that change the question: no launch record, and a change
-of the durability mode.
+Before "Run program" launches a resident program over program state, the web UI
+checks that the program is that of the last launch from the web UI that ended
+well on the output directory, whose state the nodes would resume, and that its
+program options are those of the last command line saved there. The list that
+follows says what the launch record holds, what the command line of the last
+launch gives, when "Run program" asks the user, what the comparison leaves out,
+and two cases that change the question: no launch record, and a change of the
+durability mode.
 
 - **The launch record.** Every launch from the web UI that ends well writes
   the launch record in the output directory. The launch record holds the
   generated script of the program, without its descriptions (see "What is
-  compared"), and the program options of that launch.
+  compared").
+- **The command line of the last launch.** `debasher_exec` saves its
+  command in `command_line.sh` once the preparation of a launch has passed,
+  before it launches any process. The web UI reads there the program options
+  of the last launch (every word of the command that is not an option of
+  `debasher_exec` or its value) and the durability mode of the last launch.
 - **When "Run program" asks.** When the output directory holds program
-  state, and there is no launch record or the program or its program
-  options differ from the launch record. The dialog then offers two
-  choices, besides cancelling:
+  state, "Run program" asks in any of these cases:
+  - there is no launch record;
+  - the command line was saved after the launch record, by a launch that did
+    not end well or by a launch from outside the web UI;
+  - the program differs from the launch record;
+  - its program options, in the order in which the web UI gives them, differ
+    from those of the command line.
+
+  The dialog then offers two choices, besides cancelling:
   - resume the program state with the program as it is now, the user
     answering for whether this program can still read that state;
   - reset the program state and start afresh.
@@ -4185,18 +4207,18 @@ of the durability mode.
   state comes from a run launched outside the web UI, "Run program" asks all
   the same, and says that it cannot tell which program produced the state.
 - **A change of the durability mode.** When the durability mode of the
-  program differs from the one that the script of the launch record
-  declares, the engine refuses the launch over the state (see "The
-  non-durable mode" in `doc/design_doc_resident.md`). So the dialog says that
-  the mode changed and offers only the second choice, the reset.
-  `/launch-check` says so in `durabilityChanged`, read from the
-  `program_type` line of the recorded script.
+  program differs from the one of the last launch (the `--durability` that
+  the engine adds to the saved command line of a resident program), the
+  engine refuses the launch over the state (see "The non-durable mode" in
+  `doc/design_doc_resident.md`). So the dialog says that the mode changed and
+  offers only the second choice, the reset, with or without a launch record.
+  `/launch-check` says so in `durabilityChanged`.
 
-The backend finds the program state by the names that the engine gives to it
-in the output directory, the same that `debasher_reset_resident` takes away,
-and would have to change with them. The comparison with the launch record
-sees only the generated script and the program options: a change in a module
-that the preamble of the script loads goes unseen.
+The backend finds the program state by the names that the engine gives to it in
+the output directory, the same that `debasher_reset_resident` takes away, and
+would have to change with them. The comparison sees only the generated script
+and the program options: a change in a module that the preamble of the script
+loads goes unseen.
 
 ## Launching a resident program
 
@@ -4247,13 +4269,15 @@ only for `debasher_exec` to end, and then reads the file.
 1. With a run in progress, it answers with a conflict and does nothing, as for
    a general program.
 2. With program state in the output directory and a launch record that differs
-   from the program, or none, it answers with a conflict, unless the request
-   says that the user chose to resume with the changed program (see "The
-   directories of a resident program"). The frontend asks before sending the
-   request, and the backend checks again, since it keeps no state and another
-   tab may have launched the program in between. A user who chooses to start
-   afresh has the frontend reset the program state first, setting it aside as
-   "Reset program state" does by default, and then send the request.
+   from the program, or none, or a command line saved after the launch record,
+   or one whose program options differ from those of the request, it answers
+   with a conflict, unless the request says that the user chose to resume with
+   the changed program (see "The directories of a resident program"). The
+   frontend asks before sending the request, and the backend checks again, since
+   it keeps no state and another tab may have launched the program in between. A
+   user who chooses to start afresh has the frontend reset the program state
+   first, setting it aside as "Reset program state" does by default, and then
+   send the request.
 3. It saves the program and generates the script.
 4. It runs `debasher_exec`.
 5. It writes the launch record only when `debasher_exec` ends with 0, and
@@ -4262,7 +4286,8 @@ only for `debasher_exec` to end, and then reads the file.
 **Why the launch record is written only after a launch that ended well.**
 The launch record has to describe the program that produced the program
 state, and a launch that fails leaves in doubt which program produced it.
-When there is no launch record, or it differs from the program, "Run
+When there is no launch record, or it differs from the program, or the
+command line is newer than it or gives other program options, "Run
 program" asks the user whether to resume the program state with the program
 as it is now or to reset it and start afresh (see step 2 and "The
 directories of a resident program"). Take a program P1 that left program
@@ -4271,10 +4296,11 @@ state and the launch record R1, changed into P2 and launched:
 - When the launch of P2 fails before any process starts, the state is still
   that of P1. R1 stays, so the next launch of P2 asks again whether to
   resume that state, as it should.
-- When the launch of P2 fails after some node started, the state is partly
-  that of P2 and partly that of P1. R1 stays, so the next launch of P2 asks,
-  which the nodes that had not started still need; when every node had
-  started, the question is one too many.
+- When the launch of P2 fails after some node started, the state is partly that
+  of P2 and partly that of P1. R1 stays, and the command line that the launch of
+  P2 saved is newer than R1, so the next launch of P2 asks, even when P2 changed
+  only its program options. The nodes that had not started still need that
+  question; when every node had started, the question is one too many.
 - When the launch of P2 ends well, every node resumed with P2, and the
   launch record R2 replaces R1.
 
@@ -4282,7 +4308,9 @@ A launch record written before the launch, or after every launch whether or
 not it ended well, would be wrong in the first case: it would describe P2
 while the state is that of P1, and the next launch would resume that state
 without asking. So the web UI prefers one question too many to one question
-missed.
+missed. For the same reason, a launch of P1 itself that fails once its command
+line is saved, or a launch from outside the web UI, makes every later launch
+ask until one from the web UI ends well.
 
 "Validate program" and "Check program options" apply unchanged.
 
@@ -5877,16 +5905,15 @@ fails, answers with the reason as an error.
   offered.
 - **Running.** `validate_program` (validating the program and checking its
   options, as the Run menu does), `run_program`, `stop_program` (an orderly
-  stop, or a hard kill; refused when a general program has no run in progress
-  or a resident program is not live, as the Run menu offers no stop in either
-  case),
-  `get_status` (the process statuses; for a resident program, its run phase, the
-  notices of its nodes and, once stopped, whether it stopped in order or
-  abruptly, with where to read the cause; for a general program, what a single
-  reading says, since the run phase of a general program needs earlier readings,
-  which the MCP server does not keep), `get_process_output` (the standard
-  output, the scheduler output, the options or the resolved options of a
-  process, or of one of its tasks) and `get_process_tasks`. The launch of a
+  stop, or a hard kill; refused when a general program has no run in progress or
+  a resident program is not live, as the Run menu offers no stop in either
+  case), `get_status` (the process statuses; for a resident program, its run
+  phase, the notices of its nodes and, once stopped, whether it stopped in order
+  or abruptly, with where to read the cause; for a general program, what a
+  single reading says, since the run phase of a general program needs earlier
+  readings, which the MCP server does not keep), `get_process_output` (the
+  standard output, the scheduler output, the options or the resolved options of
+  a process, or of one of its tasks) and `get_process_tasks`. The launch of a
   general program runs in the background, and the first readings of the process
   statuses after it may still show the run before, so `run_program` answers once
   they report a run in progress, or show statuses other than those before the
@@ -5895,14 +5922,14 @@ fails, answers with the reason as an error.
   still preparing it, and the statuses may still be those of the run before; the
   answer then says that no process is running yet, instead of listing them. A
   resident program whose output directory holds program state that this program
-  did not produce, or that no launch record describes, is launched only when the
-  call says `resume_changed_program`, as the Run menu asks; the answer of the
-  refusal says so, and that `reset_program_state` starts afresh instead.
-  `reset_output_dir` deletes what a run left, and is refused on a resident
-  program, which `reset_program_state` resets instead (see "The directories of a
-  resident program"). `reset_program_state` sets the program state aside or
-  deletes it, and a hard kill loses what the FIFOs held, so these three are
-  refused unless the call says `confirm`.
+  may not have produced (see "The directories of a resident program") is
+  launched only when the call says `resume_changed_program`, as the Run menu
+  asks; the answer of the refusal says so, and that `reset_program_state` starts
+  afresh instead. `reset_output_dir` deletes what a run left, and is refused on
+  a resident program, which `reset_program_state` resets instead (see "The
+  directories of a resident program"). `reset_program_state` sets the program
+  state aside or deletes it, and a hard kill loses what the FIFOs held, so these
+  three are refused unless the call says `confirm`.
 - **Resident programs.** `inspect_node` (the summary of a node, a checkpoint,
   its input log, or the batch runs of a launcher node), `snapshot`,
   `restart_node` (refused unless the call says `confirm`, with the warning
@@ -6882,11 +6909,12 @@ programs too.
 
 **The program's directories**
 
-- **No resume with a changed program without asking.** A launch on program
-  state compares the program with the launch record, and asks when they
-  differ or when there is no record; when in doubt it asks. A change in a
-  module that the preamble loads goes unseen (see "The directories of a
-  resident program").
+- **No resume with a changed program without asking.** A launch on program state
+  compares the program with the launch record and its program options with the
+  command line that the engine saved, and asks when they differ, when there is
+  no record, or when a launch since the record did not end well or came from
+  outside the web UI; when in doubt it asks. A change in a module that the
+  preamble loads goes unseen (see "The directories of a resident program").
 - **A reset loses no checkpoint unless asked to.** "Reset program state" sets
   the program state aside by default, and the backend refuses to empty the
   output directory of a resident program (see "The directories of a resident

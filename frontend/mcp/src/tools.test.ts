@@ -649,15 +649,20 @@ describe("running a program", () => {
     expect(await text(backend, "run_program", { home_dir: HOME })).toContain("a: IN-PROGRESS");
   });
 
-  it("says how to go on when the program state comes from another program", async () => {
+  it.each([
+    [true, "did not end well"],
+    [false, "no launch record"],
+  ])("says why and how to go on when the program state may come from another program (record: %s)", async (hasLaunchRecord, reason) => {
     const backend = fakeBackend([program({ programType: "resident" })], {
       fetchProgramStatus: async () => ({ state: "finished", output: "" }),
       runProgram: async () => {
-        throw new LaunchRecordConflict(true);
+        throw new LaunchRecordConflict(hasLaunchRecord);
       },
     });
 
-    await expect(call(backend, "run_program", { home_dir: HOME })).rejects.toThrow("resume_changed_program");
+    const refused = expect(call(backend, "run_program", { home_dir: HOME })).rejects;
+    await refused.toThrow("resume_changed_program");
+    await expect(call(backend, "run_program", { home_dir: HOME })).rejects.toThrow(reason);
   });
 
   it("offers only the reset when the durability mode changed since the run that left the state", async () => {

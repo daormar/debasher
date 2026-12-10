@@ -157,7 +157,8 @@ the module's embedded documentation comments) into that model, and
 process (the rule that writes each option, the fanout families, the four modes
 of the options handler, the connections and their refusals), and to
 `bash_text.py` the words and texts it writes (indentation, descriptions escaped
-as text, paths and names as double-quoted words). On import,
+as text, paths and names as double-quoted words), and the reading back of the
+words that the engine writes with `printf '%q'`. On import,
 `option_handler_import.py` reads the options handler back from the `declare -f`
 source of those functions, and `verbatim_source.py` recovers the source of each
 function as its author wrote it, comments included, in place of the canonical
