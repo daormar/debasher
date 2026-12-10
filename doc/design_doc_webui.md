@@ -4765,9 +4765,13 @@ node has logged it, which its input log shows afterwards.
 
 The web UI never writes a `CLOSE` into an external input. A `CLOSE` closes the
 port for good, across every resume until the program state is reset, and the
-code of the node never learns of it, since no hook reports it (see "Future
-work" in `doc/design_doc_resident.md`). A source that wants to tell a node that
-it has finished sends a `DATA` with a payload that the node understands.
+code of the node never learns of it, since no hook reports it (see "Future work"
+in `doc/design_doc_resident.md`). An outside source that has nothing more to
+send, and wants the node to know it, says so in a `DATA` message instead, with a
+payload that the code of the node recognizes, such as `{"end": true}`:
+`process_data` receives that message as any other, and decides what to do. That
+convention is one between the source and the code of the node, not a mechanism
+of the engine.
 
 **Reading.** The backend reads the FIFO one byte at a time, so that it never
 takes anything past the line it reads, and decodes each line as an envelope. It
