@@ -1273,7 +1273,8 @@ def restart_node(request: StopProcessRequest) -> RelaunchNodeResponse:
     _refuse_unless_live(program, "restart a node")
 
     # The Supervisor relaunches the node, which resumes from its last
-    # checkpoint and its input log
+    # checkpoint and its input log, or starts with its initial state in a
+    # non-durable program
     if _has_supervisor(program):
         output, exit_code = _run_debasher_dir_tool_in_own_session(
             program, "debasher_stop", ["-p", request.processName]

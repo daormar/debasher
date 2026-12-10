@@ -126,30 +126,41 @@ describe("Restart node", () => {
   });
 
   it("warns of every task of an array and of -no-hold-fifos only when they apply", () => {
-    const plain = buildRestartNodeWarning(count, true, false).join(" ");
+    const plain = buildRestartNodeWarning(count, true, false, true).join(" ");
     expect(plain).toMatch(/the Supervisor relaunches it/);
     expect(plain).not.toMatch(/Every task/);
     expect(plain).not.toMatch(/-no-hold-fifos/);
     expect(plain).toMatch(/gives up on it/);
 
-    const array = buildRestartNodeWarning(processOf("Work", "FBPProcess", "array"), true, true).join(" ");
+    const array = buildRestartNodeWarning(processOf("Work", "FBPProcess", "array"), true, true, true).join(" ");
     expect(array).toMatch(/Every task of the node restarts/);
     expect(array).toMatch(/launched with -no-hold-fifos/);
   });
 
   it("says who relaunches the node, and what may be lost, without a Supervisor", () => {
-    const warning = buildRestartNodeWarning(count, false, true).join(" ");
+    const warning = buildRestartNodeWarning(count, false, true, true).join(" ");
     expect(warning).toMatch(/the web UI relaunches it/);
     expect(warning).toMatch(/no Supervisor to hold it/);
     expect(warning).not.toMatch(/-no-hold-fifos/);
     expect(warning).not.toMatch(/heartbeat/);
   });
 
+  it("says from what the node restarts, in each durability mode", () => {
+    const durable = buildRestartNodeWarning(count, true, false, true).join(" ");
+    expect(durable).toMatch(/restarts from its last checkpoint and replays its input log/);
+    const nonDurable = buildRestartNodeWarning(count, true, false, false).join(" ");
+    expect(nonDurable).toMatch(/restarts with its initial state, so its node state is lost/);
+    expect(nonDurable).not.toMatch(/checkpoint|input log/);
+
+    expect(describeRelaunchOutcome(["Work"], 0, true)).toBe("Relaunched Work, from its last checkpoint and its input log.");
+    expect(describeRelaunchOutcome(["Work"], 0, false)).toBe("Relaunched Work, with its initial state.");
+  });
+
   it("says what was relaunched", () => {
-    expect(describeRelaunchOutcome(["Work:0", "Work:3"], 0)).toMatch(/^Relaunched Work:0, Work:3/);
-    expect(describeRelaunchOutcome([], 0)).toMatch(/No task of the node was down/);
-    expect(describeRelaunchOutcome(["Work:0"], 1)).toMatch(/exit code 1, after relaunching Work:0/);
-    expect(describeRelaunchOutcome([], 1)).toMatch(/exit code 1, and relaunched nothing/);
+    expect(describeRelaunchOutcome(["Work:0", "Work:3"], 0, true)).toMatch(/^Relaunched Work:0, Work:3/);
+    expect(describeRelaunchOutcome([], 0, true)).toMatch(/No task of the node was down/);
+    expect(describeRelaunchOutcome(["Work:0"], 1, true)).toMatch(/exit code 1, after relaunching Work:0/);
+    expect(describeRelaunchOutcome([], 1, true)).toMatch(/exit code 1, and relaunched nothing/);
   });
 });
 

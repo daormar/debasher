@@ -625,15 +625,15 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   `relaunch_node` act only while the program is `live`: they are refused while
   it is `launching` (wait for `live` with `get_status`) and once it is `stopped`
   (launch it with `run_program`). `restart_node` kills a live node, as in a
-  crash, and has it relaunched from its last checkpoint (with its initial state
-  in a non-durable program); `relaunch_node` relaunches a node that is down in a
-  live program without a Supervisor; it rewrites the scheduler output of each
-  task, where the cause of its crash is, so read that first
-  (`get_process_output`, `kind: scheduler`), as before `restart_node` without a
-  Supervisor. Every node runs at once: when the `cpus` or `mem` of all the nodes
-  together exceed `builtinSchedCpus` or `builtinSchedMem`, the launch is refused
-  before any node starts; raise those limits, leave them empty, or lower the
-  specifications of the nodes.
+  crash, and has it relaunched from its last checkpoint and its input log (with
+  its initial state in a non-durable program); `relaunch_node` relaunches a node
+  that is down in a live program without a Supervisor, in the same way; it
+  rewrites the scheduler output of each task, where the cause of its crash is,
+  so read that first (`get_process_output`, `kind: scheduler`), as before
+  `restart_node` without a Supervisor. Every node runs at once: when the `cpus`
+  or `mem` of all the nodes together exceed `builtinSchedCpus` or
+  `builtinSchedMem`, the launch is refused before any node starts; raise those
+  limits, leave them empty, or lower the specifications of the nodes.
 - **Notices of a node.** `get_status` lists the notices of the nodes, and
   `inspect_node` (`summary`) the one of a node. The canvas marks a node that
   has one, an "i" in a blue circle for `info` and an "!" in an amber triangle

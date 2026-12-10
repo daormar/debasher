@@ -152,10 +152,10 @@ export function offersRelaunchNode(
   return program.programType === "resident" && !hasSupervisor(program.processes);
 }
 
-// Takes the tasks that the backend relaunched and the exit code; returns
-// what it says of them, for "Relaunch node", and for "Restart node" in a
-// program without a Supervisor.
-export function describeRelaunchOutcome(relaunched: string[], exitCode: number | null): string {
+// Takes the tasks that the backend relaunched, the exit code and whether the
+// program is durable; returns what it says of them, for "Relaunch node", and
+// for "Restart node" in a program without a Supervisor.
+export function describeRelaunchOutcome(relaunched: string[], exitCode: number | null, durable: boolean): string {
 
   if (exitCode !== 0) {
     const done = relaunched.length > 0
@@ -168,8 +168,9 @@ export function describeRelaunchOutcome(relaunched: string[], exitCode: number |
     return "No task of the node was down: nothing was relaunched.";
   }
 
-  return `Relaunched ${relaunched.join(", ")}, from the last checkpoint and ` +
-    "the input log.";
+  // A node of a non-durable program keeps no checkpoint and no input log
+  return `Relaunched ${relaunched.join(", ")}, ` +
+    (durable ? "from its last checkpoint and its input log." : "with its initial state.");
 
 }
 
@@ -181,8 +182,9 @@ export function restartsWithBothEnds(edges: ProgramEdge[], processId: string): b
   return edges.some(edge => edge.sourceProcessId === processId && edge.targetProcessId === processId);
 }
 
-// Takes a node, whether the program has a Supervisor and whether a channel
-// of the node may lose what it holds; returns the paragraphs of the warning
+// Takes a node, whether the program has a Supervisor, whether a channel of
+// the node may lose what it holds and whether the program is durable;
+// returns the paragraphs of the warning
 // with which "Restart node" asks for confirmation. With a Supervisor,
 // `losesHeldChannel` means that the node has a channel whose two ends restart
 // together and that the program was launched with -no-hold-fifos; without
@@ -190,7 +192,8 @@ export function restartsWithBothEnds(edges: ProgramEdge[], processId: string): b
 export function buildRestartNodeWarning(
   process: ProgramProcess,
   supervised: boolean,
-  losesHeldChannel: boolean
+  losesHeldChannel: boolean,
+  durable: boolean
 ): string[] {
 
   const relauncher = supervised
@@ -198,9 +201,11 @@ export function buildRestartNodeWarning(
     : "the web UI relaunches it once every task of it is down";
 
   const warning = [
-    `The node is killed, as in a crash, and ${relauncher}: it restarts from ` +
-    "its last checkpoint and replays its input log, and what its FIFOs hold " +
-    "is kept by the nodes at their other ends.",
+    `The node is killed, as in a crash, and ${relauncher}: ` +
+    (durable
+      ? "it restarts from its last checkpoint and replays its input log"
+      : "it restarts with its initial state, so its node state is lost") +
+    "; what its FIFOs hold is kept by the nodes at their other ends.",
   ];
 
   const mode = process.optionsHandler.mode;

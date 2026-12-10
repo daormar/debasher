@@ -4424,8 +4424,9 @@ reported as exit code 2.
 
 One node of a live program can be stopped and launched again while the
 others go on. "Restart node" kills a node, which then resumes from its last
-checkpoint, or starts afresh in a non-durable program; "Relaunch node" launches
-again a node that went down in a program without a `Supervisor`.
+checkpoint and its input log, or, in a non-durable program, starts with its
+initial state; "Relaunch node" launches again, in the same way, a node that
+went down in a program without a `Supervisor`.
 
 Both act only on a `live` program: the context menu offers them disabled
 otherwise, and the backend and the MCP tools `restart_node` and `relaunch_node`
@@ -4440,14 +4441,16 @@ the node is stopped. `/restart-node` also refuses a general program and the
 `/relaunch-node` refuses any program but a resident one without a `Supervisor`.
 **Restarting a node.** "Stop process" runs `debasher_stop -p <process>`, which
 kills every task of the process at once. In a resident program that is a crash
-of the node, not a stop: the node leaves no mark of a clean end, and resumes
-from its last checkpoint and its input log once it is launched again. The
-action is named for what it does, "Restart node". It is offered on every node
-but the `Supervisor`, which nothing supervises: the nodes would go on without
-anyone to relaunch them or to hold their FIFOs, until the next stop. The user
-confirms it with a warning: the node restarts from its last checkpoint and
-replays its input log, and what its FIFOs hold is kept by the peers at their
-other ends (see "Ghost connections" in `doc/design_doc_resident.md`). Only a
+of the node, not a stop: the node leaves no mark of a clean end, and once it is
+launched again it resumes from its last checkpoint and its input log, or, in a
+non-durable program, starts with its initial state. The action is named for what
+it does, "Restart node". It is offered on every node but the `Supervisor`, which
+nothing supervises: the nodes would go on without anyone to relaunch them or to
+hold their FIFOs, until the next stop. The user confirms it with a warning,
+which depends on the durability mode: the node restarts from its last checkpoint
+and replays its input log, or restarts with its initial state and loses the
+state it held; in both modes, the peers at the other ends of its FIFOs keep what
+the FIFOs hold (see "Ghost connections" in `doc/design_doc_resident.md`). Only a
 channel whose two ends are restarted together, a self-loop of the node or a
 channel between two tasks of the process, has no peer to hold it. The action
 serves to free a node that is stuck, or to try the recovery of a program. Who
@@ -4490,14 +4493,15 @@ as the `Supervisor` would:
   task that runs would give two incarnations of it reading the same FIFOs.
   The backend looks for the tasks that are down and relaunches them under the
   relaunch lock.
-- The relaunched node resumes from its last checkpoint and its input log. Its
-  peers held its FIFOs while it was down, so only a channel whose two ends
-  were down together may have lost what it held.
-- The frontend says which tasks were relaunched, or that none was down. The
-  action asks for no confirmation, since it acts only on what is down. It is
-  offered on every node while the program is `live`, whatever the color of
-  the node: the process status of an `array` or `generator` process shows it
-  in progress while any of its tasks runs, even with others down.
+- The relaunched node resumes from its last checkpoint and its input log,
+  or, in a non-durable program, starts with its initial state. Its peers
+  held its FIFOs while it was down, so only a channel whose two ends were
+  down together may have lost what it held.
+- The frontend says which tasks were relaunched, and from what, or that none was
+  down. The action asks for no confirmation, since it acts only on what is down.
+  It is offered on every node while the program is `live`, whatever the color of
+  the node: the process status of an `array` or `generator` process shows it in
+  progress while any of its tasks runs, even with others down.
 
 The relaunch rewrites the scheduler output of each task, where the cause of
 its crash is. Nothing keeps it, unlike a relaunch by the `Supervisor`, which

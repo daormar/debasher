@@ -27,6 +27,7 @@ import {
   buildRestartNodeWarning,
   restartsWithBothEnds,
   hasStoppedInOrder,
+  isDurable,
 } from "../models/residentRun";
 import {
   getProcessOpts,
@@ -656,7 +657,7 @@ export default function ProgramCanvas() {
       const result = await relaunchNode(program, process.name);
       setProcessCommandOutput({
         title: `${process.name}: relaunch`,
-        message: describeRelaunchOutcome(result.relaunched, result.exitCode),
+        message: describeRelaunchOutcome(result.relaunched, result.exitCode, isDurable(program)),
         output: result.output,
       });
     } else {
@@ -694,7 +695,7 @@ export default function ProgramCanvas() {
 
     setRestartConfirm({
       process,
-      warning: buildRestartNodeWarning(process, supervised, losesHeldChannel),
+      warning: buildRestartNodeWarning(process, supervised, losesHeldChannel, isDurable(program)),
     });
 
   }
@@ -713,9 +714,10 @@ export default function ProgramCanvas() {
       setProcessCommandOutput({
         title: `${process.name}: restart`,
         message: !hasSupervisor(program.processes)
-          ? describeRelaunchOutcome(result.relaunched, result.exitCode)
+          ? describeRelaunchOutcome(result.relaunched, result.exitCode, isDurable(program))
           : result.exitCode === 0
-          ? "The node was stopped, and the Supervisor relaunches it from its last checkpoint and its input log."
+          ? "The node was stopped, and the Supervisor relaunches it " +
+            (isDurable(program) ? "from its last checkpoint and its input log." : "with its initial state.")
           : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
         output: result.output,
       });

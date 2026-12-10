@@ -857,6 +857,20 @@ describe("talking to a resident program", () => {
       .rejects.toThrow(`only while the program is live, and it is ${phase}: ${wayOut}`);
   });
 
+  it("says that a node of a non-durable program restarts with its initial state", async () => {
+    const backend = fakeBackend([resident({ durability: "non-durable" })], {
+      getProcessStatuses: async () => ({
+        statuses: { n: "IN-PROGRESS" }, runInProgress: true, hasProgramState: true, notices: [], output: "",
+      }),
+      relaunchNode: async () => ({ output: "", exitCode: 0, relaunched: ["n"] }),
+    });
+
+    await expect(call(backend, "restart_node", { home_dir: HOME, process: "n" }))
+      .rejects.toThrow("it restarts with its initial state");
+    expect(await text(backend, "relaunch_node", { home_dir: HOME, process: "n" }))
+      .toContain("Relaunched n, with its initial state.");
+  });
+
   it("tells an AI to read the scheduler output of a node before relaunching it", () => {
     const relaunch = TOOLS.find(candidate => candidate.name === "relaunch_node")!;
 

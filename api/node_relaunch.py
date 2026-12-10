@@ -138,13 +138,19 @@ def relaunch_down_tasks(output_dir: str, process_name: str, env: dict[str, str])
     exit_code = 0
 
     for task in _list_tasks(output_dir, process_name):
+        # A task that runs would get a second incarnation reading the same
+        # FIFOs, and one that ended cleanly was stopped on purpose
         if not _is_down(task):
             continue
         command = [str(tool), "-d", output_dir, "-p", process_name]
         if task.index is not None:
             command += ["-t", str(task.index)]
+        # In a session of its own and into a file, so that the backend going
+        # away does not cut the relaunch
         output, task_exit_code = tool_sessions.run_with_temp_output(command, env)
         outputs.append(output)
+        # A task that fails does not keep the others down: the loop goes on
+        # and keeps the first exit code that was not 0
         if task_exit_code == 0:
             relaunched.append(_format_task_label(process_name, task))
         elif exit_code == 0:

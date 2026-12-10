@@ -1317,6 +1317,34 @@ def test_only_a_node_of_a_resident_program_other_than_the_supervisor_is_restarte
         assert refused.value.status_code == 400
 
 
+def test_a_task_still_running_after_the_timeout_is_not_down(tmp_path):
+    exec_dir = tmp_path / "__exec__" / "Sink"
+    exec_dir.mkdir(parents=True)
+    (exec_dir / "Sink.id").write_text(f"{os.getpid()}\n")
+
+    started = time.monotonic()
+    assert not node_relaunch.wait_until_down(str(tmp_path), "Sink", timeout_secs=0.5)
+    assert time.monotonic() - started < 5
+
+
+def test_a_restart_whose_stop_leaves_a_task_running_relaunches_nothing(tmp_path, monkeypatch):
+    _with_statuses(monkeypatch, {"Relay": "IN-PROGRESS", "Sink": "IN-PROGRESS"})
+    # The stop kills nothing: the task of Sink is this test, which runs on
+    monkeypatch.setattr(execution, "_run_debasher_dir_tool_in_own_session", lambda *args, **kwargs: ("stopped\n", 0))
+    wait = node_relaunch.wait_until_down
+    monkeypatch.setattr(node_relaunch, "wait_until_down", lambda output_dir, process: wait(output_dir, process, 0.5))
+    program = _relay(tmp_path, with_supervisor=False)
+    exec_dir = Path(program.outputDir) / "__exec__" / "Sink"
+    exec_dir.mkdir(parents=True)
+    (exec_dir / "Sink.id").write_text(f"{os.getpid()}\n")
+
+    response = execution.restart_node(_node_request(program, "Sink"))
+
+    assert response.exitCode == 1
+    assert "some task of Sink still runs after the stop" in response.output
+    assert response.relaunched == []
+
+
 def _dead_pid():
     finished = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True)
     return finished.stdout.strip()

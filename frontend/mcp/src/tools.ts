@@ -922,7 +922,7 @@ const residentTools = [
 
   tool(
     "restart_node",
-    "Kills a node of a live resident program, as in a crash, and has it relaunched: from its last checkpoint in a durable program, with its initial state in a non-durable one. Needs confirm. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. Without a Supervisor, the relaunch rewrites the scheduler output of the node: read it first if it matters (get_process_output, kind: scheduler).",
+    "Kills a node of a live resident program, as in a crash, and has it relaunched: from its last checkpoint and its input log in a durable program, with its initial state in a non-durable one. Needs confirm. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. Without a Supervisor, the relaunch rewrites the scheduler output of the node: read it first if it matters (get_process_output, kind: scheduler).",
     { home_dir: schemas.homeDir, process: schemas.processName, confirm },
     DELETES,
     async (backend, { home_dir, process, confirm: confirmed }) => {
@@ -936,19 +936,21 @@ const residentTools = [
         const supervised = hasSupervisor(program.processes);
         const bothEnds = restartsWithBothEnds(program.edges, node.id);
         const losesHeldChannel = bothEnds && (!supervised || await backend.wasLaunchedWithNoHoldFifos(program));
-        throw new Refusal(`${buildRestartNodeWarning(node, supervised, losesHeldChannel).join(" ")} Call again with confirm.`);
+        throw new Refusal(`${buildRestartNodeWarning(node, supervised, losesHeldChannel, isDurable(program)).join(" ")} Call again with confirm.`);
       }
       const { output, exitCode, relaunched } = await backend.restartNode(program, process);
       const outcome = hasSupervisor(program.processes)
-        ? (exitCode === 0 ? "Restarted: the Supervisor relaunches it." : `It ended with exit code ${exitCode}.`)
-        : describeRelaunchOutcome(relaunched, exitCode);
+        ? (exitCode === 0
+          ? `Restarted: the Supervisor relaunches it ${isDurable(program) ? "from its last checkpoint and its input log" : "with its initial state"}.`
+          : `It ended with exit code ${exitCode}.`)
+        : describeRelaunchOutcome(relaunched, exitCode, isDurable(program));
       return withOutput(outcome, output, OUTPUT_LINES);
     }
   ),
 
   tool(
     "relaunch_node",
-    "Relaunches the tasks of a node that are down, in a live resident program without a Supervisor. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. The relaunch rewrites the scheduler output of each task, where the cause of its crash is: read it first with get_process_output (kind: scheduler).",
+    "Relaunches the tasks of a node that are down, in a live resident program without a Supervisor. Each task comes back from its last checkpoint and its input log in a durable program, with its initial state in a non-durable one. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. The relaunch rewrites the scheduler output of each task, where the cause of its crash is: read it first with get_process_output (kind: scheduler).",
     { home_dir: schemas.homeDir, process: schemas.processName },
     EDITS,
     async (backend, { home_dir, process }) => {
@@ -959,7 +961,7 @@ const residentTools = [
       }
       await requireLive(backend, program, "A node is relaunched");
       const { output, exitCode, relaunched } = await backend.relaunchNode(program, process);
-      return withOutput(describeRelaunchOutcome(relaunched, exitCode), exitCode === 0 ? "" : output, OUTPUT_LINES);
+      return withOutput(describeRelaunchOutcome(relaunched, exitCode, isDurable(program)), exitCode === 0 ? "" : output, OUTPUT_LINES);
     }
   ),
 

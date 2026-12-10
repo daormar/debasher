@@ -731,12 +731,14 @@ general program but "Watch FIFO":
   alone in a non-durable program, which keeps neither).
 * **Show batch runs**, for a launcher node: its batch runs and their
   states, with the log, the status and the directory of each.
-* **Restart node**: stops the node, which is then relaunched by the
-  ``Supervisor``, or by the web interface when the program has none, and
-  resumes from its latest checkpoint and its input log (in a non-durable
-  program, starts again with its initial state).
+* **Restart node**: kills the node, as in a crash, which is then
+  relaunched by the ``Supervisor``, or by the web interface when the
+  program has none, and resumes from its latest checkpoint and its input
+  log (in a non-durable program, starts again with its initial state).
 * **Relaunch node**, in a program without a ``Supervisor``: relaunches
-  the tasks of the node that are down.
+  the tasks of the node that are down, which resume from the latest
+  checkpoint and the input log (in a non-durable program, start again
+  with their initial state).
 
 Both are offered only while the program is live, and are refused
 while a launch still prepares it: a node relaunched alone in a
