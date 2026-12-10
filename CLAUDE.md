@@ -181,8 +181,11 @@ dependency graph. Built as a single-file bundle (`vite-plugin-singlefile`), the
 one file that the backend serves without the token; every client of the backend
 sends its requests through `api/apiFetch.ts`, which adds the token. Source
 layout under `src/`: `api/` (backend client), `adapters/` (model <-> canvas
-conversion), `store/` (app state), `models/`, `components/`, `storage/`,
-`utils/`.
+conversion), `store/` (app state), `models/` (the types of the program model,
+the functions on them and the other logic of the editor, free of React and of
+the backend: no file but the tests imports React or a client of the backend, so
+that the MCP server can import them; `models/purity.test.ts` checks it),
+`components/`, `storage/`, `utils/`.
 
 **data/programs/**: example DeBasher modules (fifo, conda, docker, dynamic
 fanout, cycles, namespaces, etc.); useful as reference implementations when

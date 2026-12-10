@@ -3076,12 +3076,13 @@ one or more edits, plain data (`EditOp`) with everything they need, the ids of
 what they add included, applied by the plain functions of the program model in
 `models/programEdits.ts`. Each function takes a program and returns the edited
 one without changing its input, and depends on nothing outside the model,
-neither React nor the browser. What the store adds around them needs the tab:
-asking the user before a group is dissolved, generating the ids, and keeping
-the result as the program of the tab. Code outside the store that edits a
-program reuses these functions, and so obeys the same rules as the editor. A
-list of edits can be built in one place, shown, and applied in another as one
-change (`applyEdits`).
+neither React nor the browser. The same holds for every file of
+`frontend/src/models/` but the tests (see "Editing a program from an agent: the
+MCP server"). What the store adds around them needs the tab: asking the user
+before a group is dissolved, generating the ids, and keeping the result as the
+program of the tab. Code outside the store that edits a program reuses these
+functions, and so obeys the same rules as the editor. A list of edits can be
+built in one place, shown, and applied in another as one change (`applyEdits`).
 
 **Normalization.** Every operation passes its result through `normalizeProgram`
 (`applyEdits` does it once at the end), so the rules of "Connections" hold after
@@ -5794,14 +5795,20 @@ artifact"), the resolution of named edits (see "Programs, processes
 and options by name") and the placement of processes (see "From the store to
 the canvas").
 
-The design follows from one rule: the MCP server edits a program with the
-same code as the editor. The edits, their validation, the rule of which groups
-they touch and the normalization live in `frontend/src/models/` and depend on
-nothing outside the program model (see "Screens and the store"), so the MCP
-server is written in TypeScript and imports them, rather than repeating them
-in another language. It sends its requests with the frontend's own clients of
-the backend (`frontend/src/api/` and `frontend/src/storage/`) for the same
-reason.
+The design follows from one rule: the MCP server edits a program with the same
+code as the editor. The edits, their validation, the rule of which groups they
+touch and the normalization live in `frontend/src/models/` (see "Screens and the
+store"), so the MCP server is written in TypeScript and imports them, rather
+than repeating them in another language. The MCP server sends its requests with
+the frontend's own clients of the backend (`frontend/src/api/` and
+`frontend/src/storage/`) for the same reason. Every file of
+`frontend/src/models/` but the tests, which holds the types of the program
+model, the functions on them and the logic of the editor that needs no screen
+(run phases, code prompts, what the Help menu offers), imports neither React nor
+the rest of the frontend that depends on React or on the backend (the clients of
+the backend, the store, the components, the adapters, React Flow), so that the
+MCP server can import any of it; `frontend/src/models/purity.test.ts` checks the
+imports of each file.
 
 ## Architecture of the MCP server
 
@@ -6021,9 +6028,11 @@ registers it with the URL of the backend, for example
 `claude mcp add debasher -- debasher_mcp --url http://127.0.0.1:8000`.
 
 The tests need no backend: the resolution of named edits is tested with the
-model (`frontend/src/models/programRefs.test.ts`), and each MCP tool, and the
-server over the protocol, under Node.js against a fake client of the backend
-that keeps the programs in memory with the digest check of the backend
+model (`frontend/src/models/programRefs.test.ts`), that `frontend/src/models/`
+can be imported without React or the clients of the backend is checked by
+`frontend/src/models/purity.test.ts`, and each MCP tool, and the server over the
+protocol, under Node.js against a fake client of the backend that keeps the
+programs in memory with the digest check of the backend
 (`frontend/mcp/src/tools.test.ts`); the digest check itself is tested in the
 backend's own tests.
 
