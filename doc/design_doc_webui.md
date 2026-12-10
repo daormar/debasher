@@ -4594,24 +4594,30 @@ node keeps in its execdir, read only, in three views:
   the outbound backlog against its limits, the cap and the limits being those in
   force for the node, which it writes into its node info file. These are the
   figures that warn of a coming failure: with no rounds, the input log grows
-  until its cap stops the node, with a reader that does not read, the outbound
-  backlog grows until it does. The summary also shows the notice of the node, if
-  it has one (see the notices of the nodes in "Observing a live program"). A
-  node info file older than two heartbeat intervals has stopped being written:
-  in a node that is alive, this means that it is still replaying its input log
-  or that it runs but does not tick (suspended, kept off the CPU, or inside a
-  call that keeps the GIL), and the summary marks it; in a node that is not
-  alive, it is simply the file of its latest incarnation, shown unmarked.
+  until its cap stops the node, and with a reader that does not read, the
+  outbound backlog grows until its limit stops the node too. The summary also
+  shows the notice of the node, if it has one (see the notices of the nodes in
+  "Observing a live program"). A node info file older than two heartbeat
+  intervals has stopped being written: in a node that is alive, this means
+  that it is still replaying its input log or that it runs but does not tick
+  (suspended, kept off the CPU, or inside a call that keeps the GIL), and the
+  summary shows the age of that file in red, as a warning; in a node that is
+  not alive, it is simply the file of its latest incarnation, its age shown as
+  any other figure.
 - The checkpoints: the list of those that the node retains and, for the one
   chosen, its `node_state`, formatted, together with the messages in transit
   that it holds, `channel_state` and `out_backlog`, counted by port.
-- The input log: its latest records, which the user can filter by port, cut
-  at the same number of lines as the other outputs. The records above the
-  `capture_pos` of the latest checkpoint are marked. The ports to filter by
-  are the input ports that the program model knows (its external inputs and
-  its connected inputs, named as the input log records them: the option name
-  without its leading dash), together with the ports of the records read,
-  which add the control port of an initiator, not in the model.
+- The input log: its latest records, which the user can filter by port, cut at
+  the same number of lines as the other outputs. The records above the
+  `capture_pos` of the latest checkpoint, all of them when the node has no
+  checkpoint, are highlighted. The ports to filter by are the input ports that
+  the program model knows (its external inputs and its connected inputs, named
+  as the input log records them: the option name without its leading dashes),
+  together with the ports of the records read. These add the control port of an
+  initiator, the port on which the initiator receives its triggers from the
+  `Supervisor` or from a tool: the Supervisor wiring is derived at each
+  generation and is not in the program model (see "The Supervisor and its
+  wiring").
 
 In a non-durable program the node keeps no checkpoints and no input log, and
 `debasher_inspect_resident` refuses the commands that show them (see below), so
@@ -4624,13 +4630,13 @@ the node writes, or from the program when the node has written none yet.
 The action is offered on every node but the `Supervisor`, which keeps no node
 state, and enabled once the node has been launched, whatever the run phase: a
 stopped node keeps what it held, which is when it is most worth reading. The
-summary marks a figure only when it crosses a limit that the engine sets (a node
-that is down, a live node whose node info file is older than two heartbeat
-intervals, an outbound backlog over the size above which checkpoints are
-skipped, skipped checkpoints, an input log at its cap or that cannot be read),
-never a threshold that the web UI sets. Each view is read when it is shown and
-again when the user asks, never polled, so that a view left open does not start
-the engine tool every few seconds.
+summary shows a figure in red only when it crosses a limit that the engine sets
+(a node that is down, a live node whose node info file is older than two
+heartbeat intervals, an outbound backlog over the size above which checkpoints
+are skipped, skipped checkpoints, an input log at its cap or that cannot be
+read), never a threshold that the web UI sets. Each view is read when it is
+shown and again when the user asks, never polled, so that a view left open does
+not start the engine tool every few seconds.
 
 The backend reads none of these files itself. An engine tool,
 `debasher_inspect_resident -d <output directory> -p <process> [-t <index>]`,
