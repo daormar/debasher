@@ -5233,8 +5233,59 @@ and languages.
   - Its form. A process outside the program that watches it and relaunches it,
     or the nodes, through a heartbeat of its own.
   - Its limit. Whatever watches it is not watched in turn.
+- **A relaunch that cannot start.** To relaunch a node, the `Supervisor` starts
+  `debasher_launch_process` (see "Relaunching a downed node") with a `fork`,
+  and then starts a thread that waits for the tool. Both happen in the checker
+  thread. When the machine has no memory, no process or no thread left, the
+  `fork` raises an `OSError`, or the start of the thread a `RuntimeError`. The
+  checker thread dies, and the `Supervisor` with it (see "Failure detection").
+  The shortage that makes the relaunch fail is often the one that made the
+  node crash, so the `Supervisor` dies when it is needed, while the shortage
+  may be gone a few seconds later.
+  - A `fork` that fails. Nothing was started, so a new try is safe. The
+    `Supervisor` catches the `OSError`, logs it with the node, and takes the
+    node back out of the nodes declared down, without adding to its count of
+    relaunches. The `.id` still names a dead PID, so the next tick declares
+    the node down again and tries the relaunch once more. Any other exception
+    still ends the `Supervisor`, as a dead thread.
+  - A thread that cannot start. `debasher_launch_process` already runs, so a
+    new try could start a second incarnation of the node before the tool
+    writes the new `.id`. The relaunch counts as started: the `Supervisor`
+    logs that nothing waits for the tool, which stays a zombie until the
+    `Supervisor` ends.
+  - Its limit, in time. A class attribute, for instance
+    `RELAUNCH_FAILURE_TIMEOUT_SECS`, 60 seconds by default. The time counts
+    from the first `fork` that fails for a node, and goes back to nothing at
+    the first `fork` that succeeds; it is kept in memory, beside the count of
+    relaunches. A node that no relaunch could start for that long is given up
+    on, as when its relaunch budget runs out (see "Escalation on a permanent
+    node failure"). The limit is a time, not a count of tries: the checker
+    thread wakes every `HEARTBEAT_CHECK_INTERVAL_SECS`, so a count would make
+    the patience of the `Supervisor` depend on that interval rather than on
+    how long a shortage may last.
+  - The escalation under the same shortage. Two steps of the escalation take
+    resources. The first is the start of its thread, in the checker thread: a
+    `RuntimeError` there ends the `Supervisor` today with `_escalating` still
+    set, which the design would clear first. The second is the `fork` of
+    `debasher_stop_resident`, inside the thread of the escalation, a plain
+    thread outside the guard of the other threads of the `Supervisor` (see
+    dead thread in the Glossary). An error in `_escalate_shutdown` ends that
+    thread alone, and the `Supervisor` lives on with the node given up on and
+    no stop. In this design, an exception in `_escalate_shutdown` ends the
+    `Supervisor` with an error, visible in its output (G8). The guard of the
+    other threads does not fit as it is: it also takes a thread that returns
+    for a dead one, which a successful escalation does. So the thread of the
+    escalation takes a guard that records only an exception. A short retry
+    of the escalation, as for a relaunch, is the alternative; ending loudly
+    is simpler.
+  - Its tests. A `fork` that fails once is tried again and the `Supervisor`
+    lives on; a `fork` that always fails ends in `on_node_permanently_failed`
+    past the limit; a thread of the relaunch that cannot start leaves a
+    single incarnation; a `fork` that fails in the escalation ends the
+    `Supervisor` with an error.
 - **What the `Supervisor` knows of each node, on disk.** Whether a node is down
-  and being relaunched, how many relaunches it has had, and whether the
+  and being relaunched, how many relaunches it has had, since when no relaunch
+  could start (see "A relaunch that cannot start"), and whether the
   `Supervisor` has given up on it, with the tail of the scheduler output of each
   crash. The `Supervisor` would write it into a file that a tool can read, not
   only into its log.
