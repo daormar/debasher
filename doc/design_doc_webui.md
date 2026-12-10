@@ -4839,13 +4839,25 @@ Without a session of its own and a file for its output, an orderly stop cut
 by the backend going away could leave the `Supervisor` stopped and the nodes
 alive, with nobody to relaunch them.
 
-A request that the backend does not finish still reaches its end in the tool, as
-for a general program, and two of them leave more than the answer behind:
+When the backend goes away in the middle of a request, the tool that the
+request started still runs to its end, as for a general program: what is
+lost is the answer, which the tab never gets. For most requests that is all.
+Three requests lose more than their answer:
 
-- a launch ends, but its launch record is not written, and the next launch
-  compares the program with the record left before it, which errs on the side of
-  asking (see "Launching a resident program");
-- a round of "Take snapshot" closes or not, which "Show node state" shows.
+- A launch: `debasher_exec` ends, but the backend does not write the launch
+  record, nor start the periodic snapshots that the execution options ask
+  for, both of which it does only once `debasher_exec` has ended with 0. The
+  program then takes no rounds but those of "Take snapshot" until its next
+  launch, and that launch compares the program with the record of the launch
+  before, which errs on the side of asking (see "Launching a resident
+  program").
+- A round of "Take snapshot": the round closes or not, and the tab is not
+  told which. "Show node state" shows whether each node wrote a checkpoint of
+  that round.
+- A restart of a node in a program without a `Supervisor`: the backend runs
+  the stop and then the relaunch, and if the backend goes away between the
+  two, the node stays down until "Relaunch node" brings it back (see
+  "Restarting and relaunching a node").
 
 **Opening a live program again.** A tab opens a live program by loading it from
 its home directory, like any program: its local state (or its program metadata,
