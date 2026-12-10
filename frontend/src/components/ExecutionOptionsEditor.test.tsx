@@ -81,4 +81,58 @@ describe("ExecutionOptionsEditor", () => {
     expect(await screen.findByTestId("durability")).toHaveTextContent(/^non-durable$/);
   });
 
+  // Takes a resident program of the given mode; renders the dialog on it.
+  function renderResident(durability: "durable" | "non-durable") {
+    render(
+      <ProgramProvider initialProgram={createEmptyProgram("p", "resident", durability)}>
+        <ExecutionOptionsEditor onClose={() => {}} />
+      </ProgramProvider>
+    );
+  }
+
+  it("offers a resident program the limits of the built-in scheduler and no other field of the run", () => {
+    renderResident("durable");
+
+    expect(screen.getByText("Built-in scheduler CPUs (blank = unlimited)")).toBeInTheDocument();
+    expect(screen.getByText("Built-in scheduler memory (blank = unlimited)")).toBeInTheDocument();
+    for (const absent of [
+      "Scheduler",
+      "Default nodes (blank = scheduler default)",
+      "Default job array throttle (blank = unthrottled)",
+      "Rerun processes with outdated code",
+      "Enable conda support",
+      "Enable docker support",
+    ]) {
+      expect(screen.queryByText(absent)).toBeNull();
+    }
+    expect(requests.listSchedulers).not.toHaveBeenCalled();
+  });
+
+  it("offers no snapshot period to a non-durable program, which takes no snapshots", () => {
+    renderResident("non-durable");
+    expect(screen.queryByText(/Snapshot period in seconds/)).toBeNull();
+    cleanup();
+
+    renderResident("durable");
+    expect(screen.getByText(/Snapshot period in seconds/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["", true],
+    ["30", true],
+    [" 30 ", true],
+    ["0", false],
+    ["-5", false],
+    ["abc", false],
+    ["1.5", false],
+  ])("lets save a snapshot period of %j: %s", (period, savable) => {
+    renderResident("durable");
+    const field = screen.getByPlaceholderText("e.g. 300");
+
+    fireEvent.change(field, { target: { value: period } });
+
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(!savable);
+    expect(screen.queryByText("The period must be a positive number of seconds.") === null).toBe(savable);
+  });
+
 });
