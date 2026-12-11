@@ -103,6 +103,8 @@ export const PYTHON_SKIP_RULES = [
   ...SKIP_RULES_OF_ANY_LANGUAGE,
 ];
 
+// Takes the key of an additional method; returns the method of
+// PROCESS_METHODS, or throws when no method has that key.
 export function processMethod(key: MethodCodeKey): ProcessMethod {
   const method = PROCESS_METHODS.find(m => m.key === key);
   if (!method) {

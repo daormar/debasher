@@ -11,6 +11,9 @@ interface Props {
   onClose: () => void;
 }
 
+// Takes a process of a general program and what to do on close; shows the
+// code editor of the process, whose draft starts as its template while its
+// code is still one.
 export default function CodeEditor({ process, onClose }: Props) {
 
   const { program, setProcessCode } = useProgram();

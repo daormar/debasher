@@ -40,16 +40,17 @@ export interface NodeLibrary {
   inheritedError?: string | null;
 }
 
-// Whether a node of `kind` has a code prompt: every node kind but the
-// Supervisor, for which script generation writes all the code.
+// Returns true when a node of `kind` has a code prompt: every node kind but
+// the Supervisor.
 export function offersNodeCodePrompt(kind: NodeKind): boolean {
+  // Script generation writes all the code of a Supervisor
   return kind !== "Supervisor";
 }
 
-// The code prompt of a node: as that of a process (see buildCodePrompt),
-// for code in parts. It asks for the parts that change, each whole, in a
-// block of its own under the name of the part, so that the user pastes each
-// one into its part; a part that the answer leaves out stays as it is.
+// Takes a resident program, one of its nodes, the draft of every part of its
+// code, the code request and what was read from the runtime library; returns
+// the code prompt of the node, as that of a process (see buildCodePrompt) for
+// code in parts.
 export function buildNodeCodePrompt(
   program: Program,
   process: ProgramProcess,
@@ -91,6 +92,9 @@ export function buildNodeCodePrompt(
   return sections.map(lines => lines.join("\n")).join("\n\n") + "\n";
 }
 
+// Takes a node, its node kind and whether the program is durable; returns
+// the section on how the code of the node is put together, with the rules of
+// a crash and of the node state.
 function rulesSection(process: ProgramProcess, kind: NodeKind, durable: boolean): string[] {
   const className = getNodeClassName(process.name);
   const signatures = NODE_HOOKS.map(h => `\`${h.signature}\``).join(", ");
@@ -125,6 +129,8 @@ function rulesSection(process: ProgramProcess, kind: NodeKind, durable: boolean)
   return lines;
 }
 
+// Takes what was read from the runtime library; returns the section with
+// the node reference, or that it could not be read.
 function librarySection(library: NodeLibrary): string[] {
   const header = ["## The runtime library", ""];
   if (library.reference.trim() === "") {
@@ -138,6 +144,8 @@ function librarySection(library: NodeLibrary): string[] {
   ];
 }
 
+// Takes a node and its node kind; returns the section that describes the
+// node.
 function nodeSection(process: ProgramProcess, kind: NodeKind): string[] {
   const lines = [
     "## The node",
@@ -153,11 +161,14 @@ function nodeSection(process: ProgramProcess, kind: NodeKind): string[] {
   return lines;
 }
 
-// A port is named after its option, without the leading dashes.
+// Takes an option label; returns the name of its port: the label without
+// its leading dashes.
 function portName(label: string): string {
   return label.replace(/^-+/, "");
 }
 
+// Takes a program and one of its nodes; returns the section that describes
+// each option of the node by its sort.
 function portsSection(program: Program, process: ProgramProcess): string[] {
   if (process.options.length === 0) {
     return ["## The ports and options", "", "The node has no options."];
@@ -169,6 +180,8 @@ function portsSection(program: Program, process: ProgramProcess): string[] {
   ];
 }
 
+// Takes a program, one of its nodes and one of its options; returns the
+// list item of the option, with its sort, its facts and its notes.
 function optionLines(program: Program, process: ProgramProcess, option: ProgramOption): string[] {
   const name = portName(option.label);
   const incoming = program.edges.filter(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
@@ -272,18 +285,19 @@ const LAUNCHER_DONE_MESSAGE =
 const WATCHER_REQUEST =
   '`{"opts": {"-infile": "<path of the file>"}, "run": "<name of the file without its extension>"}`';
 
-// Whether the class of the node, not its code, sends on a business output:
-// the requests of a DirectoryWatcher and the ends of the batch runs of a
-// ProgramLauncher.
+// Returns true when the class of the node `process`, not its code, sends on
+// the business output `option`: the requests of a DirectoryWatcher and the
+// ends of the batch runs of a ProgramLauncher.
 function classSends(process: ProgramProcess, option: ProgramOption): boolean {
   return (process.nodeKind === "DirectoryWatcher" && option.label === REQUESTS_PORT_LABEL)
     || (process.nodeKind === "ProgramLauncher" && option.label === DONE_PORT_LABEL);
 }
 
-// What the class of a DirectoryWatcher or a ProgramLauncher does with an
-// option of the node: the options it looks for by name, and, for a
-// launcher, a business input (`businessInput`), each of which takes
-// requests. None for an FBPProcess.
+// Takes a node, one of its options and whether the option is a business
+// input; returns the notes on what the class of a DirectoryWatcher or a
+// ProgramLauncher does with the option (an option it looks for by name, or a
+// business input of a launcher, which takes requests), none for an
+// FBPProcess.
 function classOptionNotes(process: ProgramProcess, option: ProgramOption, businessInput: boolean): string[] {
   if (process.nodeKind === "DirectoryWatcher") {
     switch (option.label) {
@@ -314,9 +328,10 @@ function classOptionNotes(process: ProgramProcess, option: ProgramOption, busine
   return [];
 }
 
-// What each message on a business input holds when the class of the node
-// at the other end sends it: the requests of a DirectoryWatcher and the
-// ends of the batch runs of a ProgramLauncher.
+// Takes the node at the other end of a business input and its output;
+// returns what each message on the input holds when the class of that node
+// sends it (the requests of a DirectoryWatcher, the ends of the batch runs
+// of a ProgramLauncher), or nothing when the code of the node sends it.
 function sentMessageNotes(sender: ProgramProcess, output: ProgramOption): string[] {
   if (!classSends(sender, output)) {
     return [];
@@ -330,6 +345,8 @@ function sentMessageNotes(sender: ProgramProcess, output: ProgramOption): string
     : `Each message is ${WATCHER_REQUEST}, for one complete file.`];
 }
 
+// Takes a configuration option and the name of its port; returns the notes
+// on where the code finds its value.
 function configurationNotes(option: ProgramOption, name: string): string[] {
   const notes = option.dataType === "None"
     ? [`\`self.opts["${name}"]\` is True when the flag is given; list \`"${name}"\` in the class attribute \`FLAGS\`.`]
@@ -344,6 +361,10 @@ function configurationNotes(option: ProgramOption, name: string): string[] {
   return notes;
 }
 
+// Takes a node kind, the draft of every part, what was read from the
+// runtime library and whether the program is durable; returns the section
+// with each part, its code or why it is empty, and the inherited code of a
+// hook.
 function codeSection(kind: NodeKind, draft: NodeCode, library: NodeLibrary, durable: boolean): string[] {
   const lines = [
     "## The code to complete",
@@ -381,9 +402,9 @@ function codeSection(kind: NodeKind, draft: NodeCode, library: NodeLibrary, dura
   return lines;
 }
 
-// How the code of a node is commented: as the runtime library documents its
-// own classes, with a docstring for each method, and a word on the node
-// state, which the hooks have to agree on.
+// Takes whether the program is durable; returns the section on how the code
+// of a node is commented: as the runtime library documents its own classes,
+// with a word on the node state, which the hooks have to agree on.
 function commentSection(durable: boolean): string[] {
   return [
     COMMENT_SECTION_TITLE,
@@ -399,6 +420,8 @@ function commentSection(durable: boolean): string[] {
   ];
 }
 
+// Returns the section on what the AI tool returns: each part that changes,
+// under its name.
 function returnSection(): string[] {
   const names = NODE_CODE_PARTS.map(({ label }) => `\`${label}\``).join(", ");
   return [

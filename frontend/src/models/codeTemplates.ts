@@ -33,12 +33,14 @@ export const SKIP_PY_TEMPLATE = `def skip(task):
     return False
 `;
 
-// Whether `code` is still one of the first codes above, or empty.
+// Returns true when `code` is still one of the first codes above, or empty.
 export function isFuncTemplate(code: string): boolean {
   return [GENERATOR_SIZE_TEMPLATE, ARRAY_TASKS_PY_TEMPLATE, GENERATOR_TASKS_PY_TEMPLATE, SKIP_PY_TEMPLATE]
     .some(template => code.trim() === template.trim()) || code.trim() === "";
 }
 
+// Returns true when the code of a process is still a template: empty, or
+// holding the template marker.
 export function isCodeStillTemplate(code: string): boolean {
   return code.trim() === "" || code.includes(TEMPLATE_MARKER);
 }
@@ -49,6 +51,8 @@ export function isCodeStillTemplate(code: string): boolean {
 // what the path leads to (see receivesPath).
 type ArgumentType = (option: ProgramOption) => OptionDataType;
 
+// Takes a program and one of its processes; returns the function that gives
+// the type of the argument of each option of the process.
 function argumentTypeOf(program: Program, process: ProgramProcess): ArgumentType {
   return option => (receivesPath(program, process, option) ? "string" : option.dataType);
 }
@@ -74,17 +78,19 @@ const RESERVED_IDENTIFIERS = new Set([
 ]);
 
 // Takes the label of an option; returns the name of its variable in a
-// template, the same in every language. It never has two underscores in a row
-// between letters or digits, so a variable of the templates with them, such as
-// fanout__idx, is never that of an option.
+// template, the same in every language.
 function toIdentifier(label: string): string {
+  // A run of other characters becomes one underscore, so the name never has
+  // two underscores in a row between letters or digits, and a variable of
+  // the templates with them, such as fanout__idx, is never that of an option
   const stripped = label.replace(/^-+/, "").replace(/[^a-zA-Z0-9]+/g, "_");
   return stripped === "" || /^[0-9]/.test(stripped) || RESERVED_IDENTIFIERS.has(stripped) ? `opt_${stripped}` : stripped;
 }
 
-// This process's fanout family options (see isFanoutOption): only
-// meaningful on a "standard"-mode process.
+// Takes a process; returns its options of fanout families (see
+// isFanoutOption), none when it is not in "standard" mode.
 function fanoutOptionsOf(process: ProgramProcess): ProgramOption[] {
+  // A family is a fanout family only on a process in "standard" mode
   return process.optionsHandler.mode === "standard"
     ? process.options.filter(o => isFanoutOption(o.label))
     : [];
@@ -115,6 +121,7 @@ interface FanoutRead {
   countId: string | null;
 }
 
+// Takes a process; returns how a template reads each of its fanout families.
 function fanoutReads(process: ProgramProcess): FanoutRead[] {
   return fanoutOptionsOf(process).map(option => {
     const countSource = process.options.find(o => o.id === option.countSourceOptionId);
@@ -128,20 +135,19 @@ function fanoutReads(process: ProgramProcess): FanoutRead[] {
   });
 }
 
-// The identifier of the number of options of a family that a template
-// counts among its arguments, which no option has (see toIdentifier).
+// Takes the read of a fanout family; returns the identifier, which no option
+// has (see toIdentifier), of the number of its options among the arguments.
 function argsCountId(read: FanoutRead): string {
   return `${read.id}__count`;
 }
 
-// Bash template lines for one fanout family option (see isFanoutOption):
-// a runtime loop, driven by its count-source option's own identifier
-// (already declared earlier in the template, fanout blocks are always
-// emitted after all plain option reads, see generateBashTemplate), or by
-// the number of options of the family found among the arguments, reading
-// "<base-label><idx>" for each index into an array.
+// Takes the read of a fanout family; returns the lines of a Bash template
+// that read "<base-label><idx>" for each index into an array.
 function fanoutReadLines(read: FanoutRead): string[] {
   const lines: string[] = [];
+  // The loop runs up to the value of the count source option, which
+  // generateBashTemplate has read before any family, or else up to the
+  // number of options of the family found among the arguments
   let countId = read.countId;
   if (countId === null) {
     countId = argsCountId(read);
@@ -162,6 +168,8 @@ function fanoutReadLines(read: FanoutRead): string[] {
   return lines;
 }
 
+// Takes a process; returns its Bash template, a function that reads its
+// options into local variables.
 function generateBashTemplate(process: ProgramProcess): string {
   const lines: string[] = [`${process.name}()`, "{"];
 
@@ -197,6 +205,8 @@ function generateBashTemplate(process: ProgramProcess): string {
   return lines.join("\n");
 }
 
+// Takes the type of an argument; returns the type that argparse converts it
+// to.
 function pythonArgparseType(dataType: OptionDataType): string {
   switch (dataType) {
     case "int":
@@ -208,6 +218,8 @@ function pythonArgparseType(dataType: OptionDataType): string {
   }
 }
 
+// Takes the type of an argument; returns the Python literal of its default
+// when the option is not given.
 function pythonDefaultLiteral(dataType: OptionDataType): string {
   switch (dataType) {
     case "int":
@@ -218,12 +230,14 @@ function pythonDefaultLiteral(dataType: OptionDataType): string {
   }
 }
 
-// The attribute under which argparse keeps the value of an option: its
-// label without the leading dashes, and every other dash an underscore.
+// Takes an option label; returns the attribute under which argparse keeps
+// its value: the label without leading dashes, other dashes as underscores.
 function pythonDest(label: string): string {
   return label.replace(/^-+/, "").replace(/-/g, "_");
 }
 
+// Takes a process and the type of the argument of each option; returns its
+// Python template, which reads its options with argparse.
 function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentType): string {
   const optionsWithIds = listPlainOptions(process);
 
@@ -295,6 +309,8 @@ function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentT
   return lines.join("\n");
 }
 
+// Takes the type of an argument; returns the suffix of its option in
+// Getopt::Long.
 function getoptLongSuffix(dataType: OptionDataType): string {
   switch (dataType) {
     case "int":
@@ -306,6 +322,8 @@ function getoptLongSuffix(dataType: OptionDataType): string {
   }
 }
 
+// Takes the type of an argument; returns the Perl literal of its default
+// when the option is not given.
 function perlDefaultLiteral(dataType: OptionDataType): string {
   switch (dataType) {
     case "None":
@@ -318,6 +336,8 @@ function perlDefaultLiteral(dataType: OptionDataType): string {
   }
 }
 
+// Takes a process and the type of the argument of each option; returns its
+// Perl template, which reads its options with Getopt::Long.
 function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentType): string {
   const optionsWithIds = listPlainOptions(process);
 
@@ -379,6 +399,8 @@ function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentTyp
   return lines.join("\n");
 }
 
+// Takes a process; returns its R template, which reads its options from
+// commandArgs.
 function generateRTemplate(process: ProgramProcess): string {
   const optionsWithIds = listPlainOptions(process);
 
@@ -433,6 +455,8 @@ function generateRTemplate(process: ProgramProcess): string {
   return lines.join("\n");
 }
 
+// Takes a process; returns its Groovy template, which reads its options from
+// this.args.
 function generateGroovyTemplate(process: ProgramProcess): string {
   const optionsWithIds = listPlainOptions(process);
 
@@ -485,7 +509,8 @@ function generateGroovyTemplate(process: ProgramProcess): string {
   return lines.join("\n");
 }
 
-// The first code of a process of `program`, which reads its options: the
+// Takes a program and one of its processes; returns the template of the
+// process in its language, the first code, which reads its options. The
 // program tells what reaches the process through its connections.
 export function generateCodeTemplate(program: Program, process: ProgramProcess): string {
   switch (process.language) {
@@ -533,12 +558,13 @@ const EXTENSIONS: Record<ProcessLanguage, string> = {
   groovy: "groovy",
 };
 
-// The language rules of a code prompt: how the engine runs the code of a
-// process of the language, and how the templates above read its options,
-// so that a change to either is made here, beside them. `codeFile` is the
-// process file the program was loaded with, when it has one; otherwise
-// the file is the one saving chooses.
+// Takes a language, the name of a process and the process file that the
+// program was loaded with, if any; returns the language rules of a code
+// prompt: how the engine runs the code of the process, and how the templates
+// above read its options. The rules live here, beside the templates, so that
+// a change to either is made in one place.
 export function languageRules(language: ProcessLanguage, processName: string, codeFile?: string): string[] {
+  // Without a process file, the one that saving chooses
   const file = codeFile || `${processName}.${EXTENSIONS[language]}`;
   const own =
     language === "bash"

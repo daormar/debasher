@@ -16,6 +16,9 @@ interface Props {
   onClose: () => void;
 }
 
+// Takes a process, the key of one of its additional methods and what to do
+// on close; shows the editor of the method: its body, a skip file in Python
+// for skip, or the data of the Conda environments or Docker images.
 export default function MethodBodyEditor({
   process,
   methodKey,
@@ -158,8 +161,8 @@ const ENV_DATA_SUMMARIES = {
 const PYTHON_SKIP_SUMMARY =
   "A Python file that defines `skip(task)`, which returns `True` to skip the task and `False` to run it. `task.value(\"-opt\")` reads an option of the task (the value that a value descriptor holds), and `task.given(\"-flag\")` tests a flag; an exception or another value fails the task.";
 
-// A text whose code spans are written between backquotes, with each span
-// shown as code.
+// Takes a text whose code spans are written between backquotes; returns it
+// with each span shown as code.
 function withCodeSpans(text: string) {
   return text.split("`").map((piece, i) => (
     i % 2 === 1 ? <code key={i}>{piece}</code> : <Fragment key={i}>{piece}</Fragment>

@@ -12,11 +12,10 @@ import {
   languageRules,
 } from "./codeTemplates";
 
-// The code prompt of a process: a text that asks an AI tool for the code
-// of the process and gives what the program model knows of it, for the
-// user to copy into an AI tool of their choice. It is built from the
-// program in the store and the draft of the code editor, not from what
-// is saved, and the same arguments always give the same text.
+// Takes a program, one of its processes, the draft of the code editor and
+// the code request; returns the code prompt of the process: a text that asks
+// an AI tool for its code and gives what the program model knows of it. The
+// same arguments always give the same text.
 export function buildCodePrompt(
   program: Program,
   process: ProgramProcess,
@@ -52,13 +51,12 @@ export function buildCodePrompt(
   return sections.filter(lines => lines.length > 0).map(lines => lines.join("\n")).join("\n\n") + "\n";
 }
 
-// The sequential processes that a Bash process can run as steps with
-// debasher::seq_execute, or nothing when the program has none or the process is
-// in another language, which cannot call debasher::seq_execute. Their
-// descriptions are all that tells the arguments they take, since they have no
-// options.
+// Takes a program and one of its processes; returns the section of the
+// sequential processes that the process can run as steps with
+// debasher::seq_execute, or nothing when there is none to list.
 function seqProcessesSection(program: Program, process: ProgramProcess): string[] {
   const seqProcesses = program.seqProcesses ?? [];
+  // Code in another language cannot call debasher::seq_execute
   if (process.language !== "bash" || seqProcesses.length === 0) {
     return [];
   }
@@ -79,9 +77,10 @@ function seqProcessesSection(program: Program, process: ProgramProcess): string[
   ];
 }
 
-// A sequential process as a line of the list: its name, its language or
-// the code it takes from an alias, whether its steps go to Slurm, and its
-// description, which says what arguments it takes.
+// Takes a sequential process; returns its line of the list: its name, its
+// language or the code it takes from an alias, whether its steps go to
+// Slurm, and its description, the only place that says what arguments it
+// takes, since it has no options.
 function seqProcessLine(seqProcess: SeqProcess): string {
   const { alias, aliasOptMap, externalAlias, sched } = seqProcess.additionalSpecs;
   const renamed = (aliasOptMap ?? []).map(mapping => `\`${mapping.fromLabel}\` passed on as \`${mapping.toLabel}\``);
@@ -95,7 +94,8 @@ function seqProcessLine(seqProcess: SeqProcess): string {
   return `- \`${seqProcess.name}\` (${traits.join(", ")})${description}`;
 }
 
-// A description as the lines of a list item, or nothing when it is blank.
+// Takes a description and the label of a list item; returns the lines of
+// the item, or nothing when the description is blank.
 export function describedAs(description: string, label = "Description"): string[] {
   const text = description.trim();
   if (text === "") {
@@ -105,6 +105,8 @@ export function describedAs(description: string, label = "Description"): string[
   return [`- ${label}: ${first}`, ...rest.map(line => `  ${line}`)];
 }
 
+// Takes a process and the name of its language; returns the section that
+// describes the process.
 function processSection(process: ProgramProcess, language: string): string[] {
   const lines = [
     "## The process",
@@ -125,6 +127,8 @@ function processSection(process: ProgramProcess, language: string): string[] {
   return lines;
 }
 
+// Takes a program and one of its processes; returns the section that
+// describes each option of the process.
 export function optionsSection(program: Program, process: ProgramProcess): string[] {
   if (process.options.length === 0) {
     return ["## The options", "", "The process has no options."];
@@ -136,9 +140,10 @@ export function optionsSection(program: Program, process: ProgramProcess): strin
   ];
 }
 
-// The direction of an option and the type of what the code receives for
-// it: the data itself, or a path that leads to the data, whose data type
-// says what is there (see receivesPath).
+// Takes a program, one of its processes and one of its options; returns the
+// direction of the option and what the code receives for it: the data
+// itself, or a path whose data type says what it leads to (see
+// receivesPath).
 function optionKind(program: Program, process: ProgramProcess, option: ProgramOption): string {
   if (option.dataType === "None") {
     return "flag";
@@ -156,6 +161,8 @@ function optionKind(program: Program, process: ProgramProcess, option: ProgramOp
   }
 }
 
+// Takes a program, one of its processes and one of its options; returns the
+// list item of the option, with its facts and its notes.
 function optionLines(program: Program, process: ProgramProcess, option: ProgramOption): string[] {
   const facts = [optionKind(program, process, option)];
   if (option.mandatory) {
@@ -195,8 +202,9 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
   return [...lines, ...notes.map(note => `  ${note}`)];
 }
 
-// What the option channel, or the literal value, of an option says about
-// how the code reads or writes it.
+// Takes a process, one of its options, whether the option is of a fanout
+// family and whether a connection reaches it; returns what its option
+// channel, or its literal value, says about how the code reads or writes it.
 function channelNotes(process: ProgramProcess, option: ProgramOption, fanoutFamily: boolean, connected: boolean): string[] {
   const bash = process.language === "bash";
   switch (option.channel) {
@@ -226,12 +234,12 @@ function channelNotes(process: ProgramProcess, option: ProgramOption, fanoutFami
   return [];
 }
 
-// What an option with option channel "process_outdir" gives the code: a
-// directory of the task's own, which the engine empties before the task
-// runs unless the process has a _reset_outfiles method, or, without a
-// subpath, the process output directory, which the tasks of an array or a
-// generator share.
+// Takes a process and one of its options on option channel
+// "process_outdir"; returns what the option gives the code: a directory of
+// the task's own, or the output directory of the process.
 function processOutdirNotes(process: ProgramProcess, option: ProgramOption): string[] {
+  // The engine empties the directory before the task runs, unless the process
+  // has a _reset_outfiles method
   const resetByProcess = (process.additionalMethods?.resetOutfilesCode ?? "").trim() !== "";
   const emptied = resetByProcess
     ? "it exists when the code starts, and its `reset_outfiles` method, not the engine, decides what is left in it from an earlier run"
@@ -240,6 +248,8 @@ function processOutdirNotes(process: ProgramProcess, option: ProgramOption): str
   if (subpath) {
     return [`The absolute path of the directory \`${subpath}\` below the output directory of the process, a directory of the task's own: ${emptied}.`];
   }
+  // Without a subpath, the tasks of an array or a generator share the
+  // directory
   if (process.optionsHandler.mode === "array" || process.optionsHandler.mode === "generator") {
     return ["The absolute path of the output directory of the process, which every task of the process shares and which is not emptied before each of them: give each task files of names of its own."];
   }
@@ -254,19 +264,17 @@ const END_DEPTYPES = ["afterok", "afterany", "afternotok", "aftercorr"];
 // in api/script_generation.py), so that the engine infers aftercorr.
 const TASK_INDEXED_MODES = ["array", "generator"];
 
-// When a process starts with respect to the process whose file an input
-// reads. With no processdeps, the inferred dependency waits for that
-// process to finish, or, between two processes of task-indexed modes, for
-// the task of the same index (aftercorr), which a manual options handler
-// may ask for too; processdeps replaces every inferred dependency, and the
-// elements on that process of a type that waits for its end say how
-// complete the file is. In a list joined by "," every element holds, so
-// they are taken together, as the engine merges them; in a list joined by
-// "?" another element may be enough, so none of them is sure to hold.
+// Takes a process and the process whose file one of its inputs reads;
+// returns the sentence that says when the first starts with respect to the
+// second, and so how complete the file is.
 function fileWaitNote(process: ProgramProcess, producerProcess: ProgramProcess): string {
   const producer = producerProcess.name;
   const counterpart = `Each task of this process runs once the task of \`${producer}\` with the same index has finished, while other tasks of \`${producer}\` may still be running`;
   const processdeps = process.additionalSpecs?.processdeps?.trim();
+  // With no processdeps, the inferred dependency waits for the producer to
+  // finish, or, between two processes of task-indexed modes, for the task of
+  // the same index (aftercorr), which a manual options handler may ask for
+  // too
   if (!processdeps) {
     const readerMode = process.optionsHandler.mode;
     const producerMode = producerProcess.optionsHandler.mode;
@@ -278,6 +286,11 @@ function fileWaitNote(process: ProgramProcess, producerProcess: ProgramProcess):
     }
     return `This process runs once \`${producer}\` has finished.`;
   }
+  // processdeps replaces every inferred dependency, and its elements on the
+  // producer of a type that waits for its end say how complete the file is.
+  // In a list joined by "," every element holds, so they are taken together,
+  // as the engine merges them; in a list joined by "?" another element may be
+  // enough, so none of them is sure to hold
   const alternatives = processdeps.includes("?");
   const types = new Set(processdeps.split(alternatives ? "?" : ",")
     .map(dep => dep.split(":"))
@@ -301,9 +314,10 @@ function fileWaitNote(process: ProgramProcess, producerProcess: ProgramProcess):
   return `This process runs once \`${producer}\` has ended, whether it finished or failed, so the file may be incomplete or missing.`;
 }
 
-// What the option is connected to: the outputs that an input reads, the
-// inputs that read an output, or someone outside the program at the
-// other end of an unconnected FIFO.
+// Takes a program, one of its processes, one of its options and whether the
+// option is of a fanout family; returns what the option is connected to: the
+// outputs that an input reads, the inputs that read an output, or someone
+// outside the program at the other end of an unconnected FIFO.
 function connectionNotes(program: Program, process: ProgramProcess, option: ProgramOption, fanoutFamily: boolean): string[] {
   const bash = process.language === "bash";
   const notes: string[] = [];
@@ -343,8 +357,10 @@ function connectionNotes(program: Program, process: ProgramProcess, option: Prog
   return notes;
 }
 
-// One end of a connection: the option and its process, each with its
-// description, if it has one.
+// Takes a program, the ids of a process and of one of its options, and the
+// noun of a process in the prompt; returns that end of a connection, the
+// option and its process with the text that names them and their
+// descriptions, or null when either is not in the program.
 export function edgeEnd(program: Program, processId: string, optionId: string, noun = "process") {
   const process = program.processes.find(p => p.id === processId);
   const option = process?.options.find(o => o.id === optionId);
@@ -363,17 +379,20 @@ export function edgeEnd(program: Program, processId: string, optionId: string, n
   };
 }
 
+// Takes a description; returns it on one line.
 function oneLine(text: string): string {
   return text.trim().replace(/\s*\n\s*/g, " ");
 }
 
-// A fence longer than any run of backquotes in the code, so that the code
-// cannot close it.
+// Takes code; returns a fence longer than any run of backquotes in it, so
+// that the code cannot close the fence.
 export function fenceFor(code: string): string {
   const longest = Math.max(2, ...[...code.matchAll(/`+/g)].map(m => m[0].length));
   return "`".repeat(longest + 1);
 }
 
+// Takes a process and its code to complete (the draft, or the template);
+// returns the section with that code, and where to write.
 function codeSection(process: ProgramProcess, code: string): string[] {
   const fence = fenceFor(code);
   const instruction = code.includes(TEMPLATE_MARKER)
@@ -399,9 +418,9 @@ export const COMMENT_STEPS =
   "- A comment for each step whose reason does not follow from the code: the format of an input, why something is skipped or dropped, a choice made so that the code can run again on what an earlier run left.";
 export const NO_REDUNDANT_COMMENTS = "- No comment that only repeats what the code says.";
 
-// The section on comments of the code prompt of code in `language`, with
-// `extra` rules for what that code is (the body of a method, the code of an
-// options handler).
+// Takes the language of the code and `extra` rules for what that code is
+// (the body of a method, the code of an options handler); returns the
+// section of the code prompt on how to comment the code.
 export function commentSection(language: ProcessLanguage, extra: string[] = []): string[] {
   const functions = language === "bash"
     ? "- Before each helper function, a block of `#` comments, as the modules of DeBasher have: what the function does, and why when it is not obvious, then its arguments (`# $1 - ...`) and what it prints or returns."
@@ -426,6 +445,8 @@ export function commentSection(language: ProcessLanguage, extra: string[] = []):
 export const ASK_BEFORE_GUESSING =
   "If something that the code depends on is missing or ambiguous, such as the format of an input or what each message holds, ask about it before writing any code, all your questions at once, instead of guessing. Otherwise, return the code as follows.";
 
+// Takes a process and the name of its language; returns the section on what
+// the AI tool returns.
 function returnSection(process: ProgramProcess, language: string): string[] {
   const whole = process.language === "bash"
     ? `Return the whole code of the process, the line \`${process.name}()\` that names the function included, in a single fenced code block tagged \`bash\`, with nothing else inside the block.`

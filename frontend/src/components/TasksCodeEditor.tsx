@@ -20,9 +20,11 @@ interface Props {
   bashHelp: ReactNode;
 }
 
-// The configuration dialog of a mode of several tasks: its code, in Bash or
-// in Python, with the prompt panel. ArrayConfigEditor and
-// GeneratorConfigEditor are this dialog for each mode.
+// Takes a process, its options handler mode, the title, the first code and
+// the help of each language, and what to do on close; shows the
+// configuration dialog of a mode of several tasks: its code, in Bash or in
+// Python, with the prompt panel. ArrayConfigEditor and GeneratorConfigEditor
+// are this dialog for each mode.
 export default function TasksCodeEditor({ process, onClose, mode, title, templates, pythonHelp, bashHelp }: Props) {
 
   const { program, setOptionsHandler } = useProgram();

@@ -5,12 +5,11 @@ import { codeSection, processCodeSection } from "./optionsHandlerPrompt";
 import { PYTHON_SKIP_RULES, processMethod } from "./processMethods";
 import { isFuncTemplate } from "./codeTemplates";
 
-// The code prompt of an additional method of a process: as that of the
-// code of a process (see buildCodePrompt), with the rules of the method,
-// from PROCESS_METHODS, and the code of the process for context, since a
-// method acts on what the process does (the files it writes, the
-// environments it activates). The skip method may be a skip file in
-// Python instead, which defines skip(task).
+// Takes a program, one of its processes, the key of an additional method,
+// the draft, the code request and the language of the code (a skip file in
+// Python for the skip method); returns the code prompt of the method, as that
+// of the code of a process (see buildCodePrompt) with the rules of the method
+// from PROCESS_METHODS.
 export function buildMethodPrompt(
   program: Program,
   process: ProgramProcess,
@@ -59,6 +58,8 @@ export function buildMethodPrompt(
     method.receivesOptions || process.options.length === 0
       ? optionsSection(program, optionsReader)
       : ["## The options", "", "The method receives no options; the options of the process, which its code reads, show what it works on:", "", ...optionsSection(program, process).slice(2)],
+    // A method acts on what the process does (the files it writes, the
+    // environments it activates)
     processCodeSection(process, "what the process does"),
     codeSection(python && isFuncTemplate(draft) ? "" : draft, python ? "python" : "bash"),
     [

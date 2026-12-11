@@ -24,9 +24,10 @@ interface Props {
   onClose: () => void;
 }
 
-// The dialog that edits one piece of code, with the prompt panel beside it:
-// the code prompt, for the user to copy into an AI tool. The code comes back
-// by being pasted into the editor, like any code.
+// Takes the title, the code and its draft, what builds the code prompt (if
+// any) and what to do on save and on close; shows the dialog that edits one
+// piece of code, with the prompt panel beside it when it is opened. The code
+// comes back by being pasted into the editor, like any code.
 export default function CodeDialog({
   title,
   titleControls,

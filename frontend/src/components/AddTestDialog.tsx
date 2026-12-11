@@ -22,9 +22,10 @@ interface Props {
   onClose: () => void;
 }
 
-// "Add test": says which file it writes and what the skeleton is, lets the
-// user change its name, and writes it only when asked; a file that exists
-// is opened, never overwritten.
+// Takes a program, one of its processes, what opens a test file and what to
+// do on close; shows "Add test", which says which file it writes and what the
+// skeleton is, lets the user change its name, and writes it only when asked.
+// A file that exists is opened, never overwritten.
 export default function AddTestDialog({ program, process, onOpen, onClose }: Props) {
 
   const [fileName, setFileName] =

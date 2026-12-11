@@ -12,9 +12,11 @@ interface Props {
 }
 
 /**
- * The prompt panel of a code editor: the code request, the code prompt, read
- * only, and "Copy". The code comes back by being pasted into the editor, like
- * any code: the panel takes nothing back and sends nothing anywhere.
+ * Takes the code prompt, the code request, what to do when the request
+ * changes and what to say once the prompt is copied; shows the prompt panel
+ * of a code editor: the code request, the code prompt, read only, and "Copy".
+ * The panel takes nothing back and sends nothing anywhere: the code comes
+ * back by being pasted into the editor, like any code.
  */
 export default function CodePromptPanel({ prompt, request, onRequestChange, pasteHint }: Props) {
 
@@ -98,7 +100,8 @@ export default function CodePromptPanel({ prompt, request, onRequestChange, past
 
 }
 
-// The button of a code editor that opens and closes its prompt panel.
+// Takes whether the prompt panel is open and what toggles it; shows the
+// button of a code editor that opens and closes its prompt panel.
 export function CodePromptButton({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
   return (
     <button

@@ -19,11 +19,11 @@ const HEADER = [
   "local process_outdir=$4",
 ];
 
-// The code prompt of the code of the options handler of a process: as that
-// of the code of a process (see buildCodePrompt), with the rules of the
-// options handler mode, and the code of the process as context, since how
-// the process uses the options of a task says what a task is. In Python
-// the code is a tasks file, which defines tasks(run).
+// Takes a program, one of its processes, its options handler mode, the
+// draft, the code request and the language of the code (a tasks file in
+// Python); returns the code prompt of the code of the options handler, as
+// that of the code of a process (see buildCodePrompt) with the rules of the
+// mode and the code of the process as context.
 export function buildOptionsHandlerPrompt(
   program: Program,
   process: ProgramProcess,
@@ -56,6 +56,7 @@ export function buildOptionsHandlerPrompt(
       `- Options handler mode: \`${mode}\``,
     ],
     optionsSection(program, process),
+    // How the process uses the options of a task says what a task is
     program.programType === "resident" ? nodeCodeSection(process) : processCodeSection(process),
     codeSection(isFuncTemplate(draft) ? "" : draft, language),
     [
@@ -86,6 +87,9 @@ export function buildOptionsHandlerPrompt(
   return sections.map(lines => lines.join("\n")).join("\n\n") + "\n";
 }
 
+// Takes a program, one of its processes and its options handler mode;
+// returns the section on how the engine runs the Bash code of the options
+// handler.
 function rulesSection(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
   const own = mode === "array"
     ? [
@@ -113,9 +117,10 @@ function rulesSection(program: Program, process: ProgramProcess, mode: PromptedH
   ];
 }
 
-// The rules of a tasks file in Python, as the engine runs it (see "Python
-// function files" in doc/design_doc_engine.md): the same moment and the
-// same inputs as the Bash it replaces, read through `run`.
+// Takes a program, one of its processes and its options handler mode;
+// returns the section on how the engine runs a tasks file in Python (see
+// "Python function files" in doc/design_doc_engine.md): at the same moment
+// and with the same inputs as the Bash it replaces, read through `run`.
 function pythonRulesSection(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
   const own = mode === "array"
     ? `- The code is a Python file that defines a function \`tasks(run)\`, which the engine calls to build the array of the tasks of the process. It returns the elements of the array, one per task: a list, or any other iterable, of strings, numbers or paths. The function \`${process.name}_define_opts\` of the module then defines the options of each task in Bash, whose values can use \`\${array[$task_idx]}\`, the text of the element of the task, and \`\${task_idx}\`, its index; nothing else of the Python code reaches them.`
@@ -145,6 +150,9 @@ function pythonRulesSection(program: Program, process: ProgramProcess, mode: Pro
 const COST_OF_ASKING =
   "Any process of the program can be asked, but ask once, keeping the number in a variable: a process in `generator` mode answers at the cost of its size code, while a process in `array` or `manual` mode that is not defined yet answers by running its whole option definition again, which is costly, so prefer asking a process in `generator` mode. A chain of such questions that comes back to this process stops the preparation of the run.";
 
+// Takes a program, one of its processes and its options handler mode;
+// returns the rules on taking the number of tasks from another process with
+// debasher::get_process_num_tasks.
 function numTasksRules(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
   const rule = mode === "array"
     ? `- If the array has as many elements as another process of the program has tasks, read that number with \`n=$(debasher::get_process_num_tasks "<process>") || return 1\` instead of computing it again, which would repeat the rule by which the other process counts its tasks, and could apply it differently. ${COST_OF_ASKING}`
@@ -152,8 +160,9 @@ function numTasksRules(program: Program, process: ProgramProcess, mode: Prompted
   return [rule, ...taskByTaskSourcesLine(program, process)];
 }
 
-// The rule that names the processes whose tasks this one reads task by
-// task, when there are any.
+// Takes a program and one of its processes; returns the rule that names the
+// processes whose tasks it reads task by task, or nothing when there is
+// none.
 function taskByTaskSourcesLine(program: Program, process: ProgramProcess): string[] {
   const sources = taskByTaskSources(program, process);
   if (sources.length === 0) {
@@ -163,12 +172,13 @@ function taskByTaskSourcesLine(program: Program, process: ProgramProcess): strin
   return [`- This process reads, task by task, the tasks of: ${listed}.`];
 }
 
-// The processes in array or generator mode that an input of this process is
-// connected to: in array or generator mode too, each task of this process
-// reads the task of the same index of theirs. A connection between shared_dir
-// options only documents that the processes share a directory, and pairs no
-// tasks.
+// Takes a program and one of its processes; returns the processes in array
+// or generator mode that an input of the process is connected to, whose task
+// of each index a task of the process reads when it is in one of those modes
+// too.
 function taskByTaskSources(program: Program, process: ProgramProcess): ProgramProcess[] {
+  // A connection between shared_dir options only documents that the
+  // processes share a directory, and pairs no tasks
   const sharedDirInputs = new Set(
     process.options.filter(option => option.channel === "shared_dir").map(option => option.id),
   );
@@ -183,8 +193,8 @@ function taskByTaskSources(program: Program, process: ProgramProcess): ProgramPr
   );
 }
 
-// The code of the process, which says how a task uses its options; the
-// prompt says when there is none to show yet.
+// Takes a process and the words that introduce its code; returns the section
+// with the code of the process, for context, or why there is none to show.
 export function processCodeSection(process: ProgramProcess, intro = "how each task uses its options"): string[] {
   const header = ["## The code of the process", ""];
   if (process.additionalSpecs.alias || process.additionalSpecs.externalAlias) {
@@ -204,8 +214,9 @@ export function processCodeSection(process: ProgramProcess, intro = "how each ta
   ];
 }
 
-// The code of a node of a resident program, for context: the parts that
-// have code, under their names.
+// Takes a node of a resident program; returns the section with the parts of
+// its code that have code, under their names, for context, or that it has
+// none yet.
 function nodeCodeSection(process: ProgramProcess): string[] {
   const header = ["## The code of the node", ""];
   const code = process.nodeCode;
@@ -221,6 +232,9 @@ function nodeCodeSection(process: ProgramProcess): string[] {
   return lines;
 }
 
+// Takes the draft of a piece of Bash or Python code (empty when it is still
+// a first code) and its language; returns the section with the code to
+// complete.
 export function codeSection(draft: string, language: FuncLanguage = "bash"): string[] {
   const header = ["## The code to complete", ""];
   if (draft.trim() === "") {

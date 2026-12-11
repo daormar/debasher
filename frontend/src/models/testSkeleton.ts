@@ -19,11 +19,12 @@ import type { Program } from "./program";
 export const TEST_DIR = "test";
 
 /**
- * Whether "Add test" is offered on `process`: on every process of a
- * general program, and on a node only when the node harness builds it,
- * that is when its node kind is FBPProcess or DirectoryWatcher.
+ * Returns true when "Add test" is offered on `process` of `program`: on
+ * every process of a general program, and on a node whose node kind is
+ * FBPProcess or DirectoryWatcher.
  */
 export function offersAddTest(program: Program, process: ProgramProcess): boolean {
+  // The node harness builds no other node kind
   return (
     program.programType !== "resident" ||
     process.nodeKind === "FBPProcess" ||
@@ -32,24 +33,19 @@ export function offersAddTest(program: Program, process: ProgramProcess): boolea
 }
 
 
-/**
- * The name of the test skeleton of `process` that "Add test" proposes, in
- * the test directory: <process>.bats, or test_<process>.py with every dot
- * of a qualified name turned into an underscore, since pytest imports a
- * test file as a module, and a dot would make its name a package path.
- */
+// Takes a program and one of its processes; returns the name of its test
+// skeleton that "Add test" proposes: <process>.bats or test_<process>.py.
 export function defaultTestFileName(program: Program, process: ProgramProcess): string {
   return program.programType === "resident" ? `test_${pythonName(process.name)}.py` : `${process.name}.bats`;
 }
 
 /**
- * Why `fileName` cannot name a test file of the program, or null when it
- * can: a name of the test directory that debasher_test runs, *.bats in a
- * general program and test_<name>.py in a resident one, with a name that
- * Python can import. A name that debasher_test does not run would hold a
- * test that never runs.
+ * Takes a program and the name of a file of its test directory; returns why
+ * the name cannot name a test file of the program, or null when it can.
  */
 export function testFileNameProblem(program: Program, fileName: string): string | null {
+  // Only the names that debasher_test runs: a file under another name would
+  // hold a test that never runs
   if (program.programType === "resident") {
     return /^test_\w+\.py$/.test(fileName)
       ? null
@@ -60,14 +56,15 @@ export function testFileNameProblem(program: Program, fileName: string): string 
     : "A process test is a file <name>.bats, with letters, digits, dots, dashes and underscores, which debasher_test runs with bats.";
 }
 
-// The path of a test file, relative to the home directory.
+// Takes the name of a test file; returns its path relative to the home
+// directory.
 export function testFilePath(fileName: string): string {
   return `${TEST_DIR}/${fileName}`;
 }
 
 /**
- * What the test skeleton of `process` is, as "Add test" tells the user
- * before it writes it.
+ * Takes a program and one of its processes; returns the sentence with which
+ * "Add test" tells the user, before writing it, what its test skeleton is.
  */
 export function testSkeletonSummary(program: Program, process: ProgramProcess): string {
   const what =
@@ -85,24 +82,34 @@ export function testSkeletonSummary(program: Program, process: ProgramProcess): 
   );
 }
 
+// Takes a program and one of its processes; returns the test skeleton of
+// the process: a process test in a general program, a node test in a
+// resident one.
 export function testSkeleton(program: Program, process: ProgramProcess): string {
   return program.programType === "resident" ? nodeTestSkeleton(program, process) : processTestSkeleton(process);
 }
 
+// Takes the name of a process; returns it with every character that a
+// Python name cannot hold turned into an underscore.
 function pythonName(name: string): string {
+  // pytest imports a test file as a module, and a dot of a qualified name
+  // would make its name a package path
   return name.replace(/\W/g, "_");
 }
 
-// An option label without its leading dashes, as a port or a file is named.
+// Takes an option label; returns it without its leading dashes, as a port
+// or a file is named.
 function bareName(label: string): string {
   return label.replace(/^-+/, "");
 }
 
-// A description on one line, for a comment.
+// Takes a description; returns it on one line, for a comment.
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+// Takes options and the indentation of a comment; returns a comment line
+// for each option, with its label and its description.
 function optionComments(options: ProgramOption[], indent: string): string[] {
   return options.map(option => {
     const description = oneLine(option.description);
@@ -110,8 +117,9 @@ function optionComments(options: ProgramOption[], indent: string): string[] {
   });
 }
 
-// The end of every test of a skeleton: a line that fails on purpose, with
-// what to do about it
+// Takes the line that fails on purpose in the language of a skeleton;
+// returns the lines that end every test of the skeleton: that line, under a
+// TODO that says to remove it once the checks are written.
 function failLines(failLine: string): string[] {
   return [
     "    # TODO: once the checks above are written, remove the line below,",
@@ -120,6 +128,8 @@ function failLines(failLine: string): string[] {
   ];
 }
 
+// Takes a process of a general program; returns its process test, a bats
+// file that runs the process with debasher_process.
 function processTestSkeleton(process: ProgramProcess): string {
   const flags = process.options.filter(option => option.direction === "input" && option.dataType === "None");
   const given = process.options.filter(option => !flags.includes(option));
@@ -162,6 +172,8 @@ function processTestSkeleton(process: ProgramProcess): string {
   return lines.join("\n");
 }
 
+// Takes a resident program and one of its nodes; returns its node test, a
+// pytest file that builds the node with load_node.
 function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
   const inputs = process.options.filter(option => isNodeInput(program, process, option)).map(option => bareName(option.label));
   const outputs = process.options.filter(isBusinessOutput).map(option => bareName(option.label));
@@ -247,10 +259,12 @@ interface NodeSkeleton {
   fail: string[];
 }
 
-// The test of what a replay needs of a node: check_replay feeds the same
-// messages to a node and to one restarted partway, and fails unless both send
-// the same and end in the same node state.
+// Takes the shared lines of a node skeleton and the port to feed; returns the
+// lines of the test of a replay, with check_replay.
 function replayTest(node: NodeSkeleton, input: string): string[] {
+  // check_replay feeds the same messages to a node and to one restarted
+  // partway, and fails unless both send the same and end in the same node
+  // state
   return [
     `def test_${node.name}_gives_the_same_after_a_replay():`,
     "    # TODO: the messages that the node receives, in order",
@@ -260,8 +274,9 @@ function replayTest(node: NodeSkeleton, input: string): string[] {
   ];
 }
 
-// The test of what an FBPProcess that observes the outside world brings in:
-// what observe() injects, and what process_data then sends.
+// Takes the shared lines of a node skeleton; returns the lines of the test
+// of what an FBPProcess that observes the outside world brings in: what
+// observe() injects, and what process_data then sends.
 function observeTest(node: NodeSkeleton): string[] {
   return [
     `def test_${node.name}_brings_in_what_it_observes():`,
@@ -275,11 +290,13 @@ function observeTest(node: NodeSkeleton): string[] {
   ];
 }
 
-// The tests of a DirectoryWatcher, which has no input to feed and is built
-// with the directory it watches: what it brings in when a file arrives
-// there, and that after a restart it requests no file twice.
+// Takes the shared lines of a node skeleton and whether the program is
+// durable; returns the tests of a DirectoryWatcher: what it brings in when a
+// file arrives in its directory, and, when durable, that after a restart it
+// requests no file twice.
 function watcherTests(node: NodeSkeleton, durable: boolean): string[][] {
-  // The class needs the directory to watch: the test gives it tmp_path
+  // The class has no input to feed, and needs the directory to watch: the
+  // test gives it tmp_path
   const build = `    under_test = node(opts={${JSON.stringify(bareName(WATCH_DIR_OPTION_LABEL))}: str(tmp_path)})`;
   const files = ["    # TODO: write in tmp_path the files that the test needs", '    (tmp_path / "TODO").write_text("TODO")'];
   const tests = [
@@ -316,21 +333,22 @@ function watcherTests(node: NodeSkeleton, durable: boolean): string[][] {
   return durable ? tests : tests.slice(0, 1);
 }
 
+// Takes names; returns them as a Python list of strings.
 function pythonList(names: string[]): string {
   return `[${names.map(name => JSON.stringify(name)).join(", ")}]`;
 }
 
 /**
- * Whether `option` is an input port of the node under test: an external
- * input, or an input that a connection feeds, which makes it a business
- * input. The Supervisor wiring is not in the program model, so no edge
- * stands for it.
+ * Returns true when `option` of `process` is an input port of the node under
+ * test: an external input, or a business input that a connection feeds.
  */
 function isNodeInput(program: Program, process: ProgramProcess, option: ProgramOption): boolean {
   const role = getNodeOptionRole(option, process.nodeKind);
   if (role === "externalInput") {
     return true;
   }
+  // The Supervisor wiring is not in the program model, so no edge stands
+  // for it
   return (
     role === "businessInput" &&
     program.edges.some(edge => edge.targetProcessId === process.id && edge.targetOptionId === option.id)
