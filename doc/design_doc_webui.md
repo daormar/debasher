@@ -5262,7 +5262,7 @@ user confirms. The dialog:
 - **Refuses a name that the test runner would not run**, before anything is
   written: the name has to be `<name>.bats` in a general program, and
   `test_<name>.py` with a name that Python can import in a resident one,
-  always in the test directory itself (`testFileNameProblem`). A test file
+  always in the test directory itself (`findTestFileNameProblem`). A test file
   under any other name would hold a test that never runs, which is worse
   than an error.
 - **Never writes over a file.** When the named file already exists, the

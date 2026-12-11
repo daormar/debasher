@@ -5,11 +5,11 @@ import type { ProgramProcess } from "../models/process";
 import type { Program } from "../models/program";
 import {
   TEST_DIR,
-  defaultTestFileName,
-  testFileNameProblem,
-  testFilePath,
-  testSkeleton,
-  testSkeletonSummary,
+  getDefaultTestFileName,
+  findTestFileNameProblem,
+  getTestFilePath,
+  buildTestSkeleton,
+  describeTestSkeleton,
 } from "../models/testSkeleton";
 import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
@@ -29,7 +29,7 @@ interface Props {
 export default function AddTestDialog({ program, process, onOpen, onClose }: Props) {
 
   const [fileName, setFileName] =
-    useState(() => defaultTestFileName(program, process));
+    useState(() => getDefaultTestFileName(program, process));
 
   // The name of a file of the test directory that exists, which the dialog
   // offers to open instead of writing it
@@ -42,12 +42,12 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
   const [isPending, setPending] =
     useState(false);
 
-  const problem = testFileNameProblem(program, fileName);
+  const problem = findTestFileNameProblem(program, fileName);
 
   // The proposed name may be that of a test written before
   useEffect(() => {
-    const proposed = defaultTestFileName(program, process);
-    getFileContent(program.homeDir, testFilePath(proposed))
+    const proposed = getDefaultTestFileName(program, process);
+    getFileContent(program.homeDir, getTestFilePath(proposed))
       .then(file => {
         if (file.kind !== "missing") {
           setExisting(proposed);
@@ -62,13 +62,13 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
     }
     setPending(true);
     setError(null);
-    const path = testFilePath(fileName);
+    const path = getTestFilePath(fileName);
     try {
       if ((await getFileContent(program.homeDir, path)).kind !== "missing") {
         setExisting(fileName);
         return;
       }
-      await writeFileContent(program.homeDir, program.name, path, testSkeleton(program, process), true);
+      await writeFileContent(program.homeDir, program.name, path, buildTestSkeleton(program, process), true);
       onOpen(path, `Created ${path}: fill in its TODOs, then remove the line that makes each test fail.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add the test.");
@@ -101,11 +101,11 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
 
       {exists ? (
         <div>
-          {testFilePath(fileName)} already exists: open it, or choose another name for a new test.
+          {getTestFilePath(fileName)} already exists: open it, or choose another name for a new test.
         </div>
       ) : (
         <div>
-          {testSkeletonSummary(program, process)}
+          {describeTestSkeleton(program, process)}
         </div>
       )}
 
@@ -118,7 +118,7 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
         </button>
 
         {exists ? (
-          <button onClick={() => onOpen(testFilePath(fileName))}>
+          <button onClick={() => onOpen(getTestFilePath(fileName))}>
             Open
           </button>
         ) : (

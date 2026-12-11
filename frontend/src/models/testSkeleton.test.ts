@@ -4,12 +4,12 @@ import type { ProgramOption } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
 import {
-  defaultTestFileName,
+  getDefaultTestFileName,
   offersAddTest,
-  testFileNameProblem,
-  testFilePath,
-  testSkeleton,
-  testSkeletonSummary,
+  findTestFileNameProblem,
+  getTestFilePath,
+  buildTestSkeleton,
+  describeTestSkeleton,
 } from "./testSkeleton";
 
 function process(name: string, options: ProgramOption[], fields: Partial<ProgramProcess> = {}): ProgramProcess {
@@ -45,43 +45,43 @@ describe("offersAddTest", () => {
 
 describe("the name of a test file", () => {
   it("names a process test after its process", () => {
-    expect(defaultTestFileName(program("general", []), process("org.ns.greet", []))).toBe("org.ns.greet.bats");
+    expect(getDefaultTestFileName(program("general", []), process("org.ns.greet", []))).toBe("org.ns.greet.bats");
   });
 
   it("names a node test as a Python module", () => {
-    expect(defaultTestFileName(program("resident", []), process("org.ns.Acc", []))).toBe("test_org_ns_Acc.py");
+    expect(getDefaultTestFileName(program("resident", []), process("org.ns.Acc", []))).toBe("test_org_ns_Acc.py");
   });
 
   it("puts a test file in the test directory", () => {
-    expect(testFilePath("greet.bats")).toBe("test/greet.bats");
+    expect(getTestFilePath("greet.bats")).toBe("test/greet.bats");
   });
 
   it("accepts only a name that debasher_test runs", () => {
     const general = program("general", []);
     const resident = program("resident", []);
     for (const name of ["greet.bats", "org.ns.greet.bats", "greet-2.bats"]) {
-      expect(testFileNameProblem(general, name)).toBeNull();
+      expect(findTestFileNameProblem(general, name)).toBeNull();
     }
     for (const name of ["greet.sh", ".greet.bats", "sub/greet.bats", ".bats", "test_greet.py"]) {
-      expect(testFileNameProblem(general, name)).toMatch(/<name>\.bats/);
+      expect(findTestFileNameProblem(general, name)).toMatch(/<name>\.bats/);
     }
     for (const name of ["test_acc.py", "test_Acc_2.py"]) {
-      expect(testFileNameProblem(resident, name)).toBeNull();
+      expect(findTestFileNameProblem(resident, name)).toBeNull();
     }
     for (const name of ["acc.py", "test_.py", "test_org.ns.acc.py", "test_acc.bats", "sub/test_acc.py"]) {
-      expect(testFileNameProblem(resident, name)).toMatch(/test_<name>\.py/);
+      expect(findTestFileNameProblem(resident, name)).toMatch(/test_<name>\.py/);
     }
   });
 
   it("says what the skeleton is before it is written", () => {
-    expect(testSkeletonSummary(program("general", []), process("greet", []))).toMatch(
+    expect(describeTestSkeleton(program("general", []), process("greet", []))).toMatch(
       /^Writes a first test for greet: a process test \(bats\).*fill in its TODOs/
     );
   });
 });
 
 describe("the skeleton of a process test", () => {
-  const skeleton = testSkeleton(program("general", [greet]), greet);
+  const skeleton = buildTestSkeleton(program("general", [greet]), greet);
 
   it("runs the process with every option but the flags, one per line", () => {
     expect(skeleton).toContain(
@@ -111,7 +111,7 @@ describe("the skeleton of a process test", () => {
   });
 
   it("runs a process with no options alone", () => {
-    expect(testSkeleton(program("general", []), process("bare", []))).toContain("    run debasher_process bare\n");
+    expect(buildTestSkeleton(program("general", []), process("bare", []))).toContain("    run debasher_process bare\n");
   });
 });
 
@@ -127,7 +127,7 @@ describe("the skeleton of a node test", () => {
   const edges = [
     { id: "e1", sourceProcessId: "Source", sourceOptionId: "out", targetProcessId: "Accumulate", targetOptionId: "in" },
   ] as Program["edges"];
-  const skeleton = testSkeleton(program("resident", [acc, source], edges), acc);
+  const skeleton = buildTestSkeleton(program("resident", [acc, source], edges), acc);
 
   it("names the external inputs, the connected inputs and the business outputs", () => {
     expect(skeleton).toContain('return load_node("Accumulate", opts=opts, inputs=["numbers", "in"], outputs=["outsum"])');
@@ -163,7 +163,7 @@ describe("the skeleton of a node that observes the outside world", () => {
 
   it("observes for a node with a body for observe", () => {
     const poll = process("Poll", [out], { nodeKind: "FBPProcess", nodeCode: { observe: "self.inject(1)" } } as Partial<ProgramProcess>);
-    const skeleton = testSkeleton(program("resident", [poll]), poll);
+    const skeleton = buildTestSkeleton(program("resident", [poll]), poll);
 
     expect(skeleton).toContain("def test_Poll_brings_in_what_it_observes():");
     expect(skeleton).toContain("    injected = under_test.observe()");
@@ -176,7 +176,7 @@ describe("the skeleton of a node that observes the outside world", () => {
       createOption("pfile", "-pfile", { value: "batch.sh", description: "the general program" }),
       createOption("requests", "-requests"),
     ], { nodeKind: "ProgramLauncher" });
-    const skeleton = testSkeleton(program("resident", [launch]), launch);
+    const skeleton = buildTestSkeleton(program("resident", [launch]), launch);
 
     expect(skeleton).toContain("    # Configuration options that opts could give:\n    #   -pfile: the general program");
   });
@@ -184,7 +184,7 @@ describe("the skeleton of a node that observes the outside world", () => {
   describe("a DirectoryWatcher", () => {
     const watchdir = createOption("watchdir", "-watchdir", { commandLine: true });
     const watch = process("Watch", [watchdir, out], { nodeKind: "DirectoryWatcher" });
-    const skeleton = testSkeleton(program("resident", [watch]), watch);
+    const skeleton = buildTestSkeleton(program("resident", [watch]), watch);
 
     it("has no test that feeds it, since it has no input and needs its directory", () => {
       expect(skeleton).not.toContain("sends_what_it_should");
@@ -209,7 +209,7 @@ describe("the skeleton of a node that observes the outside world", () => {
     it("gives the node tmp_path as its directory even without its option", () => {
       const bare = process("Watch", [out], { nodeKind: "DirectoryWatcher" });
 
-      expect(testSkeleton(program("resident", [bare]), bare))
+      expect(buildTestSkeleton(program("resident", [bare]), bare))
         .toContain('    under_test = node(opts={"watchdir": str(tmp_path)})');
     });
   });
@@ -227,7 +227,7 @@ describe("the skeleton of a node test of a non-durable program", () => {
   const nonDurable = { ...program("resident", [acc, watcher]), durability: "non-durable" as const };
 
   it("has no restart and no replay test, which the harness refuses for such a node", () => {
-    const skeleton = testSkeleton(nonDurable, acc);
+    const skeleton = buildTestSkeleton(nonDurable, acc);
     expect(skeleton).toContain("def test_Accumulate_sends_what_it_should():");
     expect(skeleton).not.toContain("restart()");
     expect(skeleton).not.toContain("check_replay");
@@ -235,14 +235,14 @@ describe("the skeleton of a node test of a non-durable program", () => {
   });
 
   it("gives a watcher its observation test alone", () => {
-    const skeleton = testSkeleton(nonDurable, watcher);
+    const skeleton = buildTestSkeleton(nonDurable, watcher);
     expect(skeleton).toContain("def test_Watch_brings_in_what_it_observes(tmp_path):");
     expect(skeleton).not.toContain("requests_nothing_twice_after_a_restart");
     expect(skeleton).not.toContain("restart()");
   });
 
   it("says what the skeleton does without a restart or a replay", () => {
-    expect(testSkeletonSummary(nonDurable, acc)).toContain("builds Accumulate and feeds it a packet.");
-    expect(testSkeletonSummary(program("resident", [acc]), acc)).toContain("restarts it and checks a replay");
+    expect(describeTestSkeleton(nonDurable, acc)).toContain("builds Accumulate and feeds it a packet.");
+    expect(describeTestSkeleton(program("resident", [acc]), acc)).toContain("restarts it and checks a replay");
   });
 });

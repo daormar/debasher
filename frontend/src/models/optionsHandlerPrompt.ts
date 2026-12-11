@@ -2,7 +2,7 @@ import type { FuncLanguage, ProgramProcess } from "./process";
 import type { Program } from "./program";
 import { LANGUAGE_NAMES, isCodeStillTemplate, isFuncTemplate } from "./codeTemplates";
 import { NODE_CODE_PARTS, getNodeClassName } from "./node";
-import { ASK_BEFORE_GUESSING, commentSection, describedAs, fenceFor, optionsSection } from "./codePrompt";
+import { ASK_BEFORE_GUESSING, buildCommentSection, formatDescriptionItem, makeFence, buildOptionsSection } from "./codePrompt";
 
 // The options handler modes whose code has a code prompt: the code that
 // builds the array of an array process, and the code that prints the
@@ -46,19 +46,19 @@ export function buildOptionsHandlerPrompt(
       "",
       `DeBasher runs programs made of processes, each of which receives its options from the engine; a process can run as several tasks, each with options of its own. Write ${what} of the ${noun} described below.`,
     ],
-    python ? pythonRulesSection(program, process, mode) : rulesSection(program, process, mode),
-    ["## The program", "", `- Name: \`${program.name}\``, ...describedAs(program.description)],
+    python ? buildPythonRulesSection(program, process, mode) : buildRulesSection(program, process, mode),
+    ["## The program", "", `- Name: \`${program.name}\``, ...formatDescriptionItem(program.description)],
     [
       "## The process",
       "",
       `- Name: \`${process.name}\``,
-      ...describedAs(process.description),
+      ...formatDescriptionItem(process.description),
       `- Options handler mode: \`${mode}\``,
     ],
-    optionsSection(program, process),
+    buildOptionsSection(program, process),
     // How the process uses the options of a task says what a task is
-    program.programType === "resident" ? nodeCodeSection(process) : processCodeSection(process),
-    codeSection(isFuncTemplate(draft) ? "" : draft, language),
+    program.programType === "resident" ? buildNodeCodeSection(process) : buildProcessCodeSection(process),
+    buildCodeSection(isFuncTemplate(draft) ? "" : draft, language),
     [
       "## What the code has to do",
       "",
@@ -68,7 +68,7 @@ export function buildOptionsHandlerPrompt(
           ? `${python ? "Return the elements of the array" : "Build the array"} that the description of the process and the values of its options call for.`
           : `${python ? "Return" : "Print"} the number of tasks that the description of the process and the values of its options call for.`,
     ],
-    commentSection(language, [
+    buildCommentSection(language, [
       python
         ? `- A docstring for \`tasks\`: what a task of the ${noun} is, and where the number of tasks comes from.`
         : `- A comment at the start of the code: what a task of the ${noun} is, and where the number of tasks comes from.`,
@@ -90,7 +90,7 @@ export function buildOptionsHandlerPrompt(
 // Takes a program, one of its processes and its options handler mode;
 // returns the section on how the engine runs the Bash code of the options
 // handler.
-function rulesSection(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
+function buildRulesSection(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
   const own = mode === "array"
     ? [
         `- The code is Bash, written into the function \`${process.name}_define_opts\`, which defines the options of every task of the process. It has to build a Bash array named \`array\`, with one element for each task. After it, a loop \`for task_idx in "\${!array[@]}"\` defines the options of each task, whose values can use \`\${array[$task_idx]}\`, the element of the task, \`\${task_idx}\`, its index, and any variable that the code sets.`,
@@ -113,7 +113,7 @@ function rulesSection(program: Program, process: ProgramProcess, mode: PromptedH
     "- Read the value of a command line option of the program with `debasher::get_cmdline_opt \"$cmdline\" \"<label>\"`, which prints its value, empty when it is given with an empty value, or `_OPT_NOT_FOUND_` when it is not given. `$process_outdir` is the output directory of the process.",
     "- A value that goes into an option, such as an element of the array, cannot start with `-` or `--` followed by an ASCII letter or `_` (a negative number can), nor hold a newline: the engine refuses it, naming the option, and the preparation of the run stops.",
     "- The code runs while `debasher_exec` prepares the run, before any process of the program does. It must never open a FIFO: nothing writes it yet, so the read would block `debasher_exec`, and what it read would be taken from the reader of the FIFO. It cannot read what a process of the program produces either: a file left by an earlier run would hold old data. It may read what exists before the run, such as a file or a directory given on the command line; the number of tasks usually comes from a command line option.",
-    ...numTasksRules(program, process, mode),
+    ...buildNumTasksRules(program, process, mode),
   ];
 }
 
@@ -121,7 +121,7 @@ function rulesSection(program: Program, process: ProgramProcess, mode: PromptedH
 // returns the section on how the engine runs a tasks file in Python (see
 // "Python function files" in doc/design_doc_engine.md): at the same moment
 // and with the same inputs as the Bash it replaces, read through `run`.
-function pythonRulesSection(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
+function buildPythonRulesSection(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
   const own = mode === "array"
     ? `- The code is a Python file that defines a function \`tasks(run)\`, which the engine calls to build the array of the tasks of the process. It returns the elements of the array, one per task: a list, or any other iterable, of strings, numbers or paths. The function \`${process.name}_define_opts\` of the module then defines the options of each task in Bash, whose values can use \`\${array[$task_idx]}\`, the text of the element of the task, and \`\${task_idx}\`, its index; nothing else of the Python code reaches them.`
     : `- The code is a Python file that defines a function \`tasks(run)\`, which the engine calls to count the tasks of the process. It returns the number of tasks, an integer, 0 or more. The options of the task of index \`task_idx\`, from 0, are defined in Bash, and their values can use \`\${task_idx}\`; nothing of the Python code reaches them.`;
@@ -137,7 +137,7 @@ function pythonRulesSection(program: Program, process: ProgramProcess, mode: Pro
     ...(mode === "array"
       ? ["- The text of an element that goes into an option cannot start with `-` or `--` followed by an ASCII letter or `_` (a negative number can), nor hold a newline: the engine refuses it, naming the option, and the preparation of the run stops."]
       : []),
-    ...taskByTaskSourcesLine(program, process),
+    ...formatTaskByTaskSources(program, process),
   ];
 }
 
@@ -153,18 +153,18 @@ const COST_OF_ASKING =
 // Takes a program, one of its processes and its options handler mode;
 // returns the rules on taking the number of tasks from another process with
 // debasher::get_process_num_tasks.
-function numTasksRules(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
+function buildNumTasksRules(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
   const rule = mode === "array"
     ? `- If the array has as many elements as another process of the program has tasks, read that number with \`n=$(debasher::get_process_num_tasks "<process>") || return 1\` instead of computing it again, which would repeat the rule by which the other process counts its tasks, and could apply it differently. ${COST_OF_ASKING}`
     : `- If the process has as many tasks as another process of the program, as when each task reads the task with the same index of that process, print that number with \`debasher::get_process_num_tasks "<process>"\` instead of computing it again, which would repeat the rule by which the other process counts its tasks, and could apply it differently. ${COST_OF_ASKING} Make it the last command of the code, or read it with \`n=$(debasher::get_process_num_tasks "<process>") || return 1\`, so that a failure stops the preparation of the run.`;
-  return [rule, ...taskByTaskSourcesLine(program, process)];
+  return [rule, ...formatTaskByTaskSources(program, process)];
 }
 
 // Takes a program and one of its processes; returns the rule that names the
 // processes whose tasks it reads task by task, or nothing when there is
 // none.
-function taskByTaskSourcesLine(program: Program, process: ProgramProcess): string[] {
-  const sources = taskByTaskSources(program, process);
+function formatTaskByTaskSources(program: Program, process: ProgramProcess): string[] {
+  const sources = findTaskByTaskSources(program, process);
   if (sources.length === 0) {
     return [];
   }
@@ -176,7 +176,7 @@ function taskByTaskSourcesLine(program: Program, process: ProgramProcess): strin
 // or generator mode that an input of the process is connected to, whose task
 // of each index a task of the process reads when it is in one of those modes
 // too.
-function taskByTaskSources(program: Program, process: ProgramProcess): ProgramProcess[] {
+function findTaskByTaskSources(program: Program, process: ProgramProcess): ProgramProcess[] {
   // A connection between shared_dir options only documents that the
   // processes share a directory, and pairs no tasks
   const sharedDirInputs = new Set(
@@ -195,7 +195,7 @@ function taskByTaskSources(program: Program, process: ProgramProcess): ProgramPr
 
 // Takes a process and the words that introduce its code; returns the section
 // with the code of the process, for context, or why there is none to show.
-export function processCodeSection(process: ProgramProcess, intro = "how each task uses its options"): string[] {
+export function buildProcessCodeSection(process: ProgramProcess, intro = "how each task uses its options"): string[] {
   const header = ["## The code of the process", ""];
   if (process.additionalSpecs.alias || process.additionalSpecs.externalAlias) {
     return [...header, `The process takes its code from the ${process.additionalSpecs.alias ? "alias" : "external alias"} \`${process.additionalSpecs.alias || process.additionalSpecs.externalAlias}\`, which is not shown here.`];
@@ -203,7 +203,7 @@ export function processCodeSection(process: ProgramProcess, intro = "how each ta
   if (isCodeStillTemplate(process.code)) {
     return [...header, "The code of the process is not written yet: the descriptions above are all there is about what a task does."];
   }
-  const fence = fenceFor(process.code);
+  const fence = makeFence(process.code);
   return [
     ...header,
     `For context only, ${intro} (${LANGUAGE_NAMES[process.language]}):`,
@@ -217,7 +217,7 @@ export function processCodeSection(process: ProgramProcess, intro = "how each ta
 // Takes a node of a resident program; returns the section with the parts of
 // its code that have code, under their names, for context, or that it has
 // none yet.
-function nodeCodeSection(process: ProgramProcess): string[] {
+function buildNodeCodeSection(process: ProgramProcess): string[] {
   const header = ["## The code of the node", ""];
   const code = process.nodeCode;
   const parts = NODE_CODE_PARTS.filter(({ part }) => code && code[part].trim() !== "");
@@ -226,7 +226,7 @@ function nodeCodeSection(process: ProgramProcess): string[] {
   }
   const lines = [...header, `For context only, the parts of the class \`${getNodeClassName(process.name)}\` (Python), each task of which is a node of its own:`];
   for (const { part, label } of parts) {
-    const fence = fenceFor(code[part]);
+    const fence = makeFence(code[part]);
     lines.push("", `### ${label}`, "", `${fence}python`, code[part].replace(/\n+$/, ""), fence);
   }
   return lines;
@@ -235,12 +235,12 @@ function nodeCodeSection(process: ProgramProcess): string[] {
 // Takes the draft of a piece of Bash or Python code (empty when it is still
 // a first code) and its language; returns the section with the code to
 // complete.
-export function codeSection(draft: string, language: FuncLanguage = "bash"): string[] {
+export function buildCodeSection(draft: string, language: FuncLanguage = "bash"): string[] {
   const header = ["## The code to complete", ""];
   if (draft.trim() === "") {
     return [...header, "Empty: write it from scratch."];
   }
-  const fence = fenceFor(draft);
+  const fence = makeFence(draft);
   return [
     ...header,
     `${fence}${language}`,

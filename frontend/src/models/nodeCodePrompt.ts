@@ -23,9 +23,9 @@ import {
   ASK_BEFORE_GUESSING,
   COMMENT_SECTION_TITLE,
   NO_REDUNDANT_COMMENTS,
-  describedAs,
-  edgeEnd,
-  fenceFor,
+  formatDescriptionItem,
+  findEdgeEnd,
+  makeFence,
 } from "./codePrompt";
 
 // What the code prompt of a node takes from the runtime library, which the
@@ -72,12 +72,12 @@ export function buildNodeCodePrompt(
         ? "DeBasher runs resident programs: long-lived Python nodes that exchange JSON messages through FIFOs, keep a node state, and recover from a crash with a checkpoint of that state and a replay of the messages received since. Write the code of the node described below."
         : "DeBasher runs resident programs: long-lived Python nodes that exchange JSON messages through FIFOs and keep a node state. This program is non-durable: its nodes keep no checkpoint and no input log, so a node that crashes or stops starts again with its initial state, and nothing is replayed. Write the code of the node described below.",
     ],
-    rulesSection(process, kind, durable),
-    librarySection(library),
-    ["## The program", "", `- Name: \`${program.name}\``, ...describedAs(program.description)],
-    nodeSection(process, kind),
-    portsSection(program, process),
-    codeSection(kind, draft, library, durable),
+    buildRulesSection(process, kind, durable),
+    buildLibrarySection(library),
+    ["## The program", "", `- Name: \`${program.name}\``, ...formatDescriptionItem(program.description)],
+    buildNodeSection(process, kind),
+    buildPortsSection(program, process),
+    buildCodeSection(kind, draft, library, durable),
     [
       "## What the code has to do",
       "",
@@ -85,8 +85,8 @@ export function buildNodeCodePrompt(
         ? "Write the code that the description of the node asks for."
         : request.trim(),
     ],
-    commentSection(durable),
-    returnSection(),
+    buildCommentSection(durable),
+    buildReturnSection(),
   ];
 
   return sections.map(lines => lines.join("\n")).join("\n\n") + "\n";
@@ -95,7 +95,7 @@ export function buildNodeCodePrompt(
 // Takes a node, its node kind and whether the program is durable; returns
 // the section on how the code of the node is put together, with the rules of
 // a crash and of the node state.
-function rulesSection(process: ProgramProcess, kind: NodeKind, durable: boolean): string[] {
+function buildRulesSection(process: ProgramProcess, kind: NodeKind, durable: boolean): string[] {
   const className = getNodeClassName(process.name);
   const signatures = NODE_HOOKS.map(h => `\`${h.signature}\``).join(", ");
   const crashRule = durable
@@ -131,7 +131,7 @@ function rulesSection(process: ProgramProcess, kind: NodeKind, durable: boolean)
 
 // Takes what was read from the runtime library; returns the section with
 // the node reference, or that it could not be read.
-function librarySection(library: NodeLibrary): string[] {
+function buildLibrarySection(library: NodeLibrary): string[] {
   const header = ["## The runtime library", ""];
   if (library.reference.trim() === "") {
     return [...header, `The reference of the runtime library could not be read${library.referenceError ? ` (${library.referenceError})` : ""}. Follow the rules above.`];
@@ -146,13 +146,13 @@ function librarySection(library: NodeLibrary): string[] {
 
 // Takes a node and its node kind; returns the section that describes the
 // node.
-function nodeSection(process: ProgramProcess, kind: NodeKind): string[] {
+function buildNodeSection(process: ProgramProcess, kind: NodeKind): string[] {
   const lines = [
     "## The node",
     "",
     `- Name: \`${process.name}\` (class \`${getNodeClassName(process.name)}\`)`,
     `- Node kind: \`${kind}\``,
-    ...describedAs(process.description),
+    ...formatDescriptionItem(process.description),
   ];
   const mode = process.optionsHandler.mode;
   if (mode !== "standard") {
@@ -163,27 +163,27 @@ function nodeSection(process: ProgramProcess, kind: NodeKind): string[] {
 
 // Takes an option label; returns the name of its port: the label without
 // its leading dashes.
-function portName(label: string): string {
+function getPortName(label: string): string {
   return label.replace(/^-+/, "");
 }
 
 // Takes a program and one of its nodes; returns the section that describes
 // each option of the node by its sort.
-function portsSection(program: Program, process: ProgramProcess): string[] {
+function buildPortsSection(program: Program, process: ProgramProcess): string[] {
   if (process.options.length === 0) {
     return ["## The ports and options", "", "The node has no options."];
   }
   return [
     "## The ports and options",
     "",
-    ...process.options.flatMap(option => optionLines(program, process, option)),
+    ...process.options.flatMap(option => formatOptionLines(program, process, option)),
   ];
 }
 
 // Takes a program, one of its nodes and one of its options; returns the
 // list item of the option, with its sort, its facts and its notes.
-function optionLines(program: Program, process: ProgramProcess, option: ProgramOption): string[] {
-  const name = portName(option.label);
+function formatOptionLines(program: Program, process: ProgramProcess, option: ProgramOption): string[] {
+  const name = getPortName(option.label);
   const incoming = program.edges.filter(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
   const outgoing = program.edges.filter(e => e.sourceProcessId === process.id && e.sourceOptionId === option.id);
   let role = getNodeOptionRole(option, process.nodeKind);
@@ -206,9 +206,9 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
     case "businessOutput":
       heading = `business output, port \`${name}\``;
       if (classSends(process, option)) {
-        notes.push(...classOptionNotes(process, option, false));
+        notes.push(...describeClassOption(process, option, false));
       } else if (fanoutFamily) {
-        const base = portName(getFanoutBaseLabel(option.label));
+        const base = getPortName(getFanoutBaseLabel(option.label));
         notes.push(`A fanout family: the ports \`${base}0\`, \`${base}1\`, ..., as many as ${describeFanoutCount(program, process, option)}; send on one with \`self.send_data(f"${base}{i}", payload)\`.`);
         if (!option.countSourceOptionId) {
           notes.push(`The node does not receive that number: count the ports of \`self.OUTPUT_PORTS\` named \`${base}<i>\`.`);
@@ -217,7 +217,7 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
         notes.push(`Send on it with \`self.send_data("${name}", payload)\`, from \`process_data\` only.`);
       }
       for (const edge of outgoing) {
-        const end = edgeEnd(program, edge.targetProcessId, edge.targetOptionId, "node");
+        const end = findEdgeEnd(program, edge.targetProcessId, edge.targetOptionId, "node");
         if (end) {
           notes.push(`Read by ${end.text}`, ...end.processNote);
         }
@@ -234,14 +234,14 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
     case "businessInput":
       heading = `business input, port \`${name}\``;
       notes.push(`What arrives on it reaches \`process_data\` with \`port_name\` \`"${name}"\`.`);
-      notes.push(...classOptionNotes(process, option, true));
+      notes.push(...describeClassOption(process, option, true));
       for (const edge of incoming) {
-        const end = edgeEnd(program, edge.sourceProcessId, edge.sourceOptionId, "node");
+        const end = findEdgeEnd(program, edge.sourceProcessId, edge.sourceOptionId, "node");
         if (end) {
           notes.push(`Sent by ${end.text}`, ...end.processNote);
           const sender = program.processes.find(p => p.id === edge.sourceProcessId);
           if (sender) {
-            notes.push(...sentMessageNotes(sender, end.option));
+            notes.push(...describeSentMessages(sender, end.option));
           }
         }
       }
@@ -253,8 +253,8 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
       break;
     default:
       heading = option.dataType === "None" ? "flag" : `configuration option, ${option.dataType}`;
-      notes.push(...configurationNotes(option, name));
-      notes.push(...classOptionNotes(process, option, false));
+      notes.push(...describeConfiguration(option, name));
+      notes.push(...describeClassOption(process, option, false));
       break;
   }
 
@@ -298,7 +298,7 @@ function classSends(process: ProgramProcess, option: ProgramOption): boolean {
 // ProgramLauncher does with the option (an option it looks for by name, or a
 // business input of a launcher, which takes requests), none for an
 // FBPProcess.
-function classOptionNotes(process: ProgramProcess, option: ProgramOption, businessInput: boolean): string[] {
+function describeClassOption(process: ProgramProcess, option: ProgramOption, businessInput: boolean): string[] {
   if (process.nodeKind === "DirectoryWatcher") {
     switch (option.label) {
       case WATCH_DIR_OPTION_LABEL:
@@ -332,7 +332,7 @@ function classOptionNotes(process: ProgramProcess, option: ProgramOption, busine
 // returns what each message on the input holds when the class of that node
 // sends it (the requests of a DirectoryWatcher, the ends of the batch runs
 // of a ProgramLauncher), or nothing when the code of the node sends it.
-function sentMessageNotes(sender: ProgramProcess, output: ProgramOption): string[] {
+function describeSentMessages(sender: ProgramProcess, output: ProgramOption): string[] {
   if (!classSends(sender, output)) {
     return [];
   }
@@ -347,7 +347,7 @@ function sentMessageNotes(sender: ProgramProcess, output: ProgramOption): string
 
 // Takes a configuration option and the name of its port; returns the notes
 // on where the code finds its value.
-function configurationNotes(option: ProgramOption, name: string): string[] {
+function describeConfiguration(option: ProgramOption, name: string): string[] {
   const notes = option.dataType === "None"
     ? [`\`self.opts["${name}"]\` is True when the flag is given; list \`"${name}"\` in the class attribute \`FLAGS\`.`]
     : [`Its value, a string, is \`self.opts["${name}"]\`.`];
@@ -365,7 +365,7 @@ function configurationNotes(option: ProgramOption, name: string): string[] {
 // runtime library and whether the program is durable; returns the section
 // with each part, its code or why it is empty, and the inherited code of a
 // hook.
-function codeSection(kind: NodeKind, draft: NodeCode, library: NodeLibrary, durable: boolean): string[] {
+function buildCodeSection(kind: NodeKind, draft: NodeCode, library: NodeLibrary, durable: boolean): string[] {
   const lines = [
     "## The code to complete",
     "",
@@ -380,7 +380,7 @@ function codeSection(kind: NodeKind, draft: NodeCode, library: NodeLibrary, dura
     const hook = NODE_HOOKS.find(h => h.part === part);
     const inherited = hook ? library.inherited[hook.part] : undefined;
     if (code.trim() !== "") {
-      const fence = fenceFor(code);
+      const fence = makeFence(code);
       lines.push(`${fence}python`, code, fence);
     } else if (hook && inheritsHooks(kind)) {
       lines.push(`Empty: the node runs \`${hook.name}\` of \`${kind}\`${inherited ? ", which is:" : "."}`);
@@ -392,7 +392,7 @@ function codeSection(kind: NodeKind, draft: NodeCode, library: NodeLibrary, dura
       lines.push("Empty.");
     }
     if (inherited && inheritsHooks(kind)) {
-      const fence = fenceFor(inherited);
+      const fence = makeFence(inherited);
       if (code.trim() !== "") {
         lines.push("", `It replaces \`${hook!.name}\` of \`${kind}\`, which is:`);
       }
@@ -405,7 +405,7 @@ function codeSection(kind: NodeKind, draft: NodeCode, library: NodeLibrary, dura
 // Takes whether the program is durable; returns the section on how the code
 // of a node is commented: as the runtime library documents its own classes,
 // with a word on the node state, which the hooks have to agree on.
-function commentSection(durable: boolean): string[] {
+function buildCommentSection(durable: boolean): string[] {
   return [
     COMMENT_SECTION_TITLE,
     "",
@@ -422,7 +422,7 @@ function commentSection(durable: boolean): string[] {
 
 // Returns the section on what the AI tool returns: each part that changes,
 // under its name.
-function returnSection(): string[] {
+function buildReturnSection(): string[] {
   const names = NODE_CODE_PARTS.map(({ label }) => `\`${label}\``).join(", ");
   return [
     "## What to return",

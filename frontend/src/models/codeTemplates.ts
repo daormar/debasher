@@ -53,7 +53,7 @@ type ArgumentType = (option: ProgramOption) => OptionDataType;
 
 // Takes a program and one of its processes; returns the function that gives
 // the type of the argument of each option of the process.
-function argumentTypeOf(program: Program, process: ProgramProcess): ArgumentType {
+function getArgumentTypeOf(program: Program, process: ProgramProcess): ArgumentType {
   return option => (receivesPath(program, process, option) ? "string" : option.dataType);
 }
 
@@ -89,7 +89,7 @@ function toIdentifier(label: string): string {
 
 // Takes a process; returns its options of fanout families (see
 // isFanoutOption), none when it is not in "standard" mode.
-function fanoutOptionsOf(process: ProgramProcess): ProgramOption[] {
+function listFanoutOptions(process: ProgramProcess): ProgramOption[] {
   // A family is a fanout family only on a process in "standard" mode
   return process.optionsHandler.mode === "standard"
     ? process.options.filter(o => isFanoutOption(o.label))
@@ -98,9 +98,9 @@ function fanoutOptionsOf(process: ProgramProcess): ProgramOption[] {
 
 // Takes a process; returns the options that a task receives one by one, each
 // with its identifier in a template: all but its task shaping options, which
-// only its options handler reads, and its fanout families (see fanoutReads).
+// only its options handler reads, and its fanout families (see listFanoutReads).
 function listPlainOptions(process: ProgramProcess): [ProgramOption, string][] {
-  const fanoutOptions = fanoutOptionsOf(process);
+  const fanoutOptions = listFanoutOptions(process);
   return process.options
     .filter(option => !option.taskShaping && !fanoutOptions.includes(option))
     .map(option => [option, toIdentifier(option.label)]);
@@ -122,8 +122,8 @@ interface FanoutRead {
 }
 
 // Takes a process; returns how a template reads each of its fanout families.
-function fanoutReads(process: ProgramProcess): FanoutRead[] {
-  return fanoutOptionsOf(process).map(option => {
+function listFanoutReads(process: ProgramProcess): FanoutRead[] {
+  return listFanoutOptions(process).map(option => {
     const countSource = process.options.find(o => o.id === option.countSourceOptionId);
     const baseLabel = getFanoutBaseLabel(option.label);
     return {
@@ -137,20 +137,20 @@ function fanoutReads(process: ProgramProcess): FanoutRead[] {
 
 // Takes the read of a fanout family; returns the identifier, which no option
 // has (see toIdentifier), of the number of its options among the arguments.
-function argsCountId(read: FanoutRead): string {
+function getArgsCountId(read: FanoutRead): string {
   return `${read.id}__count`;
 }
 
 // Takes the read of a fanout family; returns the lines of a Bash template
 // that read "<base-label><idx>" for each index into an array.
-function fanoutReadLines(read: FanoutRead): string[] {
+function formatFanoutReadLines(read: FanoutRead): string[] {
   const lines: string[] = [];
   // The loop runs up to the value of the count source option, which
   // generateBashTemplate has read before any family, or else up to the
   // number of options of the family found among the arguments
   let countId = read.countId;
   if (countId === null) {
-    countId = argsCountId(read);
+    countId = getArgsCountId(read);
     lines.push(
       `    local ${countId}=0`,
       `    while [ "$(debasher::read_opt_value_from_func_args "${read.baseLabel}\${${countId}}" "$@")" != "\${DEBASHER_OPT_NOT_FOUND}" ]; do`,
@@ -174,7 +174,7 @@ function generateBashTemplate(process: ProgramProcess): string {
   const lines: string[] = [`${process.name}()`, "{"];
 
   const optionsWithIds = listPlainOptions(process);
-  const reads = fanoutReads(process);
+  const reads = listFanoutReads(process);
 
   if (optionsWithIds.length > 0 || reads.length > 0) {
     lines.push("    # Initialize variables");
@@ -194,7 +194,7 @@ function generateBashTemplate(process: ProgramProcess): string {
       }
     }
     for (const read of reads) {
-      lines.push(...fanoutReadLines(read));
+      lines.push(...formatFanoutReadLines(read));
     }
     lines.push("");
   }
@@ -207,7 +207,7 @@ function generateBashTemplate(process: ProgramProcess): string {
 
 // Takes the type of an argument; returns the type that argparse converts it
 // to.
-function pythonArgparseType(dataType: OptionDataType): string {
+function getPythonArgparseType(dataType: OptionDataType): string {
   switch (dataType) {
     case "int":
       return "int";
@@ -220,7 +220,7 @@ function pythonArgparseType(dataType: OptionDataType): string {
 
 // Takes the type of an argument; returns the Python literal of its default
 // when the option is not given.
-function pythonDefaultLiteral(dataType: OptionDataType): string {
+function getPythonDefaultLiteral(dataType: OptionDataType): string {
   switch (dataType) {
     case "int":
     case "float":
@@ -232,7 +232,7 @@ function pythonDefaultLiteral(dataType: OptionDataType): string {
 
 // Takes an option label; returns the attribute under which argparse keeps
 // its value: the label without leading dashes, other dashes as underscores.
-function pythonDest(label: string): string {
+function getPythonDest(label: string): string {
   return label.replace(/^-+/, "").replace(/-/g, "_");
 }
 
@@ -250,23 +250,23 @@ function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentT
   for (const [option, id] of optionsWithIds) {
     const help = JSON.stringify(option.description ?? "");
     // argparse is told the name only where its own would be another
-    const dest = pythonDest(option.label) === id ? "" : `dest='${id}', `;
+    const dest = getPythonDest(option.label) === id ? "" : `dest='${id}', `;
     if (option.dataType === "None") {
       lines.push(
         `parser.add_argument('${option.label}', ${dest}action='store_true', help=${help})`
       );
     } else if (option.mandatory) {
       lines.push(
-        `parser.add_argument('${option.label}', ${dest}type=${pythonArgparseType(argumentType(option))}, required=True, help=${help})`
+        `parser.add_argument('${option.label}', ${dest}type=${getPythonArgparseType(argumentType(option))}, required=True, help=${help})`
       );
     } else {
       lines.push(
-        `parser.add_argument('${option.label}', ${dest}type=${pythonArgparseType(argumentType(option))}, default=${pythonDefaultLiteral(argumentType(option))}, help=${help})`
+        `parser.add_argument('${option.label}', ${dest}type=${getPythonArgparseType(argumentType(option))}, default=${getPythonDefaultLiteral(argumentType(option))}, help=${help})`
       );
     }
   }
 
-  const reads = fanoutReads(process);
+  const reads = listFanoutReads(process);
 
   if (reads.length > 0) {
     // The options of a fanout family are known only once its count is,
@@ -279,14 +279,14 @@ function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentT
       const help = JSON.stringify(read.option.description ?? "");
       let count = `int(args.${read.countId})`;
       if (read.countId === null) {
-        count = argsCountId(read);
+        count = getArgsCountId(read);
         lines.push(
           `${count} = sum(1 for arg in unknown if arg.startswith('${read.baseLabel}') and arg[${read.baseLabel.length}:].isdigit())`
         );
       }
       lines.push(`for i in range(${count}):`);
       lines.push(
-        `    parser.add_argument(f'${read.baseLabel}{i}', type=${pythonArgparseType(argumentType(read.option))}, required=True, help=${help})`
+        `    parser.add_argument(f'${read.baseLabel}{i}', type=${getPythonArgparseType(argumentType(read.option))}, required=True, help=${help})`
       );
     }
   }
@@ -299,8 +299,8 @@ function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentT
       lines.push(`${id} = args.${id}`);
     }
     for (const read of reads) {
-      const count = read.countId === null ? argsCountId(read) : `int(${read.countId})`;
-      lines.push(`${read.id} = [getattr(args, f'${pythonDest(read.baseLabel)}{i}') for i in range(${count})]`);
+      const count = read.countId === null ? getArgsCountId(read) : `int(${read.countId})`;
+      lines.push(`${read.id} = [getattr(args, f'${getPythonDest(read.baseLabel)}{i}') for i in range(${count})]`);
     }
   }
 
@@ -311,7 +311,7 @@ function generatePythonTemplate(process: ProgramProcess, argumentType: ArgumentT
 
 // Takes the type of an argument; returns the suffix of its option in
 // Getopt::Long.
-function getoptLongSuffix(dataType: OptionDataType): string {
+function getGetoptLongSuffix(dataType: OptionDataType): string {
   switch (dataType) {
     case "int":
       return "=i";
@@ -324,7 +324,7 @@ function getoptLongSuffix(dataType: OptionDataType): string {
 
 // Takes the type of an argument; returns the Perl literal of its default
 // when the option is not given.
-function perlDefaultLiteral(dataType: OptionDataType): string {
+function getPerlDefaultLiteral(dataType: OptionDataType): string {
   switch (dataType) {
     case "None":
       return "0";
@@ -347,12 +347,12 @@ function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentTyp
     "use Getopt::Long;",
   ];
 
-  const reads = fanoutReads(process);
+  const reads = listFanoutReads(process);
 
   if (optionsWithIds.length > 0 || reads.length > 0) {
     lines.push("");
     for (const [option, id] of optionsWithIds) {
-      lines.push(`my $${id} = ${perlDefaultLiteral(argumentType(option))};`);
+      lines.push(`my $${id} = ${getPerlDefaultLiteral(argumentType(option))};`);
     }
     for (const read of reads) {
       lines.push(`my @${read.id};`);
@@ -367,7 +367,7 @@ function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentTyp
       }
       const specs = optionsWithIds.map(([option, id]) => {
         const flagName = option.label.replace(/^-+/, "");
-        const suffix = option.dataType === "None" ? "" : getoptLongSuffix(argumentType(option));
+        const suffix = option.dataType === "None" ? "" : getGetoptLongSuffix(argumentType(option));
         return `"${flagName}${suffix}" => \\$${id}`;
       });
       lines.push(`GetOptions(${specs.join(", ")})`);
@@ -382,12 +382,12 @@ function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentTyp
       // arguments that are left
       for (const read of reads.filter(read => read.countId === null)) {
         const flagName = read.baseLabel.replace(/^-+/, "");
-        lines.push(`my $${argsCountId(read)} = grep { /^--?\\Q${flagName}\\E[0-9]+$/ } @ARGV;`);
+        lines.push(`my $${getArgsCountId(read)} = grep { /^--?\\Q${flagName}\\E[0-9]+$/ } @ARGV;`);
       }
       const fanoutSpecs = reads.map(read => {
         const flagName = read.baseLabel.replace(/^-+/, "");
-        const suffix = getoptLongSuffix(argumentType(read.option));
-        return `(map { my $i = $_; ("${flagName}$i${suffix}" => \\$${read.id}[$i]) } 0 .. $${read.countId ?? argsCountId(read)} - 1)`;
+        const suffix = getGetoptLongSuffix(argumentType(read.option));
+        return `(map { my $i = $_; ("${flagName}$i${suffix}" => \\$${read.id}[$i]) } 0 .. $${read.countId ?? getArgsCountId(read)} - 1)`;
       });
       lines.push(`GetOptions(${fanoutSpecs.join(", ")})`);
       lines.push('    or die "Error in command line arguments\\n";');
@@ -409,7 +409,7 @@ function generateRTemplate(process: ProgramProcess): string {
   // The values of a fanout family are kept by label, and taken in order
   // once the count is known: that of its count source option, or, without
   // one, the number of values kept.
-  const reads = fanoutReads(process);
+  const reads = listFanoutReads(process);
 
   if (optionsWithIds.length > 0 || reads.length > 0) {
     lines.push("", "parse_args <- function(args) {");
@@ -464,7 +464,7 @@ function generateGroovyTemplate(process: ProgramProcess): string {
 
   // As in R: the values of a fanout family are kept by label and taken in
   // order once the count is known.
-  const reads = fanoutReads(process);
+  const reads = listFanoutReads(process);
 
   if (optionsWithIds.length > 0 || reads.length > 0) {
     lines.push("def parseArgs(args) {");
@@ -515,9 +515,9 @@ function generateGroovyTemplate(process: ProgramProcess): string {
 export function generateCodeTemplate(program: Program, process: ProgramProcess): string {
   switch (process.language) {
     case "python":
-      return generatePythonTemplate(process, argumentTypeOf(program, process));
+      return generatePythonTemplate(process, getArgumentTypeOf(program, process));
     case "perl":
-      return generatePerlTemplate(process, argumentTypeOf(program, process));
+      return generatePerlTemplate(process, getArgumentTypeOf(program, process));
     case "r":
       return generateRTemplate(process);
     case "groovy":
@@ -563,7 +563,7 @@ const EXTENSIONS: Record<ProcessLanguage, string> = {
 // prompt: how the engine runs the code of the process, and how the templates
 // above read its options. The rules live here, beside the templates, so that
 // a change to either is made in one place.
-export function languageRules(language: ProcessLanguage, processName: string, codeFile?: string): string[] {
+export function buildLanguageRules(language: ProcessLanguage, processName: string, codeFile?: string): string[] {
   // Without a process file, the one that saving chooses
   const file = codeFile || `${processName}.${EXTENSIONS[language]}`;
   const own =

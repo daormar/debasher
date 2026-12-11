@@ -29,11 +29,11 @@ import {
 import type { TalkCandidate } from "../../src/models/residentTalk";
 import { formatTranscriptEntry, listTalkCandidates } from "../../src/models/residentTalk";
 import {
-  defaultTestFileName,
+  getDefaultTestFileName,
   offersAddTest,
-  testFileNameProblem,
-  testFilePath,
-  testSkeleton,
+  findTestFileNameProblem,
+  getTestFilePath,
+  buildTestSkeleton,
 } from "../../src/models/testSkeleton";
 import { createEmptyProgram, NoSavedProgram } from "../../src/storage/programStorage";
 import type { Backend } from "./backend";
@@ -1100,16 +1100,16 @@ const testTools = [
       if (!offersAddTest(program, process)) {
         throw new Refusal(`${name} is a ${process.nodeKind}: the node harness builds only an FBPProcess or a DirectoryWatcher.`);
       }
-      const fileName = file_name ?? defaultTestFileName(program, process);
-      const problem = testFileNameProblem(program, fileName);
+      const fileName = file_name ?? getDefaultTestFileName(program, process);
+      const problem = findTestFileNameProblem(program, fileName);
       if (problem) {
         throw new Refusal(problem);
       }
-      const path = testFilePath(fileName);
+      const path = getTestFilePath(fileName);
       if ((await backend.getFileContent(home_dir, path)).kind !== "missing") {
         throw new Refusal(`${path} exists: read it with read_program_file, or give another file_name.`);
       }
-      const content = testSkeleton(program, process);
+      const content = buildTestSkeleton(program, process);
       await backend.writeFileContent(home_dir, program.name, path, content, true);
       return `Wrote ${path}:\n${content}`;
     }

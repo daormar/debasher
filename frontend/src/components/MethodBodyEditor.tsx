@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
 import type { MethodCodeKey, ProgramProcess } from "../models/process";
-import { processMethod } from "../models/processMethods";
+import { getProcessMethod } from "../models/processMethods";
 import { buildMethodPrompt } from "../models/methodPrompt";
 import { SKIP_PY_TEMPLATE } from "../models/codeTemplates";
 import CodeDialog from "./CodeDialog";
@@ -27,7 +27,7 @@ export default function MethodBodyEditor({
 
   const { program, setAdditionalMethods } = useProgram();
 
-  const method = processMethod(methodKey);
+  const method = getProcessMethod(methodKey);
 
   const methods = process.additionalMethods;
 
@@ -106,7 +106,7 @@ export default function MethodBodyEditor({
       <Dialog title={title} titleControls={titleControls} style={{ width: "70%", maxWidth: 900 }}>
 
         <p style={{ margin: 0, color: "#666", fontSize: 13 }}>
-          {withCodeSpans(ENV_DATA_SUMMARIES[envData.kind])}
+          {renderCodeSpans(ENV_DATA_SUMMARIES[envData.kind])}
         </p>
 
         <div style={{ border: "1px solid #ccc" }}>
@@ -139,7 +139,7 @@ export default function MethodBodyEditor({
     <CodeDialog
       title={title}
       titleControls={titleControls}
-      help={withCodeSpans(isSkip && language === "python" ? PYTHON_SKIP_SUMMARY : method.summary)}
+      help={renderCodeSpans(isSkip && language === "python" ? PYTHON_SKIP_SUMMARY : method.summary)}
       language={language}
       draft={draft}
       onDraftChange={setDraft}
@@ -163,7 +163,7 @@ const PYTHON_SKIP_SUMMARY =
 
 // Takes a text whose code spans are written between backquotes; returns it
 // with each span shown as code.
-function withCodeSpans(text: string) {
+function renderCodeSpans(text: string) {
   return text.split("`").map((piece, i) => (
     i % 2 === 1 ? <code key={i}>{piece}</code> : <Fragment key={i}>{piece}</Fragment>
   ));

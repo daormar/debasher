@@ -105,7 +105,7 @@ export const PYTHON_SKIP_RULES = [
 
 // Takes the key of an additional method; returns the method of
 // PROCESS_METHODS, or throws when no method has that key.
-export function processMethod(key: MethodCodeKey): ProcessMethod {
+export function getProcessMethod(key: MethodCodeKey): ProcessMethod {
   const method = PROCESS_METHODS.find(m => m.key === key);
   if (!method) {
     throw new Error(`no additional method ${key}`);

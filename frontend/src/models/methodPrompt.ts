@@ -1,8 +1,8 @@
 import type { FuncLanguage, MethodCodeKey, ProgramProcess } from "./process";
 import type { Program } from "./program";
-import { ASK_BEFORE_GUESSING, commentSection, describedAs, optionsSection } from "./codePrompt";
-import { codeSection, processCodeSection } from "./optionsHandlerPrompt";
-import { PYTHON_SKIP_RULES, processMethod } from "./processMethods";
+import { ASK_BEFORE_GUESSING, buildCommentSection, formatDescriptionItem, buildOptionsSection } from "./codePrompt";
+import { buildCodeSection, buildProcessCodeSection } from "./optionsHandlerPrompt";
+import { PYTHON_SKIP_RULES, getProcessMethod } from "./processMethods";
 import { isFuncTemplate } from "./codeTemplates";
 
 // Takes a program, one of its processes, the key of an additional method,
@@ -18,7 +18,7 @@ export function buildMethodPrompt(
   request: string,
   language: FuncLanguage = "bash",
 ): string {
-  const method = processMethod(key);
+  const method = getProcessMethod(key);
   const funcName = `${process.name}_${method.name}`;
   const python = language === "python" && key === "skipCode";
   // A method that receives the options of the task reads them as a Bash
@@ -45,23 +45,23 @@ export function buildMethodPrompt(
             ...method.rules.map(rule => `- ${rule}`),
           ]),
     ],
-    ["## The program", "", `- Name: \`${program.name}\``, ...describedAs(program.description)],
+    ["## The program", "", `- Name: \`${program.name}\``, ...formatDescriptionItem(program.description)],
     [
       "## The process",
       "",
       `- Name: \`${process.name}\``,
-      ...describedAs(process.description),
+      ...formatDescriptionItem(process.description),
       ...(process.optionsHandler.mode === "standard"
         ? []
         : [`- Tasks: the process runs as several tasks (options handler mode \`${process.optionsHandler.mode}\`).`]),
     ],
     method.receivesOptions || process.options.length === 0
-      ? optionsSection(program, optionsReader)
-      : ["## The options", "", "The method receives no options; the options of the process, which its code reads, show what it works on:", "", ...optionsSection(program, process).slice(2)],
+      ? buildOptionsSection(program, optionsReader)
+      : ["## The options", "", "The method receives no options; the options of the process, which its code reads, show what it works on:", "", ...buildOptionsSection(program, process).slice(2)],
     // A method acts on what the process does (the files it writes, the
     // environments it activates)
-    processCodeSection(process, "what the process does"),
-    codeSection(python && isFuncTemplate(draft) ? "" : draft, python ? "python" : "bash"),
+    buildProcessCodeSection(process, "what the process does"),
+    buildCodeSection(python && isFuncTemplate(draft) ? "" : draft, python ? "python" : "bash"),
     [
       "## What the code has to do",
       "",
@@ -69,7 +69,7 @@ export function buildMethodPrompt(
         ? request.trim()
         : `Write the \`${method.name}\` method that the description and the code of the process call for.`,
     ],
-    commentSection(python ? "python" : "bash", [
+    buildCommentSection(python ? "python" : "bash", [
       python
         ? "- A docstring for `skip`: when the task is skipped for this process, and why when it is not obvious."
         : "- A comment at the start of the body: what the method does for this process, and why when it is not obvious.",

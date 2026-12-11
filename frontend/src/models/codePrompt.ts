@@ -9,7 +9,7 @@ import {
   LANGUAGE_NAMES,
   TEMPLATE_MARKER,
   generateCodeTemplate,
-  languageRules,
+  buildLanguageRules,
 } from "./codeTemplates";
 
 // Takes a program, one of its processes, the draft of the code editor and
@@ -31,12 +31,12 @@ export function buildCodePrompt(
       "",
       "DeBasher runs programs made of processes, each of which receives its options from the engine; the options of two processes are connected when one reads what the other writes. Write the code of the process described below.",
     ],
-    ["## How the engine runs the code", "", ...languageRules(process.language, process.name, process.files?.code)],
-    ["## The program", "", `- Name: \`${program.name}\``, ...describedAs(program.description)],
-    processSection(process, language),
-    optionsSection(program, process),
-    seqProcessesSection(program, process),
-    codeSection(process, code),
+    ["## How the engine runs the code", "", ...buildLanguageRules(process.language, process.name, process.files?.code)],
+    ["## The program", "", `- Name: \`${program.name}\``, ...formatDescriptionItem(program.description)],
+    buildProcessSection(process, language),
+    buildOptionsSection(program, process),
+    buildSeqProcessesSection(program, process),
+    buildCodeSection(process, code),
     [
       "## What the code has to do",
       "",
@@ -44,8 +44,8 @@ export function buildCodePrompt(
         ? "Write the code that the description of the process asks for."
         : request.trim(),
     ],
-    commentSection(process.language),
-    returnSection(process, language),
+    buildCommentSection(process.language),
+    buildReturnSection(process, language),
   ];
 
   return sections.filter(lines => lines.length > 0).map(lines => lines.join("\n")).join("\n\n") + "\n";
@@ -54,7 +54,7 @@ export function buildCodePrompt(
 // Takes a program and one of its processes; returns the section of the
 // sequential processes that the process can run as steps with
 // debasher::seq_execute, or nothing when there is none to list.
-function seqProcessesSection(program: Program, process: ProgramProcess): string[] {
+function buildSeqProcessesSection(program: Program, process: ProgramProcess): string[] {
   const seqProcesses = program.seqProcesses ?? [];
   // Code in another language cannot call debasher::seq_execute
   if (process.language !== "bash" || seqProcesses.length === 0) {
@@ -66,7 +66,7 @@ function seqProcessesSection(program: Program, process: ProgramProcess): string[
     "",
     "The program has sequential processes: code that the process can run as a step with `debasher::seq_execute <name> <args>`, which runs it, waits for it to end and returns a status other than 0 when it fails. It receives the arguments exactly as they are given, as positional arguments or as options, which its description lists.",
     "",
-    ...seqProcesses.map(seqProcessLine),
+    ...seqProcesses.map(formatSeqProcessLine),
     "",
     "- Call `debasher::seq_execute` for these steps, not `debasher::seq_execute_slurm`: whether a step runs in the shell of the task or on Slurm is set by its sequential process.",
     "- Inside a loop that reads its standard input, give the step `< /dev/null`, or the step takes the rest of the loop's input.",
@@ -81,7 +81,7 @@ function seqProcessesSection(program: Program, process: ProgramProcess): string[
 // language or the code it takes from an alias, whether its steps go to
 // Slurm, and its description, the only place that says what arguments it
 // takes, since it has no options.
-function seqProcessLine(seqProcess: SeqProcess): string {
+function formatSeqProcessLine(seqProcess: SeqProcess): string {
   const { alias, aliasOptMap, externalAlias, sched } = seqProcess.additionalSpecs;
   const renamed = (aliasOptMap ?? []).map(mapping => `\`${mapping.fromLabel}\` passed on as \`${mapping.toLabel}\``);
   const traits = [
@@ -90,13 +90,13 @@ function seqProcessLine(seqProcess: SeqProcess): string {
     sched === "SLURM" ? "steps on Slurm" : null,
     seqProcess.description.trim() === "" ? "arguments not described" : null,
   ].filter(Boolean);
-  const description = seqProcess.description.trim() === "" ? "" : `: ${oneLine(seqProcess.description)}`;
+  const description = seqProcess.description.trim() === "" ? "" : `: ${toOneLine(seqProcess.description)}`;
   return `- \`${seqProcess.name}\` (${traits.join(", ")})${description}`;
 }
 
 // Takes a description and the label of a list item; returns the lines of
 // the item, or nothing when the description is blank.
-export function describedAs(description: string, label = "Description"): string[] {
+export function formatDescriptionItem(description: string, label = "Description"): string[] {
   const text = description.trim();
   if (text === "") {
     return [];
@@ -107,13 +107,13 @@ export function describedAs(description: string, label = "Description"): string[
 
 // Takes a process and the name of its language; returns the section that
 // describes the process.
-function processSection(process: ProgramProcess, language: string): string[] {
+function buildProcessSection(process: ProgramProcess, language: string): string[] {
   const lines = [
     "## The process",
     "",
     `- Name: \`${process.name}\``,
     `- Language: ${language}`,
-    ...describedAs(process.description),
+    ...formatDescriptionItem(process.description),
   ];
   switch (process.optionsHandler.mode) {
     case "array":
@@ -129,14 +129,14 @@ function processSection(process: ProgramProcess, language: string): string[] {
 
 // Takes a program and one of its processes; returns the section that
 // describes each option of the process.
-export function optionsSection(program: Program, process: ProgramProcess): string[] {
+export function buildOptionsSection(program: Program, process: ProgramProcess): string[] {
   if (process.options.length === 0) {
     return ["## The options", "", "The process has no options."];
   }
   return [
     "## The options",
     "",
-    ...process.options.flatMap(option => optionLines(program, process, option)),
+    ...process.options.flatMap(option => formatOptionLines(program, process, option)),
   ];
 }
 
@@ -144,7 +144,7 @@ export function optionsSection(program: Program, process: ProgramProcess): strin
 // direction of the option and what the code receives for it: the data
 // itself, or a path whose data type says what it leads to (see
 // receivesPath).
-function optionKind(program: Program, process: ProgramProcess, option: ProgramOption): string {
+function describeOptionKind(program: Program, process: ProgramProcess, option: ProgramOption): string {
   if (option.dataType === "None") {
     return "flag";
   }
@@ -163,8 +163,8 @@ function optionKind(program: Program, process: ProgramProcess, option: ProgramOp
 
 // Takes a program, one of its processes and one of its options; returns the
 // list item of the option, with its facts and its notes.
-function optionLines(program: Program, process: ProgramProcess, option: ProgramOption): string[] {
-  const facts = [optionKind(program, process, option)];
+function formatOptionLines(program: Program, process: ProgramProcess, option: ProgramOption): string[] {
+  const facts = [describeOptionKind(program, process, option)];
   if (option.mandatory) {
     facts.push("mandatory");
   }
@@ -196,8 +196,8 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
   }
 
   const connected = program.edges.some(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
-  notes.push(...channelNotes(process, option, fanoutFamily, connected));
-  notes.push(...connectionNotes(program, process, option, fanoutFamily));
+  notes.push(...describeChannel(process, option, fanoutFamily, connected));
+  notes.push(...describeConnections(program, process, option, fanoutFamily));
 
   return [...lines, ...notes.map(note => `  ${note}`)];
 }
@@ -205,7 +205,7 @@ function optionLines(program: Program, process: ProgramProcess, option: ProgramO
 // Takes a process, one of its options, whether the option is of a fanout
 // family and whether a connection reaches it; returns what its option
 // channel, or its literal value, says about how the code reads or writes it.
-function channelNotes(process: ProgramProcess, option: ProgramOption, fanoutFamily: boolean, connected: boolean): string[] {
+function describeChannel(process: ProgramProcess, option: ProgramOption, fanoutFamily: boolean, connected: boolean): string[] {
   const bash = process.language === "bash";
   switch (option.channel) {
     case "fifo":
@@ -221,7 +221,7 @@ function channelNotes(process: ProgramProcess, option: ProgramOption, fanoutFami
         ? [`The absolute path of the directory \`${option.subpath.trim()}\` below the shared directory \`${option.value}\`, a directory of the task's own that exists when the code starts: write only into it, never elsewhere in the shared directory.`]
         : [`The absolute path of the shared directory \`${option.value}\`, which every process that names it shares.`];
     case "process_outdir":
-      return processOutdirNotes(process, option);
+      return describeProcessOutdir(process, option);
     default:
       break;
   }
@@ -237,7 +237,7 @@ function channelNotes(process: ProgramProcess, option: ProgramOption, fanoutFami
 // Takes a process and one of its options on option channel
 // "process_outdir"; returns what the option gives the code: a directory of
 // the task's own, or the output directory of the process.
-function processOutdirNotes(process: ProgramProcess, option: ProgramOption): string[] {
+function describeProcessOutdir(process: ProgramProcess, option: ProgramOption): string[] {
   // The engine empties the directory before the task runs, unless the process
   // has a _reset_outfiles method
   const resetByProcess = (process.additionalMethods?.resetOutfilesCode ?? "").trim() !== "";
@@ -267,7 +267,7 @@ const TASK_INDEXED_MODES = ["array", "generator"];
 // Takes a process and the process whose file one of its inputs reads;
 // returns the sentence that says when the first starts with respect to the
 // second, and so how complete the file is.
-function fileWaitNote(process: ProgramProcess, producerProcess: ProgramProcess): string {
+function describeFileWait(process: ProgramProcess, producerProcess: ProgramProcess): string {
   const producer = producerProcess.name;
   const counterpart = `Each task of this process runs once the task of \`${producer}\` with the same index has finished, while other tasks of \`${producer}\` may still be running`;
   const processdeps = process.additionalSpecs?.processdeps?.trim();
@@ -318,14 +318,14 @@ function fileWaitNote(process: ProgramProcess, producerProcess: ProgramProcess):
 // option is of a fanout family; returns what the option is connected to: the
 // outputs that an input reads, the inputs that read an output, or someone
 // outside the program at the other end of an unconnected FIFO.
-function connectionNotes(program: Program, process: ProgramProcess, option: ProgramOption, fanoutFamily: boolean): string[] {
+function describeConnections(program: Program, process: ProgramProcess, option: ProgramOption, fanoutFamily: boolean): string[] {
   const bash = process.language === "bash";
   const notes: string[] = [];
   const incoming = program.edges.filter(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
   const outgoing = program.edges.filter(e => e.sourceProcessId === process.id && e.sourceOptionId === option.id);
 
   for (const edge of incoming) {
-    const end = edgeEnd(program, edge.sourceProcessId, edge.sourceOptionId);
+    const end = findEdgeEnd(program, edge.sourceProcessId, edge.sourceOptionId);
     if (!end) {
       continue;
     }
@@ -337,12 +337,12 @@ function connectionNotes(program: Program, process: ProgramProcess, option: Prog
         ? "That output is a value descriptor: `debasher::read_opt_value_from_func_args` gives the value, not the path."
         : "That output is a value descriptor: the option gives the path of a file that holds the value.");
     } else if (end.option.channel !== "shared_dir") {
-      notes.push(fileWaitNote(process, end.process));
+      notes.push(describeFileWait(process, end.process));
     }
   }
 
   for (const edge of outgoing) {
-    const end = edgeEnd(program, edge.targetProcessId, edge.targetOptionId);
+    const end = findEdgeEnd(program, edge.targetProcessId, edge.targetOptionId);
     if (end) {
       notes.push(`Read by ${end.text}`, ...end.processNote);
     }
@@ -361,14 +361,14 @@ function connectionNotes(program: Program, process: ProgramProcess, option: Prog
 // noun of a process in the prompt; returns that end of a connection, the
 // option and its process with the text that names them and their
 // descriptions, or null when either is not in the program.
-export function edgeEnd(program: Program, processId: string, optionId: string, noun = "process") {
+export function findEdgeEnd(program: Program, processId: string, optionId: string, noun = "process") {
   const process = program.processes.find(p => p.id === processId);
   const option = process?.options.find(o => o.id === optionId);
   if (!process || !option) {
     return null;
   }
-  const optionDescription = oneLine(option.description);
-  const processDescription = oneLine(process.description);
+  const optionDescription = toOneLine(option.description);
+  const processDescription = toOneLine(process.description);
   return {
     process,
     processName: process.name,
@@ -380,21 +380,21 @@ export function edgeEnd(program: Program, processId: string, optionId: string, n
 }
 
 // Takes a description; returns it on one line.
-function oneLine(text: string): string {
+function toOneLine(text: string): string {
   return text.trim().replace(/\s*\n\s*/g, " ");
 }
 
 // Takes code; returns a fence longer than any run of backquotes in it, so
 // that the code cannot close the fence.
-export function fenceFor(code: string): string {
+export function makeFence(code: string): string {
   const longest = Math.max(2, ...[...code.matchAll(/`+/g)].map(m => m[0].length));
   return "`".repeat(longest + 1);
 }
 
 // Takes a process and its code to complete (the draft, or the template);
 // returns the section with that code, and where to write.
-function codeSection(process: ProgramProcess, code: string): string[] {
-  const fence = fenceFor(code);
+function buildCodeSection(process: ProgramProcess, code: string): string[] {
+  const fence = makeFence(code);
   const instruction = code.includes(TEMPLATE_MARKER)
     ? `Keep the lines that read the options, and write the code of the process where the comment \`${TEMPLATE_MARKER}\` is.`
     : "Change this code as the next section says, and keep the rest of it.";
@@ -421,7 +421,7 @@ export const NO_REDUNDANT_COMMENTS = "- No comment that only repeats what the co
 // Takes the language of the code and `extra` rules for what that code is
 // (the body of a method, the code of an options handler); returns the
 // section of the code prompt on how to comment the code.
-export function commentSection(language: ProcessLanguage, extra: string[] = []): string[] {
+export function buildCommentSection(language: ProcessLanguage, extra: string[] = []): string[] {
   const functions = language === "bash"
     ? "- Before each helper function, a block of `#` comments, as the modules of DeBasher have: what the function does, and why when it is not obvious, then its arguments (`# $1 - ...`) and what it prints or returns."
     : language === "python"
@@ -447,7 +447,7 @@ export const ASK_BEFORE_GUESSING =
 
 // Takes a process and the name of its language; returns the section on what
 // the AI tool returns.
-function returnSection(process: ProgramProcess, language: string): string[] {
+function buildReturnSection(process: ProgramProcess, language: string): string[] {
   const whole = process.language === "bash"
     ? `Return the whole code of the process, the line \`${process.name}()\` that names the function included, in a single fenced code block tagged \`bash\`, with nothing else inside the block.`
     : `Return the whole code of the process in a single fenced code block tagged \`${process.language}\`, with nothing else inside the block.`;

@@ -35,15 +35,15 @@ export function offersAddTest(program: Program, process: ProgramProcess): boolea
 
 // Takes a program and one of its processes; returns the name of its test
 // skeleton that "Add test" proposes: <process>.bats or test_<process>.py.
-export function defaultTestFileName(program: Program, process: ProgramProcess): string {
-  return program.programType === "resident" ? `test_${pythonName(process.name)}.py` : `${process.name}.bats`;
+export function getDefaultTestFileName(program: Program, process: ProgramProcess): string {
+  return program.programType === "resident" ? `test_${toPythonName(process.name)}.py` : `${process.name}.bats`;
 }
 
 /**
  * Takes a program and the name of a file of its test directory; returns why
  * the name cannot name a test file of the program, or null when it can.
  */
-export function testFileNameProblem(program: Program, fileName: string): string | null {
+export function findTestFileNameProblem(program: Program, fileName: string): string | null {
   // Only the names that debasher_test runs: a file under another name would
   // hold a test that never runs
   if (program.programType === "resident") {
@@ -58,7 +58,7 @@ export function testFileNameProblem(program: Program, fileName: string): string 
 
 // Takes the name of a test file; returns its path relative to the home
 // directory.
-export function testFilePath(fileName: string): string {
+export function getTestFilePath(fileName: string): string {
   return `${TEST_DIR}/${fileName}`;
 }
 
@@ -66,7 +66,7 @@ export function testFilePath(fileName: string): string {
  * Takes a program and one of its processes; returns the sentence with which
  * "Add test" tells the user, before writing it, what its test skeleton is.
  */
-export function testSkeletonSummary(program: Program, process: ProgramProcess): string {
+export function describeTestSkeleton(program: Program, process: ProgramProcess): string {
   const what =
     program.programType !== "resident"
       ? `a process test (bats) that runs ${process.name} with placeholders for its options`
@@ -85,13 +85,13 @@ export function testSkeletonSummary(program: Program, process: ProgramProcess): 
 // Takes a program and one of its processes; returns the test skeleton of
 // the process: a process test in a general program, a node test in a
 // resident one.
-export function testSkeleton(program: Program, process: ProgramProcess): string {
-  return program.programType === "resident" ? nodeTestSkeleton(program, process) : processTestSkeleton(process);
+export function buildTestSkeleton(program: Program, process: ProgramProcess): string {
+  return program.programType === "resident" ? buildNodeTestSkeleton(program, process) : buildProcessTestSkeleton(process);
 }
 
 // Takes the name of a process; returns it with every character that a
 // Python name cannot hold turned into an underscore.
-function pythonName(name: string): string {
+function toPythonName(name: string): string {
   // pytest imports a test file as a module, and a dot of a qualified name
   // would make its name a package path
   return name.replace(/\W/g, "_");
@@ -99,20 +99,20 @@ function pythonName(name: string): string {
 
 // Takes an option label; returns it without its leading dashes, as a port
 // or a file is named.
-function bareName(label: string): string {
+function stripLeadingDashes(label: string): string {
   return label.replace(/^-+/, "");
 }
 
 // Takes a description; returns it on one line, for a comment.
-function oneLine(text: string): string {
+function toOneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
 // Takes options and the indentation of a comment; returns a comment line
 // for each option, with its label and its description.
-function optionComments(options: ProgramOption[], indent: string): string[] {
+function formatOptionComments(options: ProgramOption[], indent: string): string[] {
   return options.map(option => {
-    const description = oneLine(option.description);
+    const description = toOneLine(option.description);
     return `${indent}#   ${option.label}${description ? `: ${description}` : ""}`;
   });
 }
@@ -120,7 +120,7 @@ function optionComments(options: ProgramOption[], indent: string): string[] {
 // Takes the line that fails on purpose in the language of a skeleton;
 // returns the lines that end every test of the skeleton: that line, under a
 // TODO that says to remove it once the checks are written.
-function failLines(failLine: string): string[] {
+function makeFailLines(failLine: string): string[] {
   return [
     "    # TODO: once the checks above are written, remove the line below,",
     "    # which makes a skeleton fail",
@@ -130,7 +130,7 @@ function failLines(failLine: string): string[] {
 
 // Takes a process of a general program; returns its process test, a bats
 // file that runs the process with debasher_process.
-function processTestSkeleton(process: ProgramProcess): string {
+function buildProcessTestSkeleton(process: ProgramProcess): string {
   const flags = process.options.filter(option => option.direction === "input" && option.dataType === "None");
   const given = process.options.filter(option => !flags.includes(option));
 
@@ -139,7 +139,7 @@ function processTestSkeleton(process: ProgramProcess): string {
   // the command there
   const args = given.map(option =>
     option.direction === "output"
-      ? `${option.label} "\${BATS_TEST_TMPDIR}/${bareName(option.label)}"`
+      ? `${option.label} "\${BATS_TEST_TMPDIR}/${stripLeadingDashes(option.label)}"`
       : `${option.label} TODO`
   );
   const command = [`    run debasher_process ${process.name}`, ...args.map(arg => `        ${arg}`)].join(" \\\n");
@@ -152,7 +152,7 @@ function processTestSkeleton(process: ProgramProcess): string {
     `@test "${process.name} does what it should" {`,
   ];
   if (process.options.length > 0) {
-    lines.push(`    # Options of ${process.name}:`, ...optionComments(process.options, "    "));
+    lines.push(`    # Options of ${process.name}:`, ...formatOptionComments(process.options, "    "));
   }
   if (flags.length > 0) {
     lines.push(`    # Flags, to add to the command if the test needs them: ${flags.map(flag => flag.label).join(" ")}`);
@@ -165,7 +165,7 @@ function processTestSkeleton(process: ProgramProcess): string {
     '    [ "${status}" -eq 0 ]',
     "    # TODO: check what the process wrote",
     "",
-    ...failLines("false"),
+    ...makeFailLines("false"),
     "}",
     ""
   );
@@ -174,13 +174,13 @@ function processTestSkeleton(process: ProgramProcess): string {
 
 // Takes a resident program and one of its nodes; returns its node test, a
 // pytest file that builds the node with load_node.
-function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
-  const inputs = process.options.filter(option => isNodeInput(program, process, option)).map(option => bareName(option.label));
-  const outputs = process.options.filter(isBusinessOutput).map(option => bareName(option.label));
+function buildNodeTestSkeleton(program: Program, process: ProgramProcess): string {
+  const inputs = process.options.filter(option => isNodeInput(program, process, option)).map(option => stripLeadingDashes(option.label));
+  const outputs = process.options.filter(isBusinessOutput).map(option => stripLeadingDashes(option.label));
   const configuration = process.options.filter(option => getNodeOptionRole(option, process.nodeKind) === "configuration");
 
-  const name = pythonName(process.name);
-  const loadCall = `load_node(${JSON.stringify(process.name)}, opts=opts, inputs=${pythonList(inputs)}, outputs=${pythonList(outputs)})`;
+  const name = toPythonName(process.name);
+  const loadCall = `load_node(${JSON.stringify(process.name)}, opts=opts, inputs=${formatPythonList(inputs)}, outputs=${formatPythonList(outputs)})`;
   const node: NodeSkeleton = {
     name,
     feed:
@@ -191,7 +191,7 @@ function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
       outputs.length > 0
         ? [`    assert under_test.sent(${JSON.stringify(outputs[0])}) == ["TODO"]`]
         : ["    # The node has no business output to check"],
-    fail: failLines('pytest.fail("write the checks of this test")'),
+    fail: makeFailLines('pytest.fail("write the checks of this test")'),
   };
 
   const lines = [
@@ -207,7 +207,7 @@ function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
     "def node(opts=None):",
   ];
   if (configuration.length > 0) {
-    lines.push("    # Configuration options that opts could give:", ...optionComments(configuration, "    "));
+    lines.push("    # Configuration options that opts could give:", ...formatOptionComments(configuration, "    "));
   }
   lines.push(`    return ${loadCall}`, "");
 
@@ -216,7 +216,7 @@ function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
   const durable = program.durability !== "non-durable";
   const tests =
     process.nodeKind === "DirectoryWatcher"
-      ? watcherTests(node, durable)
+      ? makeWatcherTests(node, durable)
       : [
           [
             `def test_${name}_sends_what_it_should():`,
@@ -240,8 +240,8 @@ function nodeTestSkeleton(program: Program, process: ProgramProcess): string {
                 ],
               ]
             : []),
-          ...(inputs.length > 0 && durable ? [replayTest(node, inputs[0])] : []),
-          ...(observesOutside(process) ? [observeTest(node)] : []),
+          ...(inputs.length > 0 && durable ? [makeReplayTest(node, inputs[0])] : []),
+          ...(observesOutside(process) ? [makeObserveTest(node)] : []),
         ];
   for (const test of tests) {
     lines.push("", ...test);
@@ -261,7 +261,7 @@ interface NodeSkeleton {
 
 // Takes the shared lines of a node skeleton and the port to feed; returns the
 // lines of the test of a replay, with check_replay.
-function replayTest(node: NodeSkeleton, input: string): string[] {
+function makeReplayTest(node: NodeSkeleton, input: string): string[] {
   // check_replay feeds the same messages to a node and to one restarted
   // partway, and fails unless both send the same and end in the same node
   // state
@@ -277,7 +277,7 @@ function replayTest(node: NodeSkeleton, input: string): string[] {
 // Takes the shared lines of a node skeleton; returns the lines of the test
 // of what an FBPProcess that observes the outside world brings in: what
 // observe() injects, and what process_data then sends.
-function observeTest(node: NodeSkeleton): string[] {
+function makeObserveTest(node: NodeSkeleton): string[] {
   return [
     `def test_${node.name}_brings_in_what_it_observes():`,
     "    under_test = node()",
@@ -294,10 +294,10 @@ function observeTest(node: NodeSkeleton): string[] {
 // durable; returns the tests of a DirectoryWatcher: what it brings in when a
 // file arrives in its directory, and, when durable, that after a restart it
 // requests no file twice.
-function watcherTests(node: NodeSkeleton, durable: boolean): string[][] {
+function makeWatcherTests(node: NodeSkeleton, durable: boolean): string[][] {
   // The class has no input to feed, and needs the directory to watch: the
   // test gives it tmp_path
-  const build = `    under_test = node(opts={${JSON.stringify(bareName(WATCH_DIR_OPTION_LABEL))}: str(tmp_path)})`;
+  const build = `    under_test = node(opts={${JSON.stringify(stripLeadingDashes(WATCH_DIR_OPTION_LABEL))}: str(tmp_path)})`;
   const files = ["    # TODO: write in tmp_path the files that the test needs", '    (tmp_path / "TODO").write_text("TODO")'];
   const tests = [
     [
@@ -334,7 +334,7 @@ function watcherTests(node: NodeSkeleton, durable: boolean): string[][] {
 }
 
 // Takes names; returns them as a Python list of strings.
-function pythonList(names: string[]): string {
+function formatPythonList(names: string[]): string {
   return `[${names.map(name => JSON.stringify(name)).join(", ")}]`;
 }
 
