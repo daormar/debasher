@@ -5337,7 +5337,8 @@ to copy into an AI tool of their choice. The code comes back the way any code
 reaches the editor: the user copies it from the answer of the AI tool and pastes
 it into the code editor. The web UI calls no AI service and keeps no key:
 nothing leaves the machine through it, and the user sees the whole code prompt
-before sending it anywhere.
+before sending it anywhere. The MCP server offers the same code prompt to an
+agent (see "The code prompt from the MCP server").
 
 The code prompt is offered for:
 
@@ -5835,34 +5836,6 @@ two stories. `buildMethodPrompt` (`frontend/src/models/methodPrompt.ts`) builds
 the code prompt, pure like `buildCodePrompt`, with the parts that it shares with
 the code prompts of a process and of an options handler.
 
-## The code prompt from the MCP server
-
-The MCP tool `get_code_prompt` answers with the code prompt that the button of
-the editor composes, for the code of a process or of a node, for the code of its
-options handler, or for one of its additional methods, as the call names them.
-It builds it with the same functions, from the program as it is saved, with the
-code saved for that piece as the draft and the code request of the call; for a
-node, it reads the node reference and the inherited hooks from the backend, as
-the node code editor does, and says in the code prompt what it could not read.
-By the language that the process holds, it composes the Python code prompt
-for a tasks file or a skip file in Python. It refuses what the editor does
-not offer:
-
-- the code of a `Supervisor`;
-- the options handler of a process in a mode other than `array` or
-  `generator`;
-- an additional method of a node;
-- the Conda environments or Docker images that a process gives as data, which
-  an agent changes with `update_process` (`additionalMethods.condaEnvs`,
-  `additionalMethods.dockerImgs`).
-
-`update_process` sets the language of the options handler and of the skip
-method and the data as the editor does, and refuses, as script generation
-would, a `manual` handler in Python and data given beside a body. An agent
-follows the code prompt to write that code, which it then saves with the MCP
-tools that edit a program, or hands it to another model; an assistant in the
-web UI would compose it the same way.
-
 # Editing a program from an agent: the MCP server
 
 The MCP server offers to an agent, such as Claude Code, what the editor offers
@@ -6100,6 +6073,35 @@ repeating them: the backend refuses a second run on an output directory, the two
 directories of a program in one, a save, a reset of the output directory or
 a change of it while there is a run in progress, and a reset of the output
 directory of a resident program at any time.
+
+## The code prompt from the MCP server
+
+The MCP tool `get_code_prompt` answers with the code prompt that the code
+editors compose (see "A prompt for the code of a process"), for the code of a
+process or of a node, for the code of its options handler, or for one of its
+additional methods, as the call names them. The tool builds the code prompt with
+the functions of the program model that the code editors use (see "Building the
+code prompt"), from the program as it is saved, with the code saved for that
+piece as the draft and the code request of the call; for a node, it reads the
+node reference and the inherited hooks from the backend, as the node code editor
+does, and says in the code prompt what it could not read. By the language that
+the process holds, it composes the Python code prompt for a tasks file or a skip
+file in Python. The tool refuses what the editor does not offer:
+
+- the code of a `Supervisor`;
+- the options handler of a process in a mode other than `array` or
+  `generator`;
+- an additional method of a node;
+- the Conda environments or Docker images that a process gives as data, which
+  an agent changes with `update_process` (`additionalMethods.condaEnvs`,
+  `additionalMethods.dockerImgs`).
+
+`update_process` sets the language of the options handler and of the skip
+method and the data as the editor does, and refuses, as script generation
+would, a `manual` handler in Python and data given beside a body. An agent
+follows the code prompt to write that code, which it then saves with the MCP
+tools that edit a program, or hands it to another model; an assistant in the
+web UI would compose the code prompt the same way.
 
 ## Building, installing and testing
 
