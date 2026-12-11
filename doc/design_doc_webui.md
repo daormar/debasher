@@ -5196,32 +5196,34 @@ agent that writes a process can also write its tests.
 ## Running the tests
 
 "Run tests", in the Run menu, runs the tests of the program in its home
-directory. Like "Validate program", it saves the program first, with its
-digest (see "The digest of the artifact"), so that the tests run the
-program as it is in the editor: a test reads the generated script, never the
-program model. The backend (`/run-tests`) then runs
-`debasher_test <home directory>` in a session of its own (`tool_sessions.py`),
-with the environment of a run of the program (its `DEBASHER_MOD_DIR`, see
-"Environment variables of a program"), and waits for it. A program with conda
-or docker support in its execution options gets `--conda-support` or
-`--docker-support` too, so that the test runner prepares its Conda
-environments and Docker images before the tests, as a run would (see "The test
-runner: `debasher_test`" in `doc/design_doc_engine.md`). Creating an
-environment for the first time counts in the bounded wait below.
+directory, in four steps, the last three in the backend (`/run-tests`):
 
-"Run tests" is refused while there is a run in progress: the frontend disables
-it, and the backend refuses it with the same guard as a save (see "Saving a
-program"). A save is refused during a run, so a test run then could only test
-what was saved before, which may not be what the editor shows; and a program
-whose run lasts days is better tested once it is stopped than against a script
-that the run may not be running.
-
-The tests of a program are meant to be quick, so the backend waits for them
-within the request, as it does for a validation, rather than starting them in
-the background and following them. The wait is bounded: after
-`RUN_TESTS_TIMEOUT_SECS` (ten minutes) the backend kills the process group of
-`debasher_test`, which runs in a session of its own and leads that group, so
-that no test is left running.
+1. **Refuse during a run.** "Run tests" is refused while there is a run in
+   progress: the frontend disables it, and the backend refuses it with the
+   same guard as a save (see "Saving a program"). A save is refused during a
+   run, so a test run then could only test what was saved before, which may
+   not be what the editor shows; and a program whose run lasts days is better
+   tested once it is stopped than against a script that the run may not be
+   running.
+2. **Save.** Like "Validate program", "Run tests" saves the program first,
+   with its digest (see "The digest of the artifact"), so that the tests run
+   the program as it is in the editor: a test reads the generated script,
+   never the program model.
+3. **Run the test runner.** The backend runs `debasher_test <home directory>`
+   in a session of its own (`tool_sessions.py`), with the environment of a run
+   of the program (its `DEBASHER_MOD_DIR`, see "Environment variables of a
+   program"). A program with conda or docker support in its execution options
+   gets `--conda-support` or `--docker-support` too, so that the test runner
+   prepares its Conda environments and Docker images before the tests, as a
+   run would (see "The test runner: `debasher_test`" in
+   `doc/design_doc_engine.md`).
+4. **Wait, within a bound.** The tests of a program are meant to be quick, so
+   the backend waits for them within the request, as it does for a
+   validation, rather than starting them in the background and following
+   them. After `RUN_TESTS_TIMEOUT_SECS` (ten minutes) the backend kills the
+   process group of `debasher_test`, which runs in a session of its own and
+   leads that group, so that no test is left running. Preparing a Conda
+   environment or a Docker image for the first time counts in that wait.
 
 The answer gives an outcome, from the exit status of `debasher_test`, and its
 output, the reports of bats and pytest, cut like the output of any other tool to
@@ -5248,25 +5250,27 @@ with the outcome as its message.
 for that process into the test directory, and opens it in the program files
 panel. It writes nothing on its own: it opens a dialog that names the file it
 would write and says what the skeleton is, and the file is written only when the
-user confirms. The dialog proposes a name, which the user may change, for
-example to keep a second test file for the same process:
+user confirms. The dialog:
 
-- for a process of a general program, `<process>.bats`, a process test;
-- for a node whose node kind is `FBPProcess` or `DirectoryWatcher`,
-  `test_<process>.py`, a node test, with every dot of a qualified name turned
-  into an underscore, since pytest imports a test file as a module and a dot
-  would make its name a package path.
-
-A name that the test runner would not run is refused, before anything is
-written: `<name>.bats` in a general program, and `test_<name>.py` with a name
-that Python can import in a resident one, always in the test directory itself
-(`testFileNameProblem`). A test file under any other name would hold a test
-that never runs, which is worse than an error. When the named file already
-exists, the dialog says so and offers to open it instead, and writes nothing,
-so that a test the user wrote is never lost. Once the skeleton is written, the
-program files panel shows it, with a line above it that names the file and says
-to fill in its `TODO` marks and then remove the line that makes each test
-fail.
+- **Proposes a name**, which the user may change, for example to keep a
+  second test file for the same process:
+  - for a process of a general program, `<process>.bats`, a process test;
+  - for a node whose node kind is `FBPProcess` or `DirectoryWatcher`,
+    `test_<process>.py`, a node test, with every dot of a qualified name
+    turned into an underscore, since pytest imports a test file as a module
+    and a dot would make its name a package path.
+- **Refuses a name that the test runner would not run**, before anything is
+  written: the name has to be `<name>.bats` in a general program, and
+  `test_<name>.py` with a name that Python can import in a resident one,
+  always in the test directory itself (`testFileNameProblem`). A test file
+  under any other name would hold a test that never runs, which is worse
+  than an error.
+- **Never writes over a file.** When the named file already exists, the
+  dialog says so and offers to open it instead, and writes nothing, so that a
+  test the user wrote is never lost.
+- **Opens what it wrote.** Once the skeleton is written, the program files
+  panel shows it, with a line above it that names the file and says to fill
+  in its `TODO` marks and then remove the line that makes each test fail.
 
 "Add test" is not offered on a `Supervisor` or a `ProgramLauncher`, which the
 node harness does not build (see "Testing a node without the engine" in
@@ -5345,15 +5349,21 @@ it into the code editor. The web UI calls no AI service and keeps no key:
 nothing leaves the machine through it, and the user sees the whole code prompt
 before sending it anywhere.
 
-The code prompt is offered for the code of a process of a general program, for
-the code of the options handler of a process or a node in `array` or `generator`
-mode (see "The code prompt of an options handler"), for the additional methods
-of a process of a general program (see "The code prompt of an additional
-method"), and for the code of a node of a resident program other than the
-`Supervisor`, whose code has parts and a contract of its own (see "The code
-prompt of a node"). It is not offered for a sequential process, which has no
-options to describe, nor, yet, for the option definition function of a `manual`
-process or for the preamble (see "Future work").
+The code prompt is offered for:
+
+- the code of a process of a general program (see "What the code prompt
+  says");
+- the code of the options handler of a process or a node in `array` or
+  `generator` mode (see "The code prompt of an options handler");
+- the additional methods of a process of a general program (see "The code
+  prompt of an additional method");
+- the code of a node of a resident program other than the `Supervisor`,
+  whose code has parts and a contract of its own (see "The code prompt of a
+  node").
+
+It is not offered for a sequential process, which has no options to describe,
+nor, yet, for the option definition function of a `manual` process or for the
+preamble (see "Future work").
 
 ## What the code prompt says
 
@@ -5363,75 +5373,85 @@ on what DeBasher is, it goes from the general to the particular, each part
 under a heading of its own:
 
 1. **The language rules.** How the engine runs the code of a process of the
-   language of the process. A Bash process is a function named after the
-   process, which the engine calls with the option list as its arguments, and
-   which reads an option with `debasher::read_opt_value_from_func_args` and a
-   flag with `debasher::read_flag_from_func_args`; it calls the functions of the
-   engine by their `debasher::` names, and leaves existing code that uses the
-   names without the prefix as it is, since every function that a process calls
-   answers to those too (see "Modules and how they load" in
-   `doc/design_doc_engine.md`). The code of any other language is a whole
-   program, which the interpreter of the language (`python3 -c`, `perl -e`,
-   `Rscript -e`, `groovy -e`) runs with the option list as its command line
-   arguments; script generation writes it inside a Bash here-document, so it may
-   hold no line that is `EOF` alone. In the option list, each option is its
-   label followed by its value, and a flag its label alone. Then what holds for
-   every language: the value of an output option names where the process writes
-   what it produces (a file, a directory or a FIFO), and what it prints to its
-   standard output goes to a file of the task that no other process reads; a
-   FIFO is read until its end, and an output FIFO is closed once everything is
-   written, since only then does its reader see the end; the processes at the
-   two ends of a FIFO run at the same time; and the process ends with status 0
-   when it succeeds, and with another status when it fails.
+   language of the process:
+   - A Bash process is a function named after the process, which the engine
+     calls with the option list as its arguments, and which reads an option
+     with `debasher::read_opt_value_from_func_args` and a flag with
+     `debasher::read_flag_from_func_args`. It calls the functions of the
+     engine by their `debasher::` names, and leaves existing code that uses
+     the names without the prefix as it is, since every function that a
+     process calls answers to those too (see "Modules and how they load" in
+     `doc/design_doc_engine.md`).
+   - The code of any other language is a whole program, which the
+     interpreter of the language (`python3 -c`, `perl -e`, `Rscript -e`,
+     `groovy -e`) runs with the option list as its command line arguments.
+     Script generation writes it inside a Bash here-document, so it may hold
+     no line that is `EOF` alone.
+   - In the option list, each option is its label followed by its value, and
+     a flag its label alone.
+   - What holds for every language: the value of an output option names
+     where the process writes what it produces (a file, a directory or a
+     FIFO), and what it prints to its standard output goes to a file of the
+     task that no other process reads; a FIFO is read until its end, and an
+     output FIFO is closed once everything is written, since only then does
+     its reader see the end; the processes at the two ends of a FIFO run at
+     the same time; and the process ends with status 0 when it succeeds, and
+     with another status when it fails.
 2. **The program.** Its name and its description.
 3. **The process.** Its name, its description and its language, and, in any
    options handler mode but `standard`, that the code runs once for each task,
    with the option list of that task.
-4. **The options.** For each option of the process, in its order: its label, its
-   direction and what the code receives for it (the data itself, of its data
-   type, or the path of a FIFO or of a value descriptor, with the data type of
-   what it holds, or the path of a directory), or that it is a flag, its
-   description, whether it is mandatory, a command line option or a task shaping
-   option (which the code cannot read, since no task receives it), and its
-   literal value if it has one, or where its value comes from: the
-   specifications of the process, a shared directory or the process output
-   directory, with its subpath. An option channel other than `none` says what it
-   means for the code: a FIFO is closed once written or read until its end, a
-   value descriptor is written as the language rules say, and a task
-   subdirectory, or the process output directory of a process in `standard`
-   mode, exists and is empty when the code starts, unless the process has a
-   `_reset_outfiles` method, which the prompt then says, so the code may write
-   files of fixed names into it; the process output directory of a process in
-   `array` or `generator` mode, without a subpath, is shared by its tasks and
-   not emptied, which the prompt says too. A connected input names the process
-   and the output option it reads from, with their descriptions, and says what
-   the output is: a FIFO, read as it arrives, a value descriptor, or else a file
-   whose writer has finished before the process runs; a connected output names,
-   likewise, the options that read it; an unconnected FIFO says that someone
-   outside the program is at its other end. An option of a fanout family names
-   its count source, the option or the number of tasks of the process at the
-   other end of its connections, and in the second case says that the task does
-   not receive that number as an option and counts the options of the family
-   among its arguments. A value descriptor is written,
-   in Bash, with `write_value_to_desc`, and read with
-   `read_opt_value_from_func_args`, which gives the value and not the path; in
-   another language it is written into the file that the option names, and its
-   reader gets the path of that file.
+4. **The options.** For each option of the process, in its order:
+   - its label, its direction and what the code receives for it (the data
+     itself, of its data type, or the path of a FIFO or of a value
+     descriptor, with the data type of what it holds, or the path of a
+     directory), or that it is a flag;
+   - its description, and whether it is mandatory, a command line option or a
+     task shaping option (which the code cannot read, since no task receives
+     it);
+   - its literal value if it has one, or where its value comes from: the
+     specifications of the process, a shared directory or the process output
+     directory, with its subpath;
+   - what an option channel other than `none` means for the code. A FIFO is
+     closed once written, or read until its end. A value descriptor is
+     written, in Bash, with `write_value_to_desc`, and read with
+     `read_opt_value_from_func_args`, which gives the value and not the path;
+     in another language it is written into the file that the option names,
+     and its reader gets the path of that file. A task subdirectory, or the
+     process output directory of a process in `standard` mode, exists and is
+     empty when the code starts, unless the process has a `_reset_outfiles`
+     method, which the prompt then says, so the code may write files of fixed
+     names into it; the process output directory of a process in `array` or
+     `generator` mode, without a subpath, is shared by its tasks and not
+     emptied, which the prompt says too;
+   - its connections. A connected input names the process and the output
+     option it reads from, with their descriptions, and says what the output
+     is: a FIFO, read as it arrives, a value descriptor, or else a file whose
+     writer has finished before the process runs. A connected output names,
+     likewise, the options that read it. An unconnected FIFO says that
+     someone outside the program is at its other end;
+   - for an option of a fanout family, its count source: the option, or the
+     number of tasks of the process at the other end of its connections, and
+     in the second case that the task does not receive that number as an
+     option and counts the options of the family among its arguments.
 5. **The sequential processes**, only for a Bash process of a program that has
-   any, since only Bash code can call `seq_execute`: that the process can run
-   each of them as a step with `seq_execute <name> <args>`, which passes the
-   arguments as they are given, waits for the step to end and returns a status
-   other than 0 when it fails; then each sequential process with its language,
-   or the target of its alias or external alias and the labels that its option
-   map renames, whether its steps go to Slurm (`sched` is `SLURM`), and its
-   description, the only place that tells the arguments it takes, since it has
-   no options, or that its arguments are not described. Rules close it: to call
-   `seq_execute` and not `seq_execute_slurm`, since the sequential process sets
-   where its steps run; to give a step `/dev/null` as its standard input inside
-   a loop that reads its standard input, whose rest the step would otherwise
-   take; and, when the steps of a sequential process go to Slurm, that such a
-   step runs in a new shell, possibly on another machine, so it gets everything
-   it needs as arguments, and files, never a FIFO.
+   any, since only Bash code can call `seq_execute`:
+   - that the process can run each sequential process as a step with
+     `seq_execute <name> <args>`, which passes the arguments as they are
+     given, waits for the step to end and returns a status other than 0 when
+     it fails;
+   - each sequential process with its language, or the target of its alias or
+     external alias and the labels that its option map renames, whether its
+     steps go to Slurm (`sched` is `SLURM`), and its description, the only
+     place that tells the arguments it takes, since it has no options, or
+     that its arguments are not described;
+   - the rules that close the part: to call `seq_execute` and not
+     `seq_execute_slurm`, since the sequential process sets where its steps
+     run; to give a step `/dev/null` as its standard input inside a loop that
+     reads its standard input, whose rest the step would otherwise take; and,
+     when the steps of a sequential process go to Slurm, that such a step
+     runs in a new shell, possibly on another machine, so it gets everything
+     it needs as arguments, and files, never a FIFO.
 6. **The code to complete.** The draft of the code editor, which starts as the
    template while the code is still one, or the template when the user has
    emptied the draft, in a fenced code block tagged with the language and longer
@@ -5548,52 +5568,61 @@ resident program is (which adds, when the program is non-durable, that its
 nodes keep no checkpoint and no input log and start afresh after a crash or a
 stop), it says:
 
-1. **How the code is put together.** The class of the node, named after its
-   process, the node kind it derives from, and the order in which script
-   generation assembles the parts (see "Script generation and import of a
-   resident program"); that each part is written without the indentation of the
-   class, and a hook without its `def` line, under its fixed signature; that the
-   constructor calls `super().__init__()` and gives the node state its first
-   value; that the class never declares the ports; and, for an `FBPProcess`,
-   which hooks it has to give, or, for a `ProgramLauncher` or a
-   `DirectoryWatcher`, that an empty body runs the hook of its class and a body
-   replaces it. And that the code uses the methods of the runtime library rather
-   than code of its own: `self.sleep()` for the pace, `observe` with
-   `self.inject()` for what the node sees outside the program, and
-   `self.set_notice()` for a notice, set again in `restore_node_state` when it
-   follows from the node state. The rules of a crash and of the state follow
-   the mode of the program: in a durable one, that a replay runs `process_data`
-   again, so it is deterministic and the node state complete, which
-   `check_replay` checks; in a non-durable one, that nothing is replayed, so
-   `process_data` may use the clock or random numbers, the state is lost with a
-   crash, the two hooks of the state stay empty, and what has to outlive the
-   node goes into a file of its output directory.
+1. **How the code is put together.**
+   - The class of the node, named after its process, the node kind it derives
+     from, and the order in which script generation assembles the parts (see
+     "Script generation and import of a resident program").
+   - That each part is written without the indentation of the class, and a
+     hook without its `def` line, under its fixed signature; that the
+     constructor calls `super().__init__()` and gives the node state its
+     first value; and that the class never declares the ports.
+   - For an `FBPProcess`, which hooks it has to give; for a `ProgramLauncher`
+     or a `DirectoryWatcher`, that an empty body runs the hook of its class
+     and a body replaces it.
+   - That the code uses the methods of the runtime library rather than code
+     of its own: `self.sleep()` for the pace, `observe` with `self.inject()`
+     for what the node sees outside the program, and `self.set_notice()` for
+     a notice, set again in `restore_node_state` when it follows from the
+     node state.
+   - The rules of a crash and of the state, which follow the mode of the
+     program. In a durable one, that a replay runs `process_data` again, so it
+     is deterministic and the node state complete, which `check_replay`
+     checks. In a non-durable one, that nothing is replayed, so
+     `process_data` may use the clock or random numbers, the state is lost
+     with a crash, the two hooks of the state stay empty, and what has to
+     outlive the node goes into a file of its output directory.
 2. **The runtime library.** The node reference of its node kind.
 3. **The program**, its name and description, and **the node**: its name, its
    class, its node kind, its description, and whether it runs as several
    tasks.
 4. **The ports and options.** Each option of the node by its sort (see "The
-   program model of a resident program"), with its description. A business input
-   names the port under which what arrives reaches `process_data` and the option
-   of the node that sends it; a business output, the call that sends on it and
-   the options that read it, or that someone outside the program reads it, and,
-   for a fanout family, its ports and their count source, and, without a count
-   source option, that the node counts them in `self.OUTPUT_PORTS`; an
-   external input, that someone outside the program writes it; and a
-   configuration option, the entry of `self.opts` that gives its value and, for
-   a flag, that its name goes into the class attribute `FLAGS`. An input that no
-   connection reaches yet is described as a configuration option, which it is
-   until one does. Of a `DirectoryWatcher` or a `ProgramLauncher`, an option
-   that its class looks for by name (see "The program model of a resident
-   program", and "A node that launches a general program" in
-   `doc/design_doc_resident.md`) says what the class does with it: it reads it
-   (`-watchdir`, `-pfile`, `-process`, `-runsdir`), or it sends on it, and the
-   code does not, with what it sends (on `-outrequests`, the request that
-   `request_for()` makes by default; on `-outdone`, the end of a batch run with
-   its `run_dir`); and a business input of a launcher, that the class takes each
-   message on it as a request, with the form of one. A business input that one
-   of those two outputs reaches says what each message holds, so that the node
-   that reads the ends of the batch runs finds their results in `run_dir`.
+   program model of a resident program"), with its description:
+   - a business input names the port under which what arrives reaches
+     `process_data` and the option of the node that sends it;
+   - a business output, the call that sends on it and the options that read
+     it, or that someone outside the program reads it, and, for a fanout
+     family, its ports and their count source, and, without a count source
+     option, that the node counts them in `self.OUTPUT_PORTS`;
+   - an external input, that someone outside the program writes it;
+   - a configuration option, the entry of `self.opts` that gives its value
+     and, for a flag, that its name goes into the class attribute `FLAGS`. An
+     input that no connection reaches yet is described as a configuration
+     option, which it is until one does.
+
+   Of a `DirectoryWatcher` or a `ProgramLauncher`, the part says more (see
+   "The program model of a resident program", and "A node that launches a
+   general program" in `doc/design_doc_resident.md`):
+   - an option that the class looks for by name says what the class does with
+     it: the class reads it (`-watchdir`, `-pfile`, `-process`, `-runsdir`),
+     or sends on it, and the code does not, with what it sends (on
+     `-outrequests`, the request that `request_for()` makes by default; on
+     `-outdone`, the end of a batch run with its `run_dir`);
+   - a business input of a launcher says that the class takes each message on
+     it as a request, with the form of one.
+
+   A business input that `-outrequests` or `-outdone` reaches says what each
+   message holds, so that the node that reads the ends of the batch runs
+   finds their results in `run_dir`.
 5. **The code to complete.** Every part, under its name: its code, or that it
    is empty (and, for a hook that an `FBPProcess` has to give, required), and,
    for a hook that the node inherits, the inherited code, which an empty body
@@ -5657,40 +5686,43 @@ model holds nowhere but in the descriptions and in the values of the options, so
 the code prompt brings both, and the code of the process, which says how a task
 uses its options. After a title and a sentence on what a task is, it says:
 
-1. **How the engine runs the code.** For `array`, that the code is written into
-   the `_define_opts` method of the process, has to build a Bash array named
-   `array`, one element for each task, and is followed by the loop that defines
-   the options of each task, whose values can use `${array[$task_idx]}`,
-   `${task_idx}` and any variable that the code sets; and that `debasher_exec`
-   runs it each time it prepares a run. For `generator`, that the code is
-   written into the `_generate_opts_size` method, has to print the number of
-   tasks and nothing else, and does not share its variables with the function
-   that defines the options of a task (whose values can use `${task_idx}`),
-   since `debasher_exec` runs it in a subshell; that it runs each time a run is
-   prepared, maybe more than once (when another process asks for its number of
-   tasks), so the code has to print the same number every time; and that, since
-   that function runs again inside each task, a file or a directory that it
-   reads has to stay unchanged while the run lasts (see "Arrays and option
-   generators" in `doc/design_doc_engine.md`). For both, the lines that script
-   generation writes before the code (`cmdline`, `process_spec`, `process_name`
-   and `process_outdir`), how to read a command line option with
-   `get_cmdline_opt`, and that the code runs while `debasher_exec` prepares the
-   run, before any process of the program. So it never opens a FIFO, of a
-   general or a resident program: nothing writes it yet, and opening it for
-   reading blocks until something does, which would leave `debasher_exec`
-   waiting, and whatever it read would be taken from the reader of the FIFO. Nor
-   does it read what a process of the program produces, which a first run does
-   not find and a later run finds as an earlier run left it. It may read what
-   exists before the run, such as a file or a directory given on the command
-   line; the number of tasks typically comes from a command line option. And
-   that a process with as many tasks as another one takes that number with
-   `get_process_num_tasks` instead of computing it again, which would repeat the
-   rule by which the other process counts its tasks (any process can be asked,
-   once per code; one in `generator` mode is the cheaper to ask, see "Arrays and
-   option generators" in `doc/design_doc_engine.md`). The prompt then names,
-   with their modes, the processes that this process reads task by task, the
-   usual candidates; a connection between `shared_dir` options pairs no tasks
-   and is left out.
+1. **How the engine runs the code.**
+   - For `array`, that the code is written into the `_define_opts` method of
+     the process, has to build a Bash array named `array`, one element for
+     each task, and is followed by the loop that defines the options of each
+     task, whose values can use `${array[$task_idx]}`, `${task_idx}` and any
+     variable that the code sets; and that `debasher_exec` runs it each time
+     it prepares a run.
+   - For `generator`, that the code is written into the `_generate_opts_size`
+     method, has to print the number of tasks and nothing else, and does not
+     share its variables with the function that defines the options of a task
+     (whose values can use `${task_idx}`), since `debasher_exec` runs it in a
+     subshell; that it runs each time a run is prepared, maybe more than once
+     (when another process asks for its number of tasks), so the code has to
+     print the same number every time; and that, since that function runs
+     again inside each task, a file or a directory that it reads has to stay
+     unchanged while the run lasts (see "Arrays and option generators" in
+     `doc/design_doc_engine.md`).
+   - For both, the lines that script generation writes before the code
+     (`cmdline`, `process_spec`, `process_name` and `process_outdir`), and how
+     to read a command line option with `get_cmdline_opt`.
+   - That the code runs while `debasher_exec` prepares the run, before any
+     process of the program. So it never opens a FIFO, of a general or a
+     resident program: nothing writes it yet, and opening it for reading blocks
+     until something does, which would leave `debasher_exec` waiting, and
+     whatever it read would be taken from the reader of the FIFO. Nor does it
+     read what a process of the program produces, which a first run does not
+     find and a later run finds as an earlier run left it. It may read what
+     exists before the run, such as a file or a directory given on the command
+     line; the number of tasks typically comes from a command line option.
+   - That a process with as many tasks as another one takes that number with
+     `get_process_num_tasks` instead of computing it again, which would repeat
+     the rule by which the other process counts its tasks (any process can be
+     asked, once per code; one in `generator` mode is the cheaper to ask, see
+     "Arrays and option generators" in `doc/design_doc_engine.md`). The prompt
+     then names, with their modes, the processes that this process reads task by
+     task, the usual candidates; a connection between `shared_dir` options pairs
+     no tasks and is left out.
 2. **The program** and **the process**, with its options handler mode.
 3. **The options**, as in the code prompt of a process: their values show
    what a task needs, such as an input option whose value is
@@ -5723,18 +5755,22 @@ reuses. The option definition function of a `manual` process has no code
 prompt (see "Future work").
 
 For a tasks file in Python the same parts carry the rules of the engine for it
-(see "Python function files" in `doc/design_doc_engine.md`): the file defines
-`tasks(run)`, which returns the elements of the array (strings, numbers or
-paths) or the number of tasks; `run` reads the command line of the run, the
-name of the process and its output directory; the options of each task are
-still defined in Bash, from `${array[$task_idx]}` and `${task_idx}`; the
-function runs at the same moments as the Bash it replaces, with the Python of
-DeBasher rather than in the environment of the process, and an exception or a
-value of the wrong kind stops the preparation of the run. Since Python cannot
-call `get_process_num_tasks`, the code prompt says that a process whose tasks
-follow those of another one is better shaped in Bash. The code to complete
-leaves out the first code of the dialog, the comment asks for a docstring of
-`tasks`, and the answer is the whole file, tagged `python`.
+(see "Python function files" in `doc/design_doc_engine.md`):
+
+- the file defines `tasks(run)`, which returns the elements of the array
+  (strings, numbers or paths) or the number of tasks;
+- `run` reads the command line of the run, the name of the process and its
+  output directory;
+- the options of each task are still defined in Bash, from
+  `${array[$task_idx]}` and `${task_idx}`;
+- the function runs at the same moments as the Bash it replaces, with the
+  Python of DeBasher rather than in the environment of the process, and an
+  exception or a value of the wrong kind stops the preparation of the run;
+- that, since Python cannot call `get_process_num_tasks`, a process whose
+  tasks follow those of another one is better shaped in Bash.
+
+The code to complete leaves out the first code of the dialog, the comment asks
+for a docstring of `tasks`, and the answer is the whole file, tagged `python`.
 
 ## The code prompt of an additional method
 
@@ -5743,11 +5779,14 @@ The editor of each additional method of a process (`reset_outfiles`, `post`,
 same button. An additional method is a Bash function, whatever the language of
 the process, which script generation writes as `<process>_<method>()` around the
 body that the user gives, and which the engine calls at a moment of its own,
-with arguments of its own, and expects something of: `skip` skips the task when
-it returns success, `post` runs whether the process function succeeded or
-failed, and `conda_envs` and `docker_imgs` run once for the process and only
-make sure that an environment or an image exists. The code prompt says so, after
-a title and a sentence on what a method is:
+with arguments of its own, and expects something of it:
+
+- `skip` skips the task when it returns success;
+- `post` runs whether the process function succeeded or failed;
+- `conda_envs` and `docker_imgs` run once for the process and only make sure
+  that an environment or an image exists.
+
+The code prompt says so, after a title and a sentence on what a method is:
 
 1. **How the engine runs the method.** That it is a Bash function whose body
    alone is written, and the rules of the method: when the engine calls it, with
@@ -5775,15 +5814,22 @@ a title and a sentence on what a method is:
    whole body in a single fenced code block tagged `bash`, without the line
    that names the function and the braces around the body.
 
-For a skip file in Python, the first part says instead that the file defines
-`skip(task)`, which returns `True` to skip the task and `False` to run it, with
-anything else or an exception failing the task, how `task` reads the options of
-the task (a value descriptor read for its value), that the file runs with the
-Python of DeBasher, and the rules of `skip` that do not depend on the language,
-which `PYTHON_SKIP_RULES` takes from the same list as `PROCESS_METHODS`; the
-comment asks for a docstring of `skip`, and the answer is the whole file, tagged
-`python`. The Conda environments and the Docker images given as data have no
-code prompt: while the editor shows the data, it has neither the button nor the
+For a skip file in Python, the first part says instead:
+
+- that the file defines `skip(task)`, which returns `True` to skip the task
+  and `False` to run it, with anything else or an exception failing the
+  task;
+- how `task` reads the options of the task (a value descriptor read for its
+  value);
+- that the file runs with the Python of DeBasher;
+- the rules of `skip` that do not depend on the language, which
+  `PYTHON_SKIP_RULES` takes from the same list as `PROCESS_METHODS`.
+
+The comment asks for a docstring of `skip`, and the answer is the whole file,
+tagged `python`.
+
+The Conda environments and the Docker images given as data have no code
+prompt: while the editor shows the data, it has neither the button nor the
 prompt panel. Switching from the body to the data closes the prompt panel and
 drops the code request; the draft of the body and the data are both kept while
 the editor stays open.
@@ -5808,18 +5854,24 @@ It builds it with the same functions, from the program as it is saved, with the
 code saved for that piece as the draft and the code request of the call; for a
 node, it reads the node reference and the inherited hooks from the backend, as
 the node code editor does, and says in the code prompt what it could not read.
-It composes the Python code prompt for a tasks file or a skip file in Python, by
-the language that the process holds, and refuses what the editor does not offer:
-the code of a `Supervisor`, the options handler of a process in a mode other
-than `array` or `generator`, an additional method of a node, and the Conda
-environments or Docker images that a process gives as data, which an agent
-changes with `update_process` (`additionalMethods.condaEnvs`,
-`additionalMethods.dockerImgs`). `update_process` sets the language of the
-options handler and of the skip method and the data as the editor does, and
-refuses, as script generation would, a `manual` handler in Python and data given
-beside a body. An agent follows the code prompt to write that code, which it
-then saves with the MCP tools that edit a program, or hands it to another model;
-an assistant in the web UI would compose it the same way.
+By the language that the process holds, it composes the Python code prompt
+for a tasks file or a skip file in Python. It refuses what the editor does
+not offer:
+
+- the code of a `Supervisor`;
+- the options handler of a process in a mode other than `array` or
+  `generator`;
+- an additional method of a node;
+- the Conda environments or Docker images that a process gives as data, which
+  an agent changes with `update_process` (`additionalMethods.condaEnvs`,
+  `additionalMethods.dockerImgs`).
+
+`update_process` sets the language of the options handler and of the skip
+method and the data as the editor does, and refuses, as script generation
+would, a `manual` handler in Python and data given beside a body. An agent
+follows the code prompt to write that code, which it then saves with the MCP
+tools that edit a program, or hands it to another model; an assistant in the
+web UI would compose it the same way.
 
 # Editing a program from an agent: the MCP server
 
