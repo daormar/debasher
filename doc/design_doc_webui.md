@@ -5191,7 +5191,7 @@ program files panel shows and edits. The web UI adds two things on top: it runs
 the tests of the program and shows their result, and it writes a test skeleton
 for a process, so that a test does not start from an empty file. The MCP server
 offers both to an agent, together with the management of user files, so that an
-agent that writes a process can also write its tests.
+agent that writes a process can also write its tests (see "The MCP tools").
 
 ## Running the tests
 
@@ -5326,16 +5326,6 @@ The file is written through the program files of the backend, whose
 files panel (see "Reserved names and user files"); without `create` it writes
 only a file that exists. After "Add test", the program files panel reads the
 tree again at once, without waiting for its next reading.
-
-## Business tests from the MCP server
-
-The MCP server offers the same operations as MCP tools (see "The MCP tools"):
-`run_tests`, with the outcome and the last lines of the output, and `add_test`,
-which writes the same test skeleton under the same name, or under the name that
-the call gives with the same rules, refuses a file that exists, and answers its
-path and content. An agent writes and fixes the tests themselves, and the files
-that they read, with the MCP tools for user files, which act on any user file,
-not only on tests.
 
 # A prompt for the code of a process
 
@@ -6083,8 +6073,15 @@ fails, answers with the reason as an error.
   it; and `list_fifos`, `write_fifo` and `read_fifo`, which talk to the FIFOs
   that "Talk to FIFOs" offers, with its rules, which the backend enforces too
   (see "The FIFOs of a live program").
-- **Business tests.** `run_tests` and `add_test` (see "Business tests from the
-  MCP server").
+- **Business tests.** `run_tests`, which runs the tests of the program as "Run
+  tests" does (see "Running the tests") and answers the test outcome and the
+  last lines of the output; and `add_test`, which writes the test skeleton of a
+  process as "Add test" does (see "Adding a test"), under the name that "Add
+  test" proposes or under one that the call gives, which follows the same rules;
+  it refuses a file that exists, and answers the path and the content of the
+  file it wrote. An agent writes and fixes the tests themselves, and the files
+  that the tests read, with the tools for user files, which act on any user
+  file, not only on tests.
 - **User files.** `list_program_files`, `read_program_file`,
   `write_program_file`, `delete_program_file` and `move_program_file`, which
   manage the user files of the home directory as the program files panel does
