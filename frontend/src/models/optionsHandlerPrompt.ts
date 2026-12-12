@@ -2,7 +2,14 @@ import type { FuncLanguage, ProgramProcess } from "./process";
 import type { Program } from "./program";
 import { LANGUAGE_NAMES, isCodeEmpty, isFuncTemplate } from "./codeTemplates";
 import { NODE_CODE_PARTS, getNodeClassName } from "./node";
-import { ASK_BEFORE_GUESSING, buildCommentSection, formatDescriptionItem, makeFence, buildOptionsSection } from "./codePrompt";
+import {
+  ASK_BEFORE_GUESSING,
+  buildCommentSection,
+  formatDescriptionItem,
+  makeFence,
+  buildOptionsSection,
+  joinPromptSections,
+} from "./codePrompt";
 
 // The options handler modes whose code has a code prompt: the code that
 // builds the array of an array process, and the code that prints the
@@ -33,21 +40,17 @@ export function buildOptionsHandlerPrompt(
   request: string,
   language: FuncLanguage = "bash",
 ): string {
-  const python = language === "python";
-  const what = python
-    ? `the Python tasks file of ${mode === "array" ? "an array" : "an option generator"}`
-    : mode === "array"
-      ? "the code that builds the array of tasks"
-      : "the code that prints the number of tasks";
+  const texts = HANDLER_TEXTS[mode][language];
+  const languageTexts = LANGUAGE_TEXTS[language];
   const noun = program.programType === "resident" ? "node" : "process";
 
-  const sections = [
+  return joinPromptSections([
     [
-      `# Write ${what} of the DeBasher ${noun} \`${process.name}\``,
+      `# Write ${texts.what} of the DeBasher ${noun} \`${process.name}\``,
       "",
-      `DeBasher runs programs made of processes, each of which receives its options from the engine; a process can run as several tasks, each with options of its own. Write ${what} of the ${noun} described below.`,
+      `DeBasher runs programs made of processes, each of which receives its options from the engine; a process can run as several tasks, each with options of its own. Write ${texts.what} of the ${noun} described below.`,
     ],
-    python ? buildPythonRulesSection(program, process, mode) : buildRulesSection(program, process, mode),
+    languageTexts.buildRules(program, process, mode),
     ["## The program", "", `- Name: \`${program.name}\``, ...formatDescriptionItem(program.description)],
     [
       "## The process",
@@ -60,32 +63,85 @@ export function buildOptionsHandlerPrompt(
     // How the process uses the options of a task says what a task is
     program.programType === "resident" ? buildNodeCodeSection(process) : buildProcessCodeSection(process),
     buildCodeSection(isFuncTemplate(draft) ? "" : draft, language),
-    [
-      "## What the code has to do",
-      "",
-      request.trim() !== ""
-        ? request.trim()
-        : mode === "array"
-          ? `${python ? "Return the elements of the array" : "Build the array"} that the description of the process and the values of its options call for.`
-          : `${python ? "Return" : "Print"} the number of tasks that the description of the process and the values of its options call for.`,
-    ],
-    buildCommentSection(language, [
-      python
-        ? `- A docstring for \`tasks\`: what a task of the ${noun} is, and where the number of tasks comes from.`
-        : `- A comment at the start of the code: what a task of the ${noun} is, and where the number of tasks comes from.`,
-    ]),
-    [
-      "## What to return",
-      "",
-      ASK_BEFORE_GUESSING,
-      "",
-      python
-        ? "Return the whole file in a single fenced code block tagged `python`, with nothing else inside the block: the function `tasks(run)` and what it needs."
-        : "Return the whole code in a single fenced code block tagged `bash`, with nothing else inside the block, and without the lines `local cmdline=$1` to `local process_outdir=$4` that come before it.",
-    ],
-  ];
+    ["## What the code has to do", "", request.trim() !== "" ? request.trim() : texts.defaultRequest],
+    buildCommentSection(language, [languageTexts.describeCommentRule(noun)]),
+    ["## What to return", "", ASK_BEFORE_GUESSING, "", languageTexts.answer],
+  ]);
+}
 
-  return sections.map(lines => lines.join("\n")).join("\n\n") + "\n";
+// What the code prompt of an options handler says that depends on both its
+// mode and its language: what the code is, and the request when the user
+// gives none.
+interface HandlerTexts {
+  what: string;
+  defaultRequest: string;
+}
+
+// The texts of HandlerTexts for each mode and language.
+const HANDLER_TEXTS: Record<PromptedHandlerMode, Record<FuncLanguage, HandlerTexts>> = {
+  array: {
+    bash: {
+      what: "the code that builds the array of tasks",
+      defaultRequest: "Build the array that the description of the process and the values of its options call for.",
+    },
+    python: {
+      what: "the Python tasks file of an array",
+      defaultRequest: "Return the elements of the array that the description of the process and the values of its options call for.",
+    },
+  },
+  generator: {
+    bash: {
+      what: "the code that prints the number of tasks",
+      defaultRequest: "Print the number of tasks that the description of the process and the values of its options call for.",
+    },
+    python: {
+      what: "the Python tasks file of an option generator",
+      defaultRequest: "Return the number of tasks that the description of the process and the values of its options call for.",
+    },
+  },
+};
+
+// What the rule of a tasks file in Python says, for each mode, that a later
+// run does again and that every call returns the same.
+const REDONE_BY_MODE: Record<PromptedHandlerMode, { redoes: string; returns: string }> = {
+  array: { redoes: "builds the array", returns: "elements" },
+  generator: { redoes: "counts the tasks", returns: "number" },
+};
+
+// What the code prompt of an options handler says that depends on the
+// language alone: its rules, what the comment at the start of the code
+// says, and the form of the answer.
+interface LanguageTexts {
+  buildRules: (program: Program, process: ProgramProcess, mode: PromptedHandlerMode) => string[];
+  describeCommentRule: (noun: string) => string;
+  answer: string;
+}
+
+// The texts of LanguageTexts for each language.
+const LANGUAGE_TEXTS: Record<FuncLanguage, LanguageTexts> = {
+  bash: {
+    buildRules: (program, process, mode) => buildRulesSection(program, process, mode),
+    describeCommentRule: noun => `- A comment at the start of the code: what a task of the ${noun} is, and where the number of tasks comes from.`,
+    answer: "Return the whole code in a single fenced code block tagged `bash`, with nothing else inside the block, and without the lines `local cmdline=$1` to `local process_outdir=$4` that come before it.",
+  },
+  python: {
+    buildRules: (program, process, mode) => buildPythonRulesSection(program, process, mode),
+    describeCommentRule: noun => `- A docstring for \`tasks\`: what a task of the ${noun} is, and where the number of tasks comes from.`,
+    answer: "Return the whole file in a single fenced code block tagged `python`, with nothing else inside the block: the function `tasks(run)` and what it needs.",
+  },
+};
+
+// Takes what runs the code of an options handler, "code" in Bash or
+// "function" in Python; returns the rule of when it runs: while the run is
+// prepared, so never on a FIFO nor on what the program produces.
+function describePreparationRule(subject: string): string {
+  return `- The ${subject} runs while \`debasher_exec\` prepares the run, before any process of the program does. It must never open a FIFO: nothing writes it yet, so the read would block \`debasher_exec\`, and what it read would be taken from the reader of the FIFO. It cannot read what a process of the program produces either: a file left by an earlier run would hold old data. It may read what exists before the run, such as a file or a directory given on the command line; the number of tasks usually comes from a command line option.`;
+}
+
+// Takes what goes into an option, as each language says it; returns the
+// rule of the values that the engine refuses.
+function describeValuesRule(subject: string): string {
+  return `- ${subject} cannot start with \`-\` or \`--\` followed by an ASCII letter or \`_\` (a negative number can), nor hold a newline: the engine refuses it, naming the option, and the preparation of the run stops.`;
 }
 
 // Takes a program, one of its processes and its options handler mode;
@@ -112,8 +168,8 @@ function buildRulesSection(program: Program, process: ProgramProcess, mode: Prom
     "  ```",
     "",
     "- Read the value of a command line option of the program with `debasher::get_cmdline_opt \"$cmdline\" \"<label>\"`, which prints its value, empty when it is given with an empty value, or `_OPT_NOT_FOUND_` when it is not given. `$process_outdir` is the output directory of the process.",
-    "- A value that goes into an option, such as an element of the array, cannot start with `-` or `--` followed by an ASCII letter or `_` (a negative number can), nor hold a newline: the engine refuses it, naming the option, and the preparation of the run stops.",
-    "- The code runs while `debasher_exec` prepares the run, before any process of the program does. It must never open a FIFO: nothing writes it yet, so the read would block `debasher_exec`, and what it read would be taken from the reader of the FIFO. It cannot read what a process of the program produces either: a file left by an earlier run would hold old data. It may read what exists before the run, such as a file or a directory given on the command line; the number of tasks usually comes from a command line option.",
+    describeValuesRule("A value that goes into an option, such as an element of the array,"),
+    describePreparationRule("code"),
     ...buildNumTasksRules(program, process, mode),
   ];
 }
@@ -123,6 +179,7 @@ function buildRulesSection(program: Program, process: ProgramProcess, mode: Prom
 // "Python function files" in doc/design_doc_engine.md): at the same moment
 // and with the same inputs as the Bash it replaces, read through `run`.
 function buildPythonRulesSection(program: Program, process: ProgramProcess, mode: PromptedHandlerMode): string[] {
+  const { redoes, returns } = REDONE_BY_MODE[mode];
   const own = mode === "array"
     ? `- The code is a Python file that defines a function \`tasks(run)\`, which the engine calls to build the array of the tasks of the process. It returns the elements of the array, one per task: a list, or any other iterable, of strings, numbers or paths. The function \`${process.name}_define_opts\` of the module then defines the options of each task in Bash, whose values can use \`\${array[$task_idx]}\`, the text of the element of the task, and \`\${task_idx}\`, its index; nothing else of the Python code reaches them.`
     : `- The code is a Python file that defines a function \`tasks(run)\`, which the engine calls to count the tasks of the process. It returns the number of tasks, an integer, 0 or more. The options of the task of index \`task_idx\`, from 0, are defined in Bash, and their values can use \`\${task_idx}\`; nothing of the Python code reaches them.`;
@@ -131,13 +188,12 @@ function buildPythonRulesSection(program: Program, process: ProgramProcess, mode
     "",
     own,
     "- `run` holds what the code may read: `run.value(\"<label>\")` is the value of a command line option of the program (`None` when it is not given or has no value; a second argument gives another default), `run.given(\"<label>\")` says whether an option or a flag is given, and `run.args` is the whole command line; `run.process` is the name of the process and `run.outdir` its output directory.",
-    `- \`debasher_exec\` calls the function each time it prepares a run, so a later run ${mode === "array" ? "builds the array" : "counts the tasks"} again, from what it reads then; within a run it may call it more than once, when another process asks for the number of tasks of this one with \`debasher::get_process_num_tasks\` before this one is defined. It has to return the same ${mode === "array" ? "elements" : "number"} every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.`,
-    "- The function runs while `debasher_exec` prepares the run, before any process of the program does. It must never open a FIFO: nothing writes it yet, so the read would block `debasher_exec`, and what it read would be taken from the reader of the FIFO. It cannot read what a process of the program produces either: a file left by an earlier run would hold old data. It may read what exists before the run, such as a file or a directory given on the command line; the number of tasks usually comes from a command line option.",
+    `- \`debasher_exec\` calls the function each time it prepares a run, so a later run ${redoes} again, from what it reads then; within a run it may call it more than once, when another process asks for the number of tasks of this one with \`debasher::get_process_num_tasks\` before this one is defined. It has to return the same ${returns} every time: a file or a directory that it reads, such as one given on the command line, has to stay unchanged while the run lasts.`,
+    describePreparationRule("function"),
     "- The file runs with the Python that DeBasher was configured with, not in the Conda environment or the Docker image of the process, so it imports only what that Python has; its own directory is first on `sys.path`, so it can import files beside it. A relative path is taken from the directory where `debasher_exec` runs. What it prints goes to the standard error. An exception, or a value of the wrong kind (a string or a dictionary for the elements, a negative number or a boolean for the number of tasks), stops the preparation of the run with the traceback.",
     "- Python cannot ask another process for its number of tasks (`debasher::get_process_num_tasks` is a Bash function of the engine): when the tasks of this process follow those of another one, the code of the options handler is better written in Bash.",
-    ...(mode === "array"
-      ? ["- The text of an element that goes into an option cannot start with `-` or `--` followed by an ASCII letter or `_` (a negative number can), nor hold a newline: the engine refuses it, naming the option, and the preparation of the run stops."]
-      : []),
+    // A count goes into no option: only the elements of an array do
+    ...(mode === "array" ? [describeValuesRule("The text of an element that goes into an option")] : []),
     ...formatTaskByTaskSources(program, process),
   ];
 }

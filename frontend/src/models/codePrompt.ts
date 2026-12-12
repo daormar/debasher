@@ -48,7 +48,7 @@ export function buildCodePrompt(
     buildReturnSection(process, language),
   ];
 
-  return sections.filter(lines => lines.length > 0).map(lines => lines.join("\n")).join("\n\n") + "\n";
+  return joinPromptSections(sections);
 }
 
 // Takes a program and one of its processes; returns the section of the
@@ -142,15 +142,22 @@ function buildProcessSection(process: ProgramProcess, language: string): string[
 
 // Takes a program and one of its processes; returns the section that
 // describes each option of the process.
-export function buildOptionsSection(program: Program, process: ProgramProcess): string[] {
+export function buildOptionsSection(program: Program, process: ProgramProcess, lead?: string): string[] {
   if (process.options.length === 0) {
     return ["## The options", "", "The process has no options."];
   }
   return [
     "## The options",
     "",
+    ...(lead === undefined ? [] : [lead, ""]),
     ...process.options.flatMap(option => formatOptionLines(program, process, option)),
   ];
+}
+
+// Takes the sections of a code prompt, each a list of lines; returns the
+// code prompt: the sections that have lines, separated by a blank line.
+export function joinPromptSections(sections: string[][]): string {
+  return sections.filter(lines => lines.length > 0).map(lines => lines.join("\n")).join("\n\n") + "\n";
 }
 
 // Takes a program, one of its processes and one of its options; returns the

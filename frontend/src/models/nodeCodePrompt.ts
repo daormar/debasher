@@ -25,6 +25,7 @@ import {
   NO_REDUNDANT_COMMENTS,
   formatDescriptionItem,
   findEdgeEnd,
+  joinPromptSections,
   makeFence,
 } from "./codePrompt";
 
@@ -89,7 +90,7 @@ export function buildNodeCodePrompt(
     buildReturnSection(),
   ];
 
-  return sections.map(lines => lines.join("\n")).join("\n\n") + "\n";
+  return joinPromptSections(sections);
 }
 
 // Takes a node, its node kind and whether the program is durable; returns
