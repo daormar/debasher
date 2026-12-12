@@ -3402,8 +3402,8 @@ offers:
   behaves as the one of the prompt panel when the browser refuses the clipboard
   (see "The prompt panel");
 - "Claude Code", a dialog that gives the command that starts Claude Code on the
-  program, where the backend offers that command (see "Claude Code on a
-  program"), or opens Claude Code in the terminal panel (see "The terminal
+  program, where the backend offers that command (see "The command in the Help
+  menu"), or opens Claude Code in the terminal panel (see "The terminal
   panel").
 
 The links and the reference are data, in `models/helpLinks.ts`, and the command
@@ -6007,28 +6007,33 @@ The MCP server offers to an agent, such as Claude Code, what the editor offers
 to a person: reading a program, editing it, running it and following its run, as
 MCP tools. It is a second client of the backend, beside the frontend, and a
 first move towards an assistant in the web UI that helps to design and build a
-program, which would call the same MCP tools (see "Future work"). It relies on
-what the editor relies on too: the distinct option labels (see "Processes and
-options"), the guards of the backend against a run in progress (see "Saving a
-program"), the digest of the artifact (see "The digest of the
-artifact"), the resolution of named edits (see "Programs, processes
-and options by name") and the placement of processes (see "From the store to
-the canvas").
+program, which would call the same MCP tools (see "Future work").
+
+The MCP server relies on what the editor relies on too:
+
+- the distinct option labels (see "Processes and options");
+- the guards of the backend against a run in progress (see "Saving a
+  program");
+- the digest of the artifact (see "The digest of the artifact");
+- the resolution of named edits (see "Programs, processes and options by
+  name");
+- the placement of processes (see "From the store to the canvas").
 
 The design follows from one rule: the MCP server edits a program with the same
 code as the editor. The edits, their validation, the rule of which groups they
 touch and the normalization live in `frontend/src/models/` (see "Screens and the
 store"), so the MCP server is written in TypeScript and imports them, rather
-than repeating them in another language. The MCP server sends its requests with
-the frontend's own clients of the backend (`frontend/src/api/` and
-`frontend/src/storage/`) for the same reason. Every file of
-`frontend/src/models/` but the tests, which holds the types of the program
-model, the functions on them and the logic of the editor that needs no screen
-(run phases, code prompts, what the Help menu offers), imports neither React nor
-the rest of the frontend that depends on React or on the backend (the clients of
-the backend, the store, the components, the adapters, React Flow), so that the
-MCP server can import any of it; `frontend/src/models/purity.test.ts` checks the
-imports of each file.
+than repeating them in another language. For the same reason, the MCP server
+sends its requests with the frontend's own clients of the backend
+(`frontend/src/api/` and `frontend/src/storage/`).
+
+The files of `frontend/src/models/` hold the types of the program model, the
+functions on them and the logic of the editor that needs no screen (run phases,
+code prompts, what the Help menu offers). None of these files but the tests
+imports React, nor the rest of the frontend that depends on React or on the
+backend (the clients of the backend, the store, the components, the adapters,
+React Flow), so that the MCP server can import any of them;
+`frontend/src/models/purity.test.ts` checks the imports of each file.
 
 ## Architecture of the MCP server
 
@@ -6037,33 +6042,46 @@ its standard input and output, so the agent starts it and talks to it as a
 child process. It keeps no state between two calls, like the backend: every
 MCP tool reads the program from its home directory, acts, and writes it back.
 
-It reaches the backend over HTTP, at a URL given on its command line (by
-default the one where `debasher_webui` listens), and uses the endpoints that
-the frontend uses: `programs` to load, save and import a program, `processes`
-to look up the processes that the modules of the preamble define, and
-`execution` to run, observe and stop it. The frontend's clients name an
-endpoint by a path relative to the page that serves them, and under Node.js
-there is no page: the MCP server resolves every relative URL against the URL
-of the backend before it sends the request (`frontend/mcp/src/backend.ts`).
-The backend has to be running; the MCP server starts nothing, and a call that
-cannot reach the backend says so. It sends the token of the backend, which it
-reads from the token file (see "The token file"). It widens nothing either: the
+The MCP server reaches the backend over HTTP:
+
+- at a URL given on its command line, by default the one where
+  `debasher_webui` listens;
+- through the endpoints that the frontend uses: `programs` to load, save and
+  import a program, `processes` to look up the processes that the modules of
+  the preamble define, and `execution` to run, observe and stop it;
+- with every relative URL resolved against the URL of the backend before the
+  request is sent (`frontend/mcp/src/backend.ts`): the frontend's clients name
+  an endpoint by a path relative to the page that serves them, and under
+  Node.js there is no page;
+- with the token of the backend, which it reads from the token file (see "The
+  token file").
+
+The backend has to be running: the MCP server starts nothing, and a call that
+cannot reach the backend says so. The MCP server widens nothing either: the
 backend already runs the engine's tools, as the user who started it, for
 whoever holds the token, and the MCP server is reached only by the agent that
 started it.
 
-The code is in `frontend/mcp/src/`: `backend.ts` gathers the clients of the
-backend into one object, which the tests replace with a fake one;
-`editing.ts` holds the steps of an edit (see "Edits from an agent");
-`describe.ts` the text that shows a program; `schemas.ts` the parameters of
-the MCP tools; `tools.ts` the MCP tools themselves; and `server.ts` and
-`main.ts` register them with the MCP library and read the command line.
+The code is in `frontend/mcp/src/`:
+
+| File | What it holds |
+|------|---------------|
+| `backend.ts` | the clients of the backend gathered into one object, which the tests replace with a fake one |
+| `editing.ts` | the steps of an edit (see "Edits from an agent") |
+| `describe.ts` | the text that shows a program |
+| `schemas.ts` | the parameters of the MCP tools |
+| `tools.ts` | the MCP tools themselves |
+| `server.ts`, `main.ts` | the registration of the MCP tools with the MCP library, and the command line |
 
 ## Programs, processes and options by name
 
-An agent names what it acts on as a person would, never by an internal id. A
-program is named by its home directory, a process by its name, an option by its
-process and its label, and an edge by its two ends, each a process and a label.
+An agent names what it acts on as a person would, never by an internal id:
+
+- a program by its home directory;
+- a process by its name;
+- an option by its process and its label;
+- an edge by its two ends, each a process and a label.
+
 Names of processes are unique in a program, whatever the case (sequential
 processes included), and the labels of the options of a process are distinct
 (see "Processes and options"), so a process name, and a process name with a
@@ -6075,22 +6093,28 @@ A **named edit** is an edit written with names: `{op: "connect", from: {process:
 (`models/programRefs.ts`) resolves a list of named edits into edits, giving new
 ids to what they add. It resolves each named edit against the program that the
 edits before it leave, so that a named edit may name a process or an option that
-an earlier one added, and it stops at the first name that matches nothing, or at
-a label that two options of a process share, saying which named edit it is.
-Beyond the edits, a named edit adds, changes or removes one sequential process
-by its name, which resolves into one edit that replaces the whole list of
-sequential processes; names the count source option of a fanout family by its
-label, or takes it away with an empty label; and, when it changes the label of
-an option, also gives the option the direction that follows from the new label,
-as the editor of an option does.
+an earlier one added. It stops at the first name that matches nothing, or at a
+label that two options of a process share, saying which named edit it is.
+
+Beyond the edits, a named edit:
+
+- adds, changes or removes one sequential process by its name, which resolves
+  into one edit that replaces the whole list of sequential processes;
+- names the count source option of a fanout family by its label, or takes it
+  away with an empty label;
+- when it changes the label of an option, also gives the option the direction
+  that follows from the new label, as the editor of an option does.
+
 Of a field that holds an object, such as the computational specifications of a
 process, the code of a node or the execution options of the program, a named
 edit gives only the fields that it changes, and the others keep their values;
 a map, such as the program options, is given whole. A named edit that adds a
 process may carry what the library brings for it, as the dialog that names a
-new process does. Resolving only resolves names: whether the edits are allowed
-is for `validateEdits`. The answers of the MCP tools name things the same way
-and show no ids.
+new process does.
+
+Resolving only resolves names: whether the edits are allowed is for
+`validateEdits`. The answers of the MCP tools name things the same way and show
+no ids.
 
 ## Edits from an agent
 
@@ -6123,14 +6147,18 @@ with the actions that the store takes, and an answer in place of the dialogs
    artifact").
 
 An MCP tool called with `dry_run` stops before the save and answers with a
-**proposal**: the lines that the edits would add to the program and remove
-from it, each a line that says on its own what it belongs to (a process, an
-option of a process, a line of the code of a process, a connection), the groups
-they would dissolve, and, as structured content beside the text, the edits
-themselves, already resolved. An assistant in the web UI would show a
-proposal on the canvas and let the frontend apply it with `applyEdits` if the
-user accepts it, which needs no other code. A saved edit answers with the
-digest it wrote and the same lines.
+**proposal**:
+
+- the lines that the edits would add to the program and remove from it, each a
+  line that says on its own what it belongs to (a process, an option of a
+  process, a line of the code of a process, a connection);
+- the groups that the edits would dissolve;
+- as structured content beside the text, the edits themselves, already
+  resolved.
+
+An assistant in the web UI would show a proposal on the canvas and let the
+frontend apply it with `applyEdits` if the user accepts it, which needs no other
+code. A saved edit answers with the digest it wrote and the same lines.
 
 A process added by an agent has no position chosen by hand. The MCP server
 places it with `findNextFreePosition`, each process that a call adds after the
@@ -6141,117 +6169,154 @@ layers.
 
 ## The MCP tools
 
-The MCP tools are grouped by what they do. Each answers with short text meant
-for a model to read, not with the program model as JSON: a program is shown as
-its processes with their options and their connections, one per line (a label
-edge marked as such), and the output of a process is cut to its last lines
-unless the call asks for more. A call that is refused, or that the backend
-fails, answers with the reason as an error.
+Each MCP tool answers with short text meant for a model to read, not with the
+program model as JSON:
 
-- **Reading.** `get_program` (the settings of the program, its processes, its
-  sequential processes and its connections), `get_process` (one process or
-  sequential process in full, its code included), `get_code_prompt` (the code
-  prompt of a piece of code of a process, see "The code prompt from the MCP
-  server") and `import_module` (import a module, place its processes and derive
-  its connection sentinels as the store does on load, and save it into a new
-  home directory).
-- **The library.** `search_library` and `get_library_process`, which list and
-  describe the processes, or in a resident program the nodes, that the modules
-  of the preamble define, through the `processes` endpoints.
-- **Editing.** `create_program`, which, like `import_module`, refuses a
-  directory that already holds a program, since a save of a program not loaded
-  from a directory replaces what is there (see "The digest of the artifact");
-  `add_process`, `update_process`, `remove_process` and `move_process` (which,
-  with `layout`, lays out every process again in layers); `add_option`,
-  `update_option` and `remove_option`; `connect` (which may make a label edge,
-  see "Label edges"), `disconnect` and `set_connection_display`, which switches
-  a connection, with the other connections into the same input, between a line
-  and a label edge; `set_program_settings` (name, description, preamble,
-  environment variables, output directory, execution options, program options
-  and shared directories); `set_seq_processes`, each of whose entries adds the
-  sequential process it names, or changes or removes it if it exists; and
-  `apply_edits`, which takes a list of named edits and applies them whole or not
-  at all. Each takes `dry_run` and `detach_groups`. "Add program" is not
-  offered.
-- **Running.** `validate_program` (validating the program and checking its
-  options, as the Run menu does), `run_program`, `stop_program` (a stop with
-  `debasher_stop_resident`, or a hard kill; refused when a general program has
-  no run in progress or a resident program is not live, as the Run menu offers
-  no stop in either case), `get_status` (the process statuses; for a resident
-  program, its run phase, the notices of its nodes and, once stopped, whether it
-  stopped in order or abruptly, with where to read the cause; for a general
-  program, what a single reading says, since the run phase of a general program
-  needs earlier readings, which the MCP server does not keep),
-  `get_process_output` (the standard output, the scheduler output, the options
-  or the resolved options of a process, or of one of its tasks) and
-  `get_process_tasks`. The launch of a general program runs in the background,
-  and the first readings of the process statuses after it may still show the run
-  before, so `run_program` answers once they report a run in progress, or show
-  statuses other than those before the launch (mostly of a run that already
-  ended), or after a few seconds. A run in progress with no process
-  `IN-PROGRESS` usually means that `debasher_exec` is still preparing it, and
-  the statuses may still be those of the run before; the answer then says that
-  no process is running yet, instead of listing them. A resident program whose
-  output directory holds program state that this program may not have produced
-  (see "The directories of a resident program") is launched only when the call
-  says `resume_changed_program`, as the Run menu asks; the answer of the refusal
-  says so, and that `reset_program_state` starts afresh instead.
-  `reset_output_dir` deletes what a run left, and is refused on a resident
-  program, which `reset_program_state` resets instead (see "The directories of a
-  resident program"). `reset_program_state` sets the program state aside or
-  deletes it, and a hard kill loses what the FIFOs held, so these three are
-  refused unless the call says `confirm`.
-- **Resident programs.** `inspect_node` (the summary of a node, a checkpoint,
-  its input log, or the batch runs of a launcher node), `snapshot`,
-  `restart_node` (refused unless the call says `confirm`, with the warning that
-  "Restart node" asks the user to confirm) and `relaunch_node`, offered on the
-  nodes on which the canvas offers them and refused unless the program is
-  `live`, as the canvas offers them disabled otherwise, whose description says
-  to read the scheduler output of the node first, since the relaunch rewrites
-  it; and `list_fifos`, `write_fifo` and `read_fifo`, which talk to the FIFOs
-  that "Talk to FIFOs" offers, with its rules, which the backend enforces too
-  (see "The FIFOs of a live program").
-- **Business tests.** `run_tests`, which runs the tests of the program as "Run
-  tests" does (see "Running the tests") and answers the test outcome and the
-  last lines of the output; and `add_test`, which writes the test skeleton of a
-  process as "Add test" does (see "Adding a test"), under the name that "Add
-  test" proposes or under one that the call gives, which follows the same rules;
-  it refuses a file that exists, and answers the path and the content of the
-  file it wrote. An agent writes and fixes the tests themselves, and the files
-  that the tests read, with the tools for user files, which act on any user
-  file, not only on tests.
-- **User files.** `list_program_files`, `read_program_file`,
-  `write_program_file`, `delete_program_file` and `move_program_file`, which
-  manage the user files of the home directory as the program files panel does
-  (see "Reserved names and user files"), through the endpoints of the backend
-  that the panel uses. `write_program_file` creates or replaces a file, with the
-  directories above it (`/write-content` with `create`, see "Adding a test");
-  `move_program_file` creates the directories above the new path and never
-  replaces what is there; `delete_program_file` deletes a file, or a directory
-  with everything in it, which cannot be undone, so it is refused unless the
-  call says `confirm`, and the refusal says what would be deleted. The backend
-  refuses, for the MCP server as for the panel, a reserved name, a path that
-  leaves the home directory and the generated script.
+- a program is shown as its processes with their options and their
+  connections, one per line (a label edge marked as such);
+- the output of a process is cut to its last lines unless the call asks for
+  more;
+- a call that is refused, or that the backend fails, answers with the reason
+  as an error.
+
+The MCP tools are grouped by what they do.
+
+- **Reading.**
+  - `get_program`: the settings of the program, its processes, its sequential
+    processes and its connections.
+  - `get_process`: one process or sequential process in full, its code
+    included.
+  - `get_code_prompt`: the code prompt of a piece of code of a process (see
+    "The code prompt from the MCP server").
+  - `import_module`: imports a module, places its processes and derives its
+    connection sentinels as the store does on load, and saves it into a new
+    home directory.
+- **The library.** `search_library` and `get_library_process` list and
+  describe the processes, or in a resident program the nodes, that the
+  modules of the preamble define, through the `processes` endpoints.
+- **Editing.** Each tool of this group takes `dry_run` and `detach_groups`.
+  "Add program" is not offered.
+  - `create_program`, which, like `import_module`, refuses a directory that
+    already holds a program, since a save of a program not loaded from a
+    directory replaces what is there (see "The digest of the artifact").
+  - `add_process`, `update_process`, `remove_process` and `move_process`
+    (which, with `layout`, lays out every process again in layers).
+  - `add_option`, `update_option` and `remove_option`.
+  - `connect` (which may make a label edge, see "Label edges"), `disconnect`
+    and `set_connection_display`, which switches a connection, with the other
+    connections into the same input, between a line and a label edge.
+  - `set_program_settings`: name, description, preamble, environment
+    variables, output directory, execution options, program options and shared
+    directories.
+  - `set_seq_processes`, each of whose entries adds the sequential process it
+    names, or changes or removes it if it exists.
+  - `apply_edits`, which takes a list of named edits and applies them whole or
+    not at all.
+- **Running.**
+  - `validate_program`: validates the program and checks its options, as the
+    Run menu does.
+  - `run_program`. The launch of a general program runs in the background,
+    and the first readings of the process statuses after it may still show
+    the run before, so `run_program` answers once they report a run in
+    progress, or show statuses other than those before the launch (mostly of a
+    run that already ended), or after a few seconds. A run in progress with no
+    process `IN-PROGRESS` usually means that `debasher_exec` is still
+    preparing it, and the statuses may still be those of the run before; the
+    answer then says that no process is running yet, instead of listing them.
+    A resident program whose output directory holds program state that this
+    program may not have produced (see "The directories of a resident
+    program") is launched only when the call says `resume_changed_program`, as
+    the Run menu asks; the answer of the refusal says so, and that
+    `reset_program_state` starts afresh instead.
+  - `stop_program`: a stop with `debasher_stop_resident`, or a hard kill;
+    refused when a general program has no run in progress or a resident
+    program is not live, as the Run menu offers no stop in either case.
+  - `get_status`: the process statuses; for a resident program, its run phase,
+    the notices of its nodes and, once stopped, whether it stopped in order or
+    abruptly, with where to read the cause; for a general program, what a
+    single reading says, since the run phase of a general program needs
+    earlier readings, which the MCP server does not keep.
+  - `get_process_output`: the standard output, the scheduler output, the
+    options or the resolved options of a process, or of one of its tasks.
+  - `get_process_tasks`.
+  - `reset_output_dir`: deletes what a run left; refused on a resident
+    program, which `reset_program_state` resets instead (see "The directories
+    of a resident program").
+  - `reset_program_state`: sets the program state aside or deletes it.
+
+  `reset_output_dir`, `reset_program_state` and a hard kill with
+  `stop_program` are refused unless the call says `confirm`: they delete what
+  a run left, set the program state aside or delete it, and lose what the
+  FIFOs held.
+- **Resident programs.**
+  - `inspect_node`: the summary of a node, a checkpoint, its input log, or the
+    batch runs of a launcher node.
+  - `snapshot`.
+  - `restart_node`, refused unless the call says `confirm`, with the warning
+    that "Restart node" asks the user to confirm.
+  - `relaunch_node`, whose description says to read the scheduler output of the
+    node first, since the relaunch rewrites it.
+  - `list_fifos`, `write_fifo` and `read_fifo`, which talk to the FIFOs that
+    "Talk to FIFOs" offers, with its rules, which the backend enforces too (see
+    "The FIFOs of a live program").
+
+  `restart_node` and `relaunch_node` are offered on the nodes on which the
+  canvas offers them, and refused unless the program is `live`, as the canvas
+  offers them disabled otherwise.
+- **Business tests.**
+  - `run_tests` runs the tests of the program as "Run tests" does (see
+    "Running the tests"), and answers the test outcome and the last lines of
+    the output.
+  - `add_test` writes the test skeleton of a process as "Add test" does (see
+    "Adding a test"), under the name that "Add test" proposes or under one
+    that the call gives, which follows the same rules. It refuses a file that
+    exists, and answers the path and the content of the file it wrote.
+
+  An agent writes and fixes the tests themselves, and the files that the tests
+  read, with the tools for user files, which act on any user file, not only on
+  tests.
+- **User files.** These tools manage the user files of the home directory as
+  the program files panel does (see "Reserved names and user files"), through
+  the endpoints of the backend that the panel uses.
+  - `list_program_files` and `read_program_file`.
+  - `write_program_file` creates or replaces a file, with the directories above
+    it (`/write-content` with `create`, see "Adding a test").
+  - `move_program_file` creates the directories above the new path and never
+    replaces what is there.
+  - `delete_program_file` deletes a file, or a directory with everything in it,
+    which cannot be undone, so it is refused unless the call says `confirm`, and
+    the refusal says what would be deleted.
+
+  The backend refuses, for the MCP server as for the panel, a reserved name, a
+  path that leaves the home directory and the generated script.
 
 The MCP tools keep the guards of the editor through the backend, not by
-repeating them: the backend refuses a second run on an output directory, the two
-directories of a program in one, a save, a reset of the output directory or
-a change of it while there is a run in progress, and a reset of the output
-directory of a resident program at any time.
+repeating them. The backend refuses:
+
+- a second run on an output directory;
+- the two directories of a program in one;
+- a save, a reset of the output directory or a change of it while there is a
+  run in progress;
+- a reset of the output directory of a resident program at any time.
 
 ## The code prompt from the MCP server
 
 The MCP tool `get_code_prompt` answers with the code prompt that the code
-editors compose (see "A prompt for the code of a process"), for the code of a
-process or of a node, for the code of its options handler, or for one of its
-additional methods, as the call names them. The tool builds the code prompt with
-the functions of the program model that the code editors use (see "Building the
-code prompt"), from the program as it is saved, with the code saved for that
-piece as the draft and the code request of the call; for a node, it reads the
-node reference and the inherited hooks from the backend, as the node code editor
-does, and says in the code prompt what it could not read. By the language that
-the process holds, it composes the Python code prompt for a tasks file or a skip
-file in Python. The tool refuses what the editor does not offer:
+editors compose (see "A prompt for the code of a process"), as the call names
+the piece of code:
+
+- the code of a process or of a node;
+- the code of its options handler;
+- one of its additional methods.
+
+The tool builds the code prompt with the functions of the program model that
+the code editors use (see "Building the code prompt"), from the program as it
+is saved, with the code saved for that piece as the draft and the code request
+of the call. For a node, it reads the node reference and the inherited hooks
+from the backend, as the node code editor does, and says in the code prompt
+what it could not read. By the language that the process holds, it composes the
+Python code prompt for a tasks file or a skip file in Python. The tool refuses
+what the editor does not offer:
 
 - the code of a `Supervisor`;
 - the options handler of a process in a mode other than `array` or
@@ -6270,66 +6335,80 @@ web UI would compose the code prompt the same way.
 
 ## Building, installing and testing
 
-The MCP server lives in `frontend/mcp/` and imports `frontend/src/models/`. The
-build of the frontend (`npm run build`, which `make` runs) bundles it too, with
-the models it uses and the MCP library, into a single JavaScript module,
-`frontend/mcp/dist/debasher_mcp.mjs` (`frontend/mcp/vite.config.ts`), as it
-bundles the frontend into a single `index.html`. `make install` installs that
-module in the `mcp` directory of the package data, beside `web`, with a
-`debasher_mcp` launcher among the installed commands (`bindir`), and
-`make dist-vendored` vendors it with the built frontend. Node.js, which the
-frontend needs only to be built, is then needed to run the MCP server too:
-the launcher runs the module under the node named by `DEBASHER_MCP_NODE`, or
-else the one that configure found, or else the one in the `PATH`. An agent
-registers it with the URL of the backend, for example
+The MCP server lives in `frontend/mcp/` and imports `frontend/src/models/`. It
+is built and installed as follows:
+
+- the build of the frontend (`npm run build`, which `make` runs) bundles it
+  too, with the models it uses and the MCP library, into a single JavaScript
+  module, `frontend/mcp/dist/debasher_mcp.mjs` (`frontend/mcp/vite.config.ts`),
+  as it bundles the frontend into a single `index.html`;
+- `make install` installs that module in the `mcp` directory of the package
+  data, beside `web`, with a `debasher_mcp` launcher among the installed
+  commands (`bindir`), and `make dist-vendored` vendors it with the built
+  frontend;
+- Node.js, which the frontend needs only to be built, is then needed to run the
+  MCP server too: the launcher runs the module under the node named by
+  `DEBASHER_MCP_NODE`, or else the one that configure found, or else the one
+  in the `PATH`.
+
+An agent registers the MCP server with the URL of the backend, for example
 `claude mcp add debasher -- debasher_mcp --url http://127.0.0.1:8000`.
 
-The tests need no backend: the resolution of named edits is tested with the
-model (`frontend/src/models/programRefs.test.ts`), that `frontend/src/models/`
-can be imported without React or the clients of the backend is checked by
-`frontend/src/models/purity.test.ts`, and each MCP tool, and the server over the
-protocol, under Node.js against a fake client of the backend that keeps the
-programs in memory with the digest check of the backend
-(`frontend/mcp/src/tools.test.ts`); the digest check itself is tested in the
-backend's own tests.
+The tests need no backend:
+
+- the resolution of named edits is tested with the model
+  (`frontend/src/models/programRefs.test.ts`);
+- that `frontend/src/models/` can be imported without React or the clients of
+  the backend is checked by `frontend/src/models/purity.test.ts`;
+- each MCP tool, and the server over the protocol, is tested under Node.js
+  against a fake client of the backend that keeps the programs in memory with
+  the digest check of the backend (`frontend/mcp/src/tools.test.ts`); the
+  digest check itself is tested in the backend's own tests.
 
 # Claude Code on a program
 
 `debasher_claude` starts Claude Code on one program, with what DeBasher gives
 it: the MCP server, the permissions of its MCP tools, and the plugin of
-DeBasher.
-The user runs it in a terminal of their own, with the home directory of the
-program and the URL of the backend, and Claude Code edits the program through
-the MCP tools while the editor of the web UI follows what it saves (see
-"The digest of the artifact"). It uses the user's own installation and
-account of Claude Code: the web UI calls no AI service, and holds no key of one.
-The backend also runs it, for the terminal panel of the editor (see "Claude Code
-in the page").
+DeBasher. The user runs it in a terminal of their own, with the home directory
+of the program and the URL of the backend, and Claude Code edits the program
+through the MCP tools while the editor of the web UI follows what it saves (see
+"The digest of the artifact"). It uses the user's own installation and account
+of Claude Code: the web UI calls no AI service, and holds no key of one. The
+backend also runs it, for the terminal panel of the editor (see "Claude Code in
+the page").
+
+## The command in the Help menu
 
 The web UI gives the command: "Claude Code" in the Help menu shows
 `debasher_claude` with the home directory of the program and the URL of the
 backend, for the user to copy (`components/ClaudeCodeDialog.tsx`, which builds
-it with `models/claudeCommand.ts`). The URL is the one that the backend gives:
-the address and the port that `debasher_webui` listens on, as seen from the
-machine where it runs (the local machine when it listens on every address),
-which is where the command runs too, whatever address the browser reached it by
-(a tunnel, the port of a container). A backend that uvicorn started by hand does
-not know its port and gives none; the URL is then the origin of the page, which
-the backend serves (under the dev server, which forwards `/api` to the backend,
-that origin reaches the API as well). The user can change the URL in the dialog.
-The command holds no token: the MCP server reads it from the token file (see
-"The token file"). The home directory and the URL are quoted for a POSIX shell
-when they hold anything that the shell would read otherwise. A selector of the
-dialog chooses how the session starts: with a new conversation, with the last
-conversation on the program (`-- --continue`), or with one that Claude Code
-lists for the user to pick (`-- --resume`). `debasher_claude` passes what
-follows `--` to Claude Code as it is, and Claude Code keeps its conversations by
-the directory where it runs, which `debasher_claude` makes the home directory of
-the program, so the conversations of each program are its own. The command gives
-no session mode (no `--mode`): the skills are listed for the user to know them,
-and Claude Code calls one on its own when the work asks for it. A program that
-was never saved gets no command, since the MCP tools work on the program as
-saved, and one with unsaved changes gets a note that says so.
+it with `models/claudeCommand.ts`).
+
+- **The URL** is the one that the backend gives: the address and the port that
+  `debasher_webui` listens on, as seen from the machine where it runs (the
+  local machine when it listens on every address), which is where the command
+  runs too, whatever address the browser reached it by (a tunnel, the port of
+  a container). A backend that uvicorn started by hand does not know its port
+  and gives none; the URL is then the origin of the page, which the backend
+  serves (under the dev server, which forwards `/api` to the backend, that
+  origin reaches the API as well). The user can change the URL in the dialog.
+- **The token** is not in the command: the MCP server reads it from the token
+  file (see "The token file").
+- **Quoting.** The home directory and the URL are quoted for a POSIX shell when
+  they hold anything that the shell would read otherwise.
+- **How the session starts**, chosen with a selector of the dialog: with a new
+  conversation, with the last conversation on the program (`-- --continue`),
+  or with one that Claude Code lists for the user to pick (`-- --resume`).
+  `debasher_claude` passes what follows `--` to Claude Code as it is, and
+  Claude Code keeps its conversations by the directory where it runs, which
+  `debasher_claude` makes the home directory of the program, so the
+  conversations of each program are its own.
+- **No session mode.** The command gives no `--mode`: the skills are listed
+  for the user to know them, and Claude Code calls one on its own when the work
+  asks for it.
+- **An unsaved program.** A program that was never saved gets no command, since
+  the MCP tools work on the program as saved, and one with unsaved changes gets
+  a note that says so.
 
 The dialog asks the backend, when it opens, how it offers Claude Code
 (`GET /api/webui/info`, `routers/webui.py`), and shows only its title and
@@ -6377,13 +6456,14 @@ directory, and starts Claude Code there with:
   (`--allowedTools` with a rule on Read, on the real path of the plugin, since
   Claude Code compares the paths it reads without symbolic links), for the
   skills to read its reference;
-- a line added to the system prompt that names the home directory, which the MCP
-  tools take as `home_dir`, and the backend, and says that the editor of the web
-  UI may have the program open, that the tools see the program only as saved,
-  and that the session may run in the terminal panel of that editor, which
-  reloading or closing its tab, "Close" or stopping `debasher_webui` ends, so
-  that Claude Code says so before it suggests any of them (see "Claude Code in
-  the page");
+- a line added to the system prompt, which names the home directory (the MCP
+  tools take it as `home_dir`) and the backend, and says:
+  - that the editor of the web UI may have the program open;
+  - that the MCP tools see the program only as saved;
+  - that the session may run in the terminal panel of that editor, which
+    reloading or closing its tab, "Close" or stopping `debasher_webui` ends, so
+    that Claude Code says so before it suggests any of them (see "Claude Code
+    in the page");
 - a first message: the skill of the session mode given, if any
   (`/debasher:<mode>`), which takes the prompt given as its arguments, or else
   the prompt alone. Claude Code takes a single first message; it goes after
@@ -6414,23 +6494,28 @@ ruled with no other change:
 - the tools of Claude Code that edit files are denied the local state
   (`Edit(**/.debasher/**)`, a rule that Claude Code applies to each of them),
   which only the backend writes (with the program metadata of an older save).
-  The artifact is not denied: an agent edits a process file or the topology file
-  as any file, and the editor sees the change through the digest (see "The doors
-  and the regeneration tool"). A command of Bash is not covered by the rule, but
-  Claude Code asks before running one. Nothing denies editing the generated
-  script, which the next save writes again; the reference of the plugin tells
-  Claude Code to change the code of a process with `update_process` instead.
+
+What the rules leave to Claude Code:
+
+- the artifact is not denied: an agent edits a process file or the topology
+  file as any file, and the editor sees the change through the digest (see
+  "The doors and the regeneration tool");
+- a command of Bash is not covered by the rule on the local state, but Claude
+  Code asks before running one;
+- nothing denies editing the generated script, which the next save writes
+  again; the reference of the plugin tells Claude Code to change the code of a
+  process with `update_process` instead.
 
 ## The plugin of DeBasher
 
 The plugin of DeBasher (`frontend/claude/plugin`, installed in the
 `claude/plugin` directory of the package data) holds four skills and the
-reference they share, `reference/concepts.md`: a summary of DeBasher for an
-agent that works through the MCP tools (programs, processes and their code,
-options, connections, resident programs, business tests, running), which a
-skill reads at its start, through `${CLAUDE_PLUGIN_ROOT}`, which Claude Code
-replaces with the directory of the plugin. Each skill says what it is for in
-its description, which Claude Code reads to call it unasked, and how to work:
+reference they share, `reference/concepts.md`. The reference is a summary of
+DeBasher for an agent that works through the MCP tools (programs, processes and
+their code, options, connections, resident programs, business tests, running),
+which a skill reads at its start, through `${CLAUDE_PLUGIN_ROOT}`, which Claude
+Code replaces with the directory of the plugin. Each skill says what it is for
+in its description, which Claude Code reads to call it unasked, and how to work:
 
 - `help` answers questions on the web UI and on DeBasher, looking at the
   program with the tools that only read, and changes nothing;
@@ -6465,25 +6550,32 @@ paths nor the token have to cross the boundary of the container. Claude Code
 also sees only the container and what is mounted into it, never the rest of
 the user's computer.
 
-The image installs `debasher_mcp`, `debasher_claude` and the plugin of DeBasher
-with the rest of DeBasher: the stage that builds the frontend builds the MCP
-server too, and the stage that builds DeBasher takes both in, as a release
-tarball made with `make dist-vendored` carries them, and so needs no npm. It
-runs the MCP server with the Node.js of the stage that builds it, the one it is
-built for. Claude Code itself is not in the image: each user has an account of
-their own, it updates itself, and not every user of the image wants it.
-`install-claude-code` (`docker-install-claude-code.sh`) runs its official
-installer once, which puts it under `~/.local` of the `debasher` user, first in
-the `PATH` of the image; that home directory is a volume, which keeps Claude
-Code, and the login it asks for on its first start, across restarts and rebuilds
-of the image.
+What the image installs for `debasher_claude`:
 
-The image sets `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX` to
-`docker compose exec -it debasher`, which the user runs in a terminal of the
-computer, in the directory of `docker-compose.yml`, and
-`DEBASHER_WEBUI_CLAUDE_CODE_INSTALL` to the same with `install-claude-code`. The
-prefix names the service of `docker-compose.yml`; without compose, the user runs
-the command through `docker exec -it` and the name of the container instead.
+- `debasher_mcp`, `debasher_claude` and the plugin of DeBasher, installed with
+  the rest of DeBasher: the stage that builds the frontend builds the MCP
+  server too, and the stage that builds DeBasher takes both in, as a release
+  tarball made with `make dist-vendored` carries them, and so needs no npm;
+- the Node.js of the stage that builds the MCP server, the version that the
+  MCP server is built for, which runs the MCP server;
+- not Claude Code itself: each user has an account of their own, Claude Code
+  updates itself, and not every user of the image wants it.
+  `install-claude-code` (`docker-install-claude-code.sh`) runs its official
+  installer once, which puts it under `~/.local` of the `debasher` user, first
+  in the `PATH` of the image; that home directory is a volume, which keeps
+  Claude Code, and the login it asks for on its first start, across restarts
+  and rebuilds of the image.
+
+The image sets two variables of the backend (see "The command in the Help
+menu"):
+
+- `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX` to `docker compose exec -it debasher`,
+  which the user runs in a terminal of the computer, in the directory of
+  `docker-compose.yml`; the prefix names the service of `docker-compose.yml`,
+  and without compose, the user runs the command through `docker exec -it` and
+  the name of the container instead;
+- `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL` to the same with `install-claude-code`.
+
 The backend listens on every address of the container, so the URL of the
 command names the local machine, from inside the container, with the port of
 the container, whatever port the host maps to it.
@@ -6492,11 +6584,14 @@ the container, whatever port the host maps to it.
 
 `debasher_claude` is built from `frontend/claude/debasher_claude.sh`, as
 `debasher_mcp` is, with the package data and command directories that configure
-sets, and installed among the commands; `make install` installs the plugin. Its
-tests (`frontend/mcp/src/debasherClaude.test.ts`) build it the same way, against
-a `debasher_mcp` and a Claude Code that write down what they are given, and
-those of the permissions (`frontend/mcp/src/claudeSettings.test.ts`) check that
-every MCP tool is ruled by what it says it does.
+sets, and installed among the commands; `make install` installs the plugin.
+The tests:
+
+- those of `debasher_claude` (`frontend/mcp/src/debasherClaude.test.ts`) build
+  it the same way, against a `debasher_mcp` and a Claude Code that write down
+  what they are given;
+- those of the permissions (`frontend/mcp/src/claudeSettings.test.ts`) check
+  that every MCP tool is ruled by what it says it does.
 
 # Access to the backend: the token
 
@@ -6762,14 +6857,15 @@ then succeeds in the first one.
 # Claude Code in the page
 
 This section describes a second way of running `debasher_claude`, besides the
-command that the user copies (see "Claude Code on a program"): a terminal at the
-bottom of the editor, where the backend runs Claude Code on the open program and
-the browser shows its screen and takes its keys (`api/claude_sessions.py` and
-`api/routers/claude.py` in the backend, `store/ClaudeTerminalContext.tsx` and
-`components/ClaudeTerminalPanel.tsx` in the frontend). The launcher, the MCP
-server, the permissions, the plugin and the command to copy are the same for
-both ways: a session in the page runs the same `debasher_claude`, with the same
-user, installation and account of Claude Code as the user's own terminal would.
+command that the user copies (see "The command in the Help menu"): a terminal
+at the bottom of the editor, where the backend runs Claude Code on the open
+program and the browser shows its screen and takes its keys
+(`api/claude_sessions.py` and `api/routers/claude.py` in the backend,
+`store/ClaudeTerminalContext.tsx` and `components/ClaudeTerminalPanel.tsx` in
+the frontend). The launcher, the MCP server, the permissions, the plugin and
+the command to copy are the same for both ways: a session in the page runs the
+same `debasher_claude`, with the same user, installation and account of Claude
+Code as the user's own terminal would.
 This section describes the session in the page, how the page opens one, the
 pseudo-terminal that carries it, the terminal panel that shows it, where the
 session runs, and how it is tested.
