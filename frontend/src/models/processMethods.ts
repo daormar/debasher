@@ -103,6 +103,19 @@ export const PYTHON_SKIP_RULES = [
   ...SKIP_RULES_OF_ANY_LANGUAGE,
 ];
 
+// What the editor of a skip file in Python shows, in place of the summary of
+// the skip method; its rules are PYTHON_SKIP_RULES.
+export const PYTHON_SKIP_SUMMARY =
+  "A Python file that defines `skip(task)`, which returns `True` to skip the task and `False` to run it. `task.value(\"-opt\")` reads an option of the task (the value that a value descriptor holds), and `task.given(\"-flag\")` tests a flag; an exception or another value fails the task.";
+
+// What the editor shows of the Conda environments and of the Docker images
+// given as data, in place of the summary of conda_envs and docker_imgs,
+// whose rules are in PROCESS_METHODS.
+export const ENV_DATA_SUMMARIES: Record<"conda" | "docker", string> = {
+  conda: "The Conda environments of the process: the name of each and its YAML file, which a run with `--conda-support` creates when no environment of that name exists. The file is looked for in the directories of `DEBASHER_YML_DIR`, then among those that DeBasher installs; the process activates an environment with `debasher::conda_activate <name>`.",
+  docker: "The Docker images of the process, which a run with `--docker-support` pulls when they are not present; the process runs a container with `\"${DOCKER}\"`.",
+};
+
 // Takes the key of an additional method; returns the method of
 // PROCESS_METHODS, or throws when no method has that key.
 export function getProcessMethod(key: MethodCodeKey): ProcessMethod {

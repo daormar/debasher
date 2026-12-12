@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
 import type { MethodCodeKey, ProgramProcess } from "../models/process";
-import { getProcessMethod } from "../models/processMethods";
+import { ENV_DATA_SUMMARIES, PYTHON_SKIP_SUMMARY, getProcessMethod } from "../models/processMethods";
 import { buildMethodPrompt } from "../models/methodPrompt";
 import { SKIP_PY_TEMPLATE } from "../models/codeTemplates";
 import CodeDialog from "./CodeDialog";
@@ -40,12 +40,7 @@ export default function MethodBodyEditor({
     { bash: "", python: SKIP_PY_TEMPLATE },
   );
 
-  // The Conda environments and the Docker images may be data instead of a
-  // body, which they are by default; the model holds one or the other
-  const initialData: EnvData | null =
-    methodKey === "condaEnvsCode" ? { kind: "conda", rows: methods.condaEnvs ?? [] }
-      : methodKey === "dockerImgsCode" ? { kind: "docker", rows: methods.dockerImgs ?? [] }
-        : null;
+  const initialData = readEnvData(process, methodKey);
 
   const [envData, setEnvData] = useState(initialData);
 
@@ -151,15 +146,21 @@ export default function MethodBodyEditor({
 
 }
 
-// What the editor says of the environments given as data, and of a skip
-// file in Python, in place of the summary of the method.
-const ENV_DATA_SUMMARIES = {
-  conda: "The Conda environments of the process: the name of each and its YAML file, which a run with `--conda-support` creates when no environment of that name exists. The file is looked for in the directories of `DEBASHER_YML_DIR`, then among those that DeBasher installs; the process activates an environment with `debasher::conda_activate <name>`.",
-  docker: "The Docker images of the process, which a run with `--docker-support` pulls when they are not present; the process runs a container with `\"${DOCKER}\"`.",
-};
-
-const PYTHON_SKIP_SUMMARY =
-  "A Python file that defines `skip(task)`, which returns `True` to skip the task and `False` to run it. `task.value(\"-opt\")` reads an option of the task (the value that a value descriptor holds), and `task.given(\"-flag\")` tests a flag; an exception or another value fails the task.";
+// Takes a process and the key of one of its additional methods; returns
+// the Conda environments or the Docker images of the process as data, or
+// null for a method that takes no data.
+function readEnvData(process: ProgramProcess, methodKey: MethodCodeKey): EnvData | null {
+  // The Conda environments and the Docker images may be data instead of a
+  // body, which they are by default; the model holds one or the other
+  const methods = process.additionalMethods;
+  if (methodKey === "condaEnvsCode") {
+    return { kind: "conda", rows: methods.condaEnvs ?? [] };
+  }
+  if (methodKey === "dockerImgsCode") {
+    return { kind: "docker", rows: methods.dockerImgs ?? [] };
+  }
+  return null;
+}
 
 // Takes a text whose code spans are written between backquotes; returns it
 // with each span shown as code.

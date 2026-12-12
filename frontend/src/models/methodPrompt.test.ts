@@ -3,6 +3,7 @@ import { createOption } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
 import { buildMethodPrompt } from "./methodPrompt";
+import { buildCodePrompt } from "./codePrompt";
 import { PROCESS_METHODS } from "./processMethods";
 import { SKIP_PY_TEMPLATE } from "./codeTemplates";
 
@@ -87,6 +88,28 @@ describe("buildMethodPrompt", () => {
       .toContain("## The options\n\n- `-outf` (output, file)");
     expect(buildMethodPrompt(program, align, "condaEnvsCode", "", ""))
       .toContain("## The options\n\nThe method receives no options; the options of the process, which its code reads, show what it works on:\n\n- `-outf` (output, file)");
+  });
+
+  it("describes the options that a method receives as a Bash function reads them, whatever the language", () => {
+    const count = {
+      ...align, id: "count", name: "count", language: "python", code: "",
+      options: [createOption("outv", "-outv", { direction: "output", channel: "value_desc" })],
+    } as unknown as ProgramProcess;
+    const report = {
+      ...align, id: "report", name: "report", language: "python", code: "",
+      options: [createOption("total", "-total")],
+    } as unknown as ProgramProcess;
+    const counted = {
+      ...program,
+      processes: [count, report],
+      edges: [{ id: "e", sourceProcessId: "count", sourceOptionId: "outv", targetProcessId: "report", targetOptionId: "total" }],
+    } as unknown as Program;
+    const path = "That output is a value descriptor: the option gives the path of a file that holds the value.";
+    const value = "That output is a value descriptor: `debasher::read_opt_value_from_func_args` gives the value, not the path.";
+    expect(buildCodePrompt(counted, report, "", "")).toContain(path);
+    const skip = buildMethodPrompt(counted, report, "skipCode", "", "");
+    expect(skip).toContain(value);
+    expect(skip).not.toContain(path);
   });
 
   it("carries the code of the process, which shows what the method acts on", () => {

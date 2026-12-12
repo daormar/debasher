@@ -5793,9 +5793,15 @@ The code prompt says so, after a title and a sentence on what a method is:
    the FIFO.
 2. **The program** and **the process**, with whether it runs as several
    tasks.
-3. **The options.** For a method that receives them, as in the code prompt of
-   a process; for one that does not, the same list, introduced as what the
-   code of the process reads, which still shows what the method works on.
+3. **The options**, described as in the code prompt of a process, with one of
+   two introductions. `reset_outfiles`, `post` and `skip` receive the options
+   of the task as their arguments, and the method reads the options as a Bash
+   function does, whatever the language of the process (a skip file in Python
+   reads them through `task`, the same way): an option on a value descriptor
+   gives the value that the file holds, not the path of the file. `conda_envs`
+   and `docker_imgs` receive no argument; the code prompt still lists the
+   options, as what the code of the process reads, since the options show what
+   the method has to prepare.
 4. **The code of the process**, for context, as in the code prompt of an
    options handler: a method acts on what the process does, such as the file
    that `reset_outfiles` removes or the environment that `conda_envs` declares
@@ -5834,12 +5840,15 @@ The rules of each method are those of the engine (see "Processes and their
 methods", "Executing a task", "When one end fails" and "Conda and Docker
 environments" in `doc/design_doc_engine.md`). Unlike the node reference, which
 the backend reads from the runtime library, they cannot be read at run time, so
-they are kept once, in `PROCESS_METHODS`
-(`frontend/src/models/processMethods.ts`), together with the summary that the
-editor of the method shows, so that the editor and the code prompt never tell
-two stories. `buildMethodPrompt` (`frontend/src/models/methodPrompt.ts`) builds
-the code prompt, pure like `buildCodePrompt`, with the parts that it shares with
-the code prompts of a process and of an options handler.
+they are kept in one file, `frontend/src/models/processMethods.ts`, together
+with what the editor of the method shows: `PROCESS_METHODS` holds the rules and
+the summary of each method, and the same file holds the rules and the summary of
+a skip file in Python and the summaries of the Conda environments and Docker
+images given as data. A change of a rule is thus made next to the text of the
+editor that states the same rule. `buildMethodPrompt`
+(`frontend/src/models/methodPrompt.ts`) builds the code prompt, pure like
+`buildCodePrompt`, with the parts that it shares with the code prompts of a
+process and of an options handler.
 
 # Editing a program from an agent: the MCP server
 
