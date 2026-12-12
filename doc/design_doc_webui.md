@@ -6003,11 +6003,14 @@ an options handler.
 
 # Editing a program from an agent: the MCP server
 
-The MCP server offers to an agent, such as Claude Code, what the editor offers
-to a person: reading a program, editing it, running it and following its run, as
-MCP tools. It is a second client of the backend, beside the frontend, and a
-first move towards an assistant in the web UI that helps to design and build a
-program, which would call the same MCP tools (see "Future work").
+The MCP server lets an agent, such as Claude Code, work on a program as a
+person does in the editor. Each thing that a person does in the editor and an
+agent needs (read a program, edit the program, run the program, follow the run)
+is an MCP tool, which the agent calls with named parameters and which answers in
+text. To do its work, the MCP server sends the backend the requests that the
+editor sends: the MCP server is a second client of the backend, beside the
+frontend. An assistant inside the web UI, which would help to design and build
+a program, would call the same MCP tools (see "Future work").
 
 The MCP server relies on what the editor relies on too:
 
@@ -6020,53 +6023,58 @@ The MCP server relies on what the editor relies on too:
 - the placement of processes (see "From the store to the canvas").
 
 The design follows from one rule: the MCP server edits a program with the same
-code as the editor. The edits, their validation, the rule of which groups they
-touch and the normalization live in `frontend/src/models/` (see "Screens and the
-store"), so the MCP server is written in TypeScript and imports them, rather
-than repeating them in another language. For the same reason, the MCP server
-sends its requests with the frontend's own clients of the backend
-(`frontend/src/api/` and `frontend/src/storage/`).
+code as the editor. The edits, their validation, the rule of which groups the
+edits touch and the normalization live in `frontend/src/models/` (see "Screens
+and the store"). The MCP server is therefore written in TypeScript and imports
+that code, rather than repeating the code in another language. For the same
+reason, the MCP server sends its requests with the frontend's own clients of
+the backend (`frontend/src/api/` and `frontend/src/storage/`).
 
 The files of `frontend/src/models/` hold the types of the program model, the
-functions on them and the logic of the editor that needs no screen (run phases,
-code prompts, what the Help menu offers). None of these files but the tests
-imports React, nor the rest of the frontend that depends on React or on the
-backend (the clients of the backend, the store, the components, the adapters,
-React Flow), so that the MCP server can import any of them;
+functions on those types and the logic of the editor that needs no screen (run
+phases, code prompts, what the Help menu offers). None of these files but the
+tests imports React, nor the rest of the frontend that depends on React or on
+the backend (the clients of the backend, the store, the components, the
+adapters, React Flow), so that the MCP server can import any of those files;
 `frontend/src/models/purity.test.ts` checks the imports of each file.
 
 ## Architecture of the MCP server
 
-The MCP server is a Node.js program that speaks the Model Context Protocol over
-its standard input and output, so the agent starts it and talks to it as a
-child process. It keeps no state between two calls, like the backend: every
-MCP tool reads the program from its home directory, acts, and writes it back.
+The MCP server is a Node.js program, `debasher_mcp`. The agent starts the MCP
+server as a child process, writes each call of an MCP tool to the standard
+input of that process, in the Model Context Protocol, and reads each answer
+from the standard output of the process.
+
+The MCP server keeps nothing in memory from one call to the next, like the
+backend. Every MCP tool reads the program from the home directory of the
+program, does its work, and, when that work changes the program, saves the
+program again.
 
 The MCP server reaches the backend over HTTP:
 
-- at a URL given on its command line, by default the one where
-  `debasher_webui` listens;
+- at a URL given on the command line of the MCP server (`--url`), by default
+  the one where `debasher_webui` listens;
 - through the endpoints that the frontend uses: `programs` to load, save and
   import a program, `processes` to look up the processes that the modules of
-  the preamble define, and `execution` to run, observe and stop it;
+  the preamble define, and `execution` to run, observe and stop a program;
 - with every relative URL resolved against the URL of the backend before the
   request is sent (`frontend/mcp/src/backend.ts`): the frontend's clients name
-  an endpoint by a path relative to the page that serves them, and under
-  Node.js there is no page;
-- with the token of the backend, which it reads from the token file (see "The
-  token file").
+  an endpoint by a path relative to the page that serves the frontend, and
+  under Node.js there is no page;
+- with the token of the backend, which the MCP server reads from the token file
+  (see "The token file").
 
 The backend has to be running: the MCP server starts nothing, and a call that
 cannot reach the backend says so. The MCP server widens nothing either: the
-backend already runs the engine's tools, as the user who started it, for
-whoever holds the token, and the MCP server is reached only by the agent that
-started it.
+backend already runs the engine's tools, as the user who started the backend,
+for whoever holds the token, and the MCP server is reached only by the agent
+that started the MCP server.
 
 The code is in `frontend/mcp/src/`:
 
 | File | What it holds |
 |------|---------------|
-| `backend.ts` | the clients of the backend gathered into one object, which the tests replace with a fake one |
+| `backend.ts` | the clients of the backend gathered into one object; the tests replace that object with a fake one |
 | `editing.ts` | the steps of an edit (see "Edits from an agent") |
 | `describe.ts` | the text that shows a program |
 | `schemas.ts` | the parameters of the MCP tools |
