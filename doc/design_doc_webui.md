@@ -6057,10 +6057,12 @@ The MCP server reaches the backend over HTTP:
 - through the endpoints that the frontend uses: `programs` to load, save and
   import a program, `processes` to look up the processes that the modules of
   the preamble define, and `execution` to run, observe and stop a program;
-- with every relative URL resolved against the URL of the backend before the
-  request is sent (`frontend/mcp/src/backend.ts`): the frontend's clients name
-  an endpoint by a path relative to the page that serves the frontend, and
-  under Node.js there is no page;
+- with the requests of the frontend's own clients, which name an endpoint by
+  its path alone (`/api/programs/load`). In the browser, the browser completes
+  the path with the address of the page, which the backend served. Under
+  Node.js there is no page, so the MCP server completes each path with the URL
+  of the backend before the request is sent (`sendRequestsTo` in
+  `frontend/mcp/src/backend.ts`);
 - with the token of the backend, which the MCP server reads from the token file
   (see "The token file").
 
@@ -6633,29 +6635,49 @@ http://127.0.0.1:8000/#token=<token>
 The user opens that URL once, and the browser keeps the token from then on (see
 "How a request carries the token").
 
-The host of the token URL is the address that the backend listens on, given
-with `--host` (`127.0.0.1` by default; in the URL an IPv6 address goes between
-brackets, as in `http://[::1]:8000/`).
+The token URL that the user opens depends on where the browser and the backend
+run:
 
-One case differs. A backend started with `--host 0.0.0.0` (or `--host ::`)
-listens on every address of the machine, so that the backend can be reached
-from other machines or through the port that a container maps. `0.0.0.0` and
-`::` are not the address of any machine: they tell the backend to accept
-connections on all the addresses of its machine. A browser cannot connect to
-`0.0.0.0` or `::`. The token URL then names `localhost`. `localhost` reaches the
-backend from the machine where the backend runs, since every address includes
-the loopback address, which `localhost` names:
+- **The browser and the backend on one machine.** This is the default: the
+  backend listens on the loopback address `127.0.0.1`, which only that machine
+  reaches, and the user opens the token URL as printed.
+- **The backend in a container**, as in the Docker image, and the browser on the
+  machine that runs the container. A container has a loopback interface of its
+  own, which the machine that runs the container cannot reach. Docker forwards
+  the port that it maps (`8000:8000` in `docker-compose.yml`) to the address of
+  the container on the network that Docker gives it, not to the loopback
+  address of the container. So the backend has to listen on every address of
+  the container: the Docker image starts the backend with `--host 0.0.0.0`. The
+  token URL then names `localhost` (see below), which on the machine that runs
+  the container reaches the port that Docker maps, so the user opens the token
+  URL as printed. With another port on that machine (`-p 9000:8000`), the user
+  changes the port in the URL (see `DOCKER.md`).
+- **The browser on another machine.** The safe way is an SSH tunnel to a
+  backend that listens on its loopback address: the tunnel carries a port of
+  the user's machine to the loopback address of the backend, and the user opens
+  the token URL as printed (with the local port of the tunnel, if it is
+  another). A backend that listens on an address of the network can also be
+  reached directly. With that address, the token URL works as printed; with
+  every address, the user replaces `localhost` in the URL by the name or the
+  address of the machine where the backend runs (for a container, the machine
+  that runs the container). A backend that listens on every address does not
+  check the `Host` header (see "What the backend checks"), and the token travels
+  in clear (see "What the token does not protect").
+
+The host of the token URL is the address that the backend listens on, given
+with `--host`; in the URL an IPv6 address goes between brackets, as in
+`http://[::1]:8000/`. A backend started with `--host 0.0.0.0` (or `--host ::`)
+listens on every address of the machine: `0.0.0.0` and `::` are not the address
+of any machine, but tell the backend to accept connections on all the addresses
+of its machine. A browser cannot connect to `0.0.0.0` or `::`, and the backend
+cannot know by which of its addresses the browser will reach the backend. So
+the token URL then names `localhost`, the name of the loopback address. Every
+address includes the loopback address, so `localhost` reaches the backend from
+the machine of the backend:
 
 ```
 http://localhost:8000/#token=<token>
 ```
-
-From another machine, the user opens the same URL with `localhost` replaced by
-the name or the address of the machine where the backend runs; a backend that
-listens on every address does not check the `Host` header (see "What the
-backend checks"). The token then travels in clear over the network: an SSH
-tunnel to a backend that listens on its loopback address is the safe way (see
-"What the token does not protect").
 
 A token can also be given, so that it stays the same across restarts and the
 open tabs keep working: in `DEBASHER_WEBUI_TOKEN`, or with `--token`. The
