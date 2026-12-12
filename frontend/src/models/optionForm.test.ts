@@ -10,7 +10,7 @@ import {
   canShapeTasks,
   correctOptionDraft,
   createOptionDraft,
-  describeFanoutCount,
+  describeFanoutCountForEditor,
   describeLockedDataType,
   findScatterCountSource,
   getLockedDataType,
@@ -168,14 +168,14 @@ describe("canShapeTasks", () => {
 
 });
 
-describe("describeFanoutCount", () => {
+describe("describeFanoutCountForEditor", () => {
 
   it("names the one process that a family counts, and says why an option is needed otherwise", () => {
-    expect(describeFanoutCount([process("g", "generator", [])])).toBe("Number of tasks of g");
-    expect(describeFanoutCount([process("a", "array", [])])).toBe("Number of tasks of a (an array: a generator is cheaper to count)");
-    expect(describeFanoutCount([process("s", "standard", [])])).toBe("Number of tasks of s (not an array nor a generator: choose an option)");
-    expect(describeFanoutCount([])).toMatch(/not connected yet/);
-    expect(describeFanoutCount([process("a", "array", []), process("b", "array", [])])).toMatch(/connected to several/);
+    expect(describeFanoutCountForEditor([process("g", "generator", [])])).toBe("Number of tasks of g");
+    expect(describeFanoutCountForEditor([process("a", "array", [])])).toBe("Number of tasks of a (an array: a generator is cheaper to count)");
+    expect(describeFanoutCountForEditor([process("s", "standard", [])])).toBe("Number of tasks of s (not an array nor a generator: choose an option)");
+    expect(describeFanoutCountForEditor([])).toMatch(/not connected yet/);
+    expect(describeFanoutCountForEditor([process("a", "array", []), process("b", "array", [])])).toMatch(/connected to several/);
   });
 
 });

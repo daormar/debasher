@@ -214,7 +214,7 @@ export function canShapeTasks(
 // would count (see findFanoutCountProcesses); returns the text of that
 // choice: the one process, with why an array is costlier, or why none or
 // several leave the count to an option.
-export function describeFanoutCount(countProcesses: ProgramProcess[]): string {
+export function describeFanoutCountForEditor(countProcesses: ProgramProcess[]): string {
   if (countProcesses.length === 0) {
     return "Number of tasks of the connected array or generator (not connected yet)";
   }

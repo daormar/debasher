@@ -12,7 +12,7 @@ import {
   canShapeTasks as canOptionShapeTasks,
   correctOptionDraft,
   createOptionDraft,
-  describeFanoutCount,
+  describeFanoutCountForEditor,
   describeLockedDataType,
   findScatterCountSource,
   getLockedDataType,
@@ -131,7 +131,7 @@ export default function OptionEditor({ processId, option, manualMode, programTyp
         <CountSourceField
           draft={draft}
           update={update}
-          tasksCountText={describeFanoutCount(ownerProcess ? findFanoutCountProcesses(program, ownerProcess, option) : [])}
+          tasksCountText={describeFanoutCountForEditor(ownerProcess ? findFanoutCountProcesses(program, ownerProcess, option) : [])}
           candidates={countSourceCandidates}
         />
       )}
