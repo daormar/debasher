@@ -33,18 +33,18 @@ export interface EditCall {
   detachGroups?: boolean;
 }
 
-// The program saved in `homeDir`, as the store holds it once loaded.
+// Takes the backend and a home directory; returns the program saved there,
+// normalized as the store holds it once loaded.
 export async function loadProgram(backend: Backend, homeDir: string): Promise<Program> {
   return normalizeProgram(await backend.loadProgram(homeDir));
 }
 
 /**
- * The named edits with what the library brings for each process that they
- * add, as the dialog that names a new process takes it: in a general
- * program, a process that a module of the preamble defines comes with its
- * description, options and code; in a resident program, a node that a module
- * defines comes with what that module brings, and any other name needs the
- * node kind of the new node.
+ * Takes the backend, the program and the named edits; returns the named edits
+ * with what the library brings for each process that they add, as the dialog
+ * that names a new process takes it. Throws a Refusal for a new node of a
+ * resident program that gives no node kind and that no module of the preamble
+ * defines.
  */
 async function withLibrary(backend: Backend, program: Program, named: NamedEdit[]): Promise<NamedEdit[]> {
 
@@ -56,6 +56,8 @@ async function withLibrary(backend: Backend, program: Program, named: NamedEdit[
 
   const { preamble, envVars } = program;
 
+  // In a resident program, a node that a module defines comes with what that
+  // module brings, and any other name needs the node kind of the new node
   if (program.programType === "resident") {
     const suggested = new Set((await backend.suggestNodes(preamble, envVars).catch(() => [])).map(node => node.name));
     const nodeInfos = new Map<string, NodeInfo>();
@@ -75,6 +77,8 @@ async function withLibrary(backend: Backend, program: Program, named: NamedEdit[
     );
   }
 
+  // In a general program, a process that a module of the preamble defines
+  // comes with its description, options and code
   const suggested = new Set(await backend.suggestProcessNames(preamble, envVars).catch(() => []));
   const infos = new Map<string, ProcessInfo | null>();
   for (const edit of adds) {
@@ -88,7 +92,8 @@ async function withLibrary(backend: Backend, program: Program, named: NamedEdit[
 
 }
 
-// The names that the named edits give to a process or a sequential process.
+// Takes named edits; returns the names that they give to a process or a
+// sequential process.
 function newNames(named: NamedEdit[]): string[] {
   return named.flatMap(edit => {
     switch (edit.op) {
@@ -104,10 +109,12 @@ function newNames(named: NamedEdit[]): string[] {
   });
 }
 
-// Refuses a name that the engine does not accept for a process, with the
-// reason that only the backend can tell.
+// Takes the backend and the named edits; returns once the engine accepts every
+// name that they give to a process. Throws a Refusal at the first name it does
+// not accept, with the reason.
 async function checkNamesWithEngine(backend: Backend, named: NamedEdit[]): Promise<void> {
   for (const name of new Set(newNames(named).map(name => name.trim()))) {
+    // The rules of a process name are the engine's: only the backend can tell
     const problem = await backend.fetchProcessNameProblem(name);
     if (problem) {
       throw new Refusal(`"${name}" cannot name a process: ${problem}`);
@@ -116,9 +123,9 @@ async function checkNamesWithEngine(backend: Backend, named: NamedEdit[]): Promi
 }
 
 /**
- * The edits with a position for each process added by a named edit that
- * gives none: where a process added to the program goes, each after the
- * ones before it.
+ * Takes the program, the named edits and the edits that they resolve into;
+ * returns the edits with a position for each process that a named edit adds
+ * without one, each placed after the ones before it.
  */
 function placeAddedProcesses(program: Program, named: NamedEdit[], edits: EditOp[]): EditOp[] {
   let current = program;
@@ -132,14 +139,18 @@ function placeAddedProcesses(program: Program, named: NamedEdit[], edits: EditOp
   });
 }
 
+// Takes the groups that edits touch (id to the name of their program); returns
+// the names of their programs, quoted and joined by commas.
 function groupList(groups: Map<string, string>): string {
   return [...new Set(groups.values())].map(name => `"${name}"`).join(", ");
 }
 
 /**
- * Applies the named edits to the program saved in `homeDir`, whole or not at
- * all, and saves it, naming the digest it was loaded with; or, with
- * `dryRun`, answers with the proposal of the edits and saves nothing.
+ * Takes the backend, a home directory, named edits and the flags of the call;
+ * returns the answer: with `dryRun`, the proposal of the edits, with nothing
+ * saved; otherwise the changes, once saved under the digest that the program
+ * was loaded with. Throws a Refusal when the edits are refused, and then
+ * nothing is saved.
  */
 export async function editProgram(
   backend: Backend,

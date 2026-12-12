@@ -59,8 +59,9 @@ export type NamedSeqProcessChanges =
   Partial<Omit<SeqProcess, "id" | "name" | "groupSource" | NestedSeqProcessField>> &
   { [Field in NestedSeqProcessField]?: Partial<SeqProcess[Field]> };
 
-// `changes` with each of the `fields` that hold an object merged into the
-// value that `current` holds.
+// Takes the current value of an object, the changes to it and its fields that
+// hold an object; returns the changes, with each of those fields merged into
+// the value that `current` holds.
 function withNestedFields<T extends object>(
   current: T,
   changes: object,
@@ -114,6 +115,8 @@ export type Resolution = { edits: EditOp[] } | { error: string };
 
 class NameError extends Error {}
 
+// Takes a program and a name; returns the process of that name. Throws a
+// NameError when there is none.
 function processNamed(program: Program, name: string): ProgramProcess {
   const process = program.processes.find(candidate => candidate.name === name);
   if (!process) {
@@ -122,6 +125,9 @@ function processNamed(program: Program, name: string): ProgramProcess {
   return process;
 }
 
+// Takes a process and a label; returns the option with that label, compared
+// without the blanks around it. Throws a NameError when no option, or more than
+// one, has it.
 function optionLabeled(process: ProgramProcess, label: string): ProgramOption {
   const matches = process.options.filter(option => option.label.trim() === label.trim());
   if (matches.length === 0) {
@@ -135,6 +141,8 @@ function optionLabeled(process: ProgramProcess, label: string): ProgramOption {
   return matches[0];
 }
 
+// Takes a program and a name; returns the sequential process of that name.
+// Throws a NameError when there is none.
 function seqProcessNamed(program: Program, name: string): SeqProcess {
   const seqProcess = program.seqProcesses.find(candidate => candidate.name === name);
   if (!seqProcess) {
@@ -143,8 +151,10 @@ function seqProcessNamed(program: Program, name: string): SeqProcess {
   return seqProcess;
 }
 
-// The fields of an option with the count source named by its label resolved
-// to the id of that option of `process`.
+// Takes a process (null while it does not exist yet) and the fields of a named
+// option; returns the fields of the option, with the count source named by its
+// label resolved to the id of that option of the process, or taken away when
+// the label is empty. Throws a NameError when the label names no option.
 function optionFields(process: ProgramProcess | null, fields: NamedOptionFields): OptionChanges {
   const { countSource, ...rest } = fields;
   if (countSource === undefined) {
@@ -161,6 +171,9 @@ function optionFields(process: ProgramProcess | null, fields: NamedOptionFields)
   return { ...rest, countSourceOptionId: optionLabeled(process, countSource).id };
 }
 
+// Takes a program and the two ends of a connection; returns that connection.
+// Throws a NameError when a name matches nothing or no connection joins the two
+// ends.
 function edgeBetween(program: Program, from: OptionRef, to: OptionRef): ProgramEdge {
   const source = processNamed(program, from.process);
   const target = processNamed(program, to.process);
@@ -180,10 +193,15 @@ function edgeBetween(program: Program, from: OptionRef, to: OptionRef): ProgramE
   return edge;
 }
 
+// Takes a sequential process and the changes of a named edit; returns the
+// sequential process with them, its fields that hold an object merged.
 function seqProcessWithChanges(seqProcess: SeqProcess, changes: NamedSeqProcessChanges): SeqProcess {
   return applySeqProcessChanges(seqProcess, withNestedFields(seqProcess, changes, NESTED_SEQ_PROCESS_FIELDS));
 }
 
+// Takes a program, a named edit and a function that gives new ids; returns the
+// edit that the named edit stands for in the program. Throws a NameError at a
+// name that matches nothing.
 function resolveOne(program: Program, named: NamedEdit, newId: () => string): EditOp {
   switch (named.op) {
 
@@ -317,10 +335,11 @@ function resolveOne(program: Program, named: NamedEdit, newId: () => string): Ed
 }
 
 /**
- * The edits that the named edits stand for in `program`, each resolved
- * against the program that the edits before it leave, so that an edit may
- * name what an earlier one added; or the first name that matches nothing,
- * with the position of its edit.
+ * Takes a program, named edits and a function that gives new ids; returns the
+ * edits that the named edits stand for, each resolved against the program that
+ * the edits before it leave, so that an edit may name what an earlier one
+ * added; or the error of the first name that matches nothing, with the position
+ * of its edit.
  */
 export function resolveNamedEdits(program: Program, named: NamedEdit[], newId: () => string): Resolution {
   const edits: EditOp[] = [];

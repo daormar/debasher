@@ -28,6 +28,10 @@ debasher_webui writes for its port, when the backend runs on this machine.
                      this server, from what each does, and exit
 --help               Show this help and exit`;
 
+// Takes the arguments of the command line; returns the URL of the backend.
+// Exits after printing the help or the settings of Claude Code, for --help and
+// --claude-settings, and with an error on an unknown option or a URL that does
+// not parse.
 function parseArgs(argv: string[]): { url: string } {
   let url = DEFAULT_URL;
   for (let i = 0; i < argv.length; i++) {

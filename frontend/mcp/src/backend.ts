@@ -52,14 +52,15 @@ export const httpBackend = {
 export type Backend = typeof httpBackend;
 
 /**
- * Sends the requests of the frontend's clients, which name the backend by a
- * path relative to the page that serves them ("/api/..."), to the backend
- * at `url`, by resolving every relative URL that fetch is given against it.
- * Under Node.js there is no page to resolve them against. The clients add the
- * token (see apiFetch); a request that the backend refuses for its token
- * fails with `tokenHint`, which says where the token came from.
+ * Takes the URL of the backend and a function that says where the token came
+ * from; returns nothing, and makes every later fetch send a relative URL to the
+ * backend at `url`. A request that cannot reach the backend, or that the
+ * backend refuses for its token, then fails with an error that says so.
  */
 export function sendRequestsTo(url: string, tokenHint: () => string = () => ""): void {
+  // The frontend's clients name the backend by a path relative to the page
+  // that serves them ("/api/..."), and under Node.js there is no page. They
+  // add the token themselves (see apiFetch)
   const base = new URL(url);
   const nodeFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
@@ -70,6 +71,7 @@ export function sendRequestsTo(url: string, tokenHint: () => string = () => ""):
       // fetch fails only when no answer came at all.
       throw new Error(`Cannot reach the backend at ${base.origin}: is debasher_webui running there? (${err})`);
     }
+    // tokenHint says where the token came from
     if (response.status === 401) {
       throw new Error(`The backend at ${base.origin} refused the request: it carries no valid token. ${tokenHint()}`);
     }

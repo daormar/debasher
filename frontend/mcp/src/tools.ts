@@ -66,6 +66,9 @@ export interface Tool {
   run: (backend: Backend, args: Record<string, unknown>) => Promise<Answer>;
 }
 
+// Takes the name, the description, the schema of the parameters, the
+// annotations and the function of an MCP tool; returns the tool, which answers
+// plain text, when the function returns it, as an Answer.
 function tool<Shape extends z.ZodRawShape>(
   name: string,
   description: string,
@@ -94,11 +97,16 @@ const READS = { readOnlyHint: true };
 const EDITS = { readOnlyHint: false, destructiveHint: false };
 const DELETES = { readOnlyHint: false, destructiveHint: true };
 
+// Takes the parameters of a call; returns its flags dry_run and detach_groups
+// as an EditCall.
 function editCall(args: { dry_run?: boolean; detach_groups?: boolean }): EditCall {
   return { dryRun: args.dry_run, detachGroups: args.detach_groups };
 }
 
-// A tool that applies the named edits that its parameters stand for.
+// Takes the name, the description and the schema of the parameters of an MCP
+// tool, and a function from its parameters to named edits; returns the tool,
+// which also takes home_dir, dry_run and detach_groups, and applies those edits
+// with editProgram.
 function editTool<Shape extends z.ZodRawShape>(
   name: string,
   description: string,
@@ -117,6 +125,8 @@ function editTool<Shape extends z.ZodRawShape>(
   );
 }
 
+// Takes a program and a name; returns the process of that name. Throws a
+// Refusal when there is none.
 function processOf(program: Program, name: string): ProgramProcess {
   const process = program.processes.find(candidate => candidate.name === name);
   if (!process) {
@@ -125,8 +135,9 @@ function processOf(program: Program, name: string): ProgramProcess {
   return process;
 }
 
-// Refuses a directory that already holds a program, which a save of
-// a program not loaded from it would replace.
+// Takes the backend and a directory; returns once the directory holds no
+// program. Throws a Refusal when it holds one, which a save of a program not
+// loaded from it would replace.
 async function refuseProgramIn(backend: Backend, homeDir: string): Promise<void> {
   try {
     await backend.loadProgram(homeDir);
@@ -139,13 +150,16 @@ async function refuseProgramIn(backend: Backend, homeDir: string): Promise<void>
   throw new Refusal(`${homeDir} already holds a program: load it with get_program, or choose another directory.`);
 }
 
-// Saves a program that was not loaded from `homeDir` into it.
+// Takes the backend, a program not loaded from `homeDir` and that directory;
+// returns the program as text, once saved into it.
 async function saveNewProgram(backend: Backend, program: Program, homeDir: string): Promise<string> {
   const { digest } = await backend.saveProgram(program, homeDir);
   return describeProgram({ ...program, homeDir, digest });
 }
 
-// The program, which a request of the run needs to have an output directory.
+// Takes the backend and a home directory; returns the program saved there.
+// Throws a Refusal when it has no output directory, which every request of the
+// run needs.
 async function programWithOutputDir(backend: Backend, homeDir: string): Promise<Program> {
   const program = await loadProgram(backend, homeDir);
   if (!program.outputDir.trim()) {
@@ -154,7 +168,9 @@ async function programWithOutputDir(backend: Backend, homeDir: string): Promise<
   return program;
 }
 
-// Sends a request of the run that saves the program first.
+// Takes a request of the run that saves the program first; returns what the
+// request returns. Throws a Refusal, which says to read the program again, when
+// the save is refused for its digest.
 async function savingFirst<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
@@ -166,6 +182,8 @@ async function savingFirst<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
+// Takes a program and an action in words; returns when the program is resident.
+// Throws a Refusal otherwise.
 function requireResident(program: Program, what: string): void {
   if (program.programType !== "resident") {
     throw new Refusal(`${what} is only for a resident program.`);
@@ -184,6 +202,9 @@ async function requireLive(backend: Backend, program: Program, what: string): Pr
   }
 }
 
+// Takes an answer, what a tool printed and a count of lines; returns the answer
+// followed by the last lines of the output, or the answer alone when the output
+// is empty.
 function withOutput(text: string, output: string | null | undefined, lines: number): string {
   return output?.trim() ? `${text}\nWhat the tool printed:\n${lastLines(output, lines)}` : text;
 }
@@ -546,8 +567,9 @@ const outputKinds = {
   options: "getProcessOpts",
 } as const;
 
-// The process statuses, none while the output directory holds no run, with
-// whether debasher_status reports the run in progress.
+// Takes the backend and a program; returns the process statuses and whether
+// debasher_status reports the run in progress; no statuses and no run when the
+// reading fails, as it does while the output directory holds no run.
 async function processStatuses(
   backend: Backend,
   program: Program
@@ -560,15 +582,17 @@ async function processStatuses(
   }
 }
 
-// How a stopped resident program stopped, as the indicator of the web UI
-// says it, and, after an abrupt stop, where to read why: a hard kill leaves
-// no cause in the output of the processes it killed, and the Supervisor
-// names the node it gave up on and keeps the tail of the output of each
-// node it relaunched.
+// Takes the process statuses of a stopped resident program, whether it has a
+// Supervisor and whether it is durable; returns how it stopped, as the
+// indicator of the web UI says it, and, after an abrupt stop, the processes not
+// finished and where to read why.
 function stoppedHow(statuses: Record<string, string>, supervised: boolean, durable: boolean): string {
   if (hasStoppedInOrder(statuses)) {
     return describeStopInOrder(durable);
   }
+  // A hard kill leaves no cause in the output of the processes it killed; the
+  // Supervisor names the node it gave up on and keeps the tail of the output
+  // of each node it relaunched
   const unfinished = Object.entries(statuses).filter(([, status]) => status !== "FINISHED").map(([name]) => name);
   const where = supervised
     ? "Read first the scheduler output of the Supervisor (get_process_output, kind: scheduler): it names a node " +
@@ -580,6 +604,8 @@ function stoppedHow(statuses: Record<string, string>, supervised: boolean, durab
     "Read them before launching the program again, which rewrites them.";
 }
 
+// Takes the process statuses; returns one indented line "name: status" per
+// process.
 function statusLines(statuses: Record<string, string>): string[] {
   return Object.entries(statuses).map(([name, status]) => `  ${name}: ${status}`);
 }
@@ -589,12 +615,9 @@ function statusLines(statuses: Record<string, string>): string[] {
 export const RUN_START_WAIT = { totalMs: 10000, everyMs: 500 };
 
 /**
- * The reading of the process statuses once it shows the run just launched
- * in the background: the run reported in progress, which it is from the
- * moment debasher_exec takes the lock of the output directory, or statuses
- * other than those `before` it (mostly of a run that already ended). The first
- * readings after a launch may still show the run before; past the wait, the
- * last reading.
+ * Takes the backend, a general program just launched in the background and the
+ * statuses read before the launch; returns the first reading that shows the new
+ * run, or the last reading once the wait of RUN_START_WAIT is over.
  */
 async function readingOfLaunchedRun(
   backend: Backend,
@@ -604,6 +627,9 @@ async function readingOfLaunchedRun(
   const deadline = Date.now() + RUN_START_WAIT.totalMs;
   for (;;) {
     const reading = await processStatuses(backend, program);
+    // The first readings after a launch may still show the run before. The
+    // run is in progress from the moment debasher_exec takes the lock of the
+    // output directory; other statuses are mostly of a run that already ended
     const shown = reading.runInProgress || JSON.stringify(reading.statuses) !== JSON.stringify(before);
     if (shown || Date.now() >= deadline) {
       return reading;
@@ -612,11 +638,12 @@ async function readingOfLaunchedRun(
   }
 }
 
-// The answer to the launch of a general program. A run in progress with no
-// process IN-PROGRESS usually means that debasher_exec is still preparing it,
-// and the statuses may still be those of the run before: the answer says so
-// rather than listing them as if they were the new run's.
+// Takes the first reading after the launch of a general program; returns the
+// answer of run_program: the process statuses, or, in a run in progress with no
+// process IN-PROGRESS, that no process is running yet.
 function launchedRunAnswer({ statuses, runInProgress }: { statuses: Record<string, string>; runInProgress: boolean }): string {
+  // debasher_exec is still preparing the run, and the statuses may still be
+  // those of the run before: say so rather than list them as the new run's
   if (runInProgress && !Object.values(statuses).includes("IN-PROGRESS")) {
     return "Launched: the run is in progress, but no process is running yet (debasher_exec may still be preparing it). Follow the run with get_status.";
   }
@@ -849,7 +876,9 @@ const runningTools = [
 // Resident programs
 // ---------------------------------------------------------------
 
-// The FIFO of "Talk to FIFOs" that the call names, or a refusal.
+// Takes the FIFOs of "Talk to FIFOs" of one direction, a process name, a label
+// and what those FIFOs are, in words; returns the FIFO of that process and
+// label. Throws a Refusal when there is none.
 function talkCandidate(candidates: TalkCandidate[], process: string, option: string, what: string): TalkCandidate {
   const found = candidates.find(candidate => candidate.processName === process && candidate.option.label === option);
   if (!found) {
@@ -1040,7 +1069,8 @@ const residentTools = [
 const filePath = z.string().min(1)
   .describe('A path relative to the home directory of the program, such as "test/greet.bats".');
 
-// The entry of the tree of user files at `path`, if any.
+// Takes entries of the tree of user files and a path; returns the entry at that
+// path, at any depth, or undefined.
 function findFileEntry(entries: FileEntry[], path: string): FileEntry | undefined {
   for (const entry of entries) {
     if (entry.path === path) {
@@ -1054,12 +1084,14 @@ function findFileEntry(entries: FileEntry[], path: string): FileEntry | undefine
   return undefined;
 }
 
-// The number of files under some entries of the tree, at any depth.
+// Takes entries of the tree of user files; returns the number of files under
+// them, at any depth.
 function countFiles(entries: FileEntry[]): number {
   return entries.reduce((count, entry) => count + (entry.type === "dir" ? countFiles(entry.children ?? []) : 1), 0);
 }
 
-// What the panel shows read-only: the topology file, or the generated script.
+// Takes an entry of the tree of user files; returns the note of a read-only
+// entry (the topology file or the generated script), or "" for any other.
 function readonlyLabel(entry: FileEntry): string {
   if (!entry.readonly) {
     return "";
@@ -1067,8 +1099,8 @@ function readonlyLabel(entry: FileEntry): string {
   return entry.name === "program.yaml" ? " (topology file, read-only)" : " (generated script, read-only)";
 }
 
-// The files of a home directory, one per line, indented by depth, a
-// directory with a final slash.
+// Takes entries of the tree of user files and their depth; returns one line per
+// file and directory, indented by depth, a directory with a final slash.
 function fileTreeLines(entries: FileEntry[], depth = 0): string[] {
   return entries.flatMap(entry => [
     `${"  ".repeat(depth)}${entry.name}${entry.type === "dir" ? "/" : ""}${readonlyLabel(entry)}`,

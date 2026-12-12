@@ -11,11 +11,13 @@ import type { SeqProcess } from "../../src/models/seqProcess";
 // model to read, one line per process, option and connection, naming each
 // by its name or label and never by an id.
 
+// Takes a text; returns it as a JSON string, between double quotes and escaped.
 function quoted(text: string): string {
   return JSON.stringify(text);
 }
 
-// The fields of an object that are set, as "key=value".
+// Takes an object; returns its fields that are set (neither empty, false nor an
+// empty list) as "key=value", joined by commas.
 function setFields(fields: object): string {
   return Object.entries(fields)
     .filter(([, value]) => value !== undefined && value !== null && value !== "" && value !== false)
@@ -24,9 +26,10 @@ function setFields(fields: object): string {
     .join(", ");
 }
 
-// The computational specifications of a process, with the default of each
-// of cpus, mem and time that it does not give, which script generation
-// writes in its place; a sequential process has no defaults.
+// Takes the computational specifications of a process; returns them as
+// "key=value" text, with "(default)" for each of cpus, mem and time that they
+// do not give, which script generation writes in its place (a sequential
+// process has no defaults).
 function processSpecFields(specs: ComputationalSpecs): string {
   const defaults = Object.entries(DEFAULT_COMPUTATIONAL_SPECS)
     .filter(([key]) => specs[key as keyof typeof DEFAULT_COMPUTATIONAL_SPECS] == null)
@@ -34,14 +37,17 @@ function processSpecFields(specs: ComputationalSpecs): string {
   return [setFields(specs), ...defaults].filter(Boolean).join(", ");
 }
 
-// The name of the option of `process` with the given id.
+// Takes a process and the id of one of its options; returns the label of that
+// option, or undefined when no option has the id.
 function labelOf(process: ProgramProcess, optionId: string | undefined): string | undefined {
   return process.options.find(option => option.id === optionId)?.label;
 }
 
-// Where a fanout family of a standard process takes its count from: its
-// count source option, or else the number of tasks of the process at the
-// other end of its connections, named when `program` is given.
+// Takes the program (or undefined), a process and one of its options; returns
+// where the fanout family of the option takes its count from: its count source
+// option, or else the number of tasks of the process at the other end of its
+// connections, named when `program` is given; null for an option outside a
+// fanout family of a standard process.
 function countTrait(program: Program | undefined, process: ProgramProcess, option: ProgramOption): string | null {
   if (option.countSourceOptionId) {
     return `count from ${labelOf(process, option.countSourceOptionId)}`;
@@ -55,6 +61,9 @@ function countTrait(program: Program | undefined, process: ProgramProcess, optio
     : "count from the tasks of the process at the other end of its connections";
 }
 
+// Takes a process, one of its options and, optionally, the program; returns the
+// option as one line: its label, its traits between parentheses and its
+// description.
 export function optionLine(process: ProgramProcess, option: ProgramOption, program?: Program): string {
   const traits = [
     option.direction,
@@ -74,6 +83,9 @@ export function optionLine(process: ProgramProcess, option: ProgramOption, progr
   return `${option.label} (${traits.join(", ")})${description}`;
 }
 
+// Takes a process; returns its name with its traits between parentheses (node
+// kind, initiator, language, mode of the options handler, the program it was
+// added with).
 function processHeader(process: ProgramProcess): string {
   const traits = [
     process.nodeKind ?? null,
@@ -85,6 +97,8 @@ function processHeader(process: ProgramProcess): string {
   return `${process.name} (${traits.join(", ")})`;
 }
 
+// Takes the program and one of its processes; returns the lines of the process:
+// its header, its description and one line per option.
 function processLines(program: Program, process: ProgramProcess): string[] {
   return [
     processHeader(process),
@@ -93,6 +107,8 @@ function processLines(program: Program, process: ProgramProcess): string[] {
   ];
 }
 
+// Takes a sequential process; returns it as one line: its name, its traits and
+// its description.
 function seqProcessLine(seqProcess: SeqProcess): string {
   const traits = [
     seqProcess.language,
@@ -103,6 +119,8 @@ function seqProcessLine(seqProcess: SeqProcess): string {
   return `${seqProcess.name} (${traits.join(", ")})${description}`;
 }
 
+// Takes a program; returns one line per connection, "process label -> process
+// label", with a label edge marked as such.
 export function connectionLines(program: Program): string[] {
   const byId = new Map(program.processes.map(process => [process.id, process]));
   return program.edges.map(edge => {
@@ -116,11 +134,14 @@ export function connectionLines(program: Program): string[] {
   });
 }
 
+// Takes a title and lines; returns the lines indented under "title:", or
+// "title: none" when there are none.
 function section(title: string, lines: string[]): string[] {
   return lines.length === 0 ? [`${title}: none`] : [`${title}:`, ...lines.map(line => `  ${line}`)];
 }
 
-// The settings of the program: everything but its processes and connections.
+// Takes a program; returns the lines of its settings: everything but its
+// processes and connections.
 export function settingsLines(program: Program): string[] {
   return [
     `Program ${quoted(program.name)} (${program.programType}${program.programType === "resident" ? `, ${program.durability ?? "durable"}` : ""})`,
@@ -135,7 +156,8 @@ export function settingsLines(program: Program): string[] {
   ];
 }
 
-// The whole program, without the code of its processes.
+// Takes a program; returns it whole as text (settings, processes, sequential
+// processes and connections), without the code of its processes.
 export function describeProgram(program: Program): string {
   return [
     ...settingsLines(program),
@@ -147,9 +169,9 @@ export function describeProgram(program: Program): string {
   ].join("\n");
 }
 
-// The bodies of the additional methods of a process, each with its title,
-// and what the process gives as data in their place, its Conda
-// environments and its Docker images, saying which code is Python.
+// Takes a process; returns a title and a code (undefined when empty) for each
+// of its additional methods, and for the Conda environments and Docker images
+// that it gives as data in their place, the title saying which code is Python.
 function methodCodes(process: ProgramProcess): [string, string | undefined][] {
   const { skipLanguage, condaEnvs, dockerImgs, ...codes } = process.additionalMethods;
   return [
@@ -160,26 +182,28 @@ function methodCodes(process: ProgramProcess): [string, string | undefined][] {
   ];
 }
 
-// The code of the options handler of a process, with its title, saying when
-// it is Python.
+// Takes a process; returns the title and the code (undefined when there is
+// none) of its options handler, the title saying when the code is Python.
 function handlerCode(process: ProgramProcess): [string, string | undefined] {
   const { arrayCode, generatorSizeCode, manualCode, language } = process.optionsHandler;
   const code = arrayCode ?? generatorSizeCode ?? manualCode;
   return [`Options handler code${language === "python" && !manualCode ? " (Python)" : ""}`, code];
 }
 
-// A title of the two above, as a line of selfContainedLines writes it after
-// the name of the process.
+// Takes a title of methodCodes or handlerCode; returns it with a lowercase
+// first letter, as selfContainedLines writes it after the name of the process.
 function lowerTitle(title: string): string {
   return title.charAt(0).toLowerCase() + title.slice(1);
 }
 
+// Takes a title and a code; returns "title:" and the code, or nothing when the
+// code is empty.
 function codeBlock(title: string, code: string | undefined): string[] {
   return code ? [`${title}:`, code] : [];
 }
 
-// The files of the artifact that hold the code of a process, as program.yaml
-// names them; nothing for a process not yet saved.
+// Takes a process; returns, as one line, the files of the artifact that hold
+// its code, as program.yaml names them; nothing for a process not yet saved.
 function filesLine(process: ProgramProcess): string[] {
   const files = process.files;
   if (!files) {
@@ -193,7 +217,8 @@ function filesLine(process: ProgramProcess): string[] {
   return named.length === 0 ? [] : [`Files: ${named.join(", ")}`];
 }
 
-// One process in full, its code included.
+// Takes a program and one of its processes; returns the process in full as
+// text: its options, files, specifications, connections and code.
 export function describeProcess(program: Program, process: ProgramProcess): string {
   const { computationalSpecs, additionalSpecs, nodeCode } = process;
   const connections = connectionLines(program).filter(line =>
@@ -213,6 +238,7 @@ export function describeProcess(program: Program, process: ProgramProcess): stri
   ].join("\n");
 }
 
+// Takes a sequential process; returns it in full as text, its code included.
 export function describeSeqProcess(seqProcess: SeqProcess): string {
   return [
     seqProcessLine(seqProcess),
@@ -222,17 +248,20 @@ export function describeSeqProcess(seqProcess: SeqProcess): string {
   ].join("\n");
 }
 
+// Takes a prefix and lines; returns each line with the prefix before it.
 function prefixed(prefix: string, lines: string[]): string[] {
   return lines.map(line => `${prefix}${line}`);
 }
 
+// Takes a prefix and a code; returns each line of the code after the prefix, or
+// nothing when the code is empty.
 function codeLines(prefix: string, code: string | undefined): string[] {
   return code ? prefixed(prefix, code.split("\n")) : [];
 }
 
-// Every line of the program, code included, each saying on its own what it
-// belongs to, so that a line that changes is understood without the lines
-// around it.
+// Takes a program; returns every line of it, code included, each saying on its
+// own what it belongs to, so that a line that changes is understood without the
+// lines around it.
 function selfContainedLines(program: Program): string[] {
   return [
     // The lines of the settings that hold a list are given apart below.
@@ -268,9 +297,10 @@ function selfContainedLines(program: Program): string[] {
 }
 
 /**
- * What changed from `before` to `after`, as the lines that one has and the
- * other does not (see selfContainedLines), "-" for a line removed and "+"
- * for a line added, in the order of a longest common subsequence of the two.
+ * Takes a program before and after some edits; returns the lines that one has
+ * and the other does not (see selfContainedLines), "-" before a line removed
+ * and "+" before a line added, in the order of a longest common subsequence of
+ * the two, or "(nothing changes)".
  */
 export function describeChanges(before: Program, after: Program): string {
   const old = selfContainedLines(before);
@@ -299,7 +329,9 @@ export function describeChanges(before: Program, after: Program): string {
   return lines.length > 0 ? lines.join("\n") : "(nothing changes)";
 }
 
-// The last `count` lines of `text`, all of them when `count` is 0.
+// Takes a text and a count; returns the last `count` lines of the text after a
+// line that says how many there were, or the whole text when `count` is 0 or
+// the text is not longer.
 export function lastLines(text: string, count: number): string {
   const lines = text.replace(/\n$/, "").split("\n");
   if (count <= 0 || lines.length <= count) {
