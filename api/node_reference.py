@@ -88,24 +88,52 @@ def _build_class_reference(cls: str, module: str, hooks, methods, attrs) -> str:
     Raises RuntimeLibraryError when a name is missing."""
     source, node = read_runtime_class(cls, module)
     lines = [f"### {cls}", "", ast.get_docstring(node) or ""]
-    functions = {f.name: f for f in node.body if isinstance(f, ast.FunctionDef)}
     for title, names in (("Hooks", hooks), ("Methods", methods)):
-        if names:
-            lines += ["", f"#### {title} of {cls}"]
-            for name in names:
-                function = functions.get(name)
-                if function is None:
-                    raise RuntimeLibraryError(f"{module} defines no method {cls}.{name}")
-                lines += ["", f"`{_get_signature(source, function)}`", "", ast.get_docstring(function) or ""]
-    if attrs:
-        documented = _read_documented_attributes(source, node)
-        lines += ["", f"#### Class attributes of {cls}", ""]
-        for name in attrs:
-            if name not in documented:
-                raise RuntimeLibraryError(f"{module} documents no class attribute {cls}.{name}")
-            value, doc = documented[name]
-            lines.append(f"- `{name} = {value}`: {doc}")
+        lines += _format_functions(cls, module, source, node, title, names)
+    lines += _format_attributes(cls, module, source, node, attrs)
     return "\n".join(lines)
+
+
+def _format_functions(cls: str, module: str, source: str, node: ast.ClassDef, title: str, names) -> list[str]:
+    """Takes a class of the runtime library, its module, the source of the
+    module, the class, the title of a group (hooks or methods) and the names
+    of the group; returns the lines of the group: the signature and the
+    documentation of each name, none for an empty group. Raises
+    RuntimeLibraryError for a name that the class does not define."""
+    if not names:
+        return []
+    # Only what the class itself defines: each class of a node kind
+    # documents its own, the classes above it have sections of their own
+    functions = {f.name: f for f in node.body if isinstance(f, ast.FunctionDef)}
+    lines = ["", f"#### {title} of {cls}"]
+    for name in names:
+        function = functions.get(name)
+        # A reference that silently lacked a hook would let the AI tool
+        # write it without its contract
+        if function is None:
+            raise RuntimeLibraryError(f"{module} defines no method {cls}.{name}")
+        # A missing docstring only leaves the documentation empty
+        lines += ["", f"`{_get_signature(source, function)}`", "", ast.get_docstring(function) or ""]
+    return lines
+
+
+def _format_attributes(cls: str, module: str, source: str, node: ast.ClassDef, names) -> list[str]:
+    """Takes a class of the runtime library, its module, the source of the
+    module, the class and the names of its class attributes to document;
+    returns the lines of the attributes, each with its value and its
+    documentation, none when there are no names. Raises RuntimeLibraryError
+    for a name without its `#:` comment."""
+    if not names:
+        return []
+    documented = _read_documented_attributes(source, node)
+    lines = ["", f"#### Class attributes of {cls}", ""]
+    for name in names:
+        # The #: comment is all that the reference says of an attribute
+        if name not in documented:
+            raise RuntimeLibraryError(f"{module} documents no class attribute {cls}.{name}")
+        value, doc = documented[name]
+        lines.append(f"- `{name} = {value}`: {doc}")
+    return lines
 
 
 def _get_signature(source: str, function: ast.FunctionDef) -> str:

@@ -80,6 +80,39 @@ def test_a_name_that_the_library_does_not_document_is_an_error(tmp_path, monkeyp
         node_reference.build_node_reference("FBPProcess")
 
 
+def _write_fbp_module(directory, documented=True):
+    """Takes a directory and whether the class attributes carry their `#:`
+    comment; writes there a module of FBPProcess that defines every name
+    that the reference documents, its methods without a docstring."""
+    _, hooks, methods, attrs = node_reference._CLASSES["FBPProcess"]
+    lines = ["class FBPProcess:", '    """Doc."""']
+    for name in attrs:
+        if documented:
+            lines.append(f"    #: What {name} is.")
+        lines.append(f"    {name} = 1")
+    for name in hooks + methods:
+        lines += [f"    def {name}(self):", "        pass"]
+    (directory / "debasher_runtime_fbp.py").write_text("\n".join(lines) + "\n")
+
+
+def test_a_method_without_a_docstring_leaves_its_documentation_empty(tmp_path, monkeypatch):
+    _write_fbp_module(tmp_path)
+    monkeypatch.setenv("DEBASHER_WEBUI_PYTHON_DIR", str(tmp_path))
+
+    reference = node_reference.build_node_reference("FBPProcess")
+
+    assert "`def process_data(self)`\n\n\n" in reference
+    assert "- `OBSERVE_PORT = 1`: What OBSERVE_PORT is." in reference
+
+
+def test_a_class_attribute_without_its_comment_is_an_error(tmp_path, monkeypatch):
+    _write_fbp_module(tmp_path, documented=False)
+    monkeypatch.setenv("DEBASHER_WEBUI_PYTHON_DIR", str(tmp_path))
+
+    with pytest.raises(inherited_hooks.RuntimeLibraryError, match="documents no class attribute FBPProcess.OBSERVE_PORT"):
+        node_reference.build_node_reference("FBPProcess")
+
+
 def test_the_names_are_those_of_the_page_of_the_documentation():
     # The page lists, for each class, what a module uses of it; the
     # reference names the same, but for run(), which script generation
