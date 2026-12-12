@@ -210,11 +210,12 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   In another language, a whole program, the process file that `program.yaml`
   names, which the engine runs with its interpreter (`python3 <file>`) and the
   options as command-line arguments; it exits 0 on success and may import a
-  module beside it in the home directory. Code still holding the marker
-  `# ADD YOUR CODE HERE` of a template counts as not written. An output option
-  holds the path (file or FIFO) to write to; standard output goes to a task file
-  that no other process reads. `get_code_prompt` gives the exact rules for a
-  given process: follow it.
+  module beside it in the home directory. An output option holds the path (file
+  or FIFO) to write to; standard output goes to a task file that no other
+  process reads. Only a process with no code counts as not written: code is
+  kept as it is once saved, so when writing at the marker `ADD YOUR CODE HERE`
+  of a template, remove that comment. `get_code_prompt` gives the exact rules
+  for a given process: follow it.
 - **Options handler mode.** `standard`: one task. `array`: one task per element
   of a Bash array named `array`, which `arrayCode` builds; option values may use
   `${task_idx}`, its index, and `${array[$task_idx]}`, its element. `generator`:

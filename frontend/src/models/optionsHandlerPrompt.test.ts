@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createOption } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
-import { generateCodeTemplate } from "./codeTemplates";
 import { buildOptionsHandlerPrompt } from "./optionsHandlerPrompt";
 import { ARRAY_TASKS_PY_TEMPLATE, GENERATOR_SIZE_TEMPLATE } from "./codeTemplates";
 import { makeEmptyNodeCode } from "./node";
@@ -161,7 +160,7 @@ describe("buildOptionsHandlerPrompt", () => {
   it("carries the code of the process, or says that there is none yet", () => {
     expect(buildOptionsHandlerPrompt(program, count, "array", "", ""))
       .toContain("For context only, how each task uses its options (Bash):\n\n```bash\ncount()\n{");
-    const unwritten = { ...count, code: generateCodeTemplate(program, count) } as ProgramProcess;
+    const unwritten = { ...count, code: "" } as ProgramProcess;
     expect(buildOptionsHandlerPrompt(program, unwritten, "array", "", ""))
       .toContain("The code of the process is not written yet: the descriptions above are all there is about what a task does.");
     const aliased = { ...count, additionalSpecs: { alias: "other" } } as unknown as ProgramProcess;

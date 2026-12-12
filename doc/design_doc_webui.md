@@ -440,13 +440,13 @@ See "A prompt for the code of a process".
   program, part by part (`NodeCodeEditor`; see "The code of a node").
 - **language rules**: the part of a code prompt, fixed for each language, that
   says how the engine runs the code of a process of that language.
-- **template**: the first code that the code editor gives a process, in the
-  language of the process, which reads every option of the process, a fanout
-  family included, whose options it counts among its arguments when its count
-  source is a number of tasks (see "Building the code prompt").
+- **template**: the first code that the code editor gives a process that
+  has no code, in the language of the process, which reads every option of
+  the process, a fanout family included. For a fanout family whose count
+  source is a number of tasks, the template counts the options of the family
+  among the arguments (see "Building the code prompt").
 - **template marker**: the comment `ADD YOUR CODE HERE` of a template, where
-  the code of the process goes; code that holds it, or no code at all, is
-  still a template.
+  the code of the process goes, and which the code prompt asks to remove.
 - **code request**: the text that the user writes in the prompt panel to say
   what the code should do, or that an agent gives to `get_code_prompt`, which
   the code prompt carries.
@@ -5447,12 +5447,13 @@ under a heading of its own:
      runs in a new shell, possibly on another machine, so it gets everything
      it needs as arguments, and files, never a FIFO.
 6. **The code to complete.** The draft of the code editor, which starts as the
-   template while the code is still one, or the template when the user has
-   emptied the draft, in a fenced code block tagged with the language and longer
-   than any run of backquotes in the code. The template already reads every
-   option that a task receives, so the code prompt asks to keep those lines and
-   to write the code where the template marker is; without the marker, it asks
-   to change the code as the code request says and to keep the rest.
+   template when the process has no code, and is the template again when the
+   user has emptied the draft, in a fenced code block tagged with the language
+   and longer than any run of backquotes in the code. The template already
+   reads every option that a task receives, so the code prompt asks to keep
+   those lines, to write the code where the template marker is, and to remove
+   the marker; without the marker, it asks to change the code as the code
+   request says and to keep the rest.
 7. **The code request.** What the user wrote in the prompt panel, or, when it
    is blank, to write the code that the description of the process asks for.
 8. **How to comment the code**, for whoever reads the code later, in the style
@@ -5536,11 +5537,12 @@ of the AI tool and pastes it into the code editor, over the draft, as any code
 is pasted: the code prompt asks for an answer that this copy brings whole (see
 "What the code prompt says"). Pasting changes the draft and nothing else.
 "Save" in the code editor hands the draft to the store, and "Cancel" drops it,
-with the code that the draft held before. Code saved without the template
-marker is no longer a template, so a later change of the options does not
-write the template over it, as for code written by hand. The web UI does
-not check the code that an AI tool writes: validating the program and running
-its tests do (see "Running the tests").
+with the code that the draft held before. The template is offered only to a
+process with no code: once saved, even untouched, the code is the user's, and
+the code editor shows it as it is, after a later change of the options too,
+and with a template marker left in it. Emptying the code brings a fresh
+template back. The web UI does not check the code that an AI tool writes:
+validating the program and running its tests do (see "Running the tests").
 
 The editors of the code of a process, of its options handler and of its
 additional methods share one dialog (`frontend/src/components/CodeDialog.tsx`),
@@ -5722,8 +5724,8 @@ uses its options. After a title and a sentence on what a task is, it says:
    what a task needs, such as an input option whose value is
    `${array[$task_idx]}`.
 4. **The code of the process**, for context only; or, since the options handler
-   is often set before the code is written, that the code is not written yet
-   while it is still a template (for a node, while no part has code); or that
+   is often set before the code is written, when the process has no code (for
+   a node, when no part has code), that the code is not written yet; or that
    the process takes its code from an alias or an external alias. For a node of
    a resident program, whose options handler may be `array` or `generator` too,
    the parts of the node that have code, under their names, each task being a

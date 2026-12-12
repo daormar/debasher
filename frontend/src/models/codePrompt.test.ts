@@ -302,7 +302,7 @@ describe("buildCodePrompt", () => {
       const p = withLanguage(count, language);
       const prompt = buildCodePrompt(program, p, "  \n", "");
       expect(prompt).toContain(`\`\`\`${language}\n${generateCodeTemplate(program, p)}\n\`\`\``);
-      expect(prompt).toContain(`write the code of the process where the comment \`${TEMPLATE_MARKER}\` is`);
+      expect(prompt).toContain(`write the code of the process where the comment \`${TEMPLATE_MARKER}\` is, and remove that comment.`);
     }
   });
 

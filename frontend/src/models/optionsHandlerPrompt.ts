@@ -1,6 +1,6 @@
 import type { FuncLanguage, ProgramProcess } from "./process";
 import type { Program } from "./program";
-import { LANGUAGE_NAMES, isCodeStillTemplate, isFuncTemplate } from "./codeTemplates";
+import { LANGUAGE_NAMES, isCodeEmpty, isFuncTemplate } from "./codeTemplates";
 import { NODE_CODE_PARTS, getNodeClassName } from "./node";
 import { ASK_BEFORE_GUESSING, buildCommentSection, formatDescriptionItem, makeFence, buildOptionsSection } from "./codePrompt";
 
@@ -200,7 +200,7 @@ export function buildProcessCodeSection(process: ProgramProcess, intro = "how ea
   if (process.additionalSpecs.alias || process.additionalSpecs.externalAlias) {
     return [...header, `The process takes its code from the ${process.additionalSpecs.alias ? "alias" : "external alias"} \`${process.additionalSpecs.alias || process.additionalSpecs.externalAlias}\`, which is not shown here.`];
   }
-  if (isCodeStillTemplate(process.code)) {
+  if (isCodeEmpty(process.code)) {
     return [...header, "The code of the process is not written yet: the descriptions above are all there is about what a task does."];
   }
   const fence = makeFence(process.code);

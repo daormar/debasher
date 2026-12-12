@@ -69,7 +69,14 @@ describe("CodeEditor", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the code that is no longer a template, and saves nothing when cancelled", () => {
+  it("shows saved code as it is, even when it keeps the template marker", () => {
+    const process = work({ code: `work()\n{\n    # ${TEMPLATE_MARKER}\n    echo my own code\n}` });
+    renderEditor(process, close => <CodeEditor process={process} onClose={close} />);
+
+    expect(code().value).toBe(process.code);
+  });
+
+  it("keeps the code that was written, and saves nothing when cancelled", () => {
     const process = work({ code: "work() { date; }" });
     const onClose = renderEditor(process, close => <CodeEditor process={process} onClose={close} />);
 

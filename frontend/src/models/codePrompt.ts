@@ -499,7 +499,7 @@ export function makeFence(code: string): string {
 function buildCodeSection(process: ProgramProcess, code: string): string[] {
   const fence = makeFence(code);
   const instruction = code.includes(TEMPLATE_MARKER)
-    ? `Keep the lines that read the options, and write the code of the process where the comment \`${TEMPLATE_MARKER}\` is.`
+    ? `Keep the lines that read the options, write the code of the process where the comment \`${TEMPLATE_MARKER}\` is, and remove that comment.`
     : "Change this code as the next section says, and keep the rest of it.";
   return [
     "## The code to complete",

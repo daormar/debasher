@@ -4,10 +4,8 @@ import { getFanoutBaseLabel, isFanoutOption, stripLeadingDashes } from "./option
 import type { Program } from "./program";
 import { receivesPath } from "./dataTypes";
 
-// Comment text used to mark the point where the user is expected to
-// write the process's actual logic. Also used, via isCodeStillTemplate,
-// to decide whether existing code is still an unedited template (and
-// thus safe to regenerate when the process's options change).
+// The comment of a template where the code of the process goes, which the
+// code prompt asks to write there and remove.
 export const TEMPLATE_MARKER = "ADD YOUR CODE HERE";
 
 // The first code of the editor of the code that prints the number of tasks
@@ -39,10 +37,10 @@ export function isFuncTemplate(code: string): boolean {
     .some(template => code.trim() === template.trim()) || code.trim() === "";
 }
 
-// Returns true when the code of a process is still a template: empty, or
-// holding the template marker.
-export function isCodeStillTemplate(code: string): boolean {
-  return code.trim() === "" || code.includes(TEMPLATE_MARKER);
+// Takes the code of a process; returns true when it is empty: the process
+// has no code yet, and the code editor offers it the template.
+export function isCodeEmpty(code: string): boolean {
+  return code.trim() === "";
 }
 
 // The type of the argument that the process receives for an option, which
