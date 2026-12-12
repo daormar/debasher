@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { useProgram } from "../store/ProgramContext";
 import type { FuncLanguage, ProgramProcess } from "../models/process";
-import { buildOptionsHandlerPrompt } from "../models/optionsHandlerPrompt";
+import { OPTIONS_HANDLER_HEADER, buildOptionsHandlerPrompt } from "../models/optionsHandlerPrompt";
 import CodeDialog from "./CodeDialog";
 import FuncLanguageSelect, { useLanguageDrafts } from "./FuncLanguageSelect";
 
@@ -54,14 +54,12 @@ export default function TasksCodeEditor({ process, onClose, mode, title, templat
     <>
       {bashHelp} Taking into account that it will be preceded by the
       following variable initialization:
-      <br />
-      <code>local cmdline=$1</code>
-      <br />
-      <code>local process_spec=$2</code>
-      <br />
-      <code>local process_name=$3</code>
-      <br />
-      <code>local process_outdir=$4</code>
+      {OPTIONS_HANDLER_HEADER.map(line => (
+        <Fragment key={line}>
+          <br />
+          <code>{line}</code>
+        </Fragment>
+      ))}
     </>
   );
 

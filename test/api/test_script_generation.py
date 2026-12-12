@@ -1,5 +1,7 @@
 import os
+import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -12,7 +14,7 @@ from api.models import (
     ProgramOption,
     ProgramProcess,
 )
-from api.option_handler_generation import _write_option_definition_lines
+from api.option_handler_generation import _write_define_opts_func_header, _write_option_definition_lines
 
 
 def _make_process(options):
@@ -1301,3 +1303,17 @@ def test_the_model_takes_cpus_and_mem_as_positive_whole_numbers(specs):
         with pytest.raises(pydantic.ValidationError):
             specs_class(**specs)
     assert ComputationalSpecs(cpus=4, mem=512).cpus == 4
+
+
+def test_the_frontend_gives_the_header_of_an_options_handler_as_generated():
+    """The code prompt and the editor of an options handler show the lines
+    that script generation writes before its code, from a copy in the
+    frontend: the arguments that the engine calls the function with."""
+    source = (
+        Path(__file__).resolve().parents[2] / "frontend" / "src" / "models" / "optionsHandlerPrompt.ts"
+    ).read_text()
+    match = re.search(r"export const OPTIONS_HANDLER_HEADER = \[(.*?)\];", source, re.S)
+    assert match, "OPTIONS_HANDLER_HEADER not found in optionsHandlerPrompt.ts"
+    frontend = re.findall(r'"([^"]*)"', match.group(1))
+    generated = [line.strip() for line in _write_define_opts_func_header() if re.match(r"\s*local \w+=\$\d+$", line)]
+    assert frontend == generated

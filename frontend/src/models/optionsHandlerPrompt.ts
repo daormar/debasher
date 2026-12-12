@@ -11,8 +11,9 @@ import { ASK_BEFORE_GUESSING, buildCommentSection, formatDescriptionItem, makeFe
 export type PromptedHandlerMode = "array" | "generator";
 
 // The lines that script generation writes before the code of the options
-// handler, which the code finds already set.
-const HEADER = [
+// handler, which the code finds already set (_write_define_opts_func_header
+// in api/option_handler_generation.py; a test of the API keeps both in step).
+export const OPTIONS_HANDLER_HEADER = [
   "local cmdline=$1",
   "local process_spec=$2",
   "local process_name=$3",
@@ -107,7 +108,7 @@ function buildRulesSection(program: Program, process: ProgramProcess, mode: Prom
     "- The code comes after these lines, which are already written:",
     "",
     "  ```bash",
-    ...HEADER.map(line => `  ${line}`),
+    ...OPTIONS_HANDLER_HEADER.map(line => `  ${line}`),
     "  ```",
     "",
     "- Read the value of a command line option of the program with `debasher::get_cmdline_opt \"$cmdline\" \"<label>\"`, which prints its value, empty when it is given with an empty value, or `_OPT_NOT_FOUND_` when it is not given. `$process_outdir` is the output directory of the process.",
