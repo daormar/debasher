@@ -5363,7 +5363,7 @@ The code prompt is offered for:
 - the code of a process of a general program (see "What the code prompt
   says");
 - the code of the options handler of a process or a node in `array` or
-  `generator` mode (see "The code prompt of an options handler");
+  `generator` mode (see "The code prompt of an array or a generator");
 - the additional methods of a process of a general program (see "The code
   prompt of an additional method");
 - the code of a node of a resident program other than the `Supervisor`,
@@ -5649,15 +5649,27 @@ stop), it says:
    - That the code uses the methods of the runtime library rather than code
      of its own: `self.sleep()` for the pace, `observe` with `self.inject()`
      for what the node sees outside the program, and `self.set_notice()` for
-     a notice, set again in `restore_node_state` when it follows from the
-     node state.
-   - The rules of a crash and of the state, which follow the mode of the
-     program. In a durable one, that a replay runs `process_data` again, so it
-     is deterministic and the node state complete, which `check_replay`
-     checks. In a non-durable one, that nothing is replayed, so
-     `process_data` may use the clock or random numbers, the state is lost
-     with a crash, the two hooks of the state stay empty, and what has to
-     outlive the node goes into a file of its output directory.
+     a notice. Every start of a node begins without a notice, so in the
+     durable mode a notice that follows from the node state is set again in
+     `restore_node_state`, and in the non-durable mode the notice is set where
+     the part of the state that it follows from is set.
+   - That what `self.send_data()` and `self.inject()` send is strict JSON, so
+     a payload with NaN or an infinity raises ValueError.
+   - The rules of a crash and of the state, which follow the durability mode
+     of the program. An exception of a hook ends the node, so in both modes a
+     message that the node cannot use is dropped with `self.log.warning()`
+     rather than raised on, and `observe` raises only for a failure that a
+     relaunch mends, such as a stalled connection. Then:
+     - in the durable mode, the relaunch replays the messages since the latest
+       checkpoint, so a message on which `process_data` raises makes it raise
+       at every relaunch, until the `Supervisor` gives up on the node; a
+       replay runs `process_data` again, so it is deterministic and the node
+       state complete, which `check_replay` checks;
+     - in the non-durable mode, the relaunch starts from the initial state,
+       and a raise loses the whole state of the node; nothing is replayed, so
+       `process_data` may use the clock or random numbers, the two hooks of
+       the state stay empty, and what has to outlive the node goes into a file
+       of its output directory.
 2. **The runtime library.** The node reference of its node kind.
 3. **The program**, its name and description, and **the node**: its name, its
    class, its node kind, its description, and whether it runs as several
@@ -5669,23 +5681,37 @@ stop), it says:
    - a business output, the call that sends on it and the options that read
      it, or that someone outside the program reads it, and, for a fanout
      family, its ports and their count source, and, without a count source
-     option, that the node counts them in `self.OUTPUT_PORTS`;
-   - an external input, that someone outside the program writes it;
+     option, that the node counts them in `self.OUTPUT_PORTS`; when a
+     `ProgramLauncher` reads it, the form of a request for a batch run, since
+     the launcher drops a request that breaks it ("Each message is a request
+     for a batch run: ...");
+   - an external input, that someone outside the program writes it, and that
+     the reader drops a line that is JSON but not a well-formed `DATA` or
+     `BARRIER` envelope, so `process_data` receives only the payload of a
+     `DATA` ("The reader drops, with a warning in the log, ...");
    - a configuration option, the entry of `self.opts` that gives its value
      and, for a flag, that its name goes into the class attribute `FLAGS`. An
      input that no connection reaches yet is described as a configuration
      option, which it is until one does.
 
-   Of a `DirectoryWatcher` or a `ProgramLauncher`, the part says more (see
-   "The program model of a resident program", and "A node that launches a
-   general program" in `doc/design_doc_resident.md`):
-   - an option that the class looks for by name says what the class does with
-     it: the class reads it (`-watchdir`, `-pfile`, `-process`, `-runsdir`),
-     or sends on it, and the code does not, with what it sends (on
-     `-outrequests`, the request that `request_for()` makes by default; on
-     `-outdone`, the end of a batch run with its `run_dir`);
-   - a business input of a launcher says that the class takes each message on
-     it as a request, with the form of one.
+   Of a `DirectoryWatcher` or a `ProgramLauncher`, an option that the class
+   looks for by name says what the class does with it, and what that leaves to
+   the code (see "The program model of a resident program", and "A node that
+   launches a general program" in `doc/design_doc_resident.md`): of an option
+   that the class reads, that the class body cannot set it, and, for
+   `-watchdir` and `-pfile`, that it is required and that an empty one stops
+   the node at its start; of an output that the class sends on, that the code
+   does not send on it.
+
+   | Option | Node kind | What the class does with it |
+   |---|---|---|
+   | `-watchdir` | `DirectoryWatcher` | reads it: the directory that it watches |
+   | `-outrequests` | `DirectoryWatcher` | sends on it, for each complete file, what `request_for()` makes of its path: by default a request whose `-infile` is the path and whose run is named after the file |
+   | `-pfile` | `ProgramLauncher` | reads it: the general program that it launches |
+   | `-process` | `ProgramLauncher` | reads it: the process of that program to launch alone |
+   | `-runsdir` | `ProgramLauncher` | reads it: where the run directories go |
+   | `-outdone` | `ProgramLauncher` | sends on it the end of each batch run, with its `run_dir` |
+   | any business input | `ProgramLauncher` | takes each message on it as a request for a batch run, of the form `{"opts": {...}, "run": "..."}`, both fields optional, which the code prompt gives in full with the rules that the launcher checks |
 
    A business input that `-outrequests` or `-outdone` reaches says what each
    message holds, so that the node that reads the ends of the batch runs
@@ -5702,10 +5728,11 @@ stop), it says:
    does not follow from the code (the format of a message, a choice made for the
    recovery of the node or the idempotence of an effect outside the program, why
    something is dropped); a comment in the constructor on what the node state
-   holds, which the constructor, `process_data`, `capture_node_state` and
-   `restore_node_state` have to agree on; and none that only repeats the code. A
-   docstring in a part comes back unchanged when the module is imported, since
-   import takes each part as text.
+   holds, which the constructor and the hooks that the mode calls have to
+   agree on (`process_data`, `capture_node_state` and `restore_node_state` in
+   the durable mode, `process_data` alone in the non-durable mode); and none
+   that only repeats the code. A docstring in a part comes back unchanged
+   when the module is imported, since import takes each part as text.
 8. **What the AI tool returns.** Each part that changes, whole, in a fenced code
    block tagged `python`, under a heading with the name of the part, the one
    that the node code editor gives it; a part that the answer leaves out stays
@@ -5715,24 +5742,31 @@ stop), it says:
    into its part. As for a process, the code prompt first asks the AI tool to
    ask rather than guess.
 
-**The node reference.** The contract that the code of a node keeps (a
-deterministic `process_data`, sending only from it, a complete
-`capture_node_state` and an exact `restore_node_state`) belongs to the runtime
-library, whose documentation states it. The code prompt does not restate it: it
-carries the node reference, which the backend reads from the library itself
-(`/node-reference`, `api/node_reference.py`), the installed copy first, as it
-reads the inherited hooks (see "The code of a node"). The node reference holds,
-for each class from `FBPProcess` down to the class of the node kind, its
-documentation, the signature and documentation of each hook and method that the
-code of a node uses, and each class attribute with its value and the
-documentation that its `#:` comments give. The names are those that the page of
-the documentation on the classes of the nodes lists
-(`rtdocs/source/api_resident_nodes.rst`), but for `run`, which script generation
-calls, and the `Supervisor`, and a test keeps the two in step. What the library
-says of each name reaches the code prompt without a change to the web UI; a name
-that it no longer defines or documents makes the whole node reference
-unreadable. When the node reference cannot be read, the code prompt says so and
-keeps the rest.
+**The node reference.** The web UI holds no text of its own about the contract
+that the code of a node keeps (a deterministic `process_data`, sending only
+from it, a complete `capture_node_state` and an exact `restore_node_state`).
+The runtime library states the contract, in the docstrings of its classes and
+hooks, and the code prompt carries those docstrings, word for word, in its node
+reference: the backend parses the modules of the library into their syntax
+tree (`ast`), without running them, and takes from the tree the docstrings, the
+signatures and the `#:` comments of the class attributes.
+
+- **What it holds.** For each class from `FBPProcess` down to the class of the
+  node kind: its documentation, the signature and documentation of each hook
+  and method that the code of a node uses, and each class attribute with its
+  value and its `#:` documentation.
+- **Where it comes from.** `/node-reference` (`api/node_reference.py`), the
+  installed copy of the library first, as for the inherited hooks (see "The
+  code of a node"), so that what the library says reaches the code prompt with
+  no change to the web UI.
+- **Which names.** Those that `rtdocs/source/api_resident_nodes.rst` lists, but
+  `run`, which script generation calls, and the `Supervisor`; a test keeps the
+  two lists in step.
+- **When it cannot be read.** A hook or method that the library no longer
+  defines, or a class attribute without its `#:` comment, makes the whole node
+  reference unreadable; a missing docstring only leaves that documentation
+  empty. When the node reference cannot be read, the code prompt says so and
+  keeps the rest.
 
 The node code editor reads the node reference when the prompt panel first
 opens. `buildNodeCodePrompt` (`frontend/src/models/nodeCodePrompt.ts`) builds
@@ -5743,7 +5777,13 @@ same prompt panel (`frontend/src/components/CodePromptPanel.tsx`), and the node
 code editor names the parts as `NODE_CODE_PARTS` in
 `frontend/src/models/node.ts` does.
 
-## The code prompt of an options handler
+## The code prompt of an array or a generator
+
+Of the four modes of an options handler, two have code for an AI tool to write
+and a code prompt: `array` and `generator`. A `standard` options handler has no
+code of its own, since script generation writes it whole, and the option
+definition function of a `manual` one has no code prompt yet (see "Future
+work").
 
 The editors of the code of the options handler of a process, in `array` and
 `generator` mode, offer the same prompt panel, with the same button, in a
@@ -5760,7 +5800,12 @@ uses its options. After a title and a sentence on what a task is, it says:
      each task, and is followed by the loop that defines the options of each
      task, whose values can use `${array[$task_idx]}`, `${task_idx}` and any
      variable that the code sets; and that `debasher_exec` runs it each time
-     it prepares a run.
+     it prepares a run, and maybe more than once within one: when another
+     process asks for its number of tasks with `get_process_num_tasks` before
+     the code has run in its turn, the engine runs it again in a subshell and
+     keeps nothing of that run, so the code builds an array of the same size
+     every time, and a file or a directory that it reads stays unchanged while
+     the run lasts.
    - For `generator`, that the code is written into the `_generate_opts_size`
      method, has to print the number of tasks and nothing else, and does not
      share its variables with the function that defines the options of a task
@@ -5773,7 +5818,11 @@ uses its options. After a title and a sentence on what a task is, it says:
      `doc/design_doc_engine.md`).
    - For both, the lines that script generation writes before the code
      (`cmdline`, `process_spec`, `process_name` and `process_outdir`), and how
-     to read a command line option with `get_cmdline_opt`.
+     to read a command line option with `get_cmdline_opt`; and that a value
+     that goes into an option, such as an element of the array, cannot start
+     with `-` or `--` followed by an ASCII letter or `_` (a negative number
+     can), nor hold a newline, since the engine refuses it and the preparation
+     of the run stops.
    - That the code runs while `debasher_exec` prepares the run, before any
      process of the program. So it never opens a FIFO, of a general or a
      resident program: nothing writes it yet, and opening it for reading blocks
@@ -5787,10 +5836,16 @@ uses its options. After a title and a sentence on what a task is, it says:
      `get_process_num_tasks` instead of computing it again, which would repeat
      the rule by which the other process counts its tasks (any process can be
      asked, once per code; one in `generator` mode is the cheaper to ask, see
-     "Arrays and option generators" in `doc/design_doc_engine.md`). The prompt
-     then names, with their modes, the processes that this process reads task by
-     task, the usual candidates; a connection between `shared_dir` options pairs
-     no tasks and is left out.
+     "Arrays and option generators" in `doc/design_doc_engine.md`). Then, as a
+     hint for the number of tasks, the prompt names the processes whose tasks
+     this process reads one by one: those in `array` or `generator` mode with
+     an output connected to an input of this process, each with its own
+     options handler mode, which may differ from that of this process ("This
+     process reads, task by task, the tasks of: `split` (`generator` mode).").
+     Their number of tasks is usually the one that this process needs. A
+     connection between two `shared_dir` options is not counted: it only says
+     that the two processes use the same shared directory, and pairs no task
+     of one with a task of the other.
 2. **The program** and **the process**, with its options handler mode.
 3. **The options**, as in the code prompt of a process: their values show
    what a task needs, such as an input option whose value is
@@ -5802,30 +5857,40 @@ uses its options. After a title and a sentence on what a task is, it says:
    a resident program, whose options handler may be `array` or `generator` too,
    the parts of the node that have code, under their names, each task being a
    node of its own.
-5. **The code to complete**, or that it is empty, which the first code of
-   the editor of a generator (a comment that asks for the number of tasks)
-   counts as.
-6. **The code request**, or, when it is blank, to build the array, or print
-   the number of tasks, that the description and the values of the options
-   call for.
+5. **The code to complete**: the draft, or, when there is none, "Empty: write
+   it from scratch". A draft that is still the first code of the editor counts
+   as none: the comment `# TODO: return the number of tasks` of a generator, or
+   the first `tasks(run)` of a tasks file in Python.
+6. **The code request**, or, when it is blank, a request that follows from the
+   mode: to build the array (in Python, to return its elements), or to print
+   the number of tasks (in Python, to return it), as the description of the
+   process and the values of its options call for.
 7. **How to comment the code**, as in the code prompt of a Bash process (see
    "What the code prompt says"), with a comment at the start of the code on what
    a task of the process (or node) is, and where the number of tasks comes from.
-8. **What the AI tool returns.** After the rule to ask rather than guess,
-   which matters most here, since what a task is (which files, from which
-   directory, where the count comes from) is seldom written anywhere: the
-   whole code in a single fenced code block tagged `bash`, without the lines
-   that script generation writes before it.
+8. **What the AI tool returns.** First, as in every code prompt, the rule to
+   ask rather than guess (see "What the code prompt says"). The rule matters
+   most here: what a task of the process is (for example one task for each
+   file of a directory, and which directory; or where the number of tasks
+   comes from) is seldom written in the descriptions or the values of the
+   options, so an AI tool that guessed would make it up. Then the form of the
+   answer: the whole code in a single fenced code block tagged `bash`, without
+   the lines that script generation writes before it.
 
 `buildOptionsHandlerPrompt` (`frontend/src/models/optionsHandlerPrompt.ts`)
 builds the code prompt, taking as arguments the program, the process, the mode
 (`array` or `generator`), the draft, the code request and the language of the
 code (Bash or Python). It is pure like `buildCodePrompt`, and reuses the
-description of the options of `buildCodePrompt`. The option definition function
-of a `manual` process has no code prompt (see "Future work").
+description of the options of `buildCodePrompt`.
 
-For a tasks file in Python the same parts carry the rules of the engine for it
-(see "Python function files" in `doc/design_doc_engine.md`):
+The code of an array or a generator may also be a tasks file in Python: one
+function, `tasks(run)`, in a file of its own, which the engine runs in place of
+the Bash code (see "Python function files" in `doc/design_doc_engine.md`).
+Working out the tasks often means reading a table or a JSON file, or filtering
+the files of a directory, which Python does in fewer lines and with fewer traps
+than Bash. The editor of the array or of the generator chooses the language,
+and the code prompt follows it: for a tasks file in Python, the same parts
+carry the rules of the engine for it:
 
 - the file defines `tasks(run)`, which returns the elements of the array
   (strings, numbers or paths) or the number of tasks;
@@ -5836,11 +5901,19 @@ For a tasks file in Python the same parts carry the rules of the engine for it
 - the function runs at the same moments as the Bash it replaces, with the
   Python of DeBasher rather than in the environment of the process, and an
   exception or a value of the wrong kind stops the preparation of the run;
+- the directory of the file is first on `sys.path`, so the file can import
+  files beside it, which take names of their own: a file named after a module
+  of the standard library is either not the one imported, when
+  `debasher_run_py_func` has loaded that module already (`os`, `re`,
+  `collections`, ...), or hides the real module;
+- the text of an element of the array that goes into an option follows the
+  rule on the values of the options above (no leading `-` or `--` before a
+  letter, no newline);
 - that, since Python cannot call `get_process_num_tasks`, a process whose
   tasks follow those of another one is better shaped in Bash.
 
-The code to complete leaves out the first code of the dialog, the comment asks
-for a docstring of `tasks`, and the answer is the whole file, tagged `python`.
+The comment asks for a docstring of `tasks`, and the answer is the whole file,
+tagged `python`.
 
 ## The code prompt of an additional method
 
@@ -5897,7 +5970,9 @@ For a skip file in Python, the first part says instead:
   task;
 - how `task` reads the options of the task (a value descriptor read for its
   value);
-- that the file runs with the Python of DeBasher;
+- that the file runs with the Python of DeBasher, with its own directory first
+  on `sys.path`, and that the files beside it take names of their own rather
+  than those of modules of the standard library;
 - the rules of `skip` that do not depend on the language, which
   `PYTHON_SKIP_RULES` takes from the same list as `PROCESS_METHODS`.
 

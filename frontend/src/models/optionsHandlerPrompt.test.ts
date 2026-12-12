@@ -209,6 +209,7 @@ describe("buildOptionsHandlerPrompt", () => {
     expect(array).toContain("`${array[$task_idx]}`, the text of the element of the task");
     expect(array).toContain("`run.value(\"<label>\")`");
     expect(array).toContain("not in the Conda environment or the Docker image of the process");
+    expect(array).toContain("give those files names of their own, since a file named after a module of the standard library is either not the one imported, when `debasher_run_py_func`, which calls the function, has loaded that module already (`os`, `re`, `sys`, `collections`, ...), or hides the real module from the code that imports it.");
     expect(array).toContain("`debasher::get_process_num_tasks` is a Bash function of the engine");
     expect(array).toContain("A docstring for `tasks`");
     expect(array).toContain("tagged `python`, with nothing else inside the block: the function `tasks(run)`");

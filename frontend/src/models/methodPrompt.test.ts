@@ -135,6 +135,7 @@ describe("buildMethodPrompt", () => {
     expect(prompt).toContain("a Python file that defines a function `skip(task)`");
     expect(prompt).toContain("It returns `True` to skip the task and `False` to run it");
     expect(prompt).toContain("the value of an input that is a value descriptor is the value it holds");
+    expect(prompt).toContain("give those files names of their own, since a file named after a module of the standard library is either not the one imported, when `debasher_run_py_func`, which calls the function, has loaded that module already (`os`, `re`, `sys`, `collections`, ...), or hides the real module from the code that imports it.");
     expect(prompt).toContain("A process at either end of a FIFO must not be skipped");
     expect(prompt).toContain("## The code to complete\n\nEmpty: write it from scratch.");
     expect(prompt).toContain("tagged `python`, with nothing else inside the block: the function `skip(task)`");

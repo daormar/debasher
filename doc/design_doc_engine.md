@@ -1715,7 +1715,9 @@ number matches it.
 
 The code that shapes the tasks of a process and the code that decides whether
 a task is skipped can be written in Python instead of Bash, each as one
-function in a Python function file. The methods of the process stay Bash
+function in a Python function file. Both kinds of code often read a table or a
+JSON file, or filter the files of a directory, which Python does in fewer lines
+and with fewer traps than Bash. The methods of the process stay Bash
 functions, as the engine calls them, and each calls the file through a public
 function of the engine in one line:
 
@@ -1791,11 +1793,14 @@ the file with its own directory first on `sys.path`, so that it can import the
 files beside it, calls the function, checks what it returns and prints it: the
 elements separated by NUL characters, which the array is read from, or the
 number of tasks; for `skip` it prints nothing and gives the decision as its
-exit status. What the file prints while it runs goes
-to the standard error, never among what the engine reads. A file that cannot
-be found or loaded, a function that is missing or raises, and a value of the
-wrong kind (a string or a dictionary for the elements, a boolean or a negative
-number for the number of tasks, anything but a boolean for `skip`) are errors,
+exit status. A file beside it named after a module of the standard library is
+either not the one imported, when `debasher_run_py_func` has loaded that module
+already (`os`, `re`, `collections`, ...), or hides the real module, so the files
+beside it take names of their own. What the file prints while it runs goes to
+the standard error, never among what the engine reads. A file that cannot be
+found or loaded, a function that is missing or raises, and a value of the wrong
+kind (a string or a dictionary for the elements, a boolean or a negative number
+for the number of tasks, anything but a boolean for `skip`) are errors,
 reported with the traceback of the user's code when it raised: in a tasks
 file, the error stops the preparation of the run, as a failing `_define_opts`
 does, or fails the task when it happens while the task defines its own

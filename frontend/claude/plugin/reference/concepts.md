@@ -312,7 +312,11 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   `debasher::read_opt_value_from_func_args` does (the value that a value
   descriptor holds), and anything but `True` or `False`, or an exception, fails
   the task. A Python tasks file or skip file runs with the Python of DeBasher,
-  not in the Conda environment or Docker image of the process. The Conda
+  not in the Conda environment or Docker image of the process. Its own
+  directory is first on `sys.path`, so it may import the files beside it; give
+  them names of their own, since a file named after a module of the standard
+  library is either one that `debasher_run_py_func` has already loaded (`os`,
+  `re`, ...), and is not the one imported, or hides that module. The Conda
   environments and Docker images may be data instead of bodies: `condaEnvs` (a
   name, or the absolute path of the environment, and a YAML file each) and
   `dockerImgs`, `conda_envs:` (name: file) and `docker_imgs:` (a list) in
