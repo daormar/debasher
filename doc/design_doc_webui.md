@@ -5196,20 +5196,30 @@ agent that writes a process can also write its tests (see "The MCP tools").
 ## Running the tests
 
 "Run tests", in the Run menu, runs the tests of the program in its home
-directory, in four steps, the last three in the backend (`/run-tests`):
+directory, in five steps, the last four in the backend (`/run-tests`):
 
-1. **Refuse during a run.** "Run tests" is refused while there is a run in
-   progress: the frontend disables it, and the backend refuses it with the
-   same guard as a save (see "Saving a program"). A save is refused during a
-   run, so a test run then could only test what was saved before, which may
-   not be what the editor shows; and a program whose run lasts days is better
-   tested once it is stopped than against a script that the run may not be
-   running.
-2. **Save.** Like "Validate program", "Run tests" saves the program first,
+1. **Refuse when the program cannot be tested now.**
+   - A program without a home directory: the Run menu asks to save it first
+     ("Save the program before running this action.").
+   - Another action of the Run menu pending: the Run menu disables all its
+     items.
+   - A launch or a stop of the tab not answered yet, or, for a resident
+     program, a launch of anyone that prepares it: the Run menu disables
+     "Run tests", as it does every action that acts on the program.
+   - A run in progress: the frontend disables it, and the backend refuses it,
+     during a validation too, with the same guard as a save (see "Saving a
+     program"). A save is refused during a run, so a test run then could only
+     test what was saved before, which may not be what the editor shows; and
+     a program whose run lasts days is better tested once it is stopped than
+     against a script that the run may not be running.
+2. **Find the test runner.** A backend that cannot find `debasher_test`
+   refuses the request before the save, so that a refused request writes
+   nothing.
+3. **Save.** Like "Validate program", "Run tests" saves the program first,
    with its digest (see "The digest of the artifact"), so that the tests run
    the program as it is in the editor: a test reads the generated script,
    never the program model.
-3. **Run the test runner.** The backend runs `debasher_test <home directory>`
+4. **Run the test runner.** The backend runs `debasher_test <home directory>`
    in a session of its own (`tool_sessions.py`), with the environment of a run
    of the program (its `DEBASHER_MOD_DIR`, see "Environment variables of a
    program"). A program with conda or docker support in its execution options
@@ -5217,7 +5227,7 @@ directory, in four steps, the last three in the backend (`/run-tests`):
    prepares its Conda environments and Docker images before the tests, as a
    run would (see "The test runner: `debasher_test`" in
    `doc/design_doc_engine.md`).
-4. **Wait, within a bound.** The tests of a program are meant to be quick, so
+5. **Wait, within a bound.** The tests of a program are meant to be quick, so
    the backend waits for them within the request, as it does for a
    validation, rather than starting them in the background and following
    them. After `RUN_TESTS_TIMEOUT_SECS` (ten minutes) the backend kills the
@@ -5237,8 +5247,7 @@ report is:
 - `notRun` (2, or any other status), the tests could not be run, for example
   because bats or pytest is missing from the machine of the backend, or the
   home directory is not a program directory that the test runner
-  understands. A backend that cannot find `debasher_test` refuses the request
-  instead;
+  understands;
 - `timedOut`, the wait ran out.
 
 The frontend shows them in the dialog that shows the output of a validation,
@@ -5265,9 +5274,12 @@ user confirms. The dialog:
   always in the test directory itself (`findTestFileNameProblem`). A test file
   under any other name would hold a test that never runs, which is worse
   than an error.
-- **Never writes over a file.** When the named file already exists, the
-  dialog says so and offers to open it instead, and writes nothing, so that a
-  test the user wrote is never lost.
+- **Never writes over a file that it finds.** When the named file already
+  exists, the dialog says so and offers to open it instead, and writes
+  nothing, so that a test the user wrote is not lost. The dialog checks when
+  it opens and again on Create, then writes: a file that another client of
+  the backend writes between that check and the write is replaced, a limit
+  kept since it needs two clients creating the same test at the same moment.
 - **Opens what it wrote.** Once the skeleton is written, the program files
   panel shows it, with a line above it that names the file and says to fill
   in its `TODO` marks and then remove the line that makes each test fail.
@@ -5290,28 +5302,33 @@ comment that starts with `TODO:` and says what goes there, so that a search for
   directory of the test, named after its label, and any other input a
   placeholder, `TODO`. A comment above the command lists the description of
   each option, and the flags, which the user adds to the command if the test
-  needs them, since a line commented out in the middle of a command split over
-  several lines would end it there. The test then checks that the process
-  ended with status 0, and leaves a `TODO` where it should check what the
-  process wrote.
+  needs them, since Bash ends a command split over several lines at a line
+  that is a comment, so a flag commented out in the middle would cut the
+  command in two. The test then checks that the process ended with status 0,
+  and leaves a `TODO` where it should check what the process wrote.
 - A node test builds the node with `load_node`, naming as its inputs the
   business inputs and the external inputs of the node and as its outputs its
   business outputs (see "The program model of a resident program"), and lists
   in a comment the configuration options that `opts` could give. For an
   `FBPProcess`, one test feeds a placeholder packet on the first input and
-  checks what the first output sent, and another restarts the node after it;
-  a node with a body for `observe` gets a third test, which calls `observe()`
-  and checks what it brought in and what the node sent.
+  checks what the first output sent. In a program in the durable mode, it gets
+  two more: one restarts the node after it, and, for a node with an input, one
+  checks a replay (`check_replay` with two placeholder messages). A program in
+  the non-durable mode gets neither, since its node is never restored from its
+  state, and the node harness refuses both. A node with a body for `observe`
+  gets one more test, which calls `observe()` and checks what it brought in
+  and what the node sent.
 - A `DirectoryWatcher` has no input to feed, and cannot be built without the
   directory it watches, so its node test has none of the tests that feed the
-  node. It has two instead, which observe: one checks what the node brings in
-  when a file arrives in the directory, and one restarts the node and checks
-  that it requests no file twice. Both give the node the temporary directory of
-  the test as its `-watchdir`, and write a placeholder file in it. Each observes
-  twice before it checks, since a file is complete only once it has stayed the
-  same for two observations in a row by default. So a skeleton never fails
-  because the node cannot be built, only on the line that makes it fail or on a
-  placeholder.
+  node. Instead, its node test has a test that calls `observe()` and checks
+  what the node brings in when a file arrives in the directory, and, in a
+  program in the durable mode, one that restarts the node and checks that it
+  requests no file twice. Each test gives the node the temporary directory of
+  the test as its `-watchdir`, and writes a placeholder file in it. Each
+  observes twice before it checks, since a file is complete only once it has
+  stayed the same for two observations in a row by default. So a skeleton
+  never fails because the node cannot be built, only on the line that makes it
+  fail or on a placeholder.
 
 A skeleton is a starting point, not a test, and it says so by failing: each of
 its tests ends with a line that fails on purpose (`false` in bats,
@@ -5321,11 +5338,12 @@ that, since a process may accept any value and end with status 0, so "Run
 tests" never reports a skeleton as a test that passes.
 
 The file is written through the program files of the backend, whose
-`/write-content` creates a file that does not exist when the request says
-`create`, with the directories above it, keeping the guarantees of the program
-files panel (see "Reserved names and user files"); without `create` it writes
-only a file that exists. After "Add test", the program files panel reads the
-tree again at once, without waiting for its next reading.
+`/write-content`, when the request says `create`, creates a file that does not
+exist, with the directories above it, or replaces one that does, keeping the
+guarantees of the program files panel (see "Reserved names and user files");
+without `create` it writes only a file that exists. After "Add test", the
+program files panel reads the tree again at once, without waiting for its next
+reading.
 
 # A prompt for the code of a process
 
@@ -5372,12 +5390,16 @@ under a heading of its own:
      engine by their `debasher::` names, and leaves existing code that uses
      the names without the prefix as it is, since every function that a
      process calls answers to those too (see "Modules and how they load" in
-     `doc/design_doc_engine.md`).
-   - The code of any other language is a whole program, which the
-     interpreter of the language (`python3 -c`, `perl -e`, `Rscript -e`,
-     `groovy -e`) runs with the option list as its command line arguments.
-     Script generation writes it inside a Bash here-document, so it may hold
-     no line that is `EOF` alone.
+     `doc/design_doc_engine.md`). The function declares its variables with
+     `local`, and ends with `return 0` on success and another status on
+     failure.
+   - The code of any other language is a whole program, in the process file
+     that the topology file names, which the engine runs with the interpreter
+     of the language (`python3`, `perl`, `Rscript`, `groovy`) as
+     `<interpreter> <file>`, with the option list as its command line
+     arguments. The program runs from its process file, so it may import a
+     file that lies beside that file in the home directory (a Python module,
+     for example).
    - In the option list, each option is its label followed by its value, and
      a flag its label alone.
    - What holds for every language: the value of an output option names
@@ -5410,24 +5432,54 @@ under a heading of its own:
      in another language it is written into the file that the option names,
      and its reader gets the path of that file. A task subdirectory, or the
      process output directory of a process in `standard` mode, exists and is
-     empty when the code starts, unless the process has a `_reset_outfiles`
+     empty when the code starts, unless the process has a `reset_outfiles`
      method, which the prompt then says, so the code may write files of fixed
      names into it; the process output directory of a process in `array` or
      `generator` mode, without a subpath, is shared by its tasks and not
      emptied, which the prompt says too. For a process in `manual` mode the
      prompt gives both cases, since only its options handler knows how many
      tasks the process has: with a single task, the process output directory
-     is as in `standard` mode; with several, it is shared and not emptied;
-   - its connections. A connected input names the process and the output
-     option it reads from, with their descriptions, and says what the output
-     is: a FIFO, read as it arrives, a value descriptor, or else a file whose
-     writer has finished before the process runs. A connected output names,
-     likewise, the options that read it. An unconnected FIFO says that
-     someone outside the program is at its other end;
-   - for an option of a fanout family, its count source: the option, or the
-     number of tasks of the process at the other end of its connections, and
-     in the second case that the task does not receive that number as an
-     option and counts the options of the family among its arguments.
+     is as in `standard` mode; with several, it is shared and not emptied. An
+     option on a shared directory gives its path: without a subpath, the
+     shared directory itself, shared by every process that names it ("...,
+     which every process that names it shares."); with a subpath, a directory
+     of the task's own below the shared directory, which exists when the code
+     starts and is the only place where the code writes ("... write only into
+     it, never elsewhere in the shared directory.");
+   - its connections. A connected output names the options that read it,
+     with their descriptions, and an unconnected FIFO says that someone
+     outside the program is at its other end. A connected input names the
+     process and the output option it reads from, with their descriptions,
+     and says what the output is: a FIFO, read as it arrives; a value
+     descriptor; or else a file. A
+     connection between `shared_dir` options pairs no tasks and gets nothing
+     more; any other connection to a file gets a sentence on when the process
+     runs with respect to its writer, and so how complete the file is:
+     - once the writer has finished ("This process runs once `A` has
+       finished.");
+     - task by task, for two processes in `array` or `generator` mode, or
+       `processdeps` that ask for `aftercorr` ("Each task of this process
+       runs once the task of `A` with the same index has finished, ...");
+       for a `manual` reader of an `array` or a `generator`, once the writer
+       has finished unless its options handler connects each task with
+       `define_opt_from_proc_task_out` ("..., in which case each task waits
+       only for that task of `A`.");
+     - when the `processdeps` of the process do not wait for the writer to
+       finish well, that the file may not be there whole ("This process runs
+       once `A` has failed, so the file may be incomplete or missing."), and
+       when they ask the writer both to succeed and to fail, that the engine
+       refuses them;
+   - for an option of a fanout family, how many options the family has (its
+     count source), in one of two ways:
+     - the value of a count source option, which the task receives too, since
+       it is never a task shaping option ("A fanout family: the options
+       `-in0`, `-in1`, ..., as many as the value of `-n`.");
+     - without one, the number of tasks of the process at the other end of
+       the connections of the family ("... as many as the tasks of
+       `split`."). The task then does not receive the number, and the prompt
+       adds that it counts the options of the family among its arguments
+       ("The task does not receive that number: count the options of the
+       family among the arguments.").
 5. **The sequential processes**, only for a Bash process of a program that has
    any, since only Bash code can call `seq_execute`:
    - that the process can run each sequential process as a step with
@@ -5439,13 +5491,19 @@ under a heading of its own:
      steps go to Slurm (`sched` is `SLURM`), and its description, the only
      place that tells the arguments it takes, since it has no options, or
      that its arguments are not described;
-   - the rules that close the part: to call `seq_execute` and not
-     `seq_execute_slurm`, since the sequential process sets where its steps
-     run; to give a step `/dev/null` as its standard input inside a loop that
-     reads its standard input, whose rest the step would otherwise take; and,
-     when the steps of a sequential process go to Slurm, that such a step
-     runs in a new shell, possibly on another machine, so it gets everything
-     it needs as arguments, and files, never a FIFO.
+   - the rules that close the part:
+     - call `seq_execute`, not `seq_execute_slurm`: the sequential process
+       sets where its steps run;
+     - inside a loop that reads its standard input, give a step `/dev/null`
+       as its standard input, or the step takes the rest of the loop's input;
+     - the engine keeps no record of a step, so a task that runs again runs
+       all its steps again: mark each step done with `mark_step_done`, test
+       it with `is_step_done`, with an id that holds what the step depends
+       on, remove with `unmark_steps` the markers that other inputs left, and
+       keep the markers out of the reset with a `reset_outfiles` method;
+     - when the steps of a sequential process go to Slurm, such a step runs
+       in a new shell, possibly on another machine, so it gets everything it
+       needs as arguments, and files, never a FIFO.
 6. **The code to complete.** The draft of the code editor, which starts as the
    template when the process has no code, and is the template again when the
    user has emptied the draft, in a fenced code block tagged with the language
@@ -5487,21 +5545,31 @@ under a heading of its own:
 
 The code prompt is in English, whatever the language of the code request,
 like the rest of the web UI. It leaves out what does not change the code: the
-position of the process, the values of its specifications, its additional
-methods and the code of its options handler.
+position of the process, the values of its specifications but `processdeps`
+(which decide the sentence on how complete a file read is), its additional
+methods but whether it has a `reset_outfiles` method (which decides the
+sentence on the output directory: "... its `reset_outfiles` method, not the
+engine, decides what is left in it from an earlier run"), and the code of its
+options handler.
 
 ## Building the code prompt
 
 A code prompt is built by a function of the program model, `buildCodePrompt`
-(`frontend/src/models/codePrompt.ts`), from the program in the store, the
-process, the draft of the code editor and the code request. It depends on
-nothing outside the program model, so that a test builds a code prompt without
-the editor, and the MCP server offers the same one (see "The code prompt from
-the MCP server"). For that reason the templates live in the program model
-(`frontend/src/models/codeTemplates.ts`), and the code editor imports them from
-there. A template names the variable of an option after its label, the same in
-every language, with `opt_` before a label that is a reserved word of one of
-them or a name that the templates use (`-in` gives `opt_in`).
+(`frontend/src/models/codePrompt.ts`), which takes four arguments: the program
+as it is in the store, the process, the draft of the code editor and the code
+request. It depends on nothing outside the program model, so that a test builds
+a code prompt without the editor, and the MCP server offers the same one (see
+"The code prompt from the MCP server"). For that reason the templates live in
+the program model (`frontend/src/models/codeTemplates.ts`), and the code editor
+imports them from there. A template names the variable of an option after its
+label, the same in every language: without its leading dashes, with each run of
+characters other than ASCII letters and digits turned into one underscore
+(`-a.b` gives `a_b`), and with `opt_` before a name that is empty, starts with a
+digit, or is a reserved word of Python, R or Groovy or a name of the templates
+(`-in` gives `opt_in`). Two labels of a process can thus give one name (`-a.b`
+and `-a_b`): the template then reads both into the same variable, and the user
+renames one of them, a limit kept since such labels are rare and the clash shows
+in the template.
 
 The function is pure: the same program, process, draft and code request give
 the same code prompt, and the tests compare it with what they expect. The
@@ -5522,8 +5590,11 @@ icon, the mark that applications commonly give to what involves AI, and the
 tooltip "Prompt for an AI tool". It opens the prompt panel inside the code
 editor, beside the code, which stays editable. The prompt panel holds:
 
-- A field for the code request, empty when the code editor opens and kept
-  while it stays open.
+- A text box, "What should the code do? (optional)", for the code request:
+  what the user wants the code to do, which the code prompt carries under its
+  heading "What the code has to do", or, left blank, the code that the
+  description of the process asks for. It starts empty when the code editor
+  opens, and keeps what is written while the editor stays open.
 - The code prompt, read only, composed again whenever the code request or the
   draft changes. The user changes it through the code request, or in the AI
   tool once it is copied.
@@ -5665,11 +5736,12 @@ keeps the rest.
 
 The node code editor reads the node reference when the prompt panel first
 opens. `buildNodeCodePrompt` (`frontend/src/models/nodeCodePrompt.ts`) builds
-the code prompt from the program in the store, the node, the draft of every
-part, the code request, and what was read from the library, and is pure like
-`buildCodePrompt`; the code editors show it with the same prompt panel
-(`frontend/src/components/CodePromptPanel.tsx`), and the node code editor
-names the parts as `NODE_CODE_PARTS` in `frontend/src/models/node.ts` does.
+the code prompt, taking as arguments the program as it is in the store, the
+node, the draft of every part, the code request and what was read from the
+library. It is pure like `buildCodePrompt`; the code editors show it with the
+same prompt panel (`frontend/src/components/CodePromptPanel.tsx`), and the node
+code editor names the parts as `NODE_CODE_PARTS` in
+`frontend/src/models/node.ts` does.
 
 ## The code prompt of an options handler
 
@@ -5746,9 +5818,11 @@ uses its options. After a title and a sentence on what a task is, it says:
    that script generation writes before it.
 
 `buildOptionsHandlerPrompt` (`frontend/src/models/optionsHandlerPrompt.ts`)
-builds it, pure like `buildCodePrompt`, whose description of the options it
-reuses. The option definition function of a `manual` process has no code
-prompt (see "Future work").
+builds the code prompt, taking as arguments the program, the process, the mode
+(`array` or `generator`), the draft, the code request and the language of the
+code (Bash or Python). It is pure like `buildCodePrompt`, and reuses the
+description of the options of `buildCodePrompt`. The option definition function
+of a `manual` process has no code prompt (see "Future work").
 
 For a tasks file in Python the same parts carry the rules of the engine for it
 (see "Python function files" in `doc/design_doc_engine.md`):
@@ -5846,9 +5920,11 @@ the summary of each method, and the same file holds the rules and the summary of
 a skip file in Python and the summaries of the Conda environments and Docker
 images given as data. A change of a rule is thus made next to the text of the
 editor that states the same rule. `buildMethodPrompt`
-(`frontend/src/models/methodPrompt.ts`) builds the code prompt, pure like
-`buildCodePrompt`, with the parts that it shares with the code prompts of a
-process and of an options handler.
+(`frontend/src/models/methodPrompt.ts`) builds the code prompt, taking as
+arguments the program, the process, the method, the draft, the code request
+and, for `skip`, the language of the code (Bash or Python). It is pure like
+`buildCodePrompt`, and shares parts with the code prompts of a process and of
+an options handler.
 
 # Editing a program from an agent: the MCP server
 
