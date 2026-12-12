@@ -113,13 +113,17 @@ export default function BatchRunsModal({ process, onClose }: Props) {
       )}
 
       <div style={{ overflow: "auto", minHeight: 0 }}>
-        {error ? (
+        {/* One of: the error, the first reading, no run yet, or the runs */}
+        {error && (
           <pre style={{ margin: 0, color: "#c0392b", whiteSpace: "pre-wrap" }}>{error}</pre>
-        ) : isLoading && !runs ? (
+        )}
+        {!error && isLoading && !runs && (
           <div style={{ fontSize: 14, color: "#666" }}>Reading…</div>
-        ) : runs && runs.runs.length === 0 ? (
+        )}
+        {!error && runs && runs.runs.length === 0 && (
           <div style={{ fontSize: 14 }}>The node has registered no batch run yet.</div>
-        ) : runs ? (
+        )}
+        {!error && runs && runs.runs.length > 0 && (
           <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
             <thead>
               <tr>
@@ -156,7 +160,7 @@ export default function BatchRunsModal({ process, onClose }: Props) {
               ))}
             </tbody>
           </table>
-        ) : null}
+        )}
       </div>
 
       <DialogButtons>

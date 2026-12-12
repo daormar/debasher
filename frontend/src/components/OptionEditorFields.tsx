@@ -304,19 +304,18 @@ export function ValueField({ draft, update, connectedSources, manualMode, shared
       <label style={{ color: takenElsewhere || draft.channel === "value_desc" || manualMode ? GREYED : undefined }}>
         {draft.channel === "fifo" ? "FIFO name" : "Value"}
       </label>
-      {connectedSources.length > 0 ? (
+      {/* One of: the value that the connections give, a shared directory to
+          choose, or a value to type */}
+      {connectedSources.length > 0 && (
         <div style={{ ...LOCKED_BOX, opacity: draft.commandLine ? 0.5 : 1 }}>
-          {isSharedDir
-            ? `[${subpath ? `${draft.value}/${subpath}` : draft.value}]`
-            : connectedSources.length === 1
-              ? connectedSources[0].sentinel
-              : connectedSources.map((source, index) => (
-                  <div key={index}>
-                    {source.sentinel}
-                  </div>
-                ))}
+          <ConnectedValue
+            sharedDir={isSharedDir ? draft.value : null}
+            subpath={subpath}
+            sources={connectedSources}
+          />
         </div>
-      ) : isSharedDir ? (
+      )}
+      {connectedSources.length === 0 && isSharedDir && (
         <select
           value={draft.value}
           disabled={takenElsewhere || manualMode}
@@ -332,7 +331,8 @@ export function ValueField({ draft, update, connectedSources, manualMode, shared
             </option>
           ))}
         </select>
-      ) : (
+      )}
+      {connectedSources.length === 0 && !isSharedDir && (
         <input
           value={hasNoValue || takenElsewhere ? "" : draft.value}
           disabled={takenElsewhere || hasNoValue || manualMode}
@@ -389,4 +389,30 @@ function getSubpathHint(mode: OptionsHandlerMode | undefined): string {
     return "e.g. ${task_idx}";
   }
   return "e.g. results";
+}
+
+// Takes the shared directory of an option on one (null for another
+// channel), its subpath and the sources that its connections give; shows
+// the value that the option takes from them: the shared directory with its
+// subpath, the one source, or each source on a line.
+function ConnectedValue({ sharedDir, subpath, sources }: {
+  sharedDir: string | null;
+  subpath: string;
+  sources: ConnectedSource[];
+}) {
+  if (sharedDir !== null) {
+    return <>{`[${subpath ? `${sharedDir}/${subpath}` : sharedDir}]`}</>;
+  }
+  if (sources.length === 1) {
+    return <>{sources[0].sentinel}</>;
+  }
+  return (
+    <>
+      {sources.map((source, index) => (
+        <div key={index}>
+          {source.sentinel}
+        </div>
+      ))}
+    </>
+  );
 }

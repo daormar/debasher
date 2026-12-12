@@ -409,15 +409,17 @@ export async function inspectPath(path: string): Promise<PathInspection> {
 // the content, the entries, or why neither is shown, the error of a path that
 // the server could not read included.
 export function formatPathInspection(path: string, result: PathInspection): string {
-  return result.kind === "file"
-    ? result.content
-    : result.kind === "directory"
-      ? (result.entries.length > 0 ? result.entries.join("\n") : "(empty directory)")
-      : result.kind === "binary"
-        ? `Warning: ${path} looks like a binary file. Content not shown.`
-        : result.kind === "unreadable"
-          ? result.content
-          : `Nothing to show at ${path}: it does not exist, or is not a regular file or a directory.`;
+  switch (result.kind) {
+    case "file":
+    case "unreadable":
+      return result.content;
+    case "directory":
+      return result.entries.length > 0 ? result.entries.join("\n") : "(empty directory)";
+    case "binary":
+      return `Warning: ${path} looks like a binary file. Content not shown.`;
+    default:
+      return `Nothing to show at ${path}: it does not exist, or is not a regular file or a directory.`;
+  }
 }
 
 // Takes a program and a process name; returns the indices of the tasks that

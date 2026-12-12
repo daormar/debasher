@@ -47,11 +47,7 @@ export default function FanoutEdge({
   // highlight for free, since it targets the `react-flow__edge-path`
   // class BaseEdge renders. This edge draws its own filled polygon
   // instead, so it has to mirror that highlight color itself.
-  const fill = selected
-    ? "var(--xy-edge-stroke-selected-default, #555)"
-    : isWiring
-    ? WIRING_EDGE_COLOR
-    : "#999";
+  const fill = getFanoutFill(selected, isWiring);
 
   const sourceHalfWidth = narrowEnd === "source" ? NARROW_HALF_WIDTH : WIDE_HALF_WIDTH;
   const targetHalfWidth = narrowEnd === "source" ? WIDE_HALF_WIDTH : NARROW_HALF_WIDTH;
@@ -86,10 +82,29 @@ export default function FanoutEdge({
         fill={fill}
         fillOpacity={isFifo ? 0.35 : 1}
         stroke={isFifo ? fill : "none"}
-        strokeDasharray={isWiring ? "2 4" : isFifo ? "6 4" : undefined}
+        strokeDasharray={getFanoutDash(isWiring, isFifo)}
         pointerEvents="none"
       />
     </>
   );
 
+}
+
+// Takes whether the edge is selected and whether it is of the Supervisor
+// wiring; returns the color of its polygon.
+function getFanoutFill(selected: boolean | undefined, isWiring: boolean): string {
+  if (selected) {
+    return "var(--xy-edge-stroke-selected-default, #555)";
+  }
+  return isWiring ? WIRING_EDGE_COLOR : "#999";
+}
+
+// Takes whether the edge is of the Supervisor wiring and whether it is a
+// FIFO; returns the dashes of its outline: dotted for the wiring, dashed for
+// a FIFO, none otherwise.
+function getFanoutDash(isWiring: boolean, isFifo: boolean): string | undefined {
+  if (isWiring) {
+    return "2 4";
+  }
+  return isFifo ? "6 4" : undefined;
 }

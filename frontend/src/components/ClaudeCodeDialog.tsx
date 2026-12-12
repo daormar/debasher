@@ -149,22 +149,26 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
         }}
       >
 
-        {info === null ? null : !info.claudeCode ? (
+        {/* Once the server has answered: not available, not saved, or the
+            choices */}
+        {info && !info.claudeCode && (
 
           <p style={{ margin: 0 }}>
             Claude Code is not available with this web UI: the directories of
             its server are not those of the machine where Claude Code would
             work on the program.
           </p>
+        )}
 
-        ) : !homeDir ? (
+        {info?.claudeCode && !homeDir && (
 
           <p style={{ margin: 0 }}>
             Claude Code works on a program saved in its home directory: save
             this one first, with Save in the toolbar.
           </p>
+        )}
 
-        ) : (
+        {info?.claudeCode && homeDir && (
 
           <>
 

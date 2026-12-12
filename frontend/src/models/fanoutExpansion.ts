@@ -47,11 +47,12 @@ export function expandFanoutOptions(
     // Without a count source option, the family counts the tasks of
     // another process, a number that the task does not receive: the
     // options of the family that the task received count it instead
-    const countValue = countSource
-      ? resolvedValues[countSource.label] ?? countSource.value
-      : option.countSourceOptionId
-        ? undefined
-        : String(countIndexedOptions(base, resolvedValues));
+    let countValue: string | undefined;
+    if (countSource) {
+      countValue = resolvedValues[countSource.label] ?? countSource.value;
+    } else if (!option.countSourceOptionId) {
+      countValue = String(countIndexedOptions(base, resolvedValues));
+    }
 
     const count = countValue !== undefined ? Number(countValue) : NaN;
 

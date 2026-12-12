@@ -313,19 +313,15 @@ export default function NodeStateModal({ process, taskIndex, onClose }: Props) {
       </div>
 
       <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
-        {error ? (
-          <pre style={{ ...preStyle, color: "#c0392b", whiteSpace: "pre-wrap" }}>{error}</pre>
-        ) : isLoading ? (
-          <div style={{ fontSize: 14, color: "#666" }}>Reading…</div>
-        ) : view === "summary" && summary ? (
-          <SummaryView summary={summary} durable={durable} />
-        ) : view === "checkpoints" ? (
-          summary && summary.checkpoints.length === 0
-            ? <div style={{ fontSize: 14 }}>The node retains no checkpoint yet.</div>
-            : checkpoint && <CheckpointView checkpoint={checkpoint} />
-        ) : view === "log" && log ? (
-          <LogView log={log} />
-        ) : null}
+        <NodeStateView
+          error={error}
+          isLoading={isLoading}
+          view={view}
+          summary={summary}
+          checkpoint={checkpoint}
+          log={log}
+          durable={durable}
+        />
       </div>
 
       <DialogButtons>
@@ -341,4 +337,34 @@ export default function NodeStateModal({ process, taskIndex, onClose }: Props) {
 
   );
 
+}
+
+// Takes what the dialog read of a node and what it is reading, the view
+// chosen and whether the program is durable; shows the error, that it is
+// reading, or the view.
+function NodeStateView({ error, isLoading, view, summary, checkpoint, log, durable }: {
+  error: string | null;
+  isLoading: boolean;
+  view: View;
+  summary: NodeSummary | null;
+  checkpoint: NodeCheckpoint | null;
+  log: InputLogView | null;
+  durable: boolean;
+}) {
+  if (error) {
+    return <pre style={{ ...preStyle, color: "#c0392b", whiteSpace: "pre-wrap" }}>{error}</pre>;
+  }
+  if (isLoading) {
+    return <div style={{ fontSize: 14, color: "#666" }}>Reading…</div>;
+  }
+  if (view === "summary") {
+    return summary && <SummaryView summary={summary} durable={durable} />;
+  }
+  if (view === "checkpoints") {
+    if (summary && summary.checkpoints.length === 0) {
+      return <div style={{ fontSize: 14 }}>The node retains no checkpoint yet.</div>;
+    }
+    return checkpoint && <CheckpointView checkpoint={checkpoint} />;
+  }
+  return log && <LogView log={log} />;
 }

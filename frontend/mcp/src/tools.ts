@@ -6,7 +6,7 @@ import { DigestConflict } from "../../src/api/digestConflict";
 import { hasSupervisor } from "../../src/models/node";
 import type { InspectNodeCommand, NodeSummary } from "../../src/models/nodeState";
 import { buildSummaryRows } from "../../src/models/nodeState";
-import type { ProgramProcess } from "../../src/models/process";
+import type { MethodCodeKey, ProgramProcess } from "../../src/models/process";
 import type { Program } from "../../src/models/program";
 import { normalizeProgram } from "../../src/models/programEdits";
 import { layoutProcesses } from "../../src/models/programLayout";
@@ -277,7 +277,12 @@ const readingTools = [
         throw new Refusal("A node of a resident program has no additional methods.");
       }
       const methods = process.additionalMethods;
-      const listed = method.key === "condaEnvsCode" ? methods.condaEnvs : method.key === "dockerImgsCode" ? methods.dockerImgs : undefined;
+      // The environments and images that the method may hold as data
+      const listedByKey: Partial<Record<MethodCodeKey, unknown[] | undefined>> = {
+        condaEnvsCode: methods.condaEnvs,
+        dockerImgsCode: methods.dockerImgs,
+      };
+      const listed = listedByKey[method.key];
       if (listed?.length) {
         const field = method.key === "condaEnvsCode" ? "condaEnvs" : "dockerImgs";
         throw new Refusal(
@@ -939,11 +944,14 @@ const residentTools = [
         throw new Refusal(`${buildRestartNodeWarning(node, supervised, losesHeldChannel, isDurable(program)).join(" ")} Call again with confirm.`);
       }
       const { output, exitCode, relaunched } = await backend.restartNode(program, process);
-      const outcome = hasSupervisor(program.processes)
-        ? (exitCode === 0
-          ? `Restarted: the Supervisor relaunches it ${isDurable(program) ? "from its last checkpoint and its input log" : "with its initial state"}.`
-          : `It ended with exit code ${exitCode}.`)
-        : describeRelaunchOutcome(relaunched, exitCode, isDurable(program));
+      let outcome: string;
+      if (!hasSupervisor(program.processes)) {
+        outcome = describeRelaunchOutcome(relaunched, exitCode, isDurable(program));
+      } else if (exitCode === 0) {
+        outcome = `Restarted: the Supervisor relaunches it ${isDurable(program) ? "from its last checkpoint and its input log" : "with its initial state"}.`;
+      } else {
+        outcome = `It ended with exit code ${exitCode}.`;
+      }
       return withOutput(outcome, output, OUTPUT_LINES);
     }
   ),

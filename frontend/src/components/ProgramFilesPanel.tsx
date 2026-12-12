@@ -135,7 +135,7 @@ function FileTreeNode({ entry, depth, expanded, selectedPath, onToggle, onSelect
       >
 
         <span style={{ width: 12, flexShrink: 0, display: "inline-block", color: "#888" }}>
-          {entry.type === "dir" ? (isExpanded ? "▾" : "▸") : ""}
+          {getTreeArrow(entry, isExpanded)}
         </span>
 
         <span style={{ flexShrink: 0 }}>
@@ -312,6 +312,10 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
   const canEditPreview =
     !!selectedEntry && !selectedEntry.readonly && preview?.kind === "file";
 
+  // What the tree and the preview show instead of their content, if anything
+  const treeMessage = describeTreeMessage(loading, tree.length);
+  const previewMessage = describePreviewMessage(previewLoading, preview);
+
   const isDirty =
     canEditPreview && draft !== null && draft !== preview?.content;
 
@@ -366,12 +370,7 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
   // Where "Upload files" / "New folder" write to: the selected
   // directory, the selected file's parent, or the root when nothing
   // is selected.
-  const targetDir =
-    selectedEntry?.type === "dir"
-      ? selectedEntry.path
-      : selectedPath
-        ? parentOf(selectedPath)
-        : "";
+  const targetDir = getTargetDir(selectedEntry, selectedPath);
 
   function toggle(path: string) {
     setExpanded(current => {
@@ -677,12 +676,8 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
 
               >
 
-                {loading ? (
-                  <div style={{ padding: 8, color: "#888" }}>Loading…</div>
-                ) : tree.length === 0 ? (
-                  <div style={{ padding: 8, color: "#888" }}>
-                    No files yet. Upload one, or drop it here.
-                  </div>
+                {treeMessage !== null ? (
+                  <div style={{ padding: 8, color: "#888" }}>{treeMessage}</div>
                 ) : (
                   tree.map(entry => (
                     <FileTreeNode
@@ -742,83 +737,15 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
                   </div>
                 )}
 
-                {previewLoading ? (
-                  <div style={{ padding: 8, color: "#888" }}>Loading…</div>
-                ) : !preview ? (
-                  <div style={{ padding: 8, color: "#888" }}>Select a file to preview.</div>
-                ) : preview.kind === "binary" ? (
-                  <div style={{ padding: 8, color: "#888" }}>Binary file, no preview available.</div>
-                ) : preview.kind === "missing" ? (
-                  <div style={{ padding: 8, color: "#888" }}>File not found.</div>
-                ) : previewLanguage ? (
-                  // @uiw/react-codemirror renders its own wrapper div
-                  // around .cm-editor with no height of its own, so a
-                  // plain height:100% on the editor has nothing to
-                  // resolve against and collapses to a few px. `display:
-                  // "flex"` here (row, default align-items: stretch)
-                  // stretches that wrapper to this div's full height
-                  // with no flex-grow needed on the wrapper itself,
-                  // *then* height="100%" below has something real to
-                  // fill, and CodeMirror's own .cm-scroller takes over
-                  // scrolling in both directions from there.
-                  <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-                    <CodeMirror
-                      value={draft ?? ""}
-                      height="100%"
-                      style={{ flex: 1, minWidth: 0 }}
-                      extensions={previewExtensions}
-                      editable={canEditPreview}
-                      // The setter itself, which keeps its identity: a new function at each
-                      // render would reconfigure the editor (see languageExtensions).
-                      onChange={setDraft}
-                      // No line-number/fold gutter here: it isn't used
-                      // anywhere else CodeMirror shows up in this app
-                      // (CodeEditor.tsx doesn't have one either), and
-                      // it otherwise shifts this preview's text right
-                      // compared to every other file's plain <pre>/
-                      // <textarea> preview below, reading as a stray
-                      // indent. Hoisted to a module-level constant, not
-                      // an inline object literal, for the same reason
-                      // previewExtensions is stable above: a new
-                      // object every render makes CodeMirror reconfigure
-                      // (and briefly drop highlighting) on every keystroke.
-                      basicSetup={CODE_PREVIEW_BASIC_SETUP}
-                    />
-                  </div>
-                ) : canEditPreview ? (
-                  <textarea
-                    value={draft ?? ""}
-                    onChange={event => setDraft(event.target.value)}
-                    spellCheck={false}
-                    wrap="off"
-                    style={{
-                      flex: 1,
-                      minHeight: 0,
-                      margin: 0,
-                      padding: 8,
-                      border: "none",
-                      resize: "none",
-                      overflow: "auto",
-                      fontFamily: "ui-monospace, Consolas, monospace",
-                      fontSize: 13,
-                      whiteSpace: "pre",
-                    }}
-                  />
+                {previewMessage !== null ? (
+                  <div style={{ padding: 8, color: "#888" }}>{previewMessage}</div>
                 ) : (
-                  <pre
-                    style={{
-                      flex: 1,
-                      minHeight: 0,
-                      margin: 0,
-                      padding: 8,
-                      overflow: "auto",
-                      fontFamily: "ui-monospace, Consolas, monospace",
-                      fontSize: 13,
-                      whiteSpace: "pre",
-                    }}
-                  >
-                    {draft ?? ""}
-                  </pre>
+                  <FilePreviewEditor
+                    draft={draft ?? ""}
+                    onEdit={setDraft}
+                    extensions={previewLanguage ? previewExtensions : null}
+                    editable={canEditPreview}
+                  />
                 )}
 
               </div>
@@ -833,4 +760,137 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
 
   );
 
+}
+
+// Takes the draft of a previewed file, what to do when it changes, the
+// extensions of its language (null for a file without one) and whether it
+// can be edited; shows the draft in CodeMirror, in a text area, or read only.
+function FilePreviewEditor({ draft, onEdit, extensions, editable }: {
+  draft: string;
+  onEdit: (draft: string) => void;
+  extensions: Extension[] | null;
+  editable: boolean;
+}) {
+  if (extensions) {
+    return (
+      // @uiw/react-codemirror renders its own wrapper div
+      // around .cm-editor with no height of its own, so a
+      // plain height:100% on the editor has nothing to
+      // resolve against and collapses to a few px. `display:
+      // "flex"` here (row, default align-items: stretch)
+      // stretches that wrapper to this div's full height
+      // with no flex-grow needed on the wrapper itself,
+      // *then* height="100%" below has something real to
+      // fill, and CodeMirror's own .cm-scroller takes over
+      // scrolling in both directions from there.
+      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+        <CodeMirror
+          value={draft}
+          height="100%"
+          style={{ flex: 1, minWidth: 0 }}
+          extensions={extensions}
+          editable={editable}
+          // The setter itself, which keeps its identity: a new function at each
+          // render would reconfigure the editor (see languageExtensions).
+          onChange={onEdit}
+          // No line-number/fold gutter here: it isn't used
+          // anywhere else CodeMirror shows up in this app
+          // (CodeEditor.tsx doesn't have one either), and
+          // it otherwise shifts this preview's text right
+          // compared to every other file's plain <pre>/
+          // <textarea> preview below, reading as a stray
+          // indent. Hoisted to a module-level constant, not
+          // an inline object literal, for the same reason
+          // previewExtensions is stable above: a new
+          // object every render makes CodeMirror reconfigure
+          // (and briefly drop highlighting) on every keystroke.
+          basicSetup={CODE_PREVIEW_BASIC_SETUP}
+        />
+      </div>
+    );
+  }
+  if (editable) {
+    return (
+      <textarea
+        value={draft}
+        onChange={event => onEdit(event.target.value)}
+        spellCheck={false}
+        wrap="off"
+        style={{
+          flex: 1,
+          minHeight: 0,
+          margin: 0,
+          padding: 8,
+          border: "none",
+          resize: "none",
+          overflow: "auto",
+          fontFamily: "ui-monospace, Consolas, monospace",
+          fontSize: 13,
+          whiteSpace: "pre",
+        }}
+      />
+    );
+  }
+  return (
+    <pre
+      style={{
+        flex: 1,
+        minHeight: 0,
+        margin: 0,
+        padding: 8,
+        overflow: "auto",
+        fontFamily: "ui-monospace, Consolas, monospace",
+        fontSize: 13,
+        whiteSpace: "pre",
+      }}
+    >
+      {draft}
+    </pre>
+  );
+}
+
+// Takes an entry of the tree and whether it is expanded; returns the arrow
+// of a directory, none for a file.
+function getTreeArrow(entry: FileEntry, isExpanded: boolean): string {
+  if (entry.type !== "dir") {
+    return "";
+  }
+  return isExpanded ? "▾" : "▸";
+}
+
+// Takes the selected entry and the selected path; returns where "Upload
+// files" and "New folder" write to: the selected directory, the parent of
+// the selected file, or the root when nothing is selected.
+function getTargetDir(selectedEntry: FileEntry | null, selectedPath: string | null): string {
+  if (selectedEntry?.type === "dir") {
+    return selectedEntry.path;
+  }
+  return selectedPath ? parentOf(selectedPath) : "";
+}
+
+// Takes whether the tree is being read and how many entries it has; returns
+// what the tree shows instead of the entries, or null to show them.
+function describeTreeMessage(loading: boolean, entries: number): string | null {
+  if (loading) {
+    return "Loading…";
+  }
+  return entries === 0 ? "No files yet. Upload one, or drop it here." : null;
+}
+
+// Takes whether the preview is being read and what was read; returns what
+// the preview shows instead of the file, or null to show it.
+function describePreviewMessage(previewLoading: boolean, preview: FileContent | null): string | null {
+  if (previewLoading) {
+    return "Loading…";
+  }
+  if (!preview) {
+    return "Select a file to preview.";
+  }
+  if (preview.kind === "binary") {
+    return "Binary file, no preview available.";
+  }
+  if (preview.kind === "missing") {
+    return "File not found.";
+  }
+  return null;
 }

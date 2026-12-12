@@ -599,7 +599,12 @@ class Process:
                     f'Option "{label}" of process "{self.name}": a count is the label of a command line '
                     "option of the process."
                 )
-        mode, tasks = ("array", array) if array is not None else ("generator", generator) if generator is not None else ("standard", None)
+        if array is not None:
+            mode, tasks = "array", array
+        elif generator is not None:
+            mode, tasks = "generator", generator
+        else:
+            mode, tasks = "standard", None
         self._task_options = _TaskOptions(values, mode, self._resolve(tasks), count)
         return self
 

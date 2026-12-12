@@ -134,13 +134,7 @@ export default function EnvVarsEditor({ onClose }: Props) {
 
         spellCheck={false}
 
-        placeholder={
-          isLoadingInheritedVars
-            ? "Loading..."
-            : inheritedVarsError
-              ? inheritedVarsError
-              : "(none)"
-        }
+        placeholder={isLoadingInheritedVars ? "Loading..." : inheritedVarsError || "(none)"}
 
         style={{
           width: "100%",

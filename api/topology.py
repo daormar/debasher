@@ -335,7 +335,12 @@ def _represent_text(dumper: yaml.SafeDumper, text: str):
     # YAML does not fold a line that starts with a blank: read again, the
     # text would have a newline more
     folded = len(text) > 60 and not text[0].isspace()
-    style = "|" if "\n" in text else ">" if folded else None
+    if "\n" in text:
+        style = "|"
+    elif folded:
+        style = ">"
+    else:
+        style = None
     return dumper.represent_scalar("tag:yaml.org,2002:str", text, style=style)
 
 
@@ -641,9 +646,18 @@ def _make_topology_option(option: ProgramOption, process: ProgramProcess, source
         shaping=option.taskShaping,
         from_spec=option.fromProcessSpec,
         count_source=labels_by_id.get(option.countSourceOptionId) if option.countSourceOptionId else None,
-        from_=(sources[0] if len(sources) == 1 else sources) if sources else None,
+        from_=_write_sources(sources),
         display="label" if label_edges else None,
     )
+
+
+def _write_sources(sources: list[str]) -> str | list[str] | None:
+    """Takes the sources of an option; returns them as the topology file
+    writes them: None for none, the source alone for one, the list for
+    several."""
+    if not sources:
+        return None
+    return sources[0] if len(sources) == 1 else sources
 
 
 def _make_topology_process(artifact: Artifact, program: Program, process: ProgramProcess) -> TopologyProcess:

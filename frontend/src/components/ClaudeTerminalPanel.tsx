@@ -4,7 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
-import { useClaudeTerminal } from "../store/ClaudeTerminalContext";
+import { useClaudeTerminal, type TerminalPhase } from "../store/ClaudeTerminalContext";
 
 // The terminal panel: at the bottom of the editor, across its whole width,
 // the terminal of the session of Claude Code in the page (see "The terminal
@@ -58,10 +58,7 @@ export default function ClaudeTerminalPanel() {
     window.addEventListener("pointerup", onUp);
   }
 
-  const status =
-    phase === "starting" ? "Starting..." :
-    phase === "running" ? null :
-    notice;
+  const status = describeTerminalStatus(phase, notice);
 
   return (
 
@@ -199,4 +196,13 @@ function TerminalView() {
     />
   );
 
+}
+
+// Takes the phase of the session and the notice of how it ended; returns
+// what the head of the panel says of the session, nothing while it runs.
+function describeTerminalStatus(phase: TerminalPhase, notice: string | null): string | null {
+  if (phase === "starting") {
+    return "Starting...";
+  }
+  return phase === "running" ? null : notice;
 }

@@ -336,3 +336,14 @@ uses the variables of the one that holds it (a closure), and is then defined
 right before its first use, with a name that follows the rule above. React
 components are the usual exception: their handlers and callbacks need the props
 and the state of the component, and live inside it.
+
+### No chained conditional expressions
+
+A conditional expression (`c ? a : b` in TypeScript, `a if c else b` in
+Python) chooses between two values, never more: none holds another in one of
+its branches. Three or more cases go into an `if`/`else if` with `let`, a
+`switch`, a small function with a `return` per case, or a table (an object or
+a dict from each key to its value), whichever reads best. In JSX, where only
+expressions fit, the choice goes into a helper or a component of its own, or
+into conditions joined by `&&` that exclude each other. oxlint enforces it in
+the frontend (`eslint/no-nested-ternary`, in `frontend/.oxlintrc.json`).

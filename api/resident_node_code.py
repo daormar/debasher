@@ -163,7 +163,12 @@ def _find_runtime_aliases(tree: ast.Module) -> dict[str, str]:
 def _get_base_kind(base: ast.expr, aliases: dict[str, str]) -> str | None:
     """Takes a base of a class and the aliases of the heredoc; returns the class
     of the runtime library that the base names, or None."""
-    name = base.id if isinstance(base, ast.Name) else base.attr if isinstance(base, ast.Attribute) else None
+    if isinstance(base, ast.Name):
+        name = base.id
+    elif isinstance(base, ast.Attribute):
+        name = base.attr
+    else:
+        return None
     kind = aliases.get(name, name)
     return kind if kind in RUNTIME_CLASSES else None
 

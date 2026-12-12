@@ -40,6 +40,7 @@ import {
   wasLaunchedWithNoHoldFifos,
   relaunchNode,
   restartNode,
+  type RelaunchResult,
   stopProcess,
 } from "../api/executionApi";
 
@@ -168,9 +169,7 @@ export default function ProgramCanvas() {
 
   // What the indicator of the run shows: its Hide button hides it until that
   // changes, since what it shows is then new
-  const indicatorShows = isResident
-    ? (residentPhase === "stopped" ? `stopped:${inOrder}` : residentPhase)
-    : runPhase;
+  const indicatorShows = isResident ? describeResidentIndicator(residentPhase, inOrder) : runPhase;
 
   const [indicatorDismissed, dismissIndicator] =
     useDismissal(indicatorShows);
@@ -489,11 +488,14 @@ export default function ProgramCanvas() {
     const taskSuffix = taskIndex !== undefined ? ` [task ${taskIndex}]` : "";
     const title = `${process.name}${taskSuffix}: ${OUTPUT_KIND_LABEL[kind]}`;
 
-    const output = kind === "stdout"
-      ? await getProcessStdout(program, process.name, taskIndex)
-      : kind === "sched-out"
-        ? await getProcessSchedOut(program, process.name, taskIndex)
-        : await getProcessOpts(program, process.name, taskIndex);
+    let output: string;
+    if (kind === "stdout") {
+      output = await getProcessStdout(program, process.name, taskIndex);
+    } else if (kind === "sched-out") {
+      output = await getProcessSchedOut(program, process.name, taskIndex);
+    } else {
+      output = await getProcessOpts(program, process.name, taskIndex);
+    }
 
     return { title, output };
 
@@ -713,12 +715,7 @@ export default function ProgramCanvas() {
       const result = await restartNode(program, process.name);
       setProcessCommandOutput({
         title: `${process.name}: restart`,
-        message: !hasSupervisor(program.processes)
-          ? describeRelaunchOutcome(result.relaunched, result.exitCode, isDurable(program))
-          : result.exitCode === 0
-          ? "The node was stopped, and the Supervisor relaunches it " +
-            (isDurable(program) ? "from its last checkpoint and its input log." : "with its initial state.")
-          : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
+        message: describeRestartOutcome(hasSupervisor(program.processes), result, isDurable(program)),
         output: result.output,
       });
     } catch (err) {
@@ -1045,4 +1042,30 @@ export default function ProgramCanvas() {
       )}
     </div>
   );
+}
+
+// Takes the run phase of a resident program and whether a stopped program
+// stopped in order; returns what its indicator shows, which tells a stop in
+// order from an abrupt one.
+function describeResidentIndicator(phase: string, inOrder: boolean): string {
+  return phase === "stopped" ? `stopped:${inOrder}` : phase;
+}
+
+// Takes whether the program has a Supervisor, what /restart-node answered
+// and whether the program is durable; returns the message of the restart:
+// the relaunch by hand without a Supervisor, or what the stop of the node
+// left to the Supervisor.
+function describeRestartOutcome(
+  supervised: boolean,
+  result: RelaunchResult,
+  durable: boolean,
+): string {
+  if (!supervised) {
+    return describeRelaunchOutcome(result.relaunched, result.exitCode, durable);
+  }
+  if (result.exitCode !== 0) {
+    return `debasher_stop ended with exit code ${result.exitCode}. What it printed:`;
+  }
+  return "The node was stopped, and the Supervisor relaunches it " +
+    (durable ? "from its last checkpoint and its input log." : "with its initial state.");
 }

@@ -179,11 +179,7 @@ export default function ResidentTalkDialog({ onClose }: Props) {
       )}
 
       <div style={{ fontSize: 13, color: "#666" }}>
-        {!output
-          ? "Not reading."
-          : isPaused
-            ? "Reading paused: nothing is taken from the output."
-            : `Reading ${formatPortName(output)}: each message read is taken from the channel.`}
+        {describeReadingState(output, isPaused)}
       </div>
 
       <pre
@@ -257,4 +253,15 @@ export default function ResidentTalkDialog({ onClose }: Props) {
 
   );
 
+}
+
+// Takes the output chosen to read, if any, and whether the reading is
+// paused; returns the line that says what the dialog is reading.
+function describeReadingState(output: TalkCandidate | undefined, isPaused: boolean): string {
+  if (!output) {
+    return "Not reading.";
+  }
+  return isPaused
+    ? "Reading paused: nothing is taken from the output."
+    : `Reading ${formatPortName(output)}: each message read is taken from the channel.`;
 }

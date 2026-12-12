@@ -355,11 +355,7 @@ export default function RunMenu() {
         title: "Stop program",
         // A resident program says how it stopped: in order, or by the hard
         // kill that debasher_stop_resident fell back to
-        message: isResident
-          ? describeStopOutcome(result.exitCode, durable)
-          : result.exitCode === 0
-          ? "The run was stopped."
-          : `debasher_stop ended with exit code ${result.exitCode}. What it printed:`,
+        message: isResident ? describeStopOutcome(result.exitCode, durable) : describeGeneralStopOutcome(result.exitCode),
         output: result.output,
       });
     } catch (err) {
@@ -768,4 +764,10 @@ export default function RunMenu() {
 
   );
 
+}
+
+// Takes the exit code of debasher_stop for a general program; returns the
+// message of "Stop program".
+function describeGeneralStopOutcome(exitCode: number | null): string {
+  return exitCode === 0 ? "The run was stopped." : `debasher_stop ended with exit code ${exitCode}. What it printed:`;
 }

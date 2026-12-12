@@ -203,6 +203,28 @@ function makeInitiatorPort(node: ProgramProcess, supervisor: ProgramProcess, bac
   };
 }
 
+// The detour of an edge that goes back up, in the lane of the back edges.
+interface WiringDetour {
+  detourX: number;
+  sourceLeftRank: number;
+  targetLeftRank: number;
+}
+
+// Takes whether an edge of the wiring joins a fanout family, the end that
+// the Supervisor holds and the detour of an edge that goes back up, if it
+// does; returns the type and data of the edge: a fanout edge, a back edge,
+// or none for a plain one.
+function getWiringEdgeShape(
+  isFanout: boolean,
+  familyEnd: "source" | "target",
+  detour: WiringDetour | undefined,
+): Partial<Edge> {
+  if (isFanout) {
+    return { type: "fanout", data: { narrowEnd: familyEnd, isFifo: true, wiring: true, ...detour } };
+  }
+  return detour ? { type: "backedge", data: { ...detour } } : {};
+}
+
 // Takes the id of an edge of the wiring, its source and target with their
 // handles, the end that the Supervisor holds (where a fanout family is
 // narrow) and the x of the lane of the back edges; returns the edge, read
@@ -233,11 +255,7 @@ function makeWiringEdge(
     selectable: false,
     deletable: false,
     focusable: false,
-    ...(isFanout
-      ? { type: "fanout", data: { narrowEnd: familyEnd, isFifo: true, wiring: true, ...detour } }
-      : detour
-      ? { type: "backedge", data: detour }
-      : {}),
+    ...getWiringEdgeShape(isFanout, familyEnd, detour),
     style: { stroke: WIRING_EDGE_COLOR, strokeDasharray: "2 4" },
   };
 }
@@ -409,6 +427,19 @@ function buildLabelEdgeData(program: Program): Map<string, LabelEdgeData> {
 // How the canvas draws an edge that is not a label edge.
 type EdgeShape = "fanout" | "selfloop" | "backedge" | "plain";
 
+// Takes whether an edge joins a fanout family, whether it loops on its
+// process and whether it goes back up; returns how it is drawn, the first
+// that holds in that order.
+function getEdgeShape(isFanoutEdge: boolean, selfLoop: boolean, goesBack: boolean): EdgeShape {
+  if (isFanoutEdge) {
+    return "fanout";
+  }
+  if (selfLoop) {
+    return "selfloop";
+  }
+  return goesBack ? "backedge" : "plain";
+}
+
 // Takes a process, maybe missing, the id of one of its options and the
 // direction of the option; returns how many options of that direction sit to
 // the right of it on the canvas node, 0 for the rightmost or a missing one.
@@ -453,7 +484,7 @@ function classifyEdge(
   // along the detour too (see FanoutEdge)
   const goesBack = !selfLoop && !isFlippedReturnEdge && isBackEdge(sourceProcess, targetProcess);
 
-  const shape: EdgeShape = isFanoutEdge ? "fanout" : selfLoop ? "selfloop" : goesBack ? "backedge" : "plain";
+  const shape = getEdgeShape(isFanoutEdge, selfLoop, goesBack);
 
   return isFanoutEdge
     ? { shape, goesBack, narrowEnd: sourceIsFanout ? "source" : "target" }

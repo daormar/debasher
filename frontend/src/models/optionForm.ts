@@ -214,6 +214,14 @@ export function canShapeTasks(
 // would count (see findFanoutCountProcesses); returns the text of that
 // choice: the one process, with why an array is costlier, or why none or
 // several leave the count to an option.
+// What the text of the count of a fanout family adds after the process
+// whose tasks count it, by its options handler mode
+const FANOUT_COUNT_NOTES: Partial<Record<string, string>> = {
+  generator: "",
+  array: " (an array: a generator is cheaper to count)",
+};
+const FANOUT_COUNT_NOTE_OTHER = " (not an array nor a generator: choose an option)";
+
 export function describeFanoutCountForEditor(countProcesses: ProgramProcess[]): string {
   if (countProcesses.length === 0) {
     return "Number of tasks of the connected array or generator (not connected yet)";
@@ -224,11 +232,7 @@ export function describeFanoutCountForEditor(countProcesses: ProgramProcess[]): 
   const [process] = countProcesses;
   // The engine counts an array not defined yet by running its whole option
   // definition again, so a generator is cheaper
-  const note =
-    process.optionsHandler.mode === "generator" ? ""
-      : process.optionsHandler.mode === "array" ? " (an array: a generator is cheaper to count)"
-        : " (not an array nor a generator: choose an option)";
-  return `Number of tasks of ${process.name}${note}`;
+  return `Number of tasks of ${process.name}${FANOUT_COUNT_NOTES[process.optionsHandler.mode] ?? FANOUT_COUNT_NOTE_OTHER}`;
 }
 
 // Takes the direction of an option and whether it is connected; returns the
@@ -248,11 +252,7 @@ export function listOfferedChannels(
   direction: OptionDirection,
   isResident: boolean
 ): { channel: OptionChannel; text: string }[] {
-  const fifoText = !isResident
-    ? "FIFO"
-    : direction === "output"
-      ? "FIFO (business output)"
-      : "External input (FIFO written from outside the program)";
+  const fifoText = describeFifoChannel(direction, isResident);
   const channels: { channel: OptionChannel; text: string }[] = [{ channel: "none", text: "Direct value" }];
   if (direction === "output" && !isResident) {
     channels.push({ channel: "value_desc", text: "Value descriptor" });
@@ -301,11 +301,7 @@ export function buildOptionChanges(draft: OptionDraft, context: SaveContext): Op
 
   // A connected input takes the channel of its connection, and
   // normalizeProgram gives it that of a shared directory it reads
-  const channel: OptionChannel =
-    isFlag || commandLine ? "none"
-      : draft.channel === "shared_dir" ? "shared_dir"
-        : context.isConnected ? "none"
-          : draft.channel;
+  const channel = getSavedChannel(draft.channel, isFlag || commandLine, context.isConnected);
 
   return {
     label,
@@ -330,4 +326,28 @@ export function buildOptionChanges(draft: OptionDraft, context: SaveContext): Op
     taskShaping,
     countSourceOptionId: context.isFanout ? (draft.countSourceOptionId || undefined) : undefined,
   };
+}
+
+// Takes the direction of an option and whether its program is resident;
+// returns the text of the FIFO channel in the editor of the option: a
+// business output or an external input in a resident program.
+function describeFifoChannel(direction: OptionDirection, isResident: boolean): string {
+  if (!isResident) {
+    return "FIFO";
+  }
+  return direction === "output" ? "FIFO (business output)" : "External input (FIFO written from outside the program)";
+}
+
+// Takes the channel chosen in the editor, whether the option is a flag or a
+// command line option, and whether it is connected; returns the channel
+// that is saved: none for a flag or a command line option, the shared
+// directory as chosen, none for another connected input, else the choice.
+function getSavedChannel(chosen: OptionChannel, isFlagOrCmdline: boolean, isConnected: boolean): OptionChannel {
+  if (isFlagOrCmdline) {
+    return "none";
+  }
+  if (chosen === "shared_dir") {
+    return "shared_dir";
+  }
+  return isConnected ? "none" : chosen;
 }

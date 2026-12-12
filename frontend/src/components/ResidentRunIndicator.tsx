@@ -22,9 +22,7 @@ const MESSAGE: Record<Exclude<ResidentRunPhase, "new" | "stopped">, string> = {
 // and what to do on hide; shows the indicator of the run.
 export default function ResidentRunIndicator({ phase, inOrder, durable, onHide }: Props) {
 
-  const message = phase === "stopped"
-    ? (inOrder ? describeStopInOrder(durable) : describeAbruptStop(durable))
-    : MESSAGE[phase];
+  const message = describeIndicatorMessage(phase, inOrder, durable);
 
   return (
 
@@ -56,4 +54,14 @@ export default function ResidentRunIndicator({ phase, inOrder, durable, onHide }
 
   );
 
+}
+
+// Takes the run phase of a resident program, whether a stopped program
+// stopped in order and whether it is durable; returns what the indicator
+// says.
+function describeIndicatorMessage(phase: Props["phase"], inOrder: boolean, durable: boolean): string {
+  if (phase !== "stopped") {
+    return MESSAGE[phase];
+  }
+  return inOrder ? describeStopInOrder(durable) : describeAbruptStop(durable);
 }

@@ -168,7 +168,7 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
             {RESIDENT_SPEC_LABELS[field]}
           </label>
 
-          {YES_OR_NO_SPEC_FIELDS.includes(field) ? (
+          {getResidentSpecInput(field) === "yesOrNo" && (
 
             <select
               value={residentValues[field]}
@@ -182,7 +182,9 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
               <option value="no">no</option>
             </select>
 
-          ) : field === "batch_sched" ? (
+          )}
+
+          {getResidentSpecInput(field) === "scheduler" && (
 
             <select
               value={residentValues[field]}
@@ -197,7 +199,9 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
               ))}
             </select>
 
-          ) : (
+          )}
+
+          {getResidentSpecInput(field) === "number" && (
 
             <input
               type="number"
@@ -234,4 +238,13 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
 
   );
 
+}
+
+// Takes a field of the specifications of a node; returns the control that
+// edits it: a yes or no, a scheduler, or a number.
+function getResidentSpecInput(field: string): "yesOrNo" | "scheduler" | "number" {
+  if ((YES_OR_NO_SPEC_FIELDS as readonly string[]).includes(field)) {
+    return "yesOrNo";
+  }
+  return field === "batch_sched" ? "scheduler" : "number";
 }

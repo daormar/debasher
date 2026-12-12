@@ -313,25 +313,7 @@ export function createProcess(
   newId: () => string
 ): ProgramProcess {
 
-  const nodeFields: Partial<ProgramProcess> = nodeInfo
-    ? {
-        nodeKind: nodeInfo.nodeKind,
-        initiator: false,
-        nodeCode: nodeInfo.nodeCode,
-        language: "python",
-        description: nodeInfo.description,
-        options: nodeInfo.options,
-        optionsHandler: nodeInfo.optionsHandler,
-      }
-    : nodeKind
-      ? {
-          nodeKind,
-          initiator: false,
-          nodeCode: nodeKind === "Supervisor" ? undefined : makeEmptyNodeCode(),
-          language: "python",
-          options: makeStandardNodeOptions(nodeKind, newId),
-        }
-      : {};
+  const nodeFields = makeNodeFields(nodeInfo, nodeKind, newId);
 
   return {
     id,
@@ -348,6 +330,37 @@ export function createProcess(
     ...nodeFields,
   };
 
+}
+
+// Takes what a new node is made from (a node read from a module, or a node
+// kind), either maybe missing, and what makes new ids; returns the fields of
+// a node of a resident program, none for a process of a general program.
+function makeNodeFields(
+  nodeInfo: NodeInfo | undefined,
+  nodeKind: NodeKind | undefined,
+  newId: () => string,
+): Partial<ProgramProcess> {
+  if (nodeInfo) {
+    return {
+      nodeKind: nodeInfo.nodeKind,
+      initiator: false,
+      nodeCode: nodeInfo.nodeCode,
+      language: "python",
+      description: nodeInfo.description,
+      options: nodeInfo.options,
+      optionsHandler: nodeInfo.optionsHandler,
+    };
+  }
+  if (nodeKind) {
+    return {
+      nodeKind,
+      initiator: false,
+      nodeCode: nodeKind === "Supervisor" ? undefined : makeEmptyNodeCode(),
+      language: "python",
+      options: makeStandardNodeOptions(nodeKind, newId),
+    };
+  }
+  return {};
 }
 
 /**
