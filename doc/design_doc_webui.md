@@ -6038,6 +6038,31 @@ the backend (the clients of the backend, the store, the components, the
 adapters, React Flow), so that the MCP server can import any of those files;
 `frontend/src/models/purity.test.ts` checks the imports of each file.
 
+The program itself lives on disk, in its home directory, as its artifact (see
+"The home directory"); neither the backend nor the MCP server keeps it in
+memory between two requests. The editor and the MCP server work on that
+program in two different ways:
+
+- **The editor**, in each tab, loads the program into its store when the
+  program is opened (see "Screens and the store"), applies each edit there,
+  and writes the program to disk only when the user saves it. Until then, the
+  program on disk lacks the unsaved changes of the tab.
+- **The MCP server** holds no program between two calls: each MCP tool that
+  edits starts from the program on disk and saves its result there before it
+  answers, unless called with `dry_run` (see "Edits from an agent").
+
+The two meet on disk, through the digest of the artifact (see "The digest of
+the artifact"):
+
+- an agent sees the program only as saved, never the unsaved changes of a tab;
+- the editor reads the digest every few seconds: after a save of the agent, a
+  tab with no unsaved changes loads the program again on its own, and a tab
+  with unsaved changes lets the user choose, in a banner, between the program
+  that the agent saved and the changes of the tab;
+- a save that carries another digest than the one on disk is refused, from the
+  editor as from the MCP server, so that neither the editor nor the agent
+  overwrites a save of the other without knowing.
+
 ## Architecture of the MCP server
 
 The MCP server is a Node.js program, `debasher_mcp`. The agent starts the MCP
@@ -6045,10 +6070,8 @@ server as a child process, writes each call of an MCP tool to the standard
 input of that process, in the Model Context Protocol, and reads each answer
 from the standard output of the process.
 
-The MCP server keeps nothing in memory from one call to the next, like the
-backend. Every MCP tool reads the program from the home directory of the
-program, does its work, and, when that work changes the program, saves the
-program again.
+Like the backend, the MCP server keeps nothing in memory from one call to the
+next (see "The backend keeps no state").
 
 The MCP server reaches the backend over HTTP:
 
