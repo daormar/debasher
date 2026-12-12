@@ -453,6 +453,32 @@ def test_the_tests_prepare_the_environments_that_a_run_would(tmp_path, monkeypat
     assert response.output == f"{flags}{Path(program.homeDir).resolve()}\n"
 
 
+def test_a_backend_without_the_test_runner_refuses_before_saving(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "find_bin_tool", lambda name: None)
+    monkeypatch.setattr(execution.run_guard, "refuse_while_running", lambda *args: None)
+    program = _general(tmp_path)
+
+    with pytest.raises(execution.HTTPException) as refused:
+        execution.run_tests(program)
+
+    assert refused.value.status_code == 500
+    # Nothing is written into the home directory
+    assert not Path(program.homeDir).exists() or not any(Path(program.homeDir).iterdir())
+
+
+def test_the_tests_get_the_mod_dir_of_the_program(tmp_path, monkeypatch):
+    _fake_debasher_test(tmp_path, monkeypatch, 'echo "mods: $DEBASHER_MOD_DIR"')
+    monkeypatch.setenv("DEBASHER_MOD_DIR", "/the/server/one")
+
+    with_mod_dir = _general(tmp_path, envVars={"DEBASHER_MOD_DIR": "/mods/a"})
+    assert execution.run_tests(with_mod_dir).output == "mods: /mods/a\n"
+
+    # A program without one does not get the one of the backend
+    other = tmp_path / "other"
+    other.mkdir()
+    assert execution.run_tests(_general(other)).output == "mods: \n"
+
+
 def test_a_long_test_report_keeps_its_end(tmp_path, monkeypatch):
     _fake_debasher_test(tmp_path, monkeypatch, "seq 1 20\necho summary\nexit 1")
     monkeypatch.setattr(execution.file_inspection, "MAX_INSPECT_LINES", 5)

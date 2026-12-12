@@ -1,9 +1,15 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import ProgramFilesPanel, { FILES_POLL_INTERVAL_MS } from "./ProgramFilesPanel";
+import ProgramFilesPanel, { FILES_POLL_INTERVAL_MS, type OpenFileRequest } from "./ProgramFilesPanel";
 import { ProgramProvider } from "../store/ProgramContext";
 import { createEmptyProgram } from "../storage/programStorage";
+
+// The editor of a file with a language, as a plain text area: jsdom does not
+// lay out what CodeMirror draws
+vi.mock("@uiw/react-codemirror", () => ({
+  default: ({ value }: { value: string }) => <textarea aria-label="code" value={value} readOnly />,
+}));
 
 // A home directory holding one user file, `notes.txt`, which someone else
 // may write (a new content and version) or delete (a null version).
@@ -165,6 +171,76 @@ describe("the program files panel and what someone else writes", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(/deleted from elsewhere/);
     expect(screen.queryByRole("button", { name: "Save mine over it" })).toBeNull();
+  });
+
+});
+
+describe("the program files panel and a request to open a file", () => {
+
+  // A home directory whose tree holds the test file only once `written`;
+  // returns the URLs requested.
+  function backendOfATest(state: { written: boolean }): string[] {
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      requests.push(url);
+      if (url === "/api/program-files/tree") {
+        const children = [{ name: "test_count.py", path: "test/test_count.py", type: "file", readonly: false, children: null }];
+        return new Response(JSON.stringify({
+          entries: state.written ? [{ name: "test", path: "test", type: "dir", readonly: false, children }] : [],
+        }));
+      }
+      if (url === "/api/program-files/content") {
+        return new Response(JSON.stringify({ kind: "file", content: "def test_count(): ...", version: "1" }));
+      }
+      throw new Error(`unexpected request to ${url}`);
+    }));
+    return requests;
+  }
+
+  const panel = (openRequest: OpenFileRequest | null) => (
+    <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), homeDir: "/home/p" }}>
+      <ProgramFilesPanel openRequest={openRequest} />
+    </ProgramProvider>
+  );
+
+  const request = { path: "test/test_count.py", notice: "Created test/test_count.py: fill in its TODOs.", nonce: 1 };
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the tree at once and shows the file with its line, its directory expanded", async () => {
+    const state = { written: false };
+    const requests = backendOfATest(state);
+    const { rerender } = render(panel(null));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Program files"));
+    });
+    expect(screen.queryByText("test_count.py")).toBeNull();
+
+    state.written = true;
+    const treeReads = requests.filter(url => url.endsWith("/tree")).length;
+    await act(async () => {
+      rerender(panel(request));
+    });
+
+    expect(requests.filter(url => url.endsWith("/tree")).length).toBe(treeReads + 1);
+    expect(screen.getByText("test_count.py")).toBeTruthy();
+    expect(screen.getByText("Created test/test_count.py: fill in its TODOs.")).toBeTruthy();
+    expect(buffer().value).toBe("def test_count(): ...");
+  });
+
+  it("opens a panel that is closed to show the file", async () => {
+    backendOfATest({ written: true });
+    const { rerender } = render(panel(null));
+    await act(async () => undefined);
+
+    await act(async () => {
+      rerender(panel(request));
+    });
+
+    expect(buffer().value).toBe("def test_count(): ...");
   });
 
 });
