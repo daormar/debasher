@@ -3,7 +3,7 @@ import { createOption } from "./option";
 import type { ProgramOption } from "./option";
 import type { ProcessLanguage, ProgramProcess } from "./process";
 import type { Program } from "./program";
-import { buildCodePrompt } from "./codePrompt";
+import { buildCodePrompt, listEndDeptypesOn, mergeEndDeptypes } from "./codePrompt";
 import { TEMPLATE_MARKER, generateCodeTemplate } from "./codeTemplates";
 
 function process(name: string, options: ProgramOption[], fields: Partial<ProgramProcess> = {}): ProgramProcess {
@@ -196,6 +196,8 @@ describe("buildCodePrompt", () => {
     expect(prompt("afternotok:writes")).toContain("This process runs once `writes` has failed, so the file may be incomplete or missing.");
     // In a list joined by "," every element holds
     expect(prompt("afterany:writes,afternotok:writes")).toContain("has failed");
+    // No run of the producer satisfies both, which the engine refuses
+    expect(prompt("afterok:writes,afternotok:writes")).toContain("ask `writes` both to succeed and to fail, which the engine refuses: keep one of those dependencies, or join the list by \"?\" if one is enough.");
     expect(prompt("afterok:writes?afterok:other")).toContain("The `processdeps` of this process may let it start before `writes` finishes");
     expect(prompt("after:writes")).toContain(notWaiting);
     expect(prompt("none")).toContain(notWaiting);
@@ -220,11 +222,24 @@ describe("buildCodePrompt", () => {
     const prompt = buildCodePrompt({ ...program, processes: [worker], edges: [] } as Program, worker, "", "");
     expect(prompt).toContain("The absolute path of the directory `${task_idx}` below the output directory of the process, a directory of the task's own: it exists and is empty when the code starts");
     expect(prompt).toContain("The absolute path of the directory `${task_idx}` below the shared directory `data`");
-    expect(prompt).toContain("which every task of the process shares and which is not emptied before each of them");
+    expect(prompt).toContain("The absolute path of the output directory of the process: every task of the process shares it and it is not emptied before each of them, so give each task files of names of its own.");
 
     const resetting = { ...worker, additionalMethods: { resetOutfilesCode: "worker_reset_outfiles()\n{\n    :\n}" } } as ProgramProcess;
     const resetPrompt = buildCodePrompt({ ...program, processes: [resetting], edges: [] } as Program, resetting, "", "");
     expect(resetPrompt).toContain("its `reset_outfiles` method, not the engine, decides what is left in it");
+    expect(resetPrompt).toContain("every task of the process shares it, and its `reset_outfiles` method, which runs before each of them, decides what is left in it");
+  });
+
+  it("says that the output directory of a manual process depends on how many tasks it defines", () => {
+    const manual = process("manual", [
+      createOption("outp", "-outp", { direction: "output", channel: "process_outdir" }),
+    ], { optionsHandler: { mode: "manual" } } as Partial<ProgramProcess>);
+    const prompt = buildCodePrompt({ ...program, processes: [manual], edges: [] } as Program, manual, "", "");
+    expect(prompt).toContain(
+      "The absolute path of the output directory of the process. Its options handler decides how many tasks the process has: " +
+      "with a single task, it exists and is empty when the code starts, so the code may write files of fixed names into it; " +
+      "with several, every task of the process shares it and it is not emptied before each of them, so give each task files of names of its own."
+    );
   });
 
   it("says that the code does not receive a task shaping option", () => {
@@ -329,5 +344,25 @@ describe("buildCodePrompt", () => {
   it("asks for the whole code in a single block, with the function line in Bash", () => {
     expect(buildCodePrompt(program, count, "", "")).toContain("the line `count()` that names the function included, in a single fenced code block tagged `bash`");
     expect(buildCodePrompt(program, withLanguage(count, "r"), "", "")).toContain("in a single fenced code block tagged `r`, with nothing else inside the block.");
+  });
+});
+
+describe("listEndDeptypesOn", () => {
+  it("takes the types that wait for the end of the producer, from a list of either kind", () => {
+    expect(listEndDeptypesOn("afterok:a,after:a,afterany:b,aftercorr:a", "a")).toEqual({ alternatives: false, types: ["afterok", "aftercorr"] });
+    expect(listEndDeptypesOn("afterok:a?afterok:b", "a")).toEqual({ alternatives: true, types: ["afterok"] });
+    expect(listEndDeptypesOn("none", "a")).toEqual({ alternatives: false, types: [] });
+  });
+});
+
+describe("mergeEndDeptypes", () => {
+  it("merges the types on one producer as the engine does", () => {
+    expect(mergeEndDeptypes(["aftercorr"])).toBe("aftercorr");
+    expect(mergeEndDeptypes(["afterany", "afterany"])).toBe("afterany");
+    expect(mergeEndDeptypes(["afterany", "aftercorr"])).toBe("afterok");
+    expect(mergeEndDeptypes(["afterok", "afterany"])).toBe("afterok");
+    expect(mergeEndDeptypes(["afterany", "afternotok"])).toBe("afternotok");
+    expect(mergeEndDeptypes(["afterok", "afternotok"])).toBeNull();
+    expect(mergeEndDeptypes(["afternotok", "aftercorr"])).toBeNull();
   });
 });

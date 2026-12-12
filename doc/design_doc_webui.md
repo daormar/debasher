@@ -5414,7 +5414,10 @@ under a heading of its own:
      method, which the prompt then says, so the code may write files of fixed
      names into it; the process output directory of a process in `array` or
      `generator` mode, without a subpath, is shared by its tasks and not
-     emptied, which the prompt says too;
+     emptied, which the prompt says too. For a process in `manual` mode the
+     prompt gives both cases, since only its options handler knows how many
+     tasks the process has: with a single task, the process output directory
+     is as in `standard` mode; with several, it is shared and not emptied;
    - its connections. A connected input names the process and the output
      option it reads from, with their descriptions, and says what the output
      is: a FIFO, read as it arrives, a value descriptor, or else a file whose

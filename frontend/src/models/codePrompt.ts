@@ -85,13 +85,26 @@ function formatSeqProcessLine(seqProcess: SeqProcess): string {
   const { alias, aliasOptMap, externalAlias, sched } = seqProcess.additionalSpecs;
   const renamed = (aliasOptMap ?? []).map(mapping => `\`${mapping.fromLabel}\` passed on as \`${mapping.toLabel}\``);
   const traits = [
-    alias ? `alias of \`${alias}\`` : externalAlias ? `external alias \`${externalAlias}\`` : LANGUAGE_NAMES[seqProcess.language],
+    describeSeqProcessCode(seqProcess),
     ...((alias || externalAlias) ? renamed : []),
     sched === "SLURM" ? "steps on Slurm" : null,
     seqProcess.description.trim() === "" ? "arguments not described" : null,
   ].filter(Boolean);
   const description = seqProcess.description.trim() === "" ? "" : `: ${toOneLine(seqProcess.description)}`;
   return `- \`${seqProcess.name}\` (${traits.join(", ")})${description}`;
+}
+
+// Takes a sequential process; returns where its code comes from: the alias
+// or the external alias it names, or else its language.
+function describeSeqProcessCode(seqProcess: SeqProcess): string {
+  const { alias, externalAlias } = seqProcess.additionalSpecs;
+  if (alias) {
+    return `alias of \`${alias}\``;
+  }
+  if (externalAlias) {
+    return `external alias \`${externalAlias}\``;
+  }
+  return LANGUAGE_NAMES[seqProcess.language];
 }
 
 // Takes a description and the label of a list item; returns the lines of
@@ -225,9 +238,14 @@ function describeChannel(process: ProgramProcess, option: ProgramOption, fanoutF
     default:
       break;
   }
+  // The value names a field of the specifications of the process (such as
+  // cpus), not a literal
   if (option.fromProcessSpec) {
     return [`Its value is the \`${option.value}\` of the specifications of the process.`];
   }
+  // The literal is given only when it is what the task receives: a command
+  // line option is given at launch, a fanout family is expanded into
+  // <base><i>, and a connected input takes its value from the connection
   if (!option.commandLine && !fanoutFamily && !connected && option.value.trim() !== "") {
     return [`Its value: \`${option.value}\`.`];
   }
@@ -235,23 +253,35 @@ function describeChannel(process: ProgramProcess, option: ProgramOption, fanoutF
 }
 
 // Takes a process and one of its options on option channel
-// "process_outdir"; returns what the option gives the code: a directory of
-// the task's own, or the output directory of the process.
+// "process_outdir"; returns what the option gives the code, in four cases:
+// with a subpath, a directory of the task's own; without one, the output
+// directory of the process, shared by the tasks of an array or a generator,
+// of one or several tasks in manual mode, and of the single task in
+// standard mode.
 function describeProcessOutdir(process: ProgramProcess, option: ProgramOption): string[] {
-  // The engine empties the directory before the task runs, unless the process
-  // has a _reset_outfiles method
+  // What holds of a directory that a single task uses: the engine empties it
+  // before the task runs, unless the process has a _reset_outfiles method
   const resetByProcess = (process.additionalMethods?.resetOutfilesCode ?? "").trim() !== "";
   const emptied = resetByProcess
     ? "it exists when the code starts, and its `reset_outfiles` method, not the engine, decides what is left in it from an earlier run"
     : "it exists and is empty when the code starts, so the code may write files of fixed names into it";
+  // What holds of a directory that several tasks share: the engine leaves it
+  // as it is, and a _reset_outfiles method runs before each task
+  const shared = resetByProcess
+    ? "every task of the process shares it, and its `reset_outfiles` method, which runs before each of them, decides what is left in it: give each task files of names of its own"
+    : "every task of the process shares it and it is not emptied before each of them, so give each task files of names of its own";
   const subpath = option.subpath?.trim();
   if (subpath) {
     return [`The absolute path of the directory \`${subpath}\` below the output directory of the process, a directory of the task's own: ${emptied}.`];
   }
-  // Without a subpath, the tasks of an array or a generator share the
-  // directory
-  if (process.optionsHandler.mode === "array" || process.optionsHandler.mode === "generator") {
-    return ["The absolute path of the output directory of the process, which every task of the process shares and which is not emptied before each of them: give each task files of names of its own."];
+  const mode = process.optionsHandler.mode;
+  if (mode === "array" || mode === "generator") {
+    return [`The absolute path of the output directory of the process: ${shared}.`];
+  }
+  // The engine empties it only for a process with a single task, and how
+  // many tasks a manual options handler defines is known only at run time
+  if (mode === "manual") {
+    return [`The absolute path of the output directory of the process. Its options handler decides how many tasks the process has: with a single task, ${emptied}; with several, ${shared}.`];
   }
   return [`The absolute path of the output directory of the process: ${emptied}.`];
 }
@@ -268,50 +298,110 @@ const TASK_INDEXED_MODES = ["array", "generator"];
 // returns the sentence that says when the first starts with respect to the
 // second, and so how complete the file is.
 function describeFileWait(process: ProgramProcess, producerProcess: ProgramProcess): string {
-  const producer = producerProcess.name;
-  const counterpart = `Each task of this process runs once the task of \`${producer}\` with the same index has finished, while other tasks of \`${producer}\` may still be running`;
   const processdeps = process.additionalSpecs?.processdeps?.trim();
-  // With no processdeps, the inferred dependency waits for the producer to
-  // finish, or, between two processes of task-indexed modes, for the task of
-  // the same index (aftercorr), which a manual options handler may ask for
-  // too
+  // processdeps replaces every dependency that the engine would infer
   if (!processdeps) {
-    const readerMode = process.optionsHandler.mode;
-    const producerMode = producerProcess.optionsHandler.mode;
-    if (TASK_INDEXED_MODES.includes(readerMode) && TASK_INDEXED_MODES.includes(producerMode)) {
-      return `${counterpart}.`;
-    }
-    if (readerMode === "manual" && producerMode !== "standard") {
-      return `This process runs once \`${producer}\` has finished, unless its options handler connects each task to the task of \`${producer}\` with the same index (\`debasher::define_opt_from_proc_task_out\`), in which case each task waits only for that task of \`${producer}\`.`;
-    }
-    return `This process runs once \`${producer}\` has finished.`;
+    return describeInferredWait(process.optionsHandler.mode, producerProcess.optionsHandler.mode, producerProcess.name);
   }
-  // processdeps replaces every inferred dependency, and its elements on the
-  // producer of a type that waits for its end say how complete the file is.
-  // In a list joined by "," every element holds, so they are taken together,
-  // as the engine merges them; in a list joined by "?" another element may be
-  // enough, so none of them is sure to hold
+  return describeProcessdepsWait(processdeps, producerProcess.name);
+}
+
+// Takes the producer; returns the sentence of a reader whose tasks wait each
+// for the task of the producer with the same index (aftercorr).
+function describeTaskByTaskWait(producer: string): string {
+  return `Each task of this process runs once the task of \`${producer}\` with the same index has finished, while other tasks of \`${producer}\` may still be running`;
+}
+
+// Takes the options handler modes of the reader and of the producer and the
+// name of the producer; returns the sentence on the dependency that the
+// engine infers from the connection, with no processdeps.
+function describeInferredWait(readerMode: string, producerMode: string, producer: string): string {
+  // Between two processes of task-indexed modes, the task of the same index
+  // (aftercorr)
+  if (TASK_INDEXED_MODES.includes(readerMode) && TASK_INDEXED_MODES.includes(producerMode)) {
+    return `${describeTaskByTaskWait(producer)}.`;
+  }
+  // A manual options handler may ask for aftercorr itself
+  if (readerMode === "manual" && producerMode !== "standard") {
+    return `This process runs once \`${producer}\` has finished, unless its options handler connects each task to the task of \`${producer}\` with the same index (\`debasher::define_opt_from_proc_task_out\`), in which case each task waits only for that task of \`${producer}\`.`;
+  }
+  // Otherwise the whole producer (afterok)
+  return `This process runs once \`${producer}\` has finished.`;
+}
+
+/**
+ * Takes the processdeps of a process and the name of a producer; returns
+ * whether the list is of alternatives (joined by "?") and the dependency
+ * types of its elements on the producer that wait for the producer to end.
+ */
+export function listEndDeptypesOn(processdeps: string, producer: string): { alternatives: boolean; types: string[] } {
   const alternatives = processdeps.includes("?");
-  const types = new Set(processdeps.split(alternatives ? "?" : ",")
+  const types = processdeps.split(alternatives ? "?" : ",")
     .map(dep => dep.split(":"))
     .filter(([type, proc]) => proc === producer && END_DEPTYPES.includes(type))
-    .map(([type]) => type));
-  if (types.size === 0) {
+    .map(([type]) => type);
+  return { alternatives, types };
+}
+
+/**
+ * Takes the dependency types that a process has on one producer, all of
+ * them of END_DEPTYPES; returns the one type that asks for everything they
+ * ask for, as debasher::_merge_deptypes of the engine merges them, or null
+ * when no run of the producer satisfies them all (afternotok with afterok
+ * or aftercorr), which the engine refuses.
+ */
+export function mergeEndDeptypes(types: string[]): string | null {
+  let merged: string | null = types[0] ?? null;
+  for (const type of types.slice(1)) {
+    if (merged === null || merged === type) {
+      continue;
+    }
+    if (merged === "afternotok" || type === "afternotok") {
+      // Only afterany is compatible with afternotok, and it adds nothing
+      if (merged !== "afterany" && type !== "afterany") {
+        return null;
+      }
+      merged = "afternotok";
+    } else {
+      // Any two of afterok, afterany and aftercorr
+      merged = "afterok";
+    }
+  }
+  return merged;
+}
+
+// Takes the processdeps of a process and the name of a producer; returns
+// the sentence on what they say of when the process starts with respect to
+// the producer, and so how complete its file is.
+function describeProcessdepsWait(processdeps: string, producer: string): string {
+  const { alternatives, types } = listEndDeptypesOn(processdeps, producer);
+  // No element waits for the end of the producer
+  if (types.length === 0) {
     return `The \`processdeps\` of this process do not wait for \`${producer}\` to finish, so the file may not be complete when it starts.`;
   }
+  // In a list joined by "?" another element may be enough, so none of them
+  // is sure to hold
   if (alternatives) {
     return `The \`processdeps\` of this process may let it start before \`${producer}\` finishes (one dependency joined by "?" is enough), so the file may not be complete when it starts.`;
   }
-  if (types.has("afternotok")) {
-    return `This process runs once \`${producer}\` has failed, so the file may be incomplete or missing.`;
+  // In a list joined by "," every element holds, so they are merged
+  switch (mergeEndDeptypes(types)) {
+    case null:
+      // The engine refuses the program before it runs
+      return `The \`processdeps\` of this process ask \`${producer}\` both to succeed and to fail, which the engine refuses: keep one of those dependencies, or join the list by "?" if one is enough.`;
+    case "afternotok":
+      // The producer failed: what it wrote may be partial or absent
+      return `This process runs once \`${producer}\` has failed, so the file may be incomplete or missing.`;
+    case "afterok":
+      // Every task of the producer succeeded: the file is complete
+      return `This process runs once \`${producer}\` has finished.`;
+    case "aftercorr":
+      // The task of the same index succeeded, the others may still run
+      return `${describeTaskByTaskWait(producer)} (a task with no such counterpart waits for every task of \`${producer}\`).`;
+    default:
+      // afterany: the producer ended, well or not
+      return `This process runs once \`${producer}\` has ended, whether it finished or failed, so the file may be incomplete or missing.`;
   }
-  if (types.has("afterok") || (types.has("afterany") && types.has("aftercorr"))) {
-    return `This process runs once \`${producer}\` has finished.`;
-  }
-  if (types.has("aftercorr")) {
-    return `${counterpart} (a task with no such counterpart waits for every task of \`${producer}\`).`;
-  }
-  return `This process runs once \`${producer}\` has ended, whether it finished or failed, so the file may be incomplete or missing.`;
 }
 
 // Takes a program, one of its processes, one of its options and whether the
@@ -324,6 +414,8 @@ function describeConnections(program: Program, process: ProgramProcess, option: 
   const incoming = program.edges.filter(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
   const outgoing = program.edges.filter(e => e.sourceProcessId === process.id && e.sourceOptionId === option.id);
 
+  // The outputs that the option reads, each with what the channel of the
+  // producer means for the reader
   for (const edge of incoming) {
     const end = findEdgeEnd(program, edge.sourceProcessId, edge.sourceOptionId);
     if (!end) {
@@ -331,16 +423,23 @@ function describeConnections(program: Program, process: ProgramProcess, option: 
     }
     notes.push(`Reads ${end.text}`, ...end.processNote);
     if (end.option.channel === "fifo") {
+      // The two ends of a FIFO run at the same time
       notes.push("That output is a FIFO: both processes run at the same time, so read it as it arrives, until its end.");
     } else if (end.option.channel === "value_desc") {
+      // In Bash the reading function gives the value; another language gets
+      // the path of the file
       notes.push(bash
         ? "That output is a value descriptor: `debasher::read_opt_value_from_func_args` gives the value, not the path."
         : "That output is a value descriptor: the option gives the path of a file that holds the value.");
     } else if (end.option.channel !== "shared_dir") {
+      // A file: how complete it is depends on when the reader starts. A
+      // connection between shared_dir options only records that two
+      // processes share a directory, so it gets no sentence
       notes.push(describeFileWait(process, end.process));
     }
   }
 
+  // The inputs that read the option
   for (const edge of outgoing) {
     const end = findEdgeEnd(program, edge.targetProcessId, edge.targetOptionId);
     if (end) {
@@ -348,6 +447,8 @@ function describeConnections(program: Program, process: ProgramProcess, option: 
     }
   }
 
+  // An unconnected FIFO has someone outside the program at its other end. A
+  // fanout family with no connection is not expanded, so it has no FIFO
   if (option.channel === "fifo" && incoming.length === 0 && outgoing.length === 0 && !fanoutFamily) {
     notes.push(option.direction === "output"
       ? "Nothing in the program reads it: someone outside the program reads it."
@@ -420,15 +521,19 @@ export const COMMENT_STEPS =
   "- A comment for each step whose reason does not follow from the code: the format of an input, why something is skipped or dropped, a choice made so that the code can run again on what an earlier run left.";
 export const NO_REDUNDANT_COMMENTS = "- No comment that only repeats what the code says.";
 
+// How a helper function is commented, in the style of the code of DeBasher
+// in that language, and in any other language
+const HELPER_COMMENT_RULES: Partial<Record<ProcessLanguage, string>> = {
+  bash: "- Before each helper function, a block of `#` comments, as the modules of DeBasher have: what the function does, and why when it is not obvious, then its arguments (`# $1 - ...`) and what it prints or returns.",
+  python: "- A docstring for each helper function and class: what it does, and why when it is not obvious.",
+};
+const OTHER_HELPER_COMMENT_RULE = "- Before each helper function, a comment: what it does, and why when it is not obvious.";
+
 // Takes the language of the code and `extra` rules for what that code is
 // (the body of a method, the code of an options handler); returns the
 // section of the code prompt on how to comment the code.
 export function buildCommentSection(language: ProcessLanguage, extra: string[] = []): string[] {
-  const functions = language === "bash"
-    ? "- Before each helper function, a block of `#` comments, as the modules of DeBasher have: what the function does, and why when it is not obvious, then its arguments (`# $1 - ...`) and what it prints or returns."
-    : language === "python"
-      ? "- A docstring for each helper function and class: what it does, and why when it is not obvious."
-      : "- Before each helper function, a comment: what it does, and why when it is not obvious.";
+  const functions = HELPER_COMMENT_RULES[language] ?? OTHER_HELPER_COMMENT_RULE;
   return [
     COMMENT_SECTION_TITLE,
     "",
