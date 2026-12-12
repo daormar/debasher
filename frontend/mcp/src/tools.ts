@@ -37,7 +37,7 @@ import {
 } from "../../src/models/testSkeleton";
 import { createEmptyProgram, NoSavedProgram } from "../../src/storage/programStorage";
 import type { Backend } from "./backend";
-import { describeProcess, describeProgram, describeSeqProcess, lastLines, optionLine } from "./describe";
+import { describeProcess, describeProgram, describeSeqProcess, keepLastLines, formatOptionLine } from "./describe";
 import type { Answer, EditCall } from "./editing";
 import { editProgram, loadProgram, Refusal } from "./editing";
 import * as schemas from "./schemas";
@@ -69,7 +69,7 @@ export interface Tool {
 // Takes the name, the description, the schema of the parameters, the
 // annotations and the function of an MCP tool; returns the tool, which answers
 // plain text, when the function returns it, as an Answer.
-function tool<Shape extends z.ZodRawShape>(
+function makeTool<Shape extends z.ZodRawShape>(
   name: string,
   description: string,
   input: Shape,
@@ -99,7 +99,7 @@ const DELETES = { readOnlyHint: false, destructiveHint: true };
 
 // Takes the parameters of a call; returns its flags dry_run and detach_groups
 // as an EditCall.
-function editCall(args: { dry_run?: boolean; detach_groups?: boolean }): EditCall {
+function toEditCall(args: { dry_run?: boolean; detach_groups?: boolean }): EditCall {
   return { dryRun: args.dry_run, detachGroups: args.detach_groups };
 }
 
@@ -107,27 +107,27 @@ function editCall(args: { dry_run?: boolean; detach_groups?: boolean }): EditCal
 // tool, and a function from its parameters to named edits; returns the tool,
 // which also takes home_dir, dry_run and detach_groups, and applies those edits
 // with editProgram.
-function editTool<Shape extends z.ZodRawShape>(
+function makeEditTool<Shape extends z.ZodRawShape>(
   name: string,
   description: string,
   input: Shape,
   edits: (args: z.infer<z.ZodObject<Shape>> & { home_dir: string }, backend: Backend) => NamedEdit[] | Promise<NamedEdit[]>
 ): Tool {
-  return tool(
+  return makeTool(
     name,
     `${description} Applied whole or not at all; dry_run answers with a proposal instead.`,
     { home_dir: schemas.homeDir, ...input, ...schemas.editFlags },
     EDITS,
     async (backend, args) => {
       const call = args as z.infer<z.ZodObject<Shape>> & { home_dir: string; dry_run?: boolean; detach_groups?: boolean };
-      return editProgram(backend, call.home_dir, await edits(call, backend), editCall(call));
+      return editProgram(backend, call.home_dir, await edits(call, backend), toEditCall(call));
     }
   );
 }
 
 // Takes a program and a name; returns the process of that name. Throws a
 // Refusal when there is none.
-function processOf(program: Program, name: string): ProgramProcess {
+function getProcessByName(program: Program, name: string): ProgramProcess {
   const process = program.processes.find(candidate => candidate.name === name);
   if (!process) {
     throw new Refusal(`There is no process named "${name}".`);
@@ -160,7 +160,7 @@ async function saveNewProgram(backend: Backend, program: Program, homeDir: strin
 // Takes the backend and a home directory; returns the program saved there.
 // Throws a Refusal when it has no output directory, which every request of the
 // run needs.
-async function programWithOutputDir(backend: Backend, homeDir: string): Promise<Program> {
+async function loadProgramWithOutputDir(backend: Backend, homeDir: string): Promise<Program> {
   const program = await loadProgram(backend, homeDir);
   if (!program.outputDir.trim()) {
     throw new Refusal("The program has no output directory: set one with set_program_settings (outputDir).");
@@ -171,7 +171,7 @@ async function programWithOutputDir(backend: Backend, homeDir: string): Promise<
 // Takes a request of the run that saves the program first; returns what the
 // request returns. Throws a Refusal, which says to read the program again, when
 // the save is refused for its digest.
-async function savingFirst<T>(request: () => Promise<T>): Promise<T> {
+async function sendSavingFirst<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (err) {
@@ -205,8 +205,8 @@ async function requireLive(backend: Backend, program: Program, what: string): Pr
 // Takes an answer, what a tool printed and a count of lines; returns the answer
 // followed by the last lines of the output, or the answer alone when the output
 // is empty.
-function withOutput(text: string, output: string | null | undefined, lines: number): string {
-  return output?.trim() ? `${text}\nWhat the tool printed:\n${lastLines(output, lines)}` : text;
+function appendOutput(text: string, output: string | null | undefined, lines: number): string {
+  return output?.trim() ? `${text}\nWhat the tool printed:\n${keepLastLines(output, lines)}` : text;
 }
 
 const OUTPUT_LINES = 40;
@@ -225,7 +225,7 @@ const confirm = z.boolean().optional().describe("Confirms an action that cannot 
 
 const readingTools = [
 
-  tool(
+  makeTool(
     "get_program",
     "The program saved in a home directory: its settings, its processes with their options, its sequential processes and its connections, without the code of the processes.",
     { home_dir: schemas.homeDir },
@@ -233,7 +233,7 @@ const readingTools = [
     async (backend, { home_dir }) => describeProgram(await loadProgram(backend, home_dir))
   ),
 
-  tool(
+  makeTool(
     "get_process",
     "One process, or sequential process, of the program in full, its code included.",
     { home_dir: schemas.homeDir, process: schemas.processName },
@@ -241,11 +241,11 @@ const readingTools = [
     async (backend, { home_dir, process }) => {
       const program = await loadProgram(backend, home_dir);
       const seqProcess = program.seqProcesses.find(candidate => candidate.name === process);
-      return seqProcess ? describeSeqProcess(seqProcess) : describeProcess(program, processOf(program, process));
+      return seqProcess ? describeSeqProcess(seqProcess) : describeProcess(program, getProcessByName(program, process));
     }
   ),
 
-  tool(
+  makeTool(
     "get_code_prompt",
     "The code prompt that the \"AI prompt\" button of the editor composes for a piece of code of a process, from the program as it is saved: the rules of the engine for that code, the options and connections, the code so far, and the form of the answer. part is \"code\" for the code of the process (or the parts of a node), \"options_handler\" for the code of an array or generator options handler, or the name of an additional method (reset_outfiles, post, skip, conda_envs, docker_imgs). options_handler and skip follow the language of the process (optionsHandler.language, skipLanguage): in Python the prompt is for the whole file. conda_envs and docker_imgs given as data have none: change them with update_process. Follow it to write that code, or hand it to another model.",
     {
@@ -259,7 +259,7 @@ const readingTools = [
     READS,
     async (backend, { home_dir, process: name, part, request }) => {
       const program = await loadProgram(backend, home_dir);
-      const process = processOf(program, name);
+      const process = getProcessByName(program, name);
       if (part === "code") {
         if (program.programType !== "resident") {
           return buildCodePrompt(program, process, process.code, request);
@@ -315,7 +315,7 @@ const readingTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "import_module",
     "Imports a DeBasher module (a .sh file) as a program, places its processes in layers by their connections, and saves it into a new home directory. A process that the module runs from a file of another language comes as an external alias of that file: when its path is relative and has no `..`, the file is copied into the home directory, where read_program_file reads it and write_program_file changes it, and later saves leave it as it is. Import refuses a module that gives a process cpus or mem other than one positive whole number (mem in MB, so a unit such as 4G or a list of attempts included): give one whole number in the module first.",
     {
@@ -339,7 +339,7 @@ const readingTools = [
 
 const libraryTools = [
 
-  tool(
+  makeTool(
     "search_library",
     "The processes (in a general program) or nodes (in a resident program) that the modules loaded by the preamble of the program define, which add_process brings with their options and code.",
     {
@@ -357,7 +357,7 @@ const libraryTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "get_library_process",
     "What a process or node of the library brings: its description, options and code.",
     { home_dir: schemas.homeDir, name: z.string().min(1) },
@@ -370,7 +370,7 @@ const libraryTools = [
         return [
           `${name} (${info.nodeKind})`,
           ...(info.description ? [info.description] : []),
-          ...info.options.map(option => `  ${optionLine(process, option)}`),
+          ...info.options.map(option => `  ${formatOptionLine(process, option)}`),
           ...Object.entries(info.nodeCode).flatMap(([part, code]) => code ? [`Node code ${part}:`, code] : []),
         ].join("\n");
       }
@@ -404,7 +404,7 @@ const seqProcessEntry = schemas.seqProcessChanges.extend({
 
 const editingTools = [
 
-  tool(
+  makeTool(
     "create_program",
     "Creates an empty program and saves it into a new home directory.",
     {
@@ -434,28 +434,28 @@ const editingTools = [
     }
   ),
 
-  editTool(
+  makeEditTool(
     "add_process",
     "Adds a process. A process (or node) that a module of the preamble defines comes with its description, options and code (see search_library); in a resident program, any other node needs nodeKind, and a DirectoryWatcher or ProgramLauncher comes with the options its class needs (-watchdir and -outrequests; -pfile, whose value names the general program (give it a value, or commandLine: true), -requests and -outdone), which options with the same labels complete. A Supervisor (at most one) is added without options, code or an options handler mode other than standard: script generation writes all of it.",
     schemas.addProcessFields,
     ({ name, nodeKind, changes, options, position }) => [{ op: "addProcess", name, nodeKind, changes, options, position }]
   ),
 
-  editTool(
+  makeEditTool(
     "update_process",
     "Changes a process: its name, description, code (written into the file that program.yaml names), options handler, specifications, methods or, for a node, its code parts.",
     { process: schemas.processName, changes: schemas.processChanges },
     ({ process, changes }) => [{ op: "updateProcess", process, changes }]
   ),
 
-  editTool(
+  makeEditTool(
     "remove_process",
     "Removes a process with its connections; an input that the process fed, and that no other connection feeds, is left unconnected and loses its value (an input on \"shared_dir\" keeps the directory it names).",
     { process: schemas.processName },
     ({ process }) => [{ op: "removeProcess", process }]
   ),
 
-  editTool(
+  makeEditTool(
     "move_process",
     "Moves a process on the canvas, or, with layout, lays out every process again in layers by their connections.",
     {
@@ -475,49 +475,49 @@ const editingTools = [
     }
   ),
 
-  editTool(
+  makeEditTool(
     "add_option",
     "Adds an option to a process. Its label is - or -- followed by an ASCII letter or _, unique in the process; its direction follows from it: output when it starts with -out or --out.",
     { process: schemas.processName, label: schemas.optionLabel, fields: schemas.optionFields.optional() },
     ({ process, label, fields }) => [{ op: "addOption", process, label, fields }]
   ),
 
-  editTool(
+  makeEditTool(
     "update_option",
     "Changes an option of a process.",
     { process: schemas.processName, option: schemas.optionLabel, changes: schemas.optionChanges },
     ({ process, option, changes }) => [{ op: "updateOption", process, option, changes }]
   ),
 
-  editTool(
+  makeEditTool(
     "remove_option",
     "Removes an option of a process with its connections; an input that a removed output fed, and that no other connection feeds, is left unconnected and loses its value (an input on \"shared_dir\" keeps the directory it names).",
     { process: schemas.processName, option: schemas.optionLabel },
     ({ process, option }) => [{ op: "removeOption", process, option }]
   ),
 
-  editTool(
+  makeEditTool(
     "connect",
     "Connects an output of a process to an input of another, or of the same one; the input then takes its channel and its value from the output: \"shared_dir\" naming the same directory when the output is on a shared directory (not for the input of a fanout family), \"none\" otherwise, replacing a channel of its own. In a resident program the input has to be on channel \"none\", and not one that the class of its node reads by name (-watchdir of a DirectoryWatcher; -pfile, -process, -runsdir of a ProgramLauncher).",
     { from: schemas.optionRef, to: schemas.optionRef, display: schemas.connectionDisplay.optional() },
     ({ from, to, display }) => [{ op: "connect", from, to, display }]
   ),
 
-  editTool(
+  makeEditTool(
     "set_connection_display",
     "Sets how the canvas draws a connection: as a line, or as a label edge, a stub at each end naming the other. The connections into one input are drawn alike, so this also draws every other connection into the same input this way.",
     { from: schemas.optionRef, to: schemas.optionRef, display: schemas.connectionDisplay },
     ({ from, to, display }) => [{ op: "setConnectionDisplay", from, to, display }]
   ),
 
-  editTool(
+  makeEditTool(
     "disconnect",
     "Removes the connection between an output and an input; unless another connection feeds it, the input loses the value that the connection gave it (an input on \"shared_dir\" keeps the directory it names), so give it a value or a new connection if it needs one.",
     { from: schemas.optionRef, to: schemas.optionRef },
     ({ from, to }) => [{ op: "disconnect", from, to }]
   ),
 
-  editTool(
+  makeEditTool(
     "set_program_settings",
     "Changes the settings of the program: name, description, preamble, environment variables, output directory, execution options, program options, shared directories and the durability mode of a resident program (durability).",
     {
@@ -530,7 +530,7 @@ const editingTools = [
     ]
   ),
 
-  editTool(
+  makeEditTool(
     "set_seq_processes",
     "Adds, changes or removes sequential processes (general programs only): code that a process runs as a step. Each entry adds the one it names, or changes or removes it if it exists.",
     { seq_processes: z.array(seqProcessEntry).min(1) },
@@ -548,7 +548,7 @@ const editingTools = [
     }
   ),
 
-  editTool(
+  makeEditTool(
     "apply_edits",
     "Applies a list of named edits in order, each one able to name what an earlier one added: processes and sequential processes by name, options by process and label, connections by their two ends.",
     { edits: z.array(schemas.namedEdit).min(1) },
@@ -570,7 +570,7 @@ const outputKinds = {
 // Takes the backend and a program; returns the process statuses and whether
 // debasher_status reports the run in progress; no statuses and no run when the
 // reading fails, as it does while the output directory holds no run.
-async function processStatuses(
+async function readProcessStatuses(
   backend: Backend,
   program: Program
 ): Promise<{ statuses: Record<string, string>; runInProgress: boolean }> {
@@ -586,7 +586,7 @@ async function processStatuses(
 // Supervisor and whether it is durable; returns how it stopped, as the
 // indicator of the web UI says it, and, after an abrupt stop, the processes not
 // finished and where to read why.
-function stoppedHow(statuses: Record<string, string>, supervised: boolean, durable: boolean): string {
+function describeHowStopped(statuses: Record<string, string>, supervised: boolean, durable: boolean): string {
   if (hasStoppedInOrder(statuses)) {
     return describeStopInOrder(durable);
   }
@@ -606,7 +606,7 @@ function stoppedHow(statuses: Record<string, string>, supervised: boolean, durab
 
 // Takes the process statuses; returns one indented line "name: status" per
 // process.
-function statusLines(statuses: Record<string, string>): string[] {
+function formatStatusLines(statuses: Record<string, string>): string[] {
   return Object.entries(statuses).map(([name, status]) => `  ${name}: ${status}`);
 }
 
@@ -619,14 +619,14 @@ export const RUN_START_WAIT = { totalMs: 10000, everyMs: 500 };
  * statuses read before the launch; returns the first reading that shows the new
  * run, or the last reading once the wait of RUN_START_WAIT is over.
  */
-async function readingOfLaunchedRun(
+async function waitForLaunchedRun(
   backend: Backend,
   program: Program,
   before: Record<string, string>
 ): Promise<{ statuses: Record<string, string>; runInProgress: boolean }> {
   const deadline = Date.now() + RUN_START_WAIT.totalMs;
   for (;;) {
-    const reading = await processStatuses(backend, program);
+    const reading = await readProcessStatuses(backend, program);
     // The first readings after a launch may still show the run before. The
     // run is in progress from the moment debasher_exec takes the lock of the
     // output directory; other statuses are mostly of a run that already ended
@@ -641,34 +641,34 @@ async function readingOfLaunchedRun(
 // Takes the first reading after the launch of a general program; returns the
 // answer of run_program: the process statuses, or, in a run in progress with no
 // process IN-PROGRESS, that no process is running yet.
-function launchedRunAnswer({ statuses, runInProgress }: { statuses: Record<string, string>; runInProgress: boolean }): string {
+function describeLaunchedRun({ statuses, runInProgress }: { statuses: Record<string, string>; runInProgress: boolean }): string {
   // debasher_exec is still preparing the run, and the statuses may still be
   // those of the run before: say so rather than list them as the new run's
   if (runInProgress && !Object.values(statuses).includes("IN-PROGRESS")) {
     return "Launched: the run is in progress, but no process is running yet (debasher_exec may still be preparing it). Follow the run with get_status.";
   }
-  return ["Launched. Follow the run with get_status.", "Processes:", ...statusLines(statuses)].join("\n");
+  return ["Launched. Follow the run with get_status.", "Processes:", ...formatStatusLines(statuses)].join("\n");
 }
 
 const runningTools = [
 
-  tool(
+  makeTool(
     "validate_program",
     "Validates the program as the Run menu does: everything but launching the processes (debasher_exec --validate), then checks the options of the program. Both save the program first.",
     { home_dir: schemas.homeDir, lines },
     EDITS,
     async (backend, { home_dir, lines: count }) => {
-      const program = await programWithOutputDir(backend, home_dir);
-      const validation = await savingFirst(() => backend.validateProgram(program));
-      const check = await savingFirst(() => backend.checkProgramOptions({ ...program, digest: validation.digest }));
+      const program = await loadProgramWithOutputDir(backend, home_dir);
+      const validation = await sendSavingFirst(() => backend.validateProgram(program));
+      const check = await sendSavingFirst(() => backend.checkProgramOptions({ ...program, digest: validation.digest }));
       return [
-        "Validation:", lastLines(validation.output, count ?? OUTPUT_LINES),
-        "Program options:", lastLines(check.output, count ?? OUTPUT_LINES),
+        "Validation:", keepLastLines(validation.output, count ?? OUTPUT_LINES),
+        "Program options:", keepLastLines(check.output, count ?? OUTPUT_LINES),
       ].join("\n");
     }
   ),
 
-  tool(
+  makeTool(
     "run_program",
     "Saves and launches the program in its output directory. A general program runs in the background: the answer comes once a reading shows the run launched, or after a few seconds; follow it with get_status. The launch of a resident program is waited for.",
     {
@@ -678,14 +678,14 @@ const runningTools = [
     },
     EDITS,
     async (backend, { home_dir, resume_changed_program }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       if ((await backend.fetchProgramStatus(program)).state === "in-progress") {
         throw new Refusal("A run is already in progress for this output directory.");
       }
-      const { statuses: before } = await processStatuses(backend, program);
+      const { statuses: before } = await readProcessStatuses(backend, program);
       let result;
       try {
-        result = await savingFirst(() => backend.runProgram(program, resume_changed_program ?? false));
+        result = await sendSavingFirst(() => backend.runProgram(program, resume_changed_program ?? false));
       } catch (err) {
         if (err instanceof LaunchRecordConflict) {
           // A change of the durability mode is one the engine refuses to
@@ -711,7 +711,7 @@ const runningTools = [
         throw err;
       }
       if (result.exitCode !== null && result.exitCode !== 0) {
-        throw new Refusal(withOutput(`The launch failed: debasher_exec ended with exit code ${result.exitCode}.`, result.output, OUTPUT_LINES));
+        throw new Refusal(appendOutput(`The launch failed: debasher_exec ended with exit code ${result.exitCode}.`, result.output, OUTPUT_LINES));
       }
       if (!result.started) {
         return "The program was not launched.";
@@ -719,17 +719,17 @@ const runningTools = [
       if (program.programType === "resident") {
         return "Launched. Follow the program with get_status.";
       }
-      return launchedRunAnswer(await readingOfLaunchedRun(backend, program, before));
+      return describeLaunchedRun(await waitForLaunchedRun(backend, program, before));
     }
   ),
 
-  tool(
+  makeTool(
     "stop_program",
     "Stops the run of the program: of a general program whose get_status says in-progress, or of a resident program that is live; refused otherwise, as the Run menu offers no stop then. A durable resident program stops in order, every node halting in the same round; a non-durable one stops without a halt, and its next launch starts every node afresh; kill ends it at once instead, which needs confirm.",
     { home_dir: schemas.homeDir, kill: z.boolean().optional(), confirm },
     DELETES,
     async (backend, { home_dir, kill, confirm: confirmed }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       // As in the web UI, which offers to stop only a run in progress, or a
       // resident program that is live
       if (program.programType !== "resident") {
@@ -740,7 +740,7 @@ const runningTools = [
         const answer = exitCode === 0
           ? "Stopped."
           : `The stop of some process failed (debasher_stop ended with exit code ${exitCode}). Check the run with get_status, and call stop_program again or stop what still runs.`;
-        return withOutput(answer, output, OUTPUT_LINES);
+        return appendOutput(answer, output, OUTPUT_LINES);
       }
       const { statuses, hasProgramState, runInProgress } = await backend.getProcessStatuses(program);
       if (getResidentRunPhase(statuses, hasProgramState, runInProgress, null) !== "live") {
@@ -754,27 +754,27 @@ const runningTools = [
         const answer = exitCode === 0
           ? "Killed."
           : `The kill of some node failed (debasher_stop ended with exit code ${exitCode}). Check the run with get_status, and call stop_program with kill again.`;
-        return withOutput(answer, output, OUTPUT_LINES);
+        return appendOutput(answer, output, OUTPUT_LINES);
       }
       const { output, exitCode } = await backend.stopProgram(program);
-      return withOutput(describeStopOutcome(exitCode, isDurable(program)), output, OUTPUT_LINES);
+      return appendOutput(describeStopOutcome(exitCode, isDurable(program)), output, OUTPUT_LINES);
     }
   ),
 
-  tool(
+  makeTool(
     "get_status",
     "The run of the program in its output directory. For a resident program: its run phase, the status of each process, the notices of its nodes and, once stopped, whether it stopped in order or abruptly, with where to read the cause. For a general program: its run state from a single reading of debasher_status (in-progress, finished or unfinished) and the status of each process. While the state is in-progress and no process is IN-PROGRESS, debasher_exec is still preparing the run, and the statuses may be those of the run before. Under Slurm, a controller that does not answer for a moment can make one reading unfinished: read again before taking unfinished for the end of the run; finished needs one reading. A program that has not run yet is unfinished too, with no process listed, and debasher_status says that the command line file is missing.",
     { home_dir: schemas.homeDir, lines },
     READS,
     async (backend, { home_dir, lines: count }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       const { statuses, hasProgramState, runInProgress, notices, output } = await backend.getProcessStatuses(program);
-      const lines = statusLines(statuses);
+      const lines = formatStatusLines(statuses);
       if (program.programType === "resident") {
         const phase = getResidentRunPhase(statuses, hasProgramState, runInProgress, null);
         return [
           `Run phase: ${phase}`,
-          ...(phase === "stopped" ? [stoppedHow(statuses, hasSupervisor(program.processes), isDurable(program))] : []),
+          ...(phase === "stopped" ? [describeHowStopped(statuses, hasSupervisor(program.processes), isDurable(program))] : []),
           ...(lines.length > 0 ? ["Processes:", ...lines] : []),
           ...notices.map(notice =>
             `Notice of ${notice.process}${notice.task === null ? "" : `:${notice.task}`}: ${notice.level}: ${notice.text}`
@@ -785,12 +785,12 @@ const runningTools = [
       return [
         `Run state: ${state}`,
         ...(lines.length > 0 ? ["Processes:", ...lines] : []),
-        ...(state === "unfinished" && output.trim() ? ["What debasher_status printed:", lastLines(output, count ?? OUTPUT_LINES)] : []),
+        ...(state === "unfinished" && output.trim() ? ["What debasher_status printed:", keepLastLines(output, count ?? OUTPUT_LINES)] : []),
       ].join("\n");
     }
   ),
 
-  tool(
+  makeTool(
     "get_process_output",
     "What a process of the run left: its standard output, its scheduler output, its options as given, or its resolved options.",
     {
@@ -802,38 +802,38 @@ const runningTools = [
     },
     READS,
     async (backend, { home_dir, process, kind, task: taskIndex, lines: count }) => {
-      const program = await programWithOutputDir(backend, home_dir);
-      processOf(program, process);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
+      getProcessByName(program, process);
       if (kind === "resolved_options") {
         const values = await backend.getProcessResolvedOptions(program, process, taskIndex);
         const entries = Object.entries(values);
         return entries.length > 0 ? entries.map(([label, value]) => `${label} ${value}`).join("\n") : "Nothing yet: the process has not run.";
       }
       const output = await backend[outputKinds[kind ?? "stdout"]](program, process, taskIndex);
-      return output ? lastLines(output, count ?? OUTPUT_LINES) : "(empty)";
+      return output ? keepLastLines(output, count ?? OUTPUT_LINES) : "(empty)";
     }
   ),
 
-  tool(
+  makeTool(
     "get_process_tasks",
     "The tasks of a process that ran as several (an array or a generator), whose output get_process_output reads one by one; none for a process that runs as one.",
     { home_dir: schemas.homeDir, process: schemas.processName },
     READS,
     async (backend, { home_dir, process }) => {
-      const program = await programWithOutputDir(backend, home_dir);
-      processOf(program, process);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
+      getProcessByName(program, process);
       const tasks = await backend.getProcessTasks(program, process);
       return tasks.length > 0 ? `Tasks: ${tasks.join(", ")}` : "The process runs as one task.";
     }
   ),
 
-  tool(
+  makeTool(
     "reset_output_dir",
     "Deletes everything in the output directory of the program. Needs confirm. Refused on a resident program: use reset_program_state, which sets its state aside and refuses while a batch run of a launcher node, which goes on after the program stops, is still running.",
     { home_dir: schemas.homeDir, confirm },
     DELETES,
     async (backend, { home_dir, confirm: confirmed }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       // Before asking for confirm, which would only lead to the refusal of
       // the backend
       if (program.programType === "resident") {
@@ -848,19 +848,19 @@ const runningTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "reset_program_state",
     "Sets the program state of a resident program aside, or deletes it: the checkpoints, input logs, halted markers and notices of its nodes, and what each process left in its output directory, so that the next launch starts afresh. Needs confirm. Refused while a run or a validation is in progress, and while a batch run of a launcher node runs: a batch run goes on after the program stops, and stop_program does not stop it. Then follow the batch runs with inspect_node (what: runs) until they end, or have the user stop each one with `debasher_stop -d <run directory>` (a command, not a tool).",
     { home_dir: schemas.homeDir, delete: z.boolean().optional().describe("Delete it rather than set it aside."), confirm },
     DELETES,
     async (backend, { home_dir, delete: deleteState, confirm: confirmed }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       requireResident(program, "Resetting the program state");
       if (!confirmed) {
         throw new Refusal("The next launch would start afresh, without the program state: call again with confirm.");
       }
       const { output, exitCode } = await backend.resetProgramState(program, deleteState ?? false);
-      return withOutput(
+      return appendOutput(
         exitCode === 0
           ? "The program state was reset."
           : `The reset ended with exit code ${exitCode}: if it names batch runs still running, wait for them (inspect_node, what: runs) or have the user stop each one with \`debasher_stop -d <run directory>\`.`,
@@ -879,7 +879,7 @@ const runningTools = [
 // Takes the FIFOs of "Talk to FIFOs" of one direction, a process name, a label
 // and what those FIFOs are, in words; returns the FIFO of that process and
 // label. Throws a Refusal when there is none.
-function talkCandidate(candidates: TalkCandidate[], process: string, option: string, what: string): TalkCandidate {
+function findTalkCandidate(candidates: TalkCandidate[], process: string, option: string, what: string): TalkCandidate {
   const found = candidates.find(candidate => candidate.processName === process && candidate.option.label === option);
   if (!found) {
     throw new Refusal(`${process} ${option} is not ${what}: see list_fifos.`);
@@ -889,7 +889,7 @@ function talkCandidate(candidates: TalkCandidate[], process: string, option: str
 
 const residentTools = [
 
-  tool(
+  makeTool(
     "inspect_node",
     "What a node of a running or stopped resident program keeps: a summary, a checkpoint, its input log, or the batch runs of a launcher node. A node of a non-durable program keeps no checkpoint and no input log: only summary and runs apply.",
     {
@@ -902,9 +902,9 @@ const residentTools = [
     },
     READS,
     async (backend, { home_dir, process, task: taskIndex, what, epoch, port }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       requireResident(program, "Inspecting a node");
-      processOf(program, process);
+      getProcessByName(program, process);
       if (!isDurable(program) && (what === "checkpoint" || what === "log")) {
         throw new Refusal(`The program is non-durable: its nodes keep no checkpoints and no input log, so there is no ${what} to show.`);
       }
@@ -938,30 +938,30 @@ const residentTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "snapshot",
     "Takes a snapshot of a live durable resident program: starts a round, which every node checkpoints, and waits for it to close. A non-durable program takes none.",
     { home_dir: schemas.homeDir },
     EDITS,
     async (backend, { home_dir }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       requireResident(program, "A snapshot");
       if (!isDurable(program)) {
         throw new Refusal("The program is non-durable: it takes no snapshots, since its nodes keep no checkpoints.");
       }
       const { exitCode, epoch, pendingNodes, output } = await backend.takeSnapshot(program);
-      return withOutput(describeSnapshotOutcome(exitCode, epoch, pendingNodes), exitCode === 0 ? "" : output, OUTPUT_LINES);
+      return appendOutput(describeSnapshotOutcome(exitCode, epoch, pendingNodes), exitCode === 0 ? "" : output, OUTPUT_LINES);
     }
   ),
 
-  tool(
+  makeTool(
     "restart_node",
     "Kills a node of a live resident program, as in a crash, and has it relaunched: from its last checkpoint and its input log in a durable program, with its initial state in a non-durable one. Needs confirm. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. Without a Supervisor, the relaunch rewrites the scheduler output of the node: read it first if it matters (get_process_output, kind: scheduler).",
     { home_dir: schemas.homeDir, process: schemas.processName, confirm },
     DELETES,
     async (backend, { home_dir, process, confirm: confirmed }) => {
-      const program = await programWithOutputDir(backend, home_dir);
-      const node = processOf(program, process);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
+      const node = getProcessByName(program, process);
       if (!offersRestartNode(program, node)) {
         throw new Refusal("Only a node of a resident program, other than the Supervisor, can be restarted.");
       }
@@ -981,28 +981,28 @@ const residentTools = [
       } else {
         outcome = `It ended with exit code ${exitCode}.`;
       }
-      return withOutput(outcome, output, OUTPUT_LINES);
+      return appendOutput(outcome, output, OUTPUT_LINES);
     }
   ),
 
-  tool(
+  makeTool(
     "relaunch_node",
     "Relaunches the tasks of a node that are down, in a live resident program without a Supervisor. Each task comes back from its last checkpoint and its input log in a durable program, with its initial state in a non-durable one. Refused unless get_status says live: while launching, wait; once stopped, launch it with run_program. The relaunch rewrites the scheduler output of each task, where the cause of its crash is: read it first with get_process_output (kind: scheduler).",
     { home_dir: schemas.homeDir, process: schemas.processName },
     EDITS,
     async (backend, { home_dir, process }) => {
-      const program = await programWithOutputDir(backend, home_dir);
-      processOf(program, process);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
+      getProcessByName(program, process);
       if (!offersRelaunchNode(program)) {
         throw new Refusal("Only a node of a resident program without a Supervisor is relaunched this way.");
       }
       await requireLive(backend, program, "A node is relaunched");
       const { output, exitCode, relaunched } = await backend.relaunchNode(program, process);
-      return withOutput(describeRelaunchOutcome(relaunched, exitCode, isDurable(program)), exitCode === 0 ? "" : output, OUTPUT_LINES);
+      return appendOutput(describeRelaunchOutcome(relaunched, exitCode, isDurable(program)), exitCode === 0 ? "" : output, OUTPUT_LINES);
     }
   ),
 
-  tool(
+  makeTool(
     "list_fifos",
     "The FIFOs of a resident program that write_fifo and read_fifo talk to: its external inputs, and its business outputs with no connection. The FIFOs of a node of an array or a generator, which differ by task, are not listed, and write_fifo and read_fifo cannot reach them.",
     { home_dir: schemas.homeDir },
@@ -1021,7 +1021,7 @@ const residentTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "write_fifo",
     "Writes one message into an external input of a live resident program, which the backend wraps in a DATA envelope.",
     {
@@ -1033,9 +1033,9 @@ const residentTools = [
     },
     EDITS,
     async (backend, { home_dir, process, option, message, mode }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       requireResident(program, "Talking to FIFOs");
-      const input = talkCandidate(listTalkCandidates(program).inputs, process, option, "an external input");
+      const input = findTalkCandidate(listTalkCandidates(program).inputs, process, option, "an external input");
       const result = await backend.writeResidentFifo(program, { processName: process, optionLabel: input.option.label }, message, mode ?? "json");
       if (!result.ok) {
         throw new Refusal(result.error ?? "The message was not written.");
@@ -1044,15 +1044,15 @@ const residentTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "read_fifo",
     "Reads the next message from a business output with no connection of a live resident program, which takes it from the channel.",
     { home_dir: schemas.homeDir, process: schemas.processName, option: schemas.optionLabel },
     EDITS,
     async (backend, { home_dir, process, option }) => {
-      const program = await programWithOutputDir(backend, home_dir);
+      const program = await loadProgramWithOutputDir(backend, home_dir);
       requireResident(program, "Talking to FIFOs");
-      const output = talkCandidate(listTalkCandidates(program).outputs, process, option, "a business output with no connection");
+      const output = findTalkCandidate(listTalkCandidates(program).outputs, process, option, "a business output with no connection");
       const read = await backend.readResidentFifo(program, { processName: process, optionLabel: output.option.label });
       if (read.error) {
         throw new Refusal(read.error);
@@ -1092,7 +1092,7 @@ function countFiles(entries: FileEntry[]): number {
 
 // Takes an entry of the tree of user files; returns the note of a read-only
 // entry (the topology file or the generated script), or "" for any other.
-function readonlyLabel(entry: FileEntry): string {
+function describeReadonlyEntry(entry: FileEntry): string {
   if (!entry.readonly) {
     return "";
   }
@@ -1101,30 +1101,30 @@ function readonlyLabel(entry: FileEntry): string {
 
 // Takes entries of the tree of user files and their depth; returns one line per
 // file and directory, indented by depth, a directory with a final slash.
-function fileTreeLines(entries: FileEntry[], depth = 0): string[] {
+function formatFileTreeLines(entries: FileEntry[], depth = 0): string[] {
   return entries.flatMap(entry => [
-    `${"  ".repeat(depth)}${entry.name}${entry.type === "dir" ? "/" : ""}${readonlyLabel(entry)}`,
-    ...fileTreeLines(entry.children ?? [], depth + 1),
+    `${"  ".repeat(depth)}${entry.name}${entry.type === "dir" ? "/" : ""}${describeReadonlyEntry(entry)}`,
+    ...formatFileTreeLines(entry.children ?? [], depth + 1),
   ]);
 }
 
 const testTools = [
 
-  tool(
+  makeTool(
     "run_tests",
     "Runs the business tests of the program, the files test/*.bats and test/test_*.py of its home directory, as \"Run tests\" in the Run menu does (debasher_test), after saving the program; a program with conda or docker support gets its environments and images prepared first, as a run would. Refused while a run is in progress.",
     { home_dir: schemas.homeDir, lines },
     EDITS,
     async (backend, { home_dir, lines: count }) => {
       const program = await loadProgram(backend, home_dir);
-      const { outcome, output } = await savingFirst(() => backend.runTests(program));
+      const { outcome, output } = await sendSavingFirst(() => backend.runTests(program));
       // The message of the editor names its own menu, where an agent has add_test
       const message = outcome === "noTests" ? "The program has no tests: add_test writes a first one." : TEST_OUTCOME_MESSAGES[outcome];
-      return withOutput(message, output, count ?? OUTPUT_LINES);
+      return appendOutput(message, output, count ?? OUTPUT_LINES);
     }
   ),
 
-  tool(
+  makeTool(
     "add_test",
     "Writes the test skeleton of a process, as \"Add test\" does, into the test directory: by default test/<process>.bats for a process of a general program and test/test_<process>.py for a node, or file_name. In a durable program the skeleton also restarts the node and, for a node with an input, checks a replay with check_replay, which checks, for the messages it feeds, that process_data is deterministic and the node state complete (both runs in one process); a node of a non-durable program gets neither test, since the harness refuses restart and check_replay for it. Fill in its TODOs, then remove the line that makes each test fail. Refused when the file exists.",
     {
@@ -1136,7 +1136,7 @@ const testTools = [
     EDITS,
     async (backend, { home_dir, process: name, file_name }) => {
       const program = await loadProgram(backend, home_dir);
-      const process = processOf(program, name);
+      const process = getProcessByName(program, name);
       if (!offersAddTest(program, process)) {
         throw new Refusal(`${name} is a ${process.nodeKind}: the node harness builds only an FBPProcess or a DirectoryWatcher.`);
       }
@@ -1161,7 +1161,7 @@ const testTools = [
 // them (see "Reserved names and user files" in doc/design_doc_webui.md).
 const userFileTools = [
 
-  tool(
+  makeTool(
     "list_program_files",
     "Lists the files of the home directory of the program: the topology file program.yaml and the files of its processes (the first read-only, the others holding the code of each process), the generated script, and the user files, such as its tests and the data they read, or the Python description that debasher_build built the program from; the files that DeBasher manages (.debasher/ and the engine's) are not shown.",
     { home_dir: schemas.homeDir },
@@ -1169,11 +1169,11 @@ const userFileTools = [
     async (backend, { home_dir }) => {
       const program = await loadProgram(backend, home_dir);
       const entries = await backend.getFileTree(home_dir, program.name);
-      return entries.length > 0 ? fileTreeLines(entries).join("\n") : "The home directory has no user files.";
+      return entries.length > 0 ? formatFileTreeLines(entries).join("\n") : "The home directory has no user files.";
     }
   ),
 
-  tool(
+  makeTool(
     "read_program_file",
     "Reads a file of the home directory of the program: a user file, the file of a process, program.yaml or the generated script.",
     { home_dir: schemas.homeDir, path: filePath },
@@ -1187,7 +1187,7 @@ const userFileTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "write_program_file",
     "Creates or replaces a file of the home directory of the program, with the directories above it: a user file, such as a test or the data it reads, or the file of a process, which changes its code as update_process does. The generated script, the topology file program.yaml and the files that DeBasher manages are refused.",
     { home_dir: schemas.homeDir, path: filePath, content: z.string().describe("The whole content of the file.") },
@@ -1199,7 +1199,7 @@ const userFileTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "delete_program_file",
     "Deletes a user file of the home directory of the program, or a directory with everything in it. It cannot be undone, so it needs confirm. The generated script, the topology file and the files that DeBasher manages are refused; a file that program.yaml names (the code of a process, its tasks or method files) is not to be deleted here, since the program could not be loaded without it: remove the process with remove_process instead.",
     { home_dir: schemas.homeDir, path: filePath, confirm },
@@ -1221,7 +1221,7 @@ const userFileTools = [
     }
   ),
 
-  tool(
+  makeTool(
     "move_program_file",
     "Renames or moves a user file or directory of the home directory of the program, creating the directories above the new path. Refused when the new path exists, so nothing is overwritten; the generated script and the topology file are refused too, and a file that program.yaml names (the code of a process, its tasks or method files) is not to be moved here, since the program could not be loaded without it: rename it in program.yaml as well, or leave it.",
     { home_dir: schemas.homeDir, path: filePath, new_path: filePath.describe("The new path, relative to the home directory.") },

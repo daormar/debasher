@@ -62,7 +62,7 @@ export type NamedSeqProcessChanges =
 // Takes the current value of an object, the changes to it and its fields that
 // hold an object; returns the changes, with each of those fields merged into
 // the value that `current` holds.
-function withNestedFields<T extends object>(
+function mergeNestedFields<T extends object>(
   current: T,
   changes: object,
   fields: readonly (keyof T)[]
@@ -117,7 +117,7 @@ class NameError extends Error {}
 
 // Takes a program and a name; returns the process of that name. Throws a
 // NameError when there is none.
-function processNamed(program: Program, name: string): ProgramProcess {
+function getProcessNamed(program: Program, name: string): ProgramProcess {
   const process = program.processes.find(candidate => candidate.name === name);
   if (!process) {
     throw new NameError(`There is no process named "${name}".`);
@@ -128,7 +128,7 @@ function processNamed(program: Program, name: string): ProgramProcess {
 // Takes a process and a label; returns the option with that label, compared
 // without the blanks around it. Throws a NameError when no option, or more than
 // one, has it.
-function optionLabeled(process: ProgramProcess, label: string): ProgramOption {
+function getOptionLabeled(process: ProgramProcess, label: string): ProgramOption {
   const matches = process.options.filter(option => option.label.trim() === label.trim());
   if (matches.length === 0) {
     throw new NameError(`Process "${process.name}" has no option labeled ${label}.`);
@@ -143,7 +143,7 @@ function optionLabeled(process: ProgramProcess, label: string): ProgramOption {
 
 // Takes a program and a name; returns the sequential process of that name.
 // Throws a NameError when there is none.
-function seqProcessNamed(program: Program, name: string): SeqProcess {
+function getSeqProcessNamed(program: Program, name: string): SeqProcess {
   const seqProcess = program.seqProcesses.find(candidate => candidate.name === name);
   if (!seqProcess) {
     throw new NameError(`There is no sequential process named "${name}".`);
@@ -155,7 +155,7 @@ function seqProcessNamed(program: Program, name: string): SeqProcess {
 // option; returns the fields of the option, with the count source named by its
 // label resolved to the id of that option of the process, or taken away when
 // the label is empty. Throws a NameError when the label names no option.
-function optionFields(process: ProgramProcess | null, fields: NamedOptionFields): OptionChanges {
+function resolveOptionFields(process: ProgramProcess | null, fields: NamedOptionFields): OptionChanges {
   const { countSource, ...rest } = fields;
   if (countSource === undefined) {
     return rest;
@@ -168,17 +168,17 @@ function optionFields(process: ProgramProcess | null, fields: NamedOptionFields)
   if (!process) {
     throw new NameError(`The count source ${countSource} names an option of a process that does not exist yet.`);
   }
-  return { ...rest, countSourceOptionId: optionLabeled(process, countSource).id };
+  return { ...rest, countSourceOptionId: getOptionLabeled(process, countSource).id };
 }
 
 // Takes a program and the two ends of a connection; returns that connection.
 // Throws a NameError when a name matches nothing or no connection joins the two
 // ends.
-function edgeBetween(program: Program, from: OptionRef, to: OptionRef): ProgramEdge {
-  const source = processNamed(program, from.process);
-  const target = processNamed(program, to.process);
-  const sourceOption = optionLabeled(source, from.option);
-  const targetOption = optionLabeled(target, to.option);
+function findEdgeBetween(program: Program, from: OptionRef, to: OptionRef): ProgramEdge {
+  const source = getProcessNamed(program, from.process);
+  const target = getProcessNamed(program, to.process);
+  const sourceOption = getOptionLabeled(source, from.option);
+  const targetOption = getOptionLabeled(target, to.option);
   const edge = program.edges.find(candidate =>
     candidate.sourceProcessId === source.id &&
     candidate.sourceOptionId === sourceOption.id &&
@@ -195,8 +195,8 @@ function edgeBetween(program: Program, from: OptionRef, to: OptionRef): ProgramE
 
 // Takes a sequential process and the changes of a named edit; returns the
 // sequential process with them, its fields that hold an object merged.
-function seqProcessWithChanges(seqProcess: SeqProcess, changes: NamedSeqProcessChanges): SeqProcess {
-  return applySeqProcessChanges(seqProcess, withNestedFields(seqProcess, changes, NESTED_SEQ_PROCESS_FIELDS));
+function applyNamedSeqProcessChanges(seqProcess: SeqProcess, changes: NamedSeqProcessChanges): SeqProcess {
+  return applySeqProcessChanges(seqProcess, mergeNestedFields(seqProcess, changes, NESTED_SEQ_PROCESS_FIELDS));
 }
 
 // Takes a program, a named edit and a function that gives new ids; returns the
@@ -206,7 +206,7 @@ function resolveOne(program: Program, named: NamedEdit, newId: () => string): Ed
   switch (named.op) {
 
     case "setProgramFields":
-      return { op: "setProgramFields", changes: withNestedFields(program, named.changes, ["executionOptions"]) };
+      return { op: "setProgramFields", changes: mergeNestedFields(program, named.changes, ["executionOptions"]) };
 
     case "setEnvVar":
       return named;
@@ -225,7 +225,7 @@ function resolveOne(program: Program, named: NamedEdit, newId: () => string): Ed
       );
       const draft: ProgramProcess = {
         ...process,
-        ...withNestedFields(process, named.changes ?? {}, NESTED_PROCESS_FIELDS),
+        ...mergeNestedFields(process, named.changes ?? {}, NESTED_PROCESS_FIELDS),
         position: named.position ?? process.position,
         options: [...process.options, ...created.filter(option => !process.options.includes(option))],
       };
@@ -237,37 +237,37 @@ function resolveOne(program: Program, named: NamedEdit, newId: () => string): Ed
           return option;
         }
         const { label: _label, ...fields } = namedOptions[index];
-        return { ...option, ...optionFields(draft, fields) };
+        return { ...option, ...resolveOptionFields(draft, fields) };
       });
       return { op: "addProcess", process: { ...draft, options } };
     }
 
     case "removeProcess":
-      return { op: "removeProcess", processId: processNamed(program, named.process).id };
+      return { op: "removeProcess", processId: getProcessNamed(program, named.process).id };
 
     case "moveProcess":
-      return { op: "moveProcess", processId: processNamed(program, named.process).id, position: named.position };
+      return { op: "moveProcess", processId: getProcessNamed(program, named.process).id, position: named.position };
 
     case "updateProcess": {
-      const process = processNamed(program, named.process);
+      const process = getProcessNamed(program, named.process);
       return {
         op: "updateProcess",
         processId: process.id,
-        changes: withNestedFields(process, named.changes, NESTED_PROCESS_FIELDS),
+        changes: mergeNestedFields(process, named.changes, NESTED_PROCESS_FIELDS),
       };
     }
 
     case "addOption": {
-      const process = processNamed(program, named.process);
-      const option = createOption(newId(), named.label, optionFields(process, named.fields ?? {}));
+      const process = getProcessNamed(program, named.process);
+      const option = createOption(newId(), named.label, resolveOptionFields(process, named.fields ?? {}));
       return { op: "addOption", processId: process.id, option };
     }
 
     case "updateOption": {
-      const process = processNamed(program, named.process);
-      const option = optionLabeled(process, named.option);
+      const process = getProcessNamed(program, named.process);
+      const option = getOptionLabeled(process, named.option);
       const { label, ...fields } = named.changes;
-      const changes = optionFields(process, fields);
+      const changes = resolveOptionFields(process, fields);
       return {
         op: "updateOption",
         processId: process.id,
@@ -278,53 +278,53 @@ function resolveOne(program: Program, named: NamedEdit, newId: () => string): Ed
     }
 
     case "removeOption": {
-      const process = processNamed(program, named.process);
-      return { op: "removeOption", processId: process.id, optionId: optionLabeled(process, named.option).id };
+      const process = getProcessNamed(program, named.process);
+      return { op: "removeOption", processId: process.id, optionId: getOptionLabeled(process, named.option).id };
     }
 
     case "connect": {
-      const source = processNamed(program, named.from.process);
-      const target = processNamed(program, named.to.process);
+      const source = getProcessNamed(program, named.from.process);
+      const target = getProcessNamed(program, named.to.process);
       return {
         op: "connect",
         edge: {
           id: newId(),
           sourceProcessId: source.id,
-          sourceOptionId: optionLabeled(source, named.from.option).id,
+          sourceOptionId: getOptionLabeled(source, named.from.option).id,
           targetProcessId: target.id,
-          targetOptionId: optionLabeled(target, named.to.option).id,
+          targetOptionId: getOptionLabeled(target, named.to.option).id,
           ...(named.display ? { display: named.display } : {}),
         },
       };
     }
 
     case "disconnect":
-      return { op: "disconnect", edgeId: edgeBetween(program, named.from, named.to).id };
+      return { op: "disconnect", edgeId: findEdgeBetween(program, named.from, named.to).id };
 
     case "setConnectionDisplay":
-      return { op: "setEdgeDisplay", edgeIds: [edgeBetween(program, named.from, named.to).id], display: named.display };
+      return { op: "setEdgeDisplay", edgeIds: [findEdgeBetween(program, named.from, named.to).id], display: named.display };
 
     case "addSeqProcess":
       return {
         op: "setSeqProcesses",
         seqProcesses: [
           ...program.seqProcesses,
-          seqProcessWithChanges(createSeqProcess(named.name, newId()), named.changes ?? {}),
+          applyNamedSeqProcessChanges(createSeqProcess(named.name, newId()), named.changes ?? {}),
         ],
       };
 
     case "updateSeqProcess": {
-      const seqProcess = seqProcessNamed(program, named.name);
+      const seqProcess = getSeqProcessNamed(program, named.name);
       return {
         op: "setSeqProcesses",
         seqProcesses: program.seqProcesses.map(candidate =>
-          candidate === seqProcess ? seqProcessWithChanges(candidate, named.changes) : candidate
+          candidate === seqProcess ? applyNamedSeqProcessChanges(candidate, named.changes) : candidate
         ),
       };
     }
 
     case "removeSeqProcess": {
-      const seqProcess = seqProcessNamed(program, named.name);
+      const seqProcess = getSeqProcessNamed(program, named.name);
       return {
         op: "setSeqProcesses",
         seqProcesses: program.seqProcesses.filter(candidate => candidate !== seqProcess),

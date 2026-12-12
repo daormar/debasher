@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { claudeSettings } from "./claudeSettings";
+import { buildClaudeSettings } from "./claudeSettings";
 import { TOOLS } from "./tools";
 
-const settings = claudeSettings(TOOLS);
+const settings = buildClaudeSettings(TOOLS);
 
 const named = (rules: string[]) => rules.map(rule => rule.replace(/^mcp__debasher__/, ""));
 
-describe("claudeSettings", () => {
+describe("buildClaudeSettings", () => {
 
   it("allows without asking exactly the tools that only read", () => {
     expect(named(settings.permissions.allow).sort()).toEqual(

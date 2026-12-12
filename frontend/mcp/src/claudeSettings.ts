@@ -16,17 +16,17 @@ export interface ClaudeSettings {
 // passes: the permissions of each tool, from what its annotations say it does,
 // and the local state of the editor denied to the tools of Claude Code that
 // edit files.
-export function claudeSettings(tools: Tool[]): ClaudeSettings {
-  const name = (tool: Tool) => `mcp__${SERVER_NAME}__${tool.name}`;
+export function buildClaudeSettings(tools: Tool[]): ClaudeSettings {
+  const toRuleName = (tool: Tool) => `mcp__${SERVER_NAME}__${tool.name}`;
   // A tool in neither list, which edits the program or runs its code, is
   // left to Claude Code, which asks until the user allows it
   return {
     permissions: {
       // Changes nothing and runs no code of the program: no need to ask
-      allow: tools.filter(tool => tool.annotations.readOnlyHint).map(name),
+      allow: tools.filter(tool => tool.annotations.readOnlyHint).map(toRuleName),
       // Deletes or stops something: asks every time, even once the user chose
       // to always allow it, since an "ask" rule wins over an "allow" one
-      ask: tools.filter(tool => tool.annotations.destructiveHint).map(name),
+      ask: tools.filter(tool => tool.annotations.destructiveHint).map(toRuleName),
       // Only the backend writes the local state of the editor; the topology
       // file and the process files are ordinary files, which the editor
       // guards with the digest. A command of Bash is not covered, but Claude

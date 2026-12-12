@@ -2,7 +2,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import { setTokenSource } from "../../src/api/apiFetch";
 import { httpBackend, sendRequestsTo } from "./backend";
-import { claudeSettings } from "./claudeSettings";
+import { buildClaudeSettings } from "./claudeSettings";
 import { createServer } from "./server";
 import { tokenFromFile } from "./tokenFile";
 import { TOOLS } from "./tools";
@@ -44,7 +44,7 @@ function parseArgs(argv: string[]): { url: string } {
         process.exit(0);
         break;
       case "--claude-settings":
-        process.stdout.write(`${JSON.stringify(claudeSettings(TOOLS))}\n`);
+        process.stdout.write(`${JSON.stringify(buildClaudeSettings(TOOLS))}\n`);
         process.exit(0);
         break;
       default:

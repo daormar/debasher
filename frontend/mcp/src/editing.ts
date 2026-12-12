@@ -46,7 +46,7 @@ export async function loadProgram(backend: Backend, homeDir: string): Promise<Pr
  * resident program that gives no node kind and that no module of the preamble
  * defines.
  */
-async function withLibrary(backend: Backend, program: Program, named: NamedEdit[]): Promise<NamedEdit[]> {
+async function addLibraryInfo(backend: Backend, program: Program, named: NamedEdit[]): Promise<NamedEdit[]> {
 
   const adds = named.filter(edit => edit.op === "addProcess" && !edit.info && !edit.nodeInfo);
 
@@ -94,7 +94,7 @@ async function withLibrary(backend: Backend, program: Program, named: NamedEdit[
 
 // Takes named edits; returns the names that they give to a process or a
 // sequential process.
-function newNames(named: NamedEdit[]): string[] {
+function listNewNames(named: NamedEdit[]): string[] {
   return named.flatMap(edit => {
     switch (edit.op) {
       case "addProcess":
@@ -113,7 +113,7 @@ function newNames(named: NamedEdit[]): string[] {
 // name that they give to a process. Throws a Refusal at the first name it does
 // not accept, with the reason.
 async function checkNamesWithEngine(backend: Backend, named: NamedEdit[]): Promise<void> {
-  for (const name of new Set(newNames(named).map(name => name.trim()))) {
+  for (const name of new Set(listNewNames(named).map(name => name.trim()))) {
     // The rules of a process name are the engine's: only the backend can tell
     const problem = await backend.fetchProcessNameProblem(name);
     if (problem) {
@@ -141,7 +141,7 @@ function placeAddedProcesses(program: Program, named: NamedEdit[], edits: EditOp
 
 // Takes the groups that edits touch (id to the name of their program); returns
 // the names of their programs, quoted and joined by commas.
-function groupList(groups: Map<string, string>): string {
+function formatGroupList(groups: Map<string, string>): string {
   return [...new Set(groups.values())].map(name => `"${name}"`).join(", ");
 }
 
@@ -161,7 +161,7 @@ export async function editProgram(
 
   const program = await loadProgram(backend, homeDir);
 
-  const enriched = await withLibrary(backend, program, named);
+  const enriched = await addLibraryInfo(backend, program, named);
   await checkNamesWithEngine(backend, enriched);
 
   const resolution = resolveNamedEdits(program, enriched, () => crypto.randomUUID());
@@ -179,7 +179,7 @@ export async function editProgram(
   const groups = findGroupsTouchedBy(program, edits);
   if (groups.size > 0 && !detachGroups) {
     throw new Refusal(
-      `Nothing was changed. The edits change processes added with program ${groupList(groups)} ` +
+      `Nothing was changed. The edits change processes added with program ${formatGroupList(groups)} ` +
       `("Add program"), which is generated as one debasher::add_debasher_program call. Changing them dissolves ` +
       "the whole group: each of its processes is then generated on its own. Call again with " +
       "detach_groups to do so."
@@ -188,7 +188,7 @@ export async function editProgram(
 
   const edited = applyEdits(dissolveGroups(program, new Set(groups.keys())), edits);
   const changes = describeChanges(program, edited);
-  const dissolved = groups.size > 0 ? `\nDissolves the groups of program ${groupList(groups)}.` : "";
+  const dissolved = groups.size > 0 ? `\nDissolves the groups of program ${formatGroupList(groups)}.` : "";
 
   if (dryRun) {
     return {
