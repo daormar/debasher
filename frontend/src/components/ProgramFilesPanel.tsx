@@ -276,9 +276,13 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
       return;
     }
     const { path, notice } = openRequest;
+    // A file is opened in a panel that the user sees, even a minimized one
     setOpen(true);
+    // Tied to this path: the line goes once another file is shown
     setOpenNotice(notice ? { path, text: notice } : null);
     void (async () => {
+      // The file may have just been written, so the tree drawn may not hold
+      // it yet
       await refresh();
       setExpanded(current => {
         const next = new Set(current);
@@ -287,6 +291,8 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
         }
         return next;
       });
+      // Selected with an entry built here, since the tree in the state may
+      // not show the file before the next render
       await handleSelect({ name: nameOf(path), path, type: "file", readonly: false, children: null });
     })();
     // Only a new request opens a file, not a change of what the panel shows

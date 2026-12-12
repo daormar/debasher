@@ -571,6 +571,9 @@ _TEST_OUTCOMES: dict[int, TestOutcome] = {0: "passed", 1: "failed", 77: "noTests
 
 
 class RunTestsResponse(BaseModel):
+    """The answer of /run-tests: the test outcome, the last lines of what the
+    test runner printed, and the digest of the save."""
+
     outcome: TestOutcome
     output: str
     # The digest of the artifact written before running the tests.
@@ -584,20 +587,27 @@ def run_tests(program: Program) -> RunTestsResponse:
     the save. Raises HTTPException 409 while a run or a validation is in
     progress, 500 when debasher_test is not found, and what
     saving.save_or_refuse raises."""
-    # The tests run the program as it is in the editor, so it is saved first
+    # A save is refused during a run or a validation, and the tests run what
+    # is saved
     run_guard.refuse_while_running(program, "run the tests", program.homeDir)
+    # Looked for before the save, so that a refusal writes nothing
     tool = paths.find_bin_tool("debasher_test")
     if tool is None:
         raise HTTPException(status_code=500, detail="debasher_test tool not found.")
+    # The tests run the program as it is in the editor, so it is saved first
     saved = saving.save_or_refuse(program.homeDir, program)
 
     command = [str(tool), *_make_environment_flags(program), str(saved.script_path.parent)]
+    # Run within a bound: business tests are meant to be quick
     try:
         output, exit_code = tool_sessions.run_with_temp_output(
             command, _make_debasher_env(program), timeout=RUN_TESTS_TIMEOUT_SECS
         )
+        # Any status but those of debasher_test means that the tests could
+        # not be run
         outcome: TestOutcome = _TEST_OUTCOMES.get(exit_code, "notRun")
     except tool_sessions.ToolTimedOut as timed_out:
+        # A timeout is an outcome to show, not an error of the request
         output = timed_out.output
         outcome = "timedOut"
 

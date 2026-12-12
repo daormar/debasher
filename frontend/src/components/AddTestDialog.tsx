@@ -25,7 +25,7 @@ interface Props {
 // Takes a program, one of its processes, what opens a test file and what to
 // do on close; shows "Add test", which says which file it writes and what the
 // skeleton is, lets the user change its name, and writes it only when asked.
-// A file that exists is opened, never overwritten.
+// A file that exists when the dialog checks is opened, not overwritten.
 export default function AddTestDialog({ program, process, onOpen, onClose }: Props) {
 
   const [fileName, setFileName] =
@@ -44,7 +44,8 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
 
   const problem = findTestFileNameProblem(program, fileName);
 
-  // The proposed name may be that of a test written before
+  // The proposed name may be that of a test written before. A failed read is
+  // ignored: Create checks again before it writes
   useEffect(() => {
     const proposed = getDefaultTestFileName(program, process);
     getFileContent(program.homeDir, getTestFilePath(proposed))
@@ -56,7 +57,10 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
       .catch(() => undefined);
   }, [program, process]);
 
+  // Takes nothing; writes the skeleton under the name of the dialog and opens
+  // it, or turns the dialog to Open when the file exists
   async function handleCreate() {
+    // A name that the test runner would not run is never written
     if (problem) {
       return;
     }
@@ -64,11 +68,16 @@ export default function AddTestDialog({ program, process, onOpen, onClose }: Pro
     setError(null);
     const path = getTestFilePath(fileName);
     try {
+      // Checked again on the server: the name may have changed since the
+      // dialog opened, or the file been written since
       if ((await getFileContent(program.homeDir, path)).kind !== "missing") {
+        // Only turns the dialog to Open: the file is the user's
         setExisting(fileName);
         return;
       }
+      // create makes the test directory if it does not exist yet
       await writeFileContent(program.homeDir, program.name, path, buildTestSkeleton(program, process), true);
+      // The line says what to do with the skeleton while the file is open
       onOpen(path, `Created ${path}: fill in its TODOs, then remove the line that makes each test fail.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add the test.");

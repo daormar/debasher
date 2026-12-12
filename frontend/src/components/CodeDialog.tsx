@@ -42,6 +42,9 @@ export default function CodeDialog({
 
   const [isPromptOpen, setPromptOpen] = useState(false);
 
+  // State of the dialog, not of the editor: it empties when the dialog
+  // closes. The draft belongs to each editor, so Cancel drops it with
+  // nothing to undo
   const [codeRequest, setCodeRequest] = useState("");
 
   return (
@@ -51,11 +54,14 @@ export default function CodeDialog({
       titleControls={
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {titleControls}
+          {/* Without buildPrompt there is neither button nor panel, as in
+              the editor of a manual options handler */}
           {buildPrompt && (
             <CodePromptButton isOpen={isPromptOpen} onToggle={() => setPromptOpen(open => !open)} />
           )}
         </div>
       }
+      // Wider while the panel is open, to keep room for the code beside it
       style={{ width: isPromptOpen ? "92%" : "70%", maxWidth: isPromptOpen ? 1500 : 900 }}
     >
 
@@ -78,6 +84,8 @@ export default function CodeDialog({
 
         {buildPrompt && isPromptOpen && (
           <CodePromptPanel
+            // Composed again at each render, so that it follows the draft
+            // and the request of the moment
             prompt={buildPrompt(codeRequest)}
             request={codeRequest}
             onRequestChange={setCodeRequest}
