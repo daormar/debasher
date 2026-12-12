@@ -6603,16 +6603,22 @@ The tests:
 
 # Access to the backend: the token
 
-The backend runs the engine's tools, and the Bash of the program, as the user
-who started it, so whoever can send it a request can run anything as that user.
-Listening only on the local machine does not narrow that down enough: another
-user of the same machine reaches `127.0.0.1` as well, and so does any page open
-in the user's browser, whose scripts can send requests to the backend. The
-backend therefore obeys only the requests that carry its token, a random secret
-that only the user who started it knows, as Jupyter does. This section
-describes the token, how a request carries it, what the backend checks, how the
-MCP server finds the token, how development works with it, what the editor
-does without a valid token, and what the token does not protect.
+The backend runs as the user who started it. The engine's tools that the
+backend runs, and the Bash of the program, run as that user too. So a request
+to the backend can run any command as that user.
+
+Listening only on the local machine does not keep such requests out. Another
+user of the same machine reaches `127.0.0.1` as well. Any page open in the
+user's browser reaches the backend too, since the scripts of the page can send
+requests to the backend.
+
+The backend therefore obeys only the requests that carry its token: a random
+secret that only the user who started the backend knows, as in Jupyter.
+
+This section describes the token and how a request carries it, what the
+backend checks, the token file from which the MCP server reads the token,
+development with the token, the editor without a valid token, and what the
+token does not protect.
 
 ## The token
 
