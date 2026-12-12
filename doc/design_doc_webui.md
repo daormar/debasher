@@ -6631,9 +6631,31 @@ http://127.0.0.1:8000/#token=<token>
 ```
 
 The user opens that URL once, and the browser keeps the token from then on (see
-"How a request carries the token"). When the backend listens on every address
-(`0.0.0.0` or `::`), which no browser can open, the token URL names `localhost`
-instead.
+"How a request carries the token").
+
+The host of the token URL is the address that the backend listens on, given
+with `--host` (`127.0.0.1` by default; in the URL an IPv6 address goes between
+brackets, as in `http://[::1]:8000/`).
+
+One case differs. A backend started with `--host 0.0.0.0` (or `--host ::`)
+listens on every address of the machine, so that the backend can be reached
+from other machines or through the port that a container maps. `0.0.0.0` and
+`::` are not the address of any machine: they tell the backend to accept
+connections on all the addresses of its machine. A browser cannot connect to
+`0.0.0.0` or `::`. The token URL then names `localhost`. `localhost` reaches the
+backend from the machine where the backend runs, since every address includes
+the loopback address, which `localhost` names:
+
+```
+http://localhost:8000/#token=<token>
+```
+
+From another machine, the user opens the same URL with `localhost` replaced by
+the name or the address of the machine where the backend runs; a backend that
+listens on every address does not check the `Host` header (see "What the
+backend checks"). The token then travels in clear over the network: an SSH
+tunnel to a backend that listens on its loopback address is the safe way (see
+"What the token does not protect").
 
 A token can also be given, so that it stays the same across restarts and the
 open tabs keep working: in `DEBASHER_WEBUI_TOKEN`, or with `--token`. The
