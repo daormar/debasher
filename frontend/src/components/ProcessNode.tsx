@@ -16,7 +16,7 @@ import {
   describeNodeTarget,
   getConfigurationSource,
   makeNoHoldFifosOption,
-  getNodeOptionRole,
+  getPotentialNodeOptionRole,
   observesOutside,
 } from "../models/node";
 import { WIRING_EDGE_COLOR } from "../adapters/reactFlowAdapter";
@@ -362,7 +362,7 @@ export default function ProcessNode({
     if (!isResident) {
       return undefined;
     }
-    const role = getNodeOptionRole(option, process.nodeKind);
+    const role = getPotentialNodeOptionRole(option, process.nodeKind);
     if (role === "externalInput") {
       return "externalInput";
     }
@@ -381,7 +381,7 @@ export default function ProcessNode({
     // command line, of the process specifications or a flag, which script
     // generation writes before it looks at any connection
     if (isResident) {
-      return getNodeOptionRole(option, process.nodeKind) === "configuration" ? getConfigurationSource(option) : undefined;
+      return getPotentialNodeOptionRole(option, process.nodeKind) === "configuration" ? getConfigurationSource(option) : undefined;
     }
     return option.direction === "input" ? getOptionValueSource(option) ?? undefined : undefined;
   }
@@ -389,7 +389,7 @@ export default function ProcessNode({
   // Takes an option of the process and the row of the canvas node it is
   // drawn in; returns its handle with its label, its tag and its marks
   function renderOptionHandle(option: ProgramOption, row: "top" | "bottom") {
-    const role = isResident ? getNodeOptionRole(option, process.nodeKind) : null;
+    const role = isResident ? getPotentialNodeOptionRole(option, process.nodeKind) : null;
     const source = getValueSource(option);
     // An option with a hollow handle takes no connection in either type of
     // program; in a resident program, only a business output and a business

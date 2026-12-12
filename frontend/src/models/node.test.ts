@@ -17,6 +17,7 @@ import {
   getNodeClassName,
   findNodeNameProblem,
   makeNoHoldFifosOption,
+  getPotentialNodeOptionRole,
   getNodeOptionRole,
   observesOutside,
   listProgramCommandLineOptions,
@@ -28,6 +29,7 @@ import {
   RUNS_ROOT_OPTION_LABEL,
 } from "./node";
 import { createProcess } from "./process";
+import type { Program } from "./program";
 
 // The runtime library of resident programs, read from the repository: the
 // classes whose options a new node gets
@@ -121,7 +123,7 @@ describe("the options of a node", () => {
   it("tells no input that the class of its node reads by name a business input", () => {
     for (const label of ["-pfile", "-process", "-runsdir"]) {
       expect(isBusinessInputCandidate(option(label), "ProgramLauncher")).toBe(false);
-      expect(getNodeOptionRole(option(label), "ProgramLauncher")).toBe("configuration");
+      expect(getPotentialNodeOptionRole(option(label), "ProgramLauncher")).toBe("configuration");
       expect(getConfigurationSource(option(label))).toBe("fixed");
       expect(isBusinessInputCandidate(option(label), "FBPProcess")).toBe(true);
     }
@@ -131,19 +133,38 @@ describe("the options of a node", () => {
   });
 });
 
-describe("getNodeOptionRole", () => {
+describe("getPotentialNodeOptionRole", () => {
   it("tells the sort of each option of a node", () => {
-    expect(getNodeOptionRole(option("-outf", { channel: "fifo" }), "FBPProcess")).toBe("businessOutput");
-    expect(getNodeOptionRole(option("-inf"), "FBPProcess")).toBe("businessInput");
-    expect(getNodeOptionRole(option("-id", { value: "${task_idx}" }), "FBPProcess")).toBe("businessInput");
-    expect(getNodeOptionRole(option("-ext", { channel: "fifo", fifoTag: "external" }), "FBPProcess")).toBe("externalInput");
+    expect(getPotentialNodeOptionRole(option("-outf", { channel: "fifo" }), "FBPProcess")).toBe("businessOutput");
+    expect(getPotentialNodeOptionRole(option("-inf"), "FBPProcess")).toBe("businessInput");
+    expect(getPotentialNodeOptionRole(option("-id", { value: "${task_idx}" }), "FBPProcess")).toBe("businessInput");
+    expect(getPotentialNodeOptionRole(option("-ext", { channel: "fifo", fifoTag: "external" }), "FBPProcess")).toBe("externalInput");
   });
 
   it("makes a configuration option of whatever no connection can feed", () => {
-    expect(getNodeOptionRole(option("-n", { commandLine: true }), "FBPProcess")).toBe("configuration");
-    expect(getNodeOptionRole(option("-c", { fromProcessSpec: true, value: "cpus" }), "FBPProcess")).toBe("configuration");
-    expect(getNodeOptionRole(option("-verbose", { dataType: "None" }), "FBPProcess")).toBe("configuration");
-    expect(getNodeOptionRole(option("-outv", { value: "/tmp/v" }), "FBPProcess")).toBe("configuration");
+    expect(getPotentialNodeOptionRole(option("-n", { commandLine: true }), "FBPProcess")).toBe("configuration");
+    expect(getPotentialNodeOptionRole(option("-c", { fromProcessSpec: true, value: "cpus" }), "FBPProcess")).toBe("configuration");
+    expect(getPotentialNodeOptionRole(option("-verbose", { dataType: "None" }), "FBPProcess")).toBe("configuration");
+    expect(getPotentialNodeOptionRole(option("-outv", { value: "/tmp/v" }), "FBPProcess")).toBe("configuration");
+  });
+});
+
+describe("getNodeOptionRole", () => {
+  const node = { id: "acc", name: "acc", nodeKind: "FBPProcess" } as ProgramProcess;
+  const connected = option("-in");
+  const unconnected = option("-unconnected");
+  const program = {
+    edges: [{ id: "e", sourceProcessId: "src", sourceOptionId: "out", targetProcessId: "acc", targetOptionId: "-in" }],
+  } as unknown as Program;
+
+  it("gives a business input only to an input that a connection reaches", () => {
+    expect(getNodeOptionRole(program, node, connected)).toBe("businessInput");
+    expect(getNodeOptionRole(program, node, unconnected)).toBe("configuration");
+  });
+
+  it("gives the other sorts as getPotentialNodeOptionRole does", () => {
+    expect(getNodeOptionRole(program, node, option("-outf", { channel: "fifo" }))).toBe("businessOutput");
+    expect(getNodeOptionRole(program, node, option("-ext", { channel: "fifo", fifoTag: "external" }))).toBe("externalInput");
   });
 });
 
@@ -160,7 +181,7 @@ describe("getConfigurationSource", () => {
   it("gives the flag of the Supervisor a place of its own among its options", () => {
     const flag = makeNoHoldFifosOption();
     expect(flag.label).toBe("-no-hold-fifos");
-    expect(getNodeOptionRole(flag, "Supervisor")).toBe("configuration");
+    expect(getPotentialNodeOptionRole(flag, "Supervisor")).toBe("configuration");
     expect(getConfigurationSource(flag)).toBe("cmdline");
   });
 });

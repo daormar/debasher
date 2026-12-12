@@ -137,6 +137,18 @@ describe("the skeleton of a node test", () => {
     expect(skeleton).toContain("    #   -threshold: the limit");
   });
 
+  it("writes each description on one comment line, whatever its line breaks", () => {
+    const node = process("Count", [
+      createOption("limit", "-limit", { commandLine: true, description: "the first\rthe second\r\nthe third" }),
+    ], { nodeKind: "FBPProcess" });
+    expect(buildTestSkeleton(program("resident", [node], []), node))
+      .toContain("    #   -limit: the first the second the third\n");
+  });
+
+  it("lists an input that no connection reaches among the configuration options", () => {
+    expect(skeleton).toContain("    #   -unconnected");
+  });
+
   it("feeds the first input, checks the first output and restarts", () => {
     expect(skeleton).toContain('    under_test.feed("numbers", "TODO")');
     expect(skeleton).toContain('    assert under_test.sent("outsum") == ["TODO"]');

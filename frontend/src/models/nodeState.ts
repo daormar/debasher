@@ -1,5 +1,6 @@
 import type { ProgramProcess } from "./process";
 import type { ProgramEdge } from "./edge";
+import { stripLeadingDashes } from "./option";
 
 // What debasher_inspect_resident prints of a node of a resident program, for
 // "Show node state" (see "`debasher_inspect_resident`: what a node keeps" in
@@ -319,7 +320,7 @@ export function listInputPorts(process: ProgramProcess, edges: ProgramEdge[]): s
       (option.fifoTag === "external" || edges.some(edge => edge.targetOptionId === option.id))
     )
     // Every leading dash off, as the runtime names a port after its option
-    .map(option => option.label.replace(/^-+/, ""));
+    .map(option => stripLeadingDashes(option.label));
 }
 
 // Takes a process of a resident program; returns true when "Show node state"

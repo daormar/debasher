@@ -379,9 +379,11 @@ export function findEdgeEnd(program: Program, processId: string, optionId: strin
   };
 }
 
-// Takes a description; returns it on one line.
-function toOneLine(text: string): string {
-  return text.trim().replace(/\s*\n\s*/g, " ");
+// Takes a description; returns it on one line: each line break, with the
+// blanks around it, becomes one space, and the blanks within a line stay.
+export function toOneLine(text: string): string {
+  // A lone carriage return counts too: Python ends a comment line at it
+  return text.trim().replace(/\s*[\r\n]\s*/g, " ");
 }
 
 // Takes code; returns a fence longer than any run of backquotes in it, so

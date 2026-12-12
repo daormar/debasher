@@ -91,7 +91,7 @@ describe("buildNodeCodePrompt", () => {
     expect(prompt).toContain("`from debasher_runtime_lib import FBPProcess`, the node preamble, `class Accumulate(FBPProcess):`, the class body");
     expect(prompt).toContain("`Accumulate().run()`");
     expect(prompt).toContain("`def restore_node_state(self, node_state):`");
-    expect(prompt).toContain("This node has to give a body to `process_data`, `capture_node_state`, `restore_node_state` and `initialize_runtime`");
+    expect(prompt).toContain("This node has to give a body to `process_data`, `capture_node_state`, `restore_node_state` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body.");
   });
 
   it("says what a replay needs of the code, and how a node test checks it", () => {
@@ -293,7 +293,7 @@ describe("the code prompt of a node of a non-durable program", () => {
     const prompt = buildNodeCodePrompt(nonDurable, accumulate, makeEmptyNodeCode(), "", library);
     expect(prompt).toContain("This program is non-durable: its nodes keep no checkpoint and no input log");
     expect(prompt).toContain("Nothing is replayed in a non-durable program, so `process_data` may use the clock");
-    expect(prompt).toContain("Leave `capture_node_state` and `restore_node_state` empty: a non-durable program never calls them.");
+    expect(prompt).toContain("This node has to give a body to `process_data` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body. Leave `capture_node_state` and `restore_node_state` empty: a non-durable program never calls them.");
     expect(prompt).toContain("A node test cannot use `check_replay` or `restart` for this node.");
     expect(prompt).not.toContain("so it is deterministic (no clock");
     expect(prompt).not.toContain("The relaunch replays the messages since the latest checkpoint");
@@ -303,7 +303,7 @@ describe("the code prompt of a node of a non-durable program", () => {
     const prompt = buildNodeCodePrompt(program, accumulate, makeEmptyNodeCode(), "", library);
     expect(prompt).toContain("recover from a crash with a checkpoint of that state and a replay");
     expect(prompt).toContain("so it is deterministic (no clock");
-    expect(prompt).toContain("This node has to give a body to `process_data`, `capture_node_state`, `restore_node_state` and `initialize_runtime`");
+    expect(prompt).toContain("This node has to give a body to `process_data`, `capture_node_state`, `restore_node_state` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body.");
     expect(prompt).not.toContain("non-durable");
   });
 });

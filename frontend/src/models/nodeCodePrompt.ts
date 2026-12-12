@@ -1,6 +1,6 @@
 import { describeFanoutCount } from "./connections";
 import type { ProgramOption } from "./option";
-import { getFanoutBaseLabel, isFanoutOption } from "./option";
+import { getFanoutBaseLabel, isFanoutOption, stripLeadingDashes } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
 import type { NodeCode, NodeHookPart, NodeKind } from "./node";
@@ -120,13 +120,24 @@ function buildRulesSection(process: ProgramProcess, kind: NodeKind, durable: boo
     stateRule,
   ];
   if (kind === "FBPProcess") {
-    lines.push(durable
-      ? "- This node has to give a body to `process_data`, `capture_node_state`, `restore_node_state` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body."
-      : "- This node has to give a body to `process_data` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body. Leave `capture_node_state` and `restore_node_state` empty: a non-durable program never calls them.");
+    // The hooks that the node code editor marks as required
+    const required = NODE_HOOKS
+      .filter(hook => isRequiredHook(kind, hook.part, durable))
+      .map(hook => `\`${hook.name}\`${hook.part === "initializeRuntime" ? " (`pass` when it has nothing to open)" : ""}`);
+    let rule = `- This node has to give a body to ${formatList(required)}, and to \`observe\` only if it looks at something outside the program, with \`OBSERVE_PORT\` set in the class body.`;
+    if (!durable) {
+      rule += " Leave `capture_node_state` and `restore_node_state` empty: a non-durable program never calls them.";
+    }
+    lines.push(rule);
   } else {
     lines.push(`- \`${kind}\` already implements every hook, so this node mostly sets class attributes. A hook with an empty body runs the one of \`${kind}\` (shown with the code below); a body replaces it, and can call the inherited one, such as \`${formatSuperCall(NODE_HOOKS[0].signature)}\`, to keep what it does.`);
   }
   return lines;
+}
+
+// Takes words; returns them as an English list: "a", "a and b", "a, b and c".
+function formatList(words: string[]): string {
+  return words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
 // Takes what was read from the runtime library; returns the section with
@@ -161,12 +172,6 @@ function buildNodeSection(process: ProgramProcess, kind: NodeKind): string[] {
   return lines;
 }
 
-// Takes an option label; returns the name of its port: the label without
-// its leading dashes.
-function getPortName(label: string): string {
-  return label.replace(/^-+/, "");
-}
-
 // Takes a program and one of its nodes; returns the section that describes
 // each option of the node by its sort.
 function buildPortsSection(program: Program, process: ProgramProcess): string[] {
@@ -183,15 +188,10 @@ function buildPortsSection(program: Program, process: ProgramProcess): string[] 
 // Takes a program, one of its nodes and one of its options; returns the
 // list item of the option, with its sort, its facts and its notes.
 function formatOptionLines(program: Program, process: ProgramProcess, option: ProgramOption): string[] {
-  const name = getPortName(option.label);
+  const name = stripLeadingDashes(option.label);
   const incoming = program.edges.filter(e => e.targetProcessId === process.id && e.targetOptionId === option.id);
   const outgoing = program.edges.filter(e => e.sourceProcessId === process.id && e.sourceOptionId === option.id);
-  let role = getNodeOptionRole(option, process.nodeKind);
-  if (role === "businessInput" && incoming.length === 0) {
-    // An input that a connection could reach, but none does: its value is
-    // that of a configuration option.
-    role = "configuration";
-  }
+  const role = getNodeOptionRole(program, process, option);
 
   const notes: string[] = [];
   const description = option.description.trim();
@@ -208,7 +208,7 @@ function formatOptionLines(program: Program, process: ProgramProcess, option: Pr
       if (classSends(process, option)) {
         notes.push(...describeClassOption(process, option, false));
       } else if (fanoutFamily) {
-        const base = getPortName(getFanoutBaseLabel(option.label));
+        const base = stripLeadingDashes(getFanoutBaseLabel(option.label));
         notes.push(`A fanout family: the ports \`${base}0\`, \`${base}1\`, ..., as many as ${describeFanoutCount(program, process, option)}; send on one with \`self.send_data(f"${base}{i}", payload)\`.`);
         if (!option.countSourceOptionId) {
           notes.push(`The node does not receive that number: count the ports of \`self.OUTPUT_PORTS\` named \`${base}<i>\`.`);

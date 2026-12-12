@@ -1,4 +1,4 @@
-import { isBusinessOutput, getNodeOptionRole } from "./node";
+import { isBusinessOutput, getPotentialNodeOptionRole } from "./node";
 import type { ProgramOption } from "./option";
 import type { Program } from "./program";
 
@@ -27,7 +27,7 @@ export function listTalkCandidates(program: Program): { inputs: TalkCandidate[];
     }
     for (const option of process.options) {
       const candidate = { id: option.id, processName: process.name, option };
-      if (getNodeOptionRole(option, process.nodeKind) === "externalInput") {
+      if (getPotentialNodeOptionRole(option, process.nodeKind) === "externalInput") {
         inputs.push(candidate);
       } else if (isBusinessOutput(option) && !program.edges.some(edge => edge.sourceOptionId === option.id)) {
         outputs.push(candidate);

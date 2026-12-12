@@ -131,6 +131,12 @@ export function isValidOptionLabel(label: string): boolean {
 // ordinary option.
 const FANOUT_SUFFIX = "-ith";
 
+// Takes an option label; returns it without its leading dashes: the name of
+// its port, of its variable or of its file.
+export function stripLeadingDashes(label: string): string {
+  return label.replace(/^-+/, "");
+}
+
 export function getFanoutBaseLabel(label: string): string {
   return label.slice(0, -FANOUT_SUFFIX.length);
 }
@@ -140,7 +146,7 @@ export function isFanoutOption(label: string): boolean {
     return false;
   }
   // Excludes the degenerate bare "-ith"/"--ith".
-  return getFanoutBaseLabel(label).replace(/^-+/, "").length > 0;
+  return stripLeadingDashes(getFanoutBaseLabel(label)).length > 0;
 }
 
 // A fanout/fanin option family too large to list inline, so

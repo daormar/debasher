@@ -387,9 +387,10 @@ export type NodeOptionRole =
   | "externalInput"
   | "configuration";
 
-// Takes an option of a node and the node kind; returns its sort, as the
-// canvas draws it.
-export function getNodeOptionRole(option: ProgramOption, kind: NodeKind | null | undefined): NodeOptionRole {
+// Takes an option of a node and the node kind; returns the sort that the
+// option can have, whatever its connections, as the canvas draws it: an
+// input that a connection can reach is "businessInput", connected or not.
+export function getPotentialNodeOptionRole(option: ProgramOption, kind: NodeKind | null | undefined): NodeOptionRole {
   if (isBusinessOutput(option)) {
     return "businessOutput";
   }
@@ -400,6 +401,23 @@ export function getNodeOptionRole(option: ProgramOption, kind: NodeKind | null |
     return "externalInput";
   }
   return "configuration";
+}
+
+// Takes a resident program, one of its nodes and one of its options;
+// returns the sort of the option in the program: as
+// getPotentialNodeOptionRole, but an input that a connection could reach
+// and none does is "configuration".
+export function getNodeOptionRole(program: Program, process: ProgramProcess, option: ProgramOption): NodeOptionRole {
+  const role = getPotentialNodeOptionRole(option, process.nodeKind);
+  // Without a connection its value is that of a configuration option. The
+  // Supervisor wiring is not in the program model, so no edge stands for it
+  if (
+    role === "businessInput" &&
+    !program.edges.some(edge => edge.targetProcessId === process.id && edge.targetOptionId === option.id)
+  ) {
+    return "configuration";
+  }
+  return role;
 }
 
 /**

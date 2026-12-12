@@ -1,6 +1,6 @@
 import type { ProcessLanguage, ProgramProcess } from "./process";
 import type { OptionDataType, ProgramOption } from "./option";
-import { getFanoutBaseLabel, isFanoutOption } from "./option";
+import { getFanoutBaseLabel, isFanoutOption, stripLeadingDashes } from "./option";
 import type { Program } from "./program";
 import { receivesPath } from "./dataTypes";
 
@@ -83,7 +83,7 @@ function toIdentifier(label: string): string {
   // A run of other characters becomes one underscore, so the name never has
   // two underscores in a row between letters or digits, and a variable of
   // the templates with them, such as fanout__idx, is never that of an option
-  const stripped = label.replace(/^-+/, "").replace(/[^a-zA-Z0-9]+/g, "_");
+  const stripped = stripLeadingDashes(label).replace(/[^a-zA-Z0-9]+/g, "_");
   return stripped === "" || /^[0-9]/.test(stripped) || RESERVED_IDENTIFIERS.has(stripped) ? `opt_${stripped}` : stripped;
 }
 
@@ -233,7 +233,7 @@ function getPythonDefaultLiteral(dataType: OptionDataType): string {
 // Takes an option label; returns the attribute under which argparse keeps
 // its value: the label without leading dashes, other dashes as underscores.
 function getPythonDest(label: string): string {
-  return label.replace(/^-+/, "").replace(/-/g, "_");
+  return stripLeadingDashes(label).replace(/-/g, "_");
 }
 
 // Takes a process and the type of the argument of each option; returns its
@@ -366,7 +366,7 @@ function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentTyp
         lines.push('Getopt::Long::Configure("pass_through");');
       }
       const specs = optionsWithIds.map(([option, id]) => {
-        const flagName = option.label.replace(/^-+/, "");
+        const flagName = stripLeadingDashes(option.label);
         const suffix = option.dataType === "None" ? "" : getGetoptLongSuffix(argumentType(option));
         return `"${flagName}${suffix}" => \\$${id}`;
       });
@@ -381,11 +381,11 @@ function generatePerlTemplate(process: ProgramProcess, argumentType: ArgumentTyp
       // A family without a count source option is counted among the
       // arguments that are left
       for (const read of reads.filter(read => read.countId === null)) {
-        const flagName = read.baseLabel.replace(/^-+/, "");
+        const flagName = stripLeadingDashes(read.baseLabel);
         lines.push(`my $${getArgsCountId(read)} = grep { /^--?\\Q${flagName}\\E[0-9]+$/ } @ARGV;`);
       }
       const fanoutSpecs = reads.map(read => {
-        const flagName = read.baseLabel.replace(/^-+/, "");
+        const flagName = stripLeadingDashes(read.baseLabel);
         const suffix = getGetoptLongSuffix(argumentType(read.option));
         return `(map { my $i = $_; ("${flagName}$i${suffix}" => \\$${read.id}[$i]) } 0 .. $${read.countId ?? getArgsCountId(read)} - 1)`;
       });

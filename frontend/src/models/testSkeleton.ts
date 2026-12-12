@@ -1,5 +1,7 @@
-import { isBusinessOutput, getNodeOptionRole, observesOutside, WATCH_DIR_OPTION_LABEL } from "./node";
+import { toOneLine } from "./codePrompt";
+import { getNodeOptionRole, observesOutside, WATCH_DIR_OPTION_LABEL } from "./node";
 import type { ProgramOption } from "./option";
+import { stripLeadingDashes } from "./option";
 import type { ProgramProcess } from "./process";
 import type { Program } from "./program";
 
@@ -67,19 +69,28 @@ export function getTestFilePath(fileName: string): string {
  * "Add test" tells the user, before writing it, what its test skeleton is.
  */
 export function describeTestSkeleton(program: Program, process: ProgramProcess): string {
-  const what =
-    program.programType !== "resident"
-      ? `a process test (bats) that runs ${process.name} with placeholders for its options`
-      : process.nodeKind === "DirectoryWatcher"
-        ? `a node test (pytest) that builds ${process.name} and observes a directory for it to watch`
-        : program.durability === "non-durable"
-          ? `a node test (pytest) that builds ${process.name} and feeds it a packet${observesOutside(process) ? " and observes" : ""}`
-          : `a node test (pytest) that builds ${process.name}, feeds it a packet${observesOutside(process) ? " and observes" : ""}, restarts it and checks a replay`;
   return (
-    `Writes a first test for ${process.name}: ${what}. Its tests fail on purpose until you fill in its TODOs, ` +
-    'real values and checks, and remove the line that makes them fail. "Run tests" runs it with the other ' +
-    "tests of the program."
+    `Writes a first test for ${process.name}: ${describeSkeletonTests(program, process)}. Its tests fail on ` +
+    "purpose until you fill in its TODOs, real values and checks, and remove the line that makes them fail. " +
+    '"Run tests" runs it with the other tests of the program.'
   );
+}
+
+// Takes a program and one of its processes; returns, in words, the kind of
+// its test skeleton and what its tests do.
+function describeSkeletonTests(program: Program, process: ProgramProcess): string {
+  if (program.programType !== "resident") {
+    return `a process test (bats) that runs ${process.name} with placeholders for its options`;
+  }
+  if (process.nodeKind === "DirectoryWatcher") {
+    return `a node test (pytest) that builds ${process.name} and observes a directory for it to watch`;
+  }
+  const observes = observesOutside(process) ? " and observes" : "";
+  // A non-durable program gets neither the restart nor the replay test
+  if (program.durability === "non-durable") {
+    return `a node test (pytest) that builds ${process.name} and feeds it a packet${observes}`;
+  }
+  return `a node test (pytest) that builds ${process.name}, feeds it a packet${observes}, restarts it and checks a replay`;
 }
 
 // Takes a program and one of its processes; returns the test skeleton of
@@ -95,17 +106,6 @@ function toPythonName(name: string): string {
   // pytest imports a test file as a module, and a dot of a qualified name
   // would make its name a package path
   return name.replace(/\W/g, "_");
-}
-
-// Takes an option label; returns it without its leading dashes, as a port
-// or a file is named.
-function stripLeadingDashes(label: string): string {
-  return label.replace(/^-+/, "");
-}
-
-// Takes a description; returns it on one line, for a comment.
-function toOneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
 }
 
 // Takes options and the indentation of a comment; returns a comment line
@@ -175,14 +175,17 @@ function buildProcessTestSkeleton(process: ProgramProcess): string {
 // Takes a resident program and one of its nodes; returns its node test, a
 // pytest file that builds the node with load_node.
 function buildNodeTestSkeleton(program: Program, process: ProgramProcess): string {
-  const inputs = process.options.filter(option => isNodeInput(program, process, option)).map(option => stripLeadingDashes(option.label));
-  const outputs = process.options.filter(isBusinessOutput).map(option => stripLeadingDashes(option.label));
-  const configuration = process.options.filter(option => getNodeOptionRole(option, process.nodeKind) === "configuration");
+  const roleOf = (option: ProgramOption) => getNodeOptionRole(program, process, option);
+  const inputs = process.options
+    .filter(option => roleOf(option) === "businessInput" || roleOf(option) === "externalInput")
+    .map(option => stripLeadingDashes(option.label));
+  const outputs = process.options
+    .filter(option => roleOf(option) === "businessOutput")
+    .map(option => stripLeadingDashes(option.label));
+  const configuration = process.options.filter(option => roleOf(option) === "configuration");
 
-  const name = toPythonName(process.name);
-  const loadCall = `load_node(${JSON.stringify(process.name)}, opts=opts, inputs=${formatPythonList(inputs)}, outputs=${formatPythonList(outputs)})`;
   const node: NodeSkeleton = {
-    name,
+    name: toPythonName(process.name),
     feed:
       inputs.length > 0
         ? ["    # TODO: the packet of the test", `    under_test.feed(${JSON.stringify(inputs[0])}, "TODO")`]
@@ -194,6 +197,32 @@ function buildNodeTestSkeleton(program: Program, process: ProgramProcess): strin
     fail: makeFailLines('pytest.fail("write the checks of this test")'),
   };
 
+  // A node of a non-durable program is never restored from its state and
+  // replays nothing: the harness refuses restart() and check_replay for it
+  const durable = program.durability !== "non-durable";
+  const tests =
+    process.nodeKind === "DirectoryWatcher"
+      ? makeWatcherTests(node, durable)
+      : makeFbpProcessTests(node, inputs, durable, observesOutside(process));
+
+  const lines = makeNodeTestHeader(process, inputs, outputs, configuration);
+  for (const test of tests) {
+    lines.push("", ...test);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+// Takes a node, its input ports, its output ports and its configuration
+// options; returns the head of its node test: the imports and node(), which
+// builds the node with load_node.
+function makeNodeTestHeader(
+  process: ProgramProcess,
+  inputs: string[],
+  outputs: string[],
+  configuration: ProgramOption[],
+): string[] {
+  const loadCall = `load_node(${JSON.stringify(process.name)}, opts=opts, inputs=${formatPythonList(inputs)}, outputs=${formatPythonList(outputs)})`;
   const lines = [
     `"""`,
     `Node tests of ${process.name}, run with debasher_test.`,
@@ -210,44 +239,7 @@ function buildNodeTestSkeleton(program: Program, process: ProgramProcess): strin
     lines.push("    # Configuration options that opts could give:", ...formatOptionComments(configuration, "    "));
   }
   lines.push(`    return ${loadCall}`, "");
-
-  // A node of a non-durable program is never restored from its state and
-  // replays nothing: the harness refuses restart() and check_replay for it
-  const durable = program.durability !== "non-durable";
-  const tests =
-    process.nodeKind === "DirectoryWatcher"
-      ? makeWatcherTests(node, durable)
-      : [
-          [
-            `def test_${name}_sends_what_it_should():`,
-            "    under_test = node()",
-            ...node.feed,
-            "    # TODO: what the node sent for it",
-            ...node.sentCheck,
-            ...node.fail,
-          ],
-          ...(durable
-            ? [
-                [
-                  `def test_${name}_goes_on_after_a_restart():`,
-                  "    under_test = node()",
-                  ...node.feed,
-                  "    under_test = under_test.restart()",
-                  ...node.feed,
-                  "    # TODO: what the restarted node sent, from the node state it got back",
-                  ...node.sentCheck,
-                  ...node.fail,
-                ],
-              ]
-            : []),
-          ...(inputs.length > 0 && durable ? [makeReplayTest(node, inputs[0])] : []),
-          ...(observesOutside(process) ? [makeObserveTest(node)] : []),
-        ];
-  for (const test of tests) {
-    lines.push("", ...test);
-  }
-  lines.push("");
-  return lines.join("\n");
+  return lines;
 }
 
 // What the tests of a node skeleton share: the Python name of the node and
@@ -257,6 +249,53 @@ interface NodeSkeleton {
   feed: string[];
   sentCheck: string[];
   fail: string[];
+}
+
+// Takes the shared lines of a node skeleton, its input ports, whether the
+// program is durable and whether the node observes the outside world;
+// returns the tests of an FBPProcess: what it sends for a packet, and, when
+// durable, that it goes on after a restart and, with an input, that a
+// replay gives the same; and, when it observes, what it brings in.
+function makeFbpProcessTests(node: NodeSkeleton, inputs: string[], durable: boolean, observes: boolean): string[][] {
+  const tests = [makeSendTest(node)];
+  if (durable) {
+    tests.push(makeRestartTest(node));
+  }
+  if (durable && inputs.length > 0) {
+    tests.push(makeReplayTest(node, inputs[0]));
+  }
+  if (observes) {
+    tests.push(makeObserveTest(node));
+  }
+  return tests;
+}
+
+// Takes the shared lines of a node skeleton; returns the lines of the test
+// of what the node sends for a packet.
+function makeSendTest(node: NodeSkeleton): string[] {
+  return [
+    `def test_${node.name}_sends_what_it_should():`,
+    "    under_test = node()",
+    ...node.feed,
+    "    # TODO: what the node sent for it",
+    ...node.sentCheck,
+    ...node.fail,
+  ];
+}
+
+// Takes the shared lines of a node skeleton; returns the lines of the test
+// of a restart: the node restarted from its node state goes on.
+function makeRestartTest(node: NodeSkeleton): string[] {
+  return [
+    `def test_${node.name}_goes_on_after_a_restart():`,
+    "    under_test = node()",
+    ...node.feed,
+    "    under_test = under_test.restart()",
+    ...node.feed,
+    "    # TODO: what the restarted node sent, from the node state it got back",
+    ...node.sentCheck,
+    ...node.fail,
+  ];
 }
 
 // Takes the shared lines of a node skeleton and the port to feed; returns the
@@ -336,21 +375,4 @@ function makeWatcherTests(node: NodeSkeleton, durable: boolean): string[][] {
 // Takes names; returns them as a Python list of strings.
 function formatPythonList(names: string[]): string {
   return `[${names.map(name => JSON.stringify(name)).join(", ")}]`;
-}
-
-/**
- * Returns true when `option` of `process` is an input port of the node under
- * test: an external input, or a business input that a connection feeds.
- */
-function isNodeInput(program: Program, process: ProgramProcess, option: ProgramOption): boolean {
-  const role = getNodeOptionRole(option, process.nodeKind);
-  if (role === "externalInput") {
-    return true;
-  }
-  // The Supervisor wiring is not in the program model, so no edge stands
-  // for it
-  return (
-    role === "businessInput" &&
-    program.edges.some(edge => edge.targetProcessId === process.id && edge.targetOptionId === option.id)
-  );
 }
