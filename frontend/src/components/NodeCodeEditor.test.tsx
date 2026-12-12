@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import NodeCodeEditor from "./NodeCodeEditor";
-import { getInheritedHooks } from "../api/processApi";
+import { getInheritedHooks, getNodeReference } from "../api/processApi";
 import { makeEmptyNodeCode, type NodeKind } from "../models/node";
 import { createProcess, type ProgramProcess } from "../models/process";
 import { ProgramProvider, useProgram } from "../store/ProgramContext";
@@ -24,6 +24,7 @@ vi.mock("../api/processApi", async importOriginal => ({
 
 beforeEach(() => {
   vi.mocked(getInheritedHooks).mockReset();
+  vi.mocked(getNodeReference).mockReset();
 });
 
 afterEach(cleanup);
@@ -107,6 +108,58 @@ describe("NodeCodeEditor", () => {
     expect(saved.processData).toBe("self.send_data('out', packet)");
     expect(saved.classBody).toBe("STEP = 1");
     expect(onClose).toHaveBeenCalled();
+  });
+
+});
+
+describe("the prompt panel of NodeCodeEditor", () => {
+
+  const promptButton = () => screen.queryByRole("button", { name: /AI prompt/ });
+  const prompt = () => (screen.getByLabelText(/^Prompt, to copy/) as HTMLTextAreaElement).value;
+
+  it("is not offered for a Supervisor, whose code script generation writes", () => {
+    renderEditor(node("sup", "Supervisor"));
+    expect(promptButton()).toBeNull();
+  });
+
+  it("reads the node reference once, when the panel first opens, and shows that it is reading it", async () => {
+    let answer: (value: { reference: string; error: string | null }) => void = () => undefined;
+    vi.mocked(getNodeReference).mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    renderEditor(node("count", "FBPProcess"));
+    expect(getNodeReference).not.toHaveBeenCalled();
+
+    fireEvent.click(promptButton()!);
+    expect(prompt()).toBe("Reading the runtime library...");
+    answer({ reference: "### FBPProcess\n\nThe class of a node.", error: null });
+    await waitFor(() => expect(prompt()).toContain("### FBPProcess\n\nThe class of a node."));
+
+    fireEvent.click(promptButton()!);
+    fireEvent.click(promptButton()!);
+    expect(prompt()).toContain("### FBPProcess");
+    expect(getNodeReference).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries into the code prompt why the node reference could not be read", async () => {
+    vi.mocked(getNodeReference).mockRejectedValue(new Error("debasher_runtime_fbp.py not found"));
+    renderEditor(node("count", "FBPProcess"));
+
+    fireEvent.click(promptButton()!);
+
+    await waitFor(() => expect(prompt()).toContain(
+      "The reference of the runtime library could not be read (debasher_runtime_fbp.py not found)."
+    ));
+  });
+
+  it("composes the code prompt from the drafts of the moment", async () => {
+    vi.mocked(getNodeReference).mockResolvedValue({ reference: "ref", error: null });
+    renderEditor(node("count", "FBPProcess"));
+    fireEvent.click(promptButton()!);
+    await waitFor(() => expect(prompt()).toContain("ref"));
+
+    click(/^process_data/);
+    fireEvent.change(screen.getByLabelText("code"), { target: { value: "self.send_data('out', packet)" } });
+
+    expect(prompt()).toContain("self.send_data('out', packet)");
   });
 
 });

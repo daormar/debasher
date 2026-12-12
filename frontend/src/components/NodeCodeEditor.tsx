@@ -101,12 +101,7 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
   // of the node kind, the class declaration, the signature of the hook),
   // shown read only above the editor so that the part reads in its place:
   // the class is named after the process, so the user never writes it.
-  const context =
-    part === "preamble"
-      ? `from debasher_runtime_lib import ${kind}`
-      : hook
-        ? `class ${className}(${kind}):\n    ${hook.signature}`
-        : `class ${className}(${kind}):`;
+  const context = describeGeneratedContext(part, kind, className, hook?.signature);
 
   function handleSave() {
     setNodeCode(process.id, draft);
@@ -117,24 +112,34 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
   // reference of the runtime library, read once the panel first opens.
   const [isPromptOpen, setPromptOpen] = useState(false);
 
+  // State of the dialog: it empties when the dialog closes
   const [codeRequest, setCodeRequest] = useState("");
 
+  // The node reference, or why it could not be read; null until read
   const [reference, setReference] =
     useState<{ reference: string; error: string | null } | null>(null);
 
   useEffect(() => {
+    // Read only when the panel opens, and only once: a dialog that never
+    // opens the panel asks the backend for nothing
     if (!isPromptOpen || reference !== null) {
       return;
     }
+    // A reply that arrives after the dialog closed is dropped
     let current = true;
     getNodeReference(kind)
       .then(result => { if (current) setReference(result); })
       .catch(err => {
+        // A failure becomes part of the code prompt, which says so and keeps
+        // the rest, rather than an error of the dialog
         if (current) setReference({ reference: "", error: err instanceof Error ? err.message : String(err) });
       });
     return () => { current = false; };
   }, [isPromptOpen, reference, kind]);
 
+  // Composed again only when the drafts, the request or what was read
+  // change, not at every render of the editor; until the reference
+  // arrives, the panel says that it is being read
   const codePrompt = useMemo(
     () => isPromptOpen && reference !== null
       ? buildNodeCodePrompt(program, process, draft, codeRequest, {
@@ -239,14 +244,7 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
           </div>
 
           <div style={{ color: "#666", fontSize: 12 }}>
-            {part === "classBody"
-              ? "Class attributes, the constructor, which gives the node state its " +
-                "first value, and helper methods. The ports of the node come from " +
-                "its options: the class never declares them."
-              : part === "preamble"
-                ? "Imports, helper functions and constants, before the class."
-                : "The body of the hook, without its signature. An empty body " +
-                  "leaves the hook out."}
+            {describePartHelp(part)}
           </div>
 
           {showsInherited && (
@@ -268,11 +266,7 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
                   fontSize: 12,
                 }}
               >
-                {inherited === null
-                  ? "Reading..."
-                  : inherited.error
-                    ? `The inherited code could not be read: ${inherited.error}`
-                    : inheritedCode ?? `${kind} does not define ${hook.name}.`}
+                {describeInheritedCode(inherited, inheritedCode, kind, hook.name)}
               </pre>
             </div>
           )}
@@ -306,4 +300,48 @@ export default function NodeCodeEditor({ process, onClose }: Props) {
 
   );
 
+}
+
+// Takes a part of the code of a node, the node kind, the class name and the
+// signature of the hook of the part, if it is one; returns what script
+// generation writes before the part.
+function describeGeneratedContext(part: Part, kind: NodeKind, className: string, signature?: string): string {
+  if (part === "preamble") {
+    return `from debasher_runtime_lib import ${kind}`;
+  }
+  if (signature) {
+    return `class ${className}(${kind}):\n    ${signature}`;
+  }
+  return `class ${className}(${kind}):`;
+}
+
+// Takes a part of the code of a node; returns what the editor says below it
+// of what the part holds.
+function describePartHelp(part: Part): string {
+  if (part === "classBody") {
+    return "Class attributes, the constructor, which gives the node state its first value, and helper methods. " +
+      "The ports of the node come from its options: the class never declares them.";
+  }
+  if (part === "preamble") {
+    return "Imports, helper functions and constants, before the class.";
+  }
+  return "The body of the hook, without its signature. An empty body leaves the hook out.";
+}
+
+// Takes what was read of the hooks that the node inherits (null while it is
+// read), the code of the hook of the part, the node kind and the name of the
+// hook; returns what the editor shows of the inherited code.
+function describeInheritedCode(
+  inherited: { error: string | null } | null,
+  inheritedCode: string | undefined,
+  kind: NodeKind,
+  hookName: string,
+): string {
+  if (inherited === null) {
+    return "Reading...";
+  }
+  if (inherited.error) {
+    return `The inherited code could not be read: ${inherited.error}`;
+  }
+  return inheritedCode ?? `${kind} does not define ${hookName}.`;
 }
