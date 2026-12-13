@@ -6636,7 +6636,9 @@ The options of Claude Code given after the `--` of the command line of
 puts before the first message, in the item above) go to Claude Code as they
 are, before that first message.
 `DEBASHER_CLAUDE_CMD` names the command of Claude Code, and `--dry-run` prints
-the command instead of running it.
+the command instead of running it. The launcher refuses a URL or a theme that
+holds a control character, such as a line break: both go into the JSON that it
+writes for Claude Code, whose strings cannot hold one as it is.
 
 ## The permissions of the MCP tools
 

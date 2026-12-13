@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,6 +132,20 @@ describe("debasher_claude", () => {
     } finally {
       execFileSync("mv", [join(root, "share", "claude", "moved"), join(root, "share", "claude", "plugin")]);
     }
+  });
+
+  // JSON takes no control character in a string as it is, and Claude Code
+  // would refuse the MCP configuration or the settings
+  it("refuses a URL or a theme with a control character, before starting Claude Code", () => {
+    rmSync(join(root, "claude.args"), { force: true });
+
+    const url = launch(["--home-dir", home, "--url", "http://127.0.0.1:8000/\nx"]);
+    expect(url.status).toBe(1);
+    expect(url.stderr).toMatch(/the URL holds a control character/);
+    const theme = launch(["--home-dir", home, "--theme", "light\tdark"]);
+    expect(theme.status).toBe(1);
+    expect(theme.stderr).toMatch(/the theme holds a control character/);
+    expect(existsSync(join(root, "claude.args"))).toBe(false);
   });
 
   it("refuses a directory with no program saved, an unknown mode and a missing home directory", () => {

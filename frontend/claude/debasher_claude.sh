@@ -146,6 +146,17 @@ check_pars()
            exit 1
            ;;
     esac
+
+    # The URL and the theme go into JSON strings, which take no control
+    # character as it is, and json_string escapes none
+    if [[ "${url}" == *[[:cntrl:]]* ]]; then
+        echo "Error: the URL holds a control character, such as a line break" >&2
+        exit 1
+    fi
+    if [[ "${theme}" == *[[:cntrl:]]* ]]; then
+        echo "Error: the theme holds a control character, such as a line break" >&2
+        exit 1
+    fi
 }
 
 ########
@@ -198,7 +209,9 @@ if ! settings=$("${debasher_bindir}/debasher_mcp" --claude-settings); then
 fi
 
 # A theme given is one more setting of the session, which overrides the
-# user's own for this session only.
+# user's own for this session only. It goes in after the first "{" of the
+# JSON that debasher_mcp --claude-settings prints, which JSON.stringify
+# writes as an object.
 if [ -n "${theme}" ]; then
     rest=${settings#\{}
     case "${rest}" in
