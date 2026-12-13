@@ -6241,8 +6241,8 @@ layers.
 
 ## The MCP tools
 
-Each MCP tool answers with short text meant for a model to read, not with the
-program model as JSON:
+Each MCP tool answers with short text, meant for the language model that drives
+the agent to read, not with the program model as JSON:
 
 - a program is shown as its processes with their options and their
   connections, one per line (a label edge marked as such);
@@ -6260,9 +6260,9 @@ The MCP tools are grouped by what they do.
     included.
   - `get_code_prompt`: the code prompt of a piece of code of a process (see
     "The code prompt from the MCP server").
-  - `import_module`: imports a module, places its processes and derives its
-    connection sentinels as the store does on load, and saves it into a new
-    home directory.
+  - `import_module`: imports a DeBasher module (a `.sh` file), places its
+    processes and derives its connection sentinels as the store does on load,
+    and saves the program into a new home directory.
 - **The library.** `search_library` and `get_library_process` list and
   describe the processes, or in a resident program the nodes, that the
   modules of the preamble define, through the `processes` endpoints.
