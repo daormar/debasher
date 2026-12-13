@@ -241,14 +241,30 @@ def _read_registrations(registrations_dir):
     return sorted(registrations), sorted(unreadable)
 
 
-def _read_launch_pos(run_dir):
-    """Takes a `run_dir`; returns the position of the request that wrote
-    its launch.json, or None when there is no launch.json. Raises ValueError
-    when the content of launch.json is not JSON."""
+def _read_launch_record(run_dir):
+    """Takes a `run_dir`; returns the record of its launch.json, or None
+    when there is no launch.json. Raises ValueError when launch.json does
+    not hold a JSON object."""
     try:
-        return _read_json(os.path.join(run_dir, _LAUNCH_FILE)).get("pos")
+        record = _read_json(os.path.join(run_dir, _LAUNCH_FILE))
     except FileNotFoundError:
         return None
+    # The node renames it into place, so only a change by hand or a failure
+    # of the machine gets here
+    if not isinstance(record, dict):
+        raise ValueError(f"{_LAUNCH_FILE} of {run_dir} is not a JSON object")
+    return record
+
+
+def _read_launch_pos(run_dir):
+    """Takes a `run_dir`; returns the position of the request that wrote
+    its launch.json, or None when there is no launch.json or it cannot be
+    read."""
+    try:
+        record = _read_launch_record(run_dir)
+    except ValueError:
+        return None
+    return None if record is None else record.get("pos")
 
 
 def _get_batch_run_state(run_dir, single_process, ask_program_status):
@@ -721,10 +737,18 @@ class ProgramLauncher(FBPProcess):
         # another request: one received again, as from a relaunched
         # DirectoryWatcher, which is no error of the program
         launch_path = os.path.join(run_dir, _LAUNCH_FILE)
+        # One that cannot be read, changed by hand, names no owner: the
+        # directory is left alone, as one of another request is
         try:
-            owner = _read_json(launch_path)
-        except FileNotFoundError:
-            owner = None
+            owner = _read_launch_record(run_dir)
+        except ValueError:
+            self.log.error(
+                "dropping the request at position %s: %s of run directory %s cannot be read",
+                pos,
+                _LAUNCH_FILE,
+                run_dir,
+            )
+            return
         if owner is not None:
             if not self._durable:
                 self.log.warning(
@@ -832,12 +856,18 @@ class ProgramLauncher(FBPProcess):
             run_dir = self._get_run_dir(run)
             launch_pos = _read_launch_pos(run_dir)
             # The node writes launch.json before the registration, so only a
-            # change by hand under the runs root leaves it missing: the
-            # batch run is skipped, not launched without its options
+            # change by hand under the runs root leaves it missing or
+            # unreadable: the batch run is skipped, not launched without its
+            # options
             if launch_pos is None:
                 if run not in self._missing_runs:
                     self._missing_runs.add(run)
-                    self.log.error("skipping the batch run %s: its run directory %s has no %s", run, run_dir, _LAUNCH_FILE)
+                    self.log.error(
+                        "skipping the batch run %s: its run directory %s has no readable %s",
+                        run,
+                        run_dir,
+                        _LAUNCH_FILE,
+                    )
                 continue
             # A later request registered the same run directory again, once
             # it was removed: the directory is that request's batch run

@@ -266,6 +266,21 @@ def test_a_run_directory_belongs_to_the_request_that_registered_it(outdir, caplo
     assert "belongs to another request" in caplog.text
 
 
+
+@pytest.mark.parametrize("content", ["not json", "[1, 2]"])
+def test_a_request_into_a_run_directory_whose_launch_record_cannot_be_read_is_dropped(outdir, caplog, content):
+    # A launch.json changed by hand names no owner: the directory is left
+    # alone, and the node goes on
+    (outdir / "s17").mkdir()
+    (outdir / "s17" / "launch.json").write_text(content)
+    node = _node()
+
+    _request(node, 3, {"opts": {}, "run": "s17"})
+
+    assert (outdir / "s17" / "launch.json").read_text() == content
+    assert not (outdir / ".launcher" / "registrations" / "3.json").exists()
+    assert "cannot be read" in caplog.text
+
 def test_a_request_of_a_new_life_does_not_take_a_directory_of_the_old_one(outdir, caplog):
     old = _node()
     _request(old, 3, {"opts": {}, "run": "s17"})
@@ -474,6 +489,20 @@ def test_a_run_directory_removed_by_hand_is_skipped_and_logged_once(outdir, capl
     assert not (outdir / "a").exists()
     assert caplog.text.count("skipping the batch run a") == 1
 
+
+
+@pytest.mark.parametrize("content", ["not json", "[1, 2]"])
+def test_a_run_directory_whose_launch_record_cannot_be_read_is_skipped_and_logged_once(outdir, caplog, content):
+    node = _node()
+    _request(node, 1, {"opts": {}, "run": "a"})
+    _request(node, 2, {"opts": {}, "run": "b"})
+    (outdir / "a" / "launch.json").write_text(content)
+
+    _check_until_ended(node, outdir, "b")
+    node._check_runs()
+
+    assert _launches(outdir, "a") == []
+    assert caplog.text.count("skipping the batch run a") == 1
 
 def test_a_removed_run_directory_named_again_is_the_batch_run_of_the_new_request(outdir, caplog):
     node = _node()
@@ -962,6 +991,21 @@ def test_in_a_non_durable_program_a_run_directory_with_a_batch_run_is_not_regist
     assert "belongs to another request" not in caplog.text
     assert caplog.records[-1].levelname == "WARNING"
 
+
+
+def test_in_a_non_durable_program_a_launch_record_that_cannot_be_read_is_an_error(outdir, non_durable, caplog):
+    # Unlike a record of another request, which a relaunched watcher sends
+    # again, one that cannot be read comes from a change by hand or a failure
+    # of the machine
+    (outdir / "s17").mkdir()
+    (outdir / "s17" / "launch.json").write_text("not json")
+    node = _node()
+
+    _request(node, 1, {"opts": {}, "run": "s17"})
+
+    assert (outdir / "s17" / "launch.json").read_text() == "not json"
+    assert "cannot be read" in caplog.text
+    assert caplog.records[-1].levelname == "ERROR"
 
 def test_in_a_durable_program_the_request_number_is_the_position(outdir, monkeypatch):
     monkeypatch.delenv("DEBASHER_PROGRAM_DURABILITY", raising=False)

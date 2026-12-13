@@ -593,7 +593,8 @@ So do the entries below that refer to it.
 - **run directory**: the output directory of one batch run, `<runs root>/<run>`,
   where `<run>` is a relative path that the request names, or else the request
   number. Its `launch.json` records which request of which life of the launcher
-  node the directory belongs to.
+  node the directory belongs to; a `launch.json` that cannot be read makes the
+  directory belong to no request.
 - **registration**: the file `.launcher/registrations/<request number>.json` in
   the output directory of the process of a launcher node, written when the
   request with that number registers a batch run, and which names its run
@@ -1302,8 +1303,9 @@ disk, so a request that `process_data` registered is launched once across
 crashes and stops in this mode too. A request in flight at a crash is lost (N1).
 The request number comes from a counter kept on disk, since positions start
 again with every incarnation, and the rule of ownership drops a request whose
-run directory already has a `launch.json`, with a warning: there is no replay
-that could bring the same request again, so an existing owner is another
+run directory already has a `launch.json`, with a warning when the file can be
+read (one that cannot be read drops the request with an error): there is no
+replay that could bring the same request again, so an existing owner is another
 request, such as one that a relaunched `DirectoryWatcher` sends again (see "The
 run directory and who owns it"). The end of a batch run is announced at least
 once, since the set of announced runs is lost with the state (see "The end of a
@@ -4852,10 +4854,15 @@ ownership decides by that file:
 - With no `launch.json`, the request registers the batch run.
 - With a `launch.json` of the same life and the same request number, the request
   is the one that wrote it, processed again by a replay, and nothing changes.
-- With any other `launch.json`, the request is logged as an error and dropped:
-  another request, or a request of another life, owns the directory. A request
-  that wants to analyse the same input again with other options names another
-  directory (`s17/v2`), so that no result is overwritten by mistake.
+- With any other `launch.json` that can be read, the request is logged as an
+  error and dropped: another request, or a request of another life, owns the
+  directory. A request that wants to analyse the same input again with other
+  options names another directory (`s17/v2`), so that no result is overwritten
+  by mistake.
+- With a `launch.json` that cannot be read as a JSON object, which only a change
+  by hand or a failure of the machine leaves (the node renames each file into
+  place), the request is logged as an error and dropped: the file names no
+  owner, and the directory is left as it is.
 
 The rule of ownership depends only on what the input log and the directory hold,
 never on whether a batch run is still going on. So a replay decides the same
@@ -4864,16 +4871,17 @@ way.
 In the non-durable mode (see "The non-durable mode") there is no input log, and
 the positions of an incarnation start at 1 again, so a position cannot name a
 registration or a run directory: a second incarnation would overwrite the
-registration of the first. The request number then comes from a counter that
-the node keeps in `.launcher/request_counter`: the last number given, read in
+registration of the first. The request number then comes from a counter that the
+node keeps in `.launcher/request_counter`: the last number given, read in
 `initialize_runtime()`, and written, into a temporary file renamed into place,
-before the request registers anything, so that a crash in between skips a
-number and never reuses one. The second case of the rule of ownership cannot
-occur, since nothing replays a request: any existing `launch.json` belongs to
-another request, and the request is dropped. It is logged as a warning, not as
-an error, since a relaunched `DirectoryWatcher` sends its requests again (see
-"Observing the outside world"). `life_id` is kept as in the durable mode, for
-the inspection of the node and for a run directory under an absolute runs root.
+before the request registers anything, so that a crash in between skips a number
+and never reuses one. The second case of the rule of ownership cannot occur,
+since nothing replays a request: any existing `launch.json` that can be read
+belongs to another request, and the request is dropped. It is logged as a
+warning, not as an error, since a relaunched `DirectoryWatcher` sends its
+requests again (see "Observing the outside world"). `life_id` is kept as in the
+durable mode, for the inspection of the node and for a run directory under an
+absolute runs root.
 
 `life_id` tells the requests of a life from those of the one before. After a
 clean start, the input log begins again from its first position. A run directory
@@ -5036,23 +5044,31 @@ of the machine, makes a registration stop counting:
   `launch.json`. `observe()` skips that batch run, and logs it as an error once
   in each incarnation. It takes no slot. It is not launched, since its options
   were in `launch.json`. No end is reported for it on `DONE_PORT`. The same
-  holds when `-runsdir` names another absolute runs root. - A later request may
-  name the removed run directory again. It finds no `launch.json`, so it
-  registers the directory with its own request number. The old registration then
-  no longer counts, and the directory is the batch run of the new request,
-  launched once. - A registration that cannot be read (its name is not a
-  position, or its content is not a registration) comes only from a failure of
-  the machine, such as a power loss, or from a hand edit. A `.json.tmp` that a
-  crash left before its rename is not a registration at all. `observe()` skips a
-  registration that cannot be read, and logs a warning once in each incarnation.
-  Its batch run is not launched, and no end is reported for it.
+  holds when `-runsdir` names another absolute runs root.
+- A later request may name the removed run directory again. It finds no
+  `launch.json`, so it registers the directory with its own request number. The
+  old registration then no longer counts, and the directory is the batch run of
+  the new request, launched once.
+- A `launch.json` that cannot be read as a JSON object, after a change by hand
+  or a failure of the machine, is handled as a missing one: `observe()` skips
+  the batch run and logs it as an error once in each incarnation, and no end is
+  reported for it. A later request that names the directory is dropped (see "The
+  run directory and who owns it"), so the batch run stays skipped until the file
+  is mended or the directory removed.
+- A registration that cannot be read (its name is not a position, or its
+  content is not a registration) comes only from a failure of the machine, such
+  as a power loss, or from a hand edit. A `.json.tmp` that a crash left before
+  its rename is not a registration at all. `observe()` skips a registration that
+  cannot be read, and logs a warning once in each incarnation. Its batch run is
+  not launched, and no end is reported for it.
 
 Only a request after the last checkpoint is processed again by a replay (see
 "Recovery: startup and replay"). With no `launch.json`, such a request owns the
-directory again, and its batch run is launched again. A request up to the
-checkpoint is not processed again, so its registration stays skipped. The same
-holds for a registration that cannot be read: the replay of its request writes
-it again.
+directory again, and its batch run is launched again; with a `launch.json` that
+cannot be read, the replay drops the request, and its batch run stays skipped. A
+request up to the checkpoint is not processed again, so its registration stays
+skipped. The same holds for a registration that cannot be read: the replay of
+its request writes it again.
 
 ## The end of a batch run as an input event
 
