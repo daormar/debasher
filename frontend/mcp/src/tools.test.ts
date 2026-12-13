@@ -5,6 +5,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { LaunchRecordConflict } from "../../src/api/executionApi";
+import type { NodeInfo } from "../../src/models/node";
+import { makeEmptyNodeCode } from "../../src/models/node";
 import { createOption } from "../../src/models/option";
 import type { ProgramProcess } from "../../src/models/process";
 import type { Program } from "../../src/models/program";
@@ -513,6 +515,55 @@ describe("editing a program", () => {
 
     await call(backend, "add_process", { home_dir: HOME, name: "counter", nodeKind: "FBPProcess" });
     expect(savedProgram(backend).processes[0].nodeKind).toBe("FBPProcess");
+  });
+
+  it("adds a node that a module defines with what the module brings, with or without its node kind", async () => {
+    const tally: NodeInfo = {
+      description: "Counts the words.",
+      nodeKind: "FBPProcess",
+      nodeCode: { ...makeEmptyNodeCode(), initializeRuntime: "self.count = 0" },
+      options: [createOption("t-in", "-in")],
+      optionsHandler: { mode: "standard" },
+    };
+    const library: Partial<Backend> = {
+      suggestNodes: async () => [{ name: "Tally", nodeKind: "FBPProcess" }],
+      getNodeInfo: async () => structuredClone(tally),
+    };
+
+    for (const nodeKind of [undefined, "FBPProcess"]) {
+      const backend = fakeBackend([program({ programType: "resident", processes: [] })], library);
+      await call(backend, "add_process", { home_dir: HOME, name: "Tally", ...(nodeKind ? { nodeKind } : {}) });
+      const [node] = savedProgram(backend).processes;
+      expect(node.description).toBe("Counts the words.");
+      expect(node.options.map(option => option.label)).toEqual(["-in"]);
+      expect(node.nodeCode?.initializeRuntime).toBe("self.count = 0");
+    }
+
+    const backend = fakeBackend([program({ programType: "resident", processes: [] })], library);
+    await expect(call(backend, "add_process", { home_dir: HOME, name: "Tally", nodeKind: "DirectoryWatcher" }))
+      .rejects.toThrow('Node "Tally" of the preamble is a FBPProcess, not a DirectoryWatcher: leave out nodeKind');
+  });
+
+  it("refuses to add a process when the library of the preamble cannot be read", async () => {
+    const unreadable = async () => {
+      throw new Error("The preamble cannot be read: File not found: /mods/tools");
+    };
+    const general = fakeBackend([program()], { suggestProcessNames: unreadable });
+    const resident = fakeBackend([program({ programType: "resident", processes: [] })], { suggestNodes: unreadable });
+
+    await expect(call(general, "add_process", { home_dir: HOME, name: "align" }))
+      .rejects.toThrow("Cannot add the process: The preamble cannot be read: File not found");
+    await expect(call(resident, "add_process", { home_dir: HOME, name: "Tally", nodeKind: "FBPProcess" }))
+      .rejects.toThrow("Cannot add the process: The preamble cannot be read");
+    expect(general.saves + resident.saves).toBe(0);
+  });
+
+  it("refuses a name of a sequential process that the engine does not accept", async () => {
+    const backend = fakeBackend([program()]);
+
+    await expect(call(backend, "set_seq_processes", { home_dir: HOME, seq_processes: [{ name: "bad name" }] }))
+      .rejects.toThrow('"bad name" cannot name a process: <reason of the backend>');
+    expect(backend.saves).toBe(0);
   });
 
   it("adds, changes and removes sequential processes by name", async () => {

@@ -189,7 +189,7 @@ export const programFields = z.object({
 export const addProcessFields = {
   name: z.string().min(1).describe(processNameRule),
   nodeKind: nodeKind.optional()
-    .describe("In a resident program: the node kind of a node that no module of the preamble defines."),
+    .describe("In a resident program: the node kind of the new node, needed when no module of the preamble defines its name. A node that a module defines takes the node kind of the module and what the module brings; a different node kind is refused (leave it out, or give the new node another name)."),
   changes: processChanges.optional()
     .describe("The fields of the process (description, language, code, ...), as update_process takes them."),
   options: z.array(newOption).optional()

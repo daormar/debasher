@@ -43,10 +43,16 @@ _LIST_PROC_NAMES_SCRIPT = "debasher_list_proc_names"
 _GET_PROC_INFO_SCRIPT = "debasher_get_proc_info"
 _GET_VERBATIM_FUNC_SOURCE_SCRIPT = "debasher_get_verbatim_func_source"
 
-# Time budget for sourcing a (possibly still-being-edited) preamble.
-# These are editor conveniences, so a slow/hanging preamble should just
-# yield no result rather than block the request.
+# Time budget for sourcing a (possibly still-being-edited) preamble, so
+# that a slow or hanging preamble does not block the request.
 _LIBEXEC_TOOL_TIMEOUT_SECS = 10
+
+# The lines of the error of a preamble tool that a refusal quotes.
+_PREAMBLE_ERROR_LINES = 5
+
+
+class PreambleError(Exception):
+    """A preamble that a tool could not read: the message says why."""
 
 
 def _run_preamble_tool(
@@ -54,17 +60,17 @@ def _run_preamble_tool(
     preamble: str,
     program_env_vars: dict[str, str],
     *extra_args: str,
-) -> str | None:
+) -> str:
     """
     Takes the name of a libexec tool that sources a preamble file given as
     its first argument (debasher_list_proc_names, debasher_get_proc_info),
     the preamble, the environment variables of the program and the other
-    arguments of the tool; returns what the tool prints, or None when it
-    cannot be found, fails or takes too long.
+    arguments of the tool; returns what the tool prints. Raises
+    PreambleError when the tool cannot be found, fails or takes too long.
     """
     script = paths.find_libexec_tool(script_name)
     if script is None:
-        return None
+        raise PreambleError(f"{script_name} was not found")
 
     # The tool resolves the debasher::load_debasher_module calls of the
     # preamble with DEBASHER_MOD_DIR, taken from the environment variables of
@@ -85,23 +91,29 @@ def _run_preamble_tool(
                 timeout=_LIBEXEC_TOOL_TIMEOUT_SECS,
             )
         except subprocess.TimeoutExpired:
-            return None
+            raise PreambleError(f"sourcing it took more than {_LIBEXEC_TOOL_TIMEOUT_SECS} seconds")
 
     if result.returncode != 0:
-        return None
+        # The last lines say why: a module that is not found, say
+        lines = result.stderr.strip().splitlines()[-_PREAMBLE_ERROR_LINES:]
+        raise PreambleError("\n".join(lines) or f"{script_name} ended with exit code {result.returncode}")
 
     return result.stdout
+
+
+def _refuse_unreadable_preamble(err: Exception) -> HTTPException:
+    """Takes the error of a preamble that could not be read; returns the
+    HTTPException (422) that says so."""
+    return HTTPException(status_code=422, detail=f"The preamble cannot be read: {err}")
 
 
 def _list_proc_names(preamble: str, program_env_vars: dict[str, str]) -> list[str]:
     """
     Takes a preamble and the environment variables of the program; returns
-    the names of the processes that the preamble defines, each once, or none
-    when the preamble cannot be read.
+    the names of the processes that the preamble defines, each once. Raises
+    PreambleError when the preamble cannot be read.
     """
     stdout = _run_preamble_tool(_LIST_PROC_NAMES_SCRIPT, preamble, program_env_vars)
-    if stdout is None:
-        return []
 
     # debasher::_list_proc_names (engine/debasher_lib_processes.sh) echoes
     # each process name once per required method it detects (e.g. both
@@ -131,12 +143,13 @@ def suggest_process_names(request: SuggestProcessNamesRequest) -> SuggestProcess
     """
     Takes a preamble and the environment variables of the program; returns
     the names of the processes that the preamble defines, which the dialog
-    that names a new process suggests, or none when the preamble cannot be
-    read.
+    that names a new process suggests. Answers 422 when the preamble cannot
+    be read.
     """
-    return SuggestProcessNamesResponse(
-        names=_list_proc_names(request.preamble, request.envVars)
-    )
+    try:
+        return SuggestProcessNamesResponse(names=_list_proc_names(request.preamble, request.envVars))
+    except PreambleError as err:
+        raise _refuse_unreadable_preamble(err)
 
 
 # --- debasher_get_proc_info ------------------------------------------
@@ -152,14 +165,12 @@ def _get_proc_info(
     """
     Takes a preamble, the name of a process that it defines and the
     environment variables of the program; returns the description, the
-    options and the code of the process, or None when the preamble cannot be
-    read or defines no such process.
+    options and the code of the process, or None when the preamble defines no
+    such process. Raises PreambleError when the preamble cannot be read.
     """
     stdout = _run_preamble_tool(
         _GET_PROC_INFO_SCRIPT, preamble, program_env_vars, name
     )
-    if stdout is None:
-        return None
 
     info = parse_proc_info_markdown(stdout)
 
@@ -183,7 +194,12 @@ def _get_verbatim_code(code: str, preamble: str, program_env_vars: dict[str, str
     def get_source(funcname: str) -> str | None:
         """Takes a function name; returns its verbatim source, or None when
         that cannot be recovered."""
-        verbatim = _run_preamble_tool(_GET_VERBATIM_FUNC_SOURCE_SCRIPT, preamble, program_env_vars, funcname)
+        # The code as declare -f gives it is kept when the source cannot be
+        # recovered
+        try:
+            verbatim = _run_preamble_tool(_GET_VERBATIM_FUNC_SOURCE_SCRIPT, preamble, program_env_vars, funcname)
+        except PreambleError:
+            return None
         return verbatim.rstrip("\n") if verbatim else None
 
     return replace_with_verbatim(code, get_source)
@@ -205,11 +221,13 @@ def get_process_info(request: GetProcessInfoRequest) -> GetProcessInfoResponse:
     Takes a preamble, the environment variables of the program and the name
     of a process that the preamble defines; returns its description, options
     and code, with which the editor fills a new process of that name, or no
-    info when the preamble cannot be read or defines no such process.
+    info when the preamble defines no such process. Answers 422 when the
+    preamble cannot be read.
     """
-    return GetProcessInfoResponse(
-        info=_get_proc_info(request.preamble, request.name, request.envVars)
-    )
+    try:
+        return GetProcessInfoResponse(info=_get_proc_info(request.preamble, request.name, request.envVars))
+    except PreambleError as err:
+        raise _refuse_unreadable_preamble(err)
 
 
 # --- the nodes of a preamble, for a resident program -----------------
@@ -242,17 +260,16 @@ def suggest_nodes(request: SuggestNodesRequest) -> SuggestNodesResponse:
     Takes a preamble and the environment variables of the program; returns
     the nodes that the modules of the preamble define, with their node kinds,
     which the dialog that names a new process of a resident program suggests:
-    never a Supervisor, nor a process that is not a node.
+    never a Supervisor, nor a process that is not a node. Answers 422 when
+    the preamble cannot be read.
     """
-    # Suggestions are a convenience: when the preamble cannot be read, there
-    # are none
-    names = _list_proc_names(request.preamble, request.envVars)
     try:
+        names = _list_proc_names(request.preamble, request.envVars)
         processes, edges = read_preamble_processes(
             request.preamble, names, request.envVars.get("DEBASHER_MOD_DIR", "")
         )
-    except RuntimeError:
-        return SuggestNodesResponse(nodes=[])
+    except (PreambleError, RuntimeError) as err:
+        raise _refuse_unreadable_preamble(err)
     kinds = find_preamble_node_kinds(processes, edges)
     return SuggestNodesResponse(
         nodes=[SuggestedNode(name=name, nodeKind=kinds[name]) for name in names if name in kinds]
@@ -286,16 +303,19 @@ def get_node_info(request: GetNodeInfoRequest) -> GetNodeInfoResponse:
     """
     Takes a preamble, the environment variables of the program and the name
     of a node that the modules of the preamble define; returns the node, read
-    by the rules of import, to add it to a resident program. Answers 400,
-    saying why line by line as import does, for a preamble that cannot be read
-    or a node that the web UI cannot hold.
+    by the rules of import, to add it to a resident program. Answers 422 when
+    the tools of the engine cannot read the preamble, and 400, saying why line
+    by line as import does, for a preamble that import cannot read or a node
+    that the web UI cannot hold.
     """
-    names = _list_proc_names(request.preamble, request.envVars)
     try:
+        names = _list_proc_names(request.preamble, request.envVars)
         processes, edges = read_preamble_processes(
             request.preamble, names, request.envVars.get("DEBASHER_MOD_DIR", "")
         )
         node = reuse_node(processes, edges, request.name)
+    except PreambleError as err:
+        raise _refuse_unreadable_preamble(err)
     except RuntimeError as err:
         raise HTTPException(status_code=400, detail=str(err))
     return GetNodeInfoResponse(

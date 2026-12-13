@@ -564,7 +564,8 @@ The backend groups its endpoints in routers, by what they act on:
   its environment variables.
 - `processes`: validate a process name, saying why the engine would refuse it,
   and suggest or describe the processes that the preamble's modules already
-  define.
+  define, refusing a preamble that the engine cannot read (see "Script
+  generation and import of a resident program").
 - `execution`: run, observe and stop a program, inspect what its processes
   left, talk to its FIFOs, and reset its output directory.
 - `program-files`: browse and manage the user files of the home directory.
@@ -3986,6 +3987,16 @@ only its own problems count, whatever the other processes of the preamble
 hold. Its name is kept, so its class keeps the name that the engine
 requires.
 
+A preamble that the tools of the engine cannot read, such as one that loads a
+module that is not found, is refused by the backend with the reason that the
+tools give (`/suggest-names`, `/get-info`, `/suggest-nodes` and
+`/get-node-info` answer 422), rather than taken for a preamble that defines
+nothing, in a general program as in a resident one; the dialog that names a
+new process then suggests nothing, since its suggestions are a convenience. A
+preamble with an error of syntax is not refused: sourcing it stops at the
+error without making those tools fail, so the preamble is read as defining the
+processes that come before the error.
+
 ## Generating and importing the code of a node
 
 The code of a node travels inside the module as a heredoc. Script generation
@@ -6208,8 +6219,14 @@ call, and nothing is saved: the edits are applied whole or not at all.
    - in a general program, a process that a module of the preamble defines
      comes with its description, options and code;
    - in a resident program, a node that a module defines comes with what that
-     module brings, and a node that no module defines needs its node kind, or
-     the call is refused.
+     module brings, whatever node kind the call gives (a node kind other than
+     the module's is refused), and a node that no module defines needs its
+     node kind, or the call is refused;
+   - a preamble that the tools of the engine cannot read (see "Script
+     generation and import of a resident program") ends the call with the
+     reason that the backend gives. The dialog adds the process empty in that
+     case, and an agent would not notice that the library of the preamble was
+     not read.
 3. Ask the backend whether the engine accepts each name that the named edits
    give to a process or a sequential process. The first name that the engine
    does not accept ends the call, with the reason that the backend gives (see
@@ -6275,7 +6292,10 @@ The MCP tools are grouped by what they do.
     and saves the program into a new home directory.
 - **The library.** `search_library` and `get_library_process` list and
   describe the processes, or in a resident program the nodes, that the
-  modules of the preamble define, through the `processes` endpoints.
+  modules of the preamble define, through the `processes` endpoints. A
+  preamble that the tools of the engine cannot read makes both fail with the
+  reason that the backend gives, as `add_process` does (see "Edits from an
+  agent").
 - **Editing.** Each tool of this group takes `dry_run` and `detach_groups`.
   "Add program" is not offered.
   - `create_program`, which, like `import_module`, refuses a directory that

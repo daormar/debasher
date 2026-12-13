@@ -240,7 +240,10 @@ edits the selected process, and a toolbar above:
   :ref:`process-naming`, which the dialog checks, except the one that
   ties it to the name of the program, which "Save" checks. It differs
   from the names of the other processes and sequential processes,
-  whatever the case.
+  whatever the case. When the engine cannot read those modules (a module
+  that is not found in ``DEBASHER_MOD_DIR``, say), no name is suggested
+  and the process is added empty; an AI agent working through
+  ``debasher_mcp`` is refused instead, with the reason.
 * **Add program**: brings every process of another program saved with
   the web interface into this one (see `Groups`_ below).
 * **Save**, **Run** (the menu described in `Running a General Program`_
@@ -588,6 +591,10 @@ Nodes
 ``ProgramLauncher``, which launches a general program for each request
 it receives; ``DirectoryWatcher``, which sends a request for each file
 that arrives in a directory; or ``Supervisor``, at most one per program.
+The nodes that the modules of the preamble define are suggested, never a
+``Supervisor``; choosing one brings its node kind, which cannot be
+changed, its options and its code. An AI agent working through
+``debasher_mcp`` that gives such a node another node kind is refused.
 A mark in the head of each node shows its kind. A new
 ``DirectoryWatcher`` comes with the options that its class needs:
 ``-watchdir``, the directory to watch, given on the command line, and

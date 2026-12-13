@@ -124,7 +124,11 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   processes that other modules define: the library (`search_library`,
   `get_library_process`; `add_process` with a library name brings its options
   and code). Modules are looked for in the directories of the `DEBASHER_MOD_DIR`
-  environment variable, set among the environment variables of the program. The
+  environment variable, set among the environment variables of the program.
+  When the preamble cannot be read (a module that is not found, say),
+  `search_library`, `get_library_process` and every `add_process` (or
+  `addProcess` edit) fail with the reason: fix the preamble or
+  `DEBASHER_MOD_DIR` with `set_program_settings` first. The
   modules a program loads have names (file names without `.sh`) different from
   each other and from the name of the program, since the generated script
   `<name>.sh` is loaded as a module too. The preamble also holds a
@@ -451,42 +455,43 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
 ## Resident programs
 
 - **Node kinds** (`nodeKind`, needed by `add_process` unless the node comes from
-  the library): `FBPProcess` (a business node), `ProgramLauncher` (runs a
-  general program for each request), `DirectoryWatcher` (sends the files that
-  appear in a directory, once per path, so its names must not repeat, also in
-  more than the extension with the default request), `Supervisor` (at most one,
-  relaunching nodes that are down, added bare: no options, no code and the
-  options handler mode `standard`, since script generation writes all of it).
-  A new `DirectoryWatcher` comes with `-watchdir` (the directory to watch) and
-  the output port `-outrequests`, and a new `ProgramLauncher` with `-pfile` (the
-  general program to launch), the input `-requests` (any input that a connection
-  feeds takes requests) and the output port `-outdone`. `-watchdir`, `-pfile`,
-  `-process` and `-runsdir` are read by name and take no connection. `-pfile`
-  and `-watchdir` need a value, or `commandLine: true` so that the run gives it;
-  left empty, the node stops at its start (see its scheduler output). Either may
-  be a fixed value, absolute or relative to the directory of the module that
-  defines the node (this program's, for a node of its own). The classes look for
-  `-watchdir`, `-outrequests`, `-pfile`, `-process`, `-runsdir` and `-outdone`
-  by name, so do not rename them; give their fields as options with the same
-  labels, one option per label. These options are the only way to set the
-  directory, the program and the runs root: the classes have no attribute for
-  them. A watcher without
-  `-outrequests` or a launcher without an input runs but does nothing, and says
-  so in a warning notice. `-pfile` (data type `string`, not `file`) is looked
-  for in the directory of that module and then in `DEBASHER_MOD_DIR`; `-process`
-  names a process of it to launch alone. A launcher puts its run directories in
-  its output directory, unless it has the option `-runsdir`, an absolute path.
-  Each message on `-outdone` is `{"run", "run_dir", "status", "exit_code"}`, so
-  a node that reads the results of a run takes its directory from `run_dir`.
-  A request to a launcher is `{"opts": {"-<option>": "<value>"}, "run": "<run
+  the library; a node of the library keeps the node kind of its module, and
+  `add_process` refuses a different one): `FBPProcess` (a business node),
+  `ProgramLauncher` (runs a general program for each request),
+  `DirectoryWatcher` (sends the files that appear in a directory, once per path,
+  so its names must not repeat, also in more than the extension with the default
+  request), `Supervisor` (at most one, relaunching nodes that are down, added
+  bare: no options, no code and the options handler mode `standard`, since
+  script generation writes all of it). A new `DirectoryWatcher` comes with
+  `-watchdir` (the directory to watch) and the output port `-outrequests`, and a
+  new `ProgramLauncher` with `-pfile` (the general program to launch), the input
+  `-requests` (any input that a connection feeds takes requests) and the output
+  port `-outdone`. `-watchdir`, `-pfile`, `-process` and `-runsdir` are read by
+  name and take no connection. `-pfile` and `-watchdir` need a value, or
+  `commandLine: true` so that the run gives it; left empty, the node stops at
+  its start (see its scheduler output). Either may be a fixed value, absolute or
+  relative to the directory of the module that defines the node (this program's,
+  for a node of its own). The classes look for `-watchdir`, `-outrequests`,
+  `-pfile`, `-process`, `-runsdir` and `-outdone` by name, so do not rename
+  them; give their fields as options with the same labels, one option per label.
+  These options are the only way to set the directory, the program and the runs
+  root: the classes have no attribute for them. A watcher without `-outrequests`
+  or a launcher without an input runs but does nothing, and says so in a warning
+  notice. `-pfile` (data type `string`, not `file`) is looked for in the
+  directory of that module and then in `DEBASHER_MOD_DIR`; `-process` names a
+  process of it to launch alone. A launcher puts its run directories in its
+  output directory, unless it has the option `-runsdir`, an absolute path. Each
+  message on `-outdone` is `{"run", "run_dir", "status", "exit_code"}`, so a
+  node that reads the results of a run takes its directory from `run_dir`. A
+  request to a launcher is `{"opts": {"-<option>": "<value>"}, "run": "<run
   directory>"}`, both fields optional: `opts` holds options of the general
   program (values as strings), never one that `debasher_exec` reads itself
   (`--outdir`, `--sched`, `--wait`, `--debug`, ...), as a name or a value (the
   scheduler and the conda or docker support of the batch runs come from the
   specifications of the launcher, `batch_sched`, `batch_conda_support` and
   `batch_docker_support`), and `run` is a relative path with no part empty or
-  starting with a dot. The
-  launcher drops any other request with an error in its scheduler output.
+  starting with a dot. The launcher drops any other request with an error in its
+  scheduler output.
 - **Durability** (`durability`, set with `set_program_settings`): a resident
   program is `durable` (the default) or `non-durable`. Durable, every node keeps
   an input log and checkpoints: after a crash it is relaunched from its latest

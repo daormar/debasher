@@ -341,7 +341,7 @@ const libraryTools = [
 
   makeTool(
     "search_library",
-    "The processes (in a general program) or nodes (in a resident program) that the modules loaded by the preamble of the program define, which add_process brings with their options and code.",
+    "The processes (in a general program) or nodes (in a resident program) that the modules loaded by the preamble of the program define, which add_process brings with their options and code. Fails with the reason when the preamble cannot be read.",
     {
       home_dir: schemas.homeDir,
       query: z.string().optional().describe("Only the names that hold this text, in any case."),
@@ -359,7 +359,7 @@ const libraryTools = [
 
   makeTool(
     "get_library_process",
-    "What a process or node of the library brings: its description, options and code.",
+    "What a process or node of the library brings: its description, options and code. Fails with the reason when the preamble cannot be read.",
     { home_dir: schemas.homeDir, name: z.string().min(1) },
     READS,
     async (backend, { home_dir, name }) => {
@@ -436,7 +436,7 @@ const editingTools = [
 
   makeEditTool(
     "add_process",
-    "Adds a process. A process (or node) that a module of the preamble defines comes with its description, options and code (see search_library); in a resident program, any other node needs nodeKind, and a DirectoryWatcher or ProgramLauncher comes with the options its class needs (-watchdir and -outrequests; -pfile, whose value names the general program (give it a value, or commandLine: true), -requests and -outdone), which options with the same labels complete, one option per label: give all the fields of an option in one entry of options. A Supervisor (at most one) is added without options, code or an options handler mode other than standard: script generation writes all of it.",
+    "Adds a process. A process (or node) that a module of the preamble defines comes with its description, options and code (see search_library); in a resident program such a node keeps the node kind of the module (a different nodeKind is refused: give the new node another name to write your own), and any other node needs nodeKind, and a DirectoryWatcher or ProgramLauncher comes with the options its class needs (-watchdir and -outrequests; -pfile, whose value names the general program (give it a value, or commandLine: true), -requests and -outdone), which options with the same labels complete, one option per label: give all the fields of an option in one entry of options. A Supervisor (at most one) is added without options, code or an options handler mode other than standard: script generation writes all of it. A preamble that the engine cannot read (a module not found in DEBASHER_MOD_DIR, say) refuses the call with the reason: fix the preamble or DEBASHER_MOD_DIR with set_program_settings.",
     schemas.addProcessFields,
     ({ name, nodeKind, changes, options, position }) => [{ op: "addProcess", name, nodeKind, changes, options, position }]
   ),

@@ -45,9 +45,10 @@ type NamedAddProcess = Extract<NamedEdit, { op: "addProcess" }>;
 /**
  * Takes the backend, the program and the named edits; returns the named edits
  * with what the library brings for each process that they add, as the dialog
- * that names a new process takes it. Throws a Refusal for a new node of a
- * resident program that gives no node kind and that no module of the preamble
- * defines.
+ * that names a new process takes it. Throws a Refusal when the library of the
+ * preamble cannot be read, and, in a resident program, for a new node that no
+ * module defines and that gives no node kind, or whose node kind is not that
+ * of the module.
  */
 async function addLibraryInfo(backend: Backend, program: Program, named: NamedEdit[]): Promise<NamedEdit[]> {
 
@@ -70,48 +71,69 @@ async function addLibraryInfo(backend: Backend, program: Program, named: NamedEd
 }
 
 // Takes the backend, a resident program and the addProcess edits; returns the
-// node that a module of the preamble defines for each of their names, for
-// those that give no node kind. Throws a Refusal for a name that gives no node
-// kind and that no module defines.
+// node that a module of the preamble defines for each of their names. Throws a
+// Refusal when the preamble cannot be read, for a name that no module defines
+// and that gives no node kind, and for a node kind other than the module's.
 async function findNodeInfos(
   backend: Backend,
   program: Program,
   adds: NamedAddProcess[]
 ): Promise<Map<string, NodeInfo>> {
   const { preamble, envVars } = program;
-  const suggested = new Set((await backend.suggestNodes(preamble, envVars).catch(() => [])).map(node => node.name));
+  const suggested = new Set((await readLibrary(() => backend.suggestNodes(preamble, envVars))).map(node => node.name));
   const nodeInfos = new Map<string, NodeInfo>();
   for (const edit of adds) {
-    if (edit.nodeKind) {
+    if (!suggested.has(edit.name)) {
+      // A node that no module defines is made from its node kind alone
+      if (!edit.nodeKind) {
+        throw new Refusal(
+          `No module of the preamble defines a node named "${edit.name}": give the node kind of the new node.`
+        );
+      }
       continue;
     }
-    if (!suggested.has(edit.name)) {
+    // A node that a module defines comes with what the module brings, as
+    // the dialog adds it, whatever node kind the call gives
+    const info = await backend.getNodeInfo(preamble, envVars, edit.name);
+    if (edit.nodeKind && edit.nodeKind !== info.nodeKind) {
       throw new Refusal(
-        `No module of the preamble defines a node named "${edit.name}": give the node kind of the new node.`
+        `Node "${edit.name}" of the preamble is a ${info.nodeKind}, not a ${edit.nodeKind}: leave out nodeKind, or give the new node another name.`
       );
     }
-    nodeInfos.set(edit.name, await backend.getNodeInfo(preamble, envVars, edit.name));
+    nodeInfos.set(edit.name, info);
   }
   return nodeInfos;
 }
 
 // Takes the backend, a general program and the addProcess edits; returns the
-// process that a module of the preamble defines for each of their names, null
-// when it could not be read.
+// process that a module of the preamble defines for each of their names.
+// Throws a Refusal when the preamble cannot be read.
 async function findProcessInfos(
   backend: Backend,
   program: Program,
   adds: NamedAddProcess[]
 ): Promise<Map<string, ProcessInfo | null>> {
   const { preamble, envVars } = program;
-  const suggested = new Set(await backend.suggestProcessNames(preamble, envVars).catch(() => []));
+  const suggested = new Set(await readLibrary(() => backend.suggestProcessNames(preamble, envVars)));
   const infos = new Map<string, ProcessInfo | null>();
   for (const edit of adds) {
     if (suggested.has(edit.name)) {
-      infos.set(edit.name, await backend.getProcessInfo(preamble, envVars, edit.name).catch(() => null));
+      infos.set(edit.name, await readLibrary(() => backend.getProcessInfo(preamble, envVars, edit.name)));
     }
   }
   return infos;
+}
+
+// Takes a request to the library of the preamble; returns what it returns.
+// Throws a Refusal with the error of the backend when it fails, where the
+// editor would add the process empty: the agent would not see it.
+async function readLibrary<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (err) {
+    // The error of the backend says why ("The preamble cannot be read: ...")
+    throw new Refusal(`Cannot add the process: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 // Takes the named edits, what the library has for each name and how to put it
@@ -144,11 +166,11 @@ function listNewNames(named: NamedEdit[]): string[] {
 }
 
 // Takes the backend and the named edits; returns once the engine accepts every
-// name that they give to a process. Throws a Refusal at the first name it does
-// not accept, with the reason.
+// name that they give to a process or a sequential process. Throws a Refusal
+// at the first name it does not accept, with the reason.
 async function checkNamesWithEngine(backend: Backend, named: NamedEdit[]): Promise<void> {
   for (const name of new Set(listNewNames(named).map(name => name.trim()))) {
-    // The rules of a process name are the engine's: only the backend can tell
+    // The rules of a process name are the engine's: only the backend can tell.
     const problem = await backend.fetchProcessNameProblem(name);
     if (problem) {
       throw new Refusal(`"${name}" cannot name a process: ${problem}`);
