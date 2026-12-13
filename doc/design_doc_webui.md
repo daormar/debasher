@@ -6503,9 +6503,18 @@ it with `models/claudeCommand.ts`).
   the MCP tools work on the program as saved, and one with unsaved changes gets
   a note that says so.
 
+When the backend runs Claude Code in the page, the dialog also asks where
+Claude Code runs, with the choice "Where": "In this editor", chosen when the
+dialog opens, or "In a terminal of your own". The selector of the conversation
+applies to both. With "In this editor", the dialog offers "Open in the page"
+(see "The terminal panel"); with "In a terminal of your own", it gives the
+command described here. When the backend does not run Claude Code in the page,
+the dialog asks nothing and gives the command.
+
 The dialog asks the backend, when it opens, how it offers Claude Code
 (`GET /api/webui/info`, `routers/webui.py`), and shows only its title and
-"Close" until the backend answers. The backend answers from its environment:
+"Close" until the backend answers. The backend answers from its environment and
+its installation:
 
 - `DEBASHER_WEBUI_CLAUDE_CODE` set to `no`: it does not offer Claude Code, and
   the dialog gives no command and says why: the directories of the backend are
@@ -6517,7 +6526,10 @@ The dialog asks the backend, when it opens, how it offers Claude Code
 - `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`: the command that installs Claude Code
   there, which the dialog says to run the first time;
 - the URL of the command (see above), from the address and the port that
-  `api/serve.py` puts in the environment of the backend.
+  `api/serve.py` puts in the environment of the backend;
+- whether the backend runs Claude Code in the page, which the backend does not
+  where `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is set to `no`, among other cases
+  (see "Opening a session in the page").
 
 A backend that does not answer is taken to offer the command as it is, with the
 origin of the page as the URL, since a command that does not work there harms
