@@ -4,7 +4,7 @@ import { setTokenSource } from "../../src/api/apiFetch";
 import { httpBackend, sendRequestsTo } from "./backend";
 import { buildClaudeSettings } from "./claudeSettings";
 import { createServer } from "./server";
-import { tokenFromFile } from "./tokenFile";
+import { makeTokenFileSource } from "./tokenFile";
 import { TOOLS } from "./tools";
 
 // debasher_mcp: the MCP server, spoken over its standard input and output
@@ -62,7 +62,7 @@ function parseArgs(argv: string[]): { url: string } {
 const { url } = parseArgs(process.argv.slice(2));
 
 // The clients of the backend send the token of the token file of its port.
-const token = tokenFromFile(new URL(url));
+const token = makeTokenFileSource(new URL(url));
 setTokenSource(token.token);
 sendRequestsTo(url, token.describe);
 

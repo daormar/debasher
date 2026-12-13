@@ -36,7 +36,7 @@ export async function requestClaudeSession(request: SessionRequest): Promise<Ses
 // Takes a ticket and the location of the page; returns the address of the
 // WebSocket of the session, on the origin of the page (the dev server forwards
 // it, as it does /api).
-export function terminalUrl(
+export function buildTerminalUrl(
   ticket: string,
   location: Pick<Location, "protocol" | "host"> = window.location,
 ): string {

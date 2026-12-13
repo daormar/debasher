@@ -15,7 +15,7 @@ let tokenInMemory: string | null = null;
 
 // Takes nothing; returns the token kept in the local storage, else the one in
 // the memory of the tab, or null.
-function storedToken(): string | null {
+function readStoredToken(): string | null {
   try {
     return window.localStorage.getItem(TOKEN_KEY) ?? tokenInMemory;
   } catch {
@@ -34,7 +34,7 @@ function keepToken(token: string): void {
   }
 }
 
-let tokenSource: TokenSource = () => (typeof window === "undefined" ? null : storedToken());
+let tokenSource: TokenSource = () => (typeof window === "undefined" ? null : readStoredToken());
 
 // Takes a token source; returns nothing. Makes apiFetch take its token from
 // that source (the token file, under the MCP server).

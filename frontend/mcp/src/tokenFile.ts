@@ -17,7 +17,7 @@ interface TokenFileContent {
 
 // Takes a port and the environment; returns the path of the token file of
 // the backend on that port.
-export function tokenFilePath(port: string, env: NodeJS.ProcessEnv = process.env): string {
+export function getTokenFilePath(port: string, env: NodeJS.ProcessEnv = process.env): string {
   const dir = env.XDG_RUNTIME_DIR
     ? join(env.XDG_RUNTIME_DIR, "debasher")
     : join(homedir(), ".debasher", "run");
@@ -25,7 +25,7 @@ export function tokenFilePath(port: string, env: NodeJS.ProcessEnv = process.env
 }
 
 // Takes a URL; returns its port, or the default port of its scheme.
-export function urlPort(url: URL): string {
+export function getUrlPort(url: URL): string {
   return url.port || (url.protocol === "https:" ? "443" : "80");
 }
 
@@ -39,7 +39,7 @@ export function isLoopbackHost(hostname: string): boolean {
 // Takes a PID; returns when that process started, as `ps -o lstart=` prints
 // it in the C locale and in UTC, as the backend recorded it, or an empty
 // string when there is no such process.
-export function processStartTime(pid: number): string {
+export function readProcessStartTime(pid: number): string {
   try {
     return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
       env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
@@ -90,9 +90,9 @@ export interface TokenFromFile {
 // of the MCP server: the token of the token file of that port, only towards a
 // loopback host and while its backend is alive, and what to say of it when
 // the backend refuses a request.
-export function tokenFromFile(url: URL, env: NodeJS.ProcessEnv = process.env): TokenFromFile {
-  const port = urlPort(url);
-  const path = tokenFilePath(port, env);
+export function makeTokenFileSource(url: URL, env: NodeJS.ProcessEnv = process.env): TokenFromFile {
+  const port = getUrlPort(url);
+  const path = getTokenFilePath(port, env);
 
   if (!isLoopbackHost(url.hostname)) {
     return {
@@ -118,7 +118,7 @@ export function tokenFromFile(url: URL, env: NodeJS.ProcessEnv = process.env): T
     }
     const raw = JSON.stringify(content);
     if (checked?.raw !== raw) {
-      checked = { raw, started: processStartTime(content.pid) };
+      checked = { raw, started: readProcessStartTime(content.pid) };
     }
     return checked.started === content.started ? content.token : null;
   }

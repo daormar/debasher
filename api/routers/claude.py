@@ -81,7 +81,7 @@ async def request_session(request: SessionRequest) -> SessionTicket:
 
 
 @router.websocket("/terminal")
-async def terminal(websocket: WebSocket, ticket: str = "") -> None:
+async def carry_terminal(websocket: WebSocket, ticket: str = "") -> None:
     """
     Takes the WebSocket and a ticket of /session, which serves once; returns
     nothing, once the session ends. Carries the terminal of a session in the

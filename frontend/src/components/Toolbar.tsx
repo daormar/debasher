@@ -14,7 +14,7 @@ import AddProgramDialog from "./AddProgramDialog";
 import RunMenu from "./RunMenu";
 import HelpMenu from "./HelpMenu";
 import { getRunGoesOnMessage } from "../models/generalRun";
-import { closeQuestion } from "../models/claudeTerminal";
+import { composeCloseQuestion } from "../models/claudeTerminal";
 import { hasSupervisor } from "../models/node";
 
 // Mirrors the shape of an identifier DeBasher can turn into function
@@ -279,7 +279,7 @@ export default function Toolbar({ onClose }: Props) {
 
         <button
           onClick={() => {
-            const question = closeQuestion(unsavedChanges, isSessionActive(terminal.phase));
+            const question = composeCloseQuestion(unsavedChanges, isSessionActive(terminal.phase));
             if (question !== null && !window.confirm(question)) {
               return;
             }

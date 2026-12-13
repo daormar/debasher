@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { requestClaudeSession, terminalUrl } from "../api/claudeTerminalApi";
+import { requestClaudeSession, buildTerminalUrl } from "../api/claudeTerminalApi";
 import type { ClaudeConversation } from "../models/claudeCommand";
-import { endingNotice, exitStatusOf, refusalNotice, resizeMessage } from "../models/claudeTerminal";
+import { describeEnding, readExitStatus, describeRefusal, buildResizeMessage } from "../models/claudeTerminal";
 
 // The session of Claude Code in the page of the open program (see "Claude
 // Code in the page" in doc/design_doc_webui.md): one per editor, which lives
@@ -139,12 +139,12 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     }
     if (!("ticket" in answer)) {
       setPhase("ended");
-      setNotice(refusalNotice(answer.status, answer.detail));
+      setNotice(describeRefusal(answer.status, answer.detail));
       setTakeOverOffered(answer.status === 409);
       return;
     }
 
-    const socket = new WebSocket(terminalUrl(answer.ticket));
+    const socket = new WebSocket(buildTerminalUrl(answer.ticket));
     socket.binaryType = "arraybuffer";
     socketRef.current = socket;
     let exitStatus: number | null = null;
@@ -154,12 +154,12 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
       // The panel may have changed size while the session started.
       const measured = sinkRef.current?.size();
       if (measured) {
-        socket.send(resizeMessage(measured.cols, measured.rows));
+        socket.send(buildResizeMessage(measured.cols, measured.rows));
       }
     };
     socket.onmessage = event => {
       if (typeof event.data === "string") {
-        exitStatus = exitStatusOf(event.data) ?? exitStatus;
+        exitStatus = readExitStatus(event.data) ?? exitStatus;
       } else {
         write(new Uint8Array(event.data));
       }
@@ -170,7 +170,7 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
       }
       socketRef.current = null;
       setPhase("ended");
-      setNotice(endingNotice(event.code, exitStatus));
+      setNotice(describeEnding(event.code, exitStatus));
     };
   }, [homeDir, write]);
 
@@ -218,7 +218,7 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
   const resize = useCallback((cols: number, rows: number) => {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(resizeMessage(cols, rows));
+      socket.send(buildResizeMessage(cols, rows));
     }
   }, []);
 
