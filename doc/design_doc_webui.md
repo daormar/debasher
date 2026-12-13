@@ -6753,6 +6753,11 @@ started without compose, with `docker run --name <container>` (see
 `docker exec -it <container>`, as in
 `docker exec -it debasher-demo install-claude-code`.
 
+A session in the page does not go through the prefix: the backend, inside the
+container, runs `debasher_claude` there itself. It needs Claude Code installed
+all the same, with the command of `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`, which
+the dialog shows whichever way is chosen (see "Where the session runs").
+
 The backend listens on every address of the container, so the URL of the
 command names the local machine, from inside the container, with the port of
 the container, whatever port the host maps to it.
