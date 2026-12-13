@@ -24,24 +24,26 @@
 ########
 resolve_node()
 {
+    # Takes nothing; prints the command of Node.js. Returns 1 when none is
+    # found.
     # Prefer an explicit override, then the node found at configure time,
     # then whatever "node" resolves to on PATH (a source tree that came with
     # a prebuilt frontend is configured without looking for one).
     if [ -n "${DEBASHER_MCP_NODE:-}" ]; then
-        NODE="${DEBASHER_MCP_NODE}"
+        echo "${DEBASHER_MCP_NODE}"
     elif [ -n "${debasher_node}" ] && [ -x "${debasher_node}" ]; then
-        NODE="${debasher_node}"
+        echo "${debasher_node}"
     elif command -v node >/dev/null 2>&1; then
-        NODE="node"
+        echo "node"
     else
         echo "Error: debasher_mcp needs Node.js, and none was found" >&2
         echo "Put node in the PATH, or point DEBASHER_MCP_NODE at it" >&2
-        exit 1
+        return 1
     fi
 }
 
 ########
 
-resolve_node
+node=$(resolve_node) || exit 1
 
-exec "${NODE}" "${debasher_pkgdatadir}/mcp/debasher_mcp.mjs" "$@"
+exec "${node}" "${debasher_pkgdatadir}/mcp/debasher_mcp.mjs" "$@"

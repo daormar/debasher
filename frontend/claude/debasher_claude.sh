@@ -151,13 +151,18 @@ check_pars()
 ########
 resolve_claude()
 {
-    CLAUDE="${DEBASHER_CLAUDE_CMD:-claude}"
-    if [ ${dry_run} -eq 0 ] && ! command -v "${CLAUDE}" >/dev/null 2>&1; then
-        echo "Error: Claude Code was not found (${CLAUDE})" >&2
+    # Takes whether the command is only printed (--dry-run); prints the
+    # command of Claude Code. Returns 1 when Claude Code is not found and
+    # the command would run.
+    local dry_run=$1
+    local claude="${DEBASHER_CLAUDE_CMD:-claude}"
+    if [ "${dry_run}" -eq 0 ] && ! command -v "${claude}" >/dev/null 2>&1; then
+        echo "Error: Claude Code was not found (${claude})" >&2
         echo "Install it (see https://claude.com/claude-code), or point" >&2
         echo "DEBASHER_CLAUDE_CMD at it" >&2
-        exit 1
+        return 1
     fi
+    echo "${claude}"
 }
 
 ########
@@ -178,7 +183,7 @@ read_pars "$@"
 
 check_pars
 
-resolve_claude
+claude=$(resolve_claude "${dry_run}") || exit 1
 
 home_dir=$(cd "${home_dir}" && pwd)
 
@@ -215,7 +220,7 @@ fi
 # The skills read the reference of the plugin, outside the home directory,
 # which Claude Code is allowed to read, and only to read, without asking (an
 # absolute path is written with a leading "//" in a rule).
-command=("${CLAUDE}"
+command=("${claude}"
          --plugin-dir "${plugin_dir}"
          --allowedTools "Read(/${plugin_dir}/**)"
          --mcp-config "${mcp_config}"
