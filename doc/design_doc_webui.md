@@ -6241,8 +6241,10 @@ call, and nothing is saved: the edits are applied whole or not at all.
 7. Apply them with `applyEdits`, which normalizes the result.
 8. Save the program, naming the digest it was loaded with. A save refused
    for its digest ends the call with the message of the backend's conflict,
-   and the agent loads the program again (see "The digest of the
-   artifact").
+   followed by the instruction to read the program again with `get_program`
+   and to call the tool again, the instruction that every MCP tool that saves
+   the program before it acts (to run, validate or test it) gives as well
+   (see "The digest of the artifact").
 
 An MCP tool called with `dry_run` stops before the save and answers with a
 **proposal**:

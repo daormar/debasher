@@ -224,17 +224,15 @@ function refuseTouchedGroups(groups: TouchedGroups, detachGroups: boolean): void
   }
 }
 
-// Takes the backend, a program and its home directory; returns once the
-// program is saved there under the digest it was loaded with. Throws a
-// Refusal when the save is refused for its digest.
-async function saveUnderDigest(backend: Backend, program: Program, homeDir: string): Promise<void> {
+// Takes a request that saves the program first, under the digest it was
+// loaded with; returns what the request returns. Throws a Refusal, which says
+// to read the program again, when the save is refused for its digest.
+export async function sendSavingFirst<T>(request: () => Promise<T>): Promise<T> {
   try {
-    await backend.saveProgram(program, homeDir);
+    return await request();
   } catch (err) {
     if (err instanceof DigestConflict) {
-      throw new Refusal(
-        `Nothing was saved: ${err.message} Read the program again with get_program and make the edits again.`
-      );
+      throw new Refusal(`The save was refused: ${err.message} Read the program again with get_program, then call the tool again.`);
     }
     throw err;
   }
@@ -287,7 +285,7 @@ export async function editProgram(
     };
   }
 
-  await saveUnderDigest(backend, edited, homeDir);
+  await sendSavingFirst(() => backend.saveProgram(edited, homeDir));
 
   return { text: `Saved. Changes:\n${changes}${dissolved}` };
 

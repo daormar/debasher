@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
+import { DigestConflict } from "../../src/api/digestConflict";
 import { LaunchRecordConflict } from "../../src/api/executionApi";
 import type { NodeInfo } from "../../src/models/node";
 import { makeEmptyNodeCode } from "../../src/models/node";
@@ -471,7 +472,7 @@ describe("editing a program", () => {
     };
 
     await expect(call(backend, "connect", { home_dir: HOME, ...A_TO_B })).rejects.toThrow(
-      "Read the program again with get_program"
+      /^The save was refused: .* Read the program again with get_program, then call the tool again\.$/
     );
     expect(savedProgram(backend).edges).toEqual([]);
   });
@@ -663,6 +664,21 @@ describe("running a program", () => {
     });
 
     await expect(call(backend, "run_program", { home_dir: HOME })).rejects.toThrow("already in progress");
+  });
+
+  it("refuses a run whose save is refused for its digest with the message of an edit", async () => {
+    const backend = fakeBackend([program()], {
+      fetchProgramStatus: async () => ({ state: "finished", output: "" }),
+      getProcessStatuses: async () => ({ statuses: {}, runInProgress: false, hasProgramState: false, output: "", notices: [] }),
+      runProgram: async () => {
+        throw new DigestConflict("The program in /progs/p was saved elsewhere since it was loaded (digest 2).", "2");
+      },
+    });
+
+    await expect(call(backend, "run_program", { home_dir: HOME })).rejects.toThrow(
+      "The save was refused: The program in /progs/p was saved elsewhere since it was loaded (digest 2). " +
+      "Read the program again with get_program, then call the tool again."
+    );
   });
 
   it("answers a launch once the run is in progress, without the statuses of the run before", async () => {

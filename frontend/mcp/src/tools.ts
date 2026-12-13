@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { LaunchRecordConflict, TEST_OUTCOME_MESSAGES } from "../../src/api/executionApi";
 import type { FileEntry } from "../../src/api/programFilesApi";
-import { DigestConflict } from "../../src/api/digestConflict";
 import { hasSupervisor } from "../../src/models/node";
 import type { InspectNodeCommand, NodeSummary } from "../../src/models/nodeState";
 import { buildSummaryRows } from "../../src/models/nodeState";
@@ -39,7 +38,7 @@ import { createEmptyProgram, NoSavedProgram } from "../../src/storage/programSto
 import type { Backend } from "./backend";
 import { describeProcess, describeProgram, describeSeqProcess, keepLastLines, formatOptionLine } from "./describe";
 import type { Answer, EditCall } from "./editing";
-import { editProgram, loadProgram, Refusal } from "./editing";
+import { editProgram, loadProgram, Refusal, sendSavingFirst } from "./editing";
 import * as schemas from "./schemas";
 import { buildCodePrompt } from "../../src/models/codePrompt";
 import { buildMethodPrompt } from "../../src/models/methodPrompt";
@@ -166,20 +165,6 @@ async function loadProgramWithOutputDir(backend: Backend, homeDir: string): Prom
     throw new Refusal("The program has no output directory: set one with set_program_settings (outputDir).");
   }
   return program;
-}
-
-// Takes a request of the run that saves the program first; returns what the
-// request returns. Throws a Refusal, which says to read the program again, when
-// the save is refused for its digest.
-async function sendSavingFirst<T>(request: () => Promise<T>): Promise<T> {
-  try {
-    return await request();
-  } catch (err) {
-    if (err instanceof DigestConflict) {
-      throw new Refusal(`${err.message} Read the program again with get_program.`);
-    }
-    throw err;
-  }
 }
 
 // Takes a program and an action in words; returns when the program is resident.
