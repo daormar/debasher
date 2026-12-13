@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { LaunchRecordConflict, TEST_OUTCOME_MESSAGES } from "../../src/api/executionApi";
 import type { FileEntry } from "../../src/api/programFilesApi";
+import type { NodeKind } from "../../src/models/node";
 import { hasSupervisor } from "../../src/models/node";
 import type { InspectNodeCommand, NodeSummary } from "../../src/models/nodeState";
 import { buildSummaryRows } from "../../src/models/nodeState";
@@ -42,6 +43,7 @@ import { editProgram, loadProgram, Refusal, sendSavingFirst } from "./editing";
 import * as schemas from "./schemas";
 import { buildCodePrompt } from "../../src/models/codePrompt";
 import { buildMethodPrompt } from "../../src/models/methodPrompt";
+import type { NodeLibrary } from "../../src/models/nodeCodePrompt";
 import { buildNodeCodePrompt, offersNodeCodePrompt } from "../../src/models/nodeCodePrompt";
 import { buildOptionsHandlerPrompt } from "../../src/models/optionsHandlerPrompt";
 import { GENERATOR_SIZE_TEMPLATE } from "../../src/models/codeTemplates";
@@ -204,6 +206,91 @@ const task = z.number().int().min(0).optional()
 
 const confirm = z.boolean().optional().describe("Confirms an action that cannot be undone.");
 
+// The additional methods that a process may give as data, from which the
+// method is written: the field of the data and what the data is, in words.
+const DATA_METHODS: Partial<Record<MethodCodeKey, { field: "condaEnvs" | "dockerImgs"; what: string }>> = {
+  condaEnvsCode: { field: "condaEnvs", what: "Conda environments as data (a name and a YAML file each)" },
+  dockerImgsCode: { field: "dockerImgs", what: "Docker images as data (a list of images)" },
+};
+
+// Takes the backend and a node kind; returns what the code prompt of a node of
+// that kind takes from the runtime library, each part that could not be read
+// with the reason, which the code prompt says.
+async function readNodeLibrary(backend: Backend, kind: NodeKind): Promise<NodeLibrary> {
+  const [reference, inherited] = await Promise.all([
+    backend.getNodeReference(kind).catch(err => ({ reference: "", error: String(err) })),
+    backend.getInheritedHooks(kind).catch(err => ({ hooks: {}, error: String(err) })),
+  ]);
+  return {
+    reference: reference.reference,
+    referenceError: reference.error,
+    inherited: inherited.hooks,
+    inheritedError: inherited.error,
+  };
+}
+
+// Takes the backend, a program, one of its processes and the code request;
+// returns the code prompt of the code of the process, or of the parts of a
+// node. Throws a Refusal for a Supervisor.
+async function composeProcessCodePrompt(
+  backend: Backend,
+  program: Program,
+  process: ProgramProcess,
+  request: string
+): Promise<string> {
+  if (program.programType !== "resident") {
+    return buildCodePrompt(program, process, process.code, request);
+  }
+  const kind = process.nodeKind ?? "FBPProcess";
+  if (!offersNodeCodePrompt(kind)) {
+    throw new Refusal(`${process.name} is a Supervisor, whose code script generation writes.`);
+  }
+  const library = await readNodeLibrary(backend, kind);
+  return buildNodeCodePrompt(program, process, { ...makeEmptyNodeCode(), ...process.nodeCode }, request, library);
+}
+
+// Takes a program, one of its processes and the code request; returns the code
+// prompt of the code of its options handler, the template of a generator as
+// the first draft. Throws a Refusal for a mode other than array or generator.
+function composeOptionsHandlerPrompt(program: Program, process: ProgramProcess, request: string): string {
+  const handler = process.optionsHandler;
+  const language = handler.language ?? "bash";
+  if (handler.mode === "array") {
+    return buildOptionsHandlerPrompt(program, process, "array", handler.arrayCode ?? "", request, language);
+  }
+  if (handler.mode === "generator") {
+    return buildOptionsHandlerPrompt(
+      program, process, "generator", handler.generatorSizeCode ?? GENERATOR_SIZE_TEMPLATE, request, language
+    );
+  }
+  throw new Refusal(
+    `${process.name} is in ${handler.mode} mode: only the code of an array or generator options handler has a code prompt.`
+  );
+}
+
+// Takes a program, one of its processes, the name of an additional method and
+// the code request; returns the code prompt of that method. Throws a Refusal
+// for a name that is no method, for a node, and for a method that the process
+// gives as data.
+function composeMethodPrompt(program: Program, process: ProgramProcess, part: string, request: string): string {
+  const method = PROCESS_METHODS.find(m => m.name === part);
+  if (!method) {
+    throw new Refusal(`part is "code", "options_handler" or one of ${PROCESS_METHODS.map(m => m.name).join(", ")}, not "${part}".`);
+  }
+  if (program.programType === "resident") {
+    throw new Refusal("A node of a resident program has no additional methods.");
+  }
+  const methods = process.additionalMethods;
+  const data = DATA_METHODS[method.key];
+  if (data && methods[data.field]?.length) {
+    throw new Refusal(
+      `${process.name} gives its ${data.what}, from which the method is written, and data has no code prompt: change them with update_process (additionalMethods.${data.field}), or, in a program described in Python (a <name>.py beside <name>.sh), in ${method.name}= of its Python description, then run debasher_build <name>.py.`
+    );
+  }
+  const language = method.key === "skipCode" ? methods.skipLanguage ?? "bash" : "bash";
+  return buildMethodPrompt(program, process, method.key, methods[method.key] ?? "", request, language);
+}
+
 // ---------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------
@@ -246,57 +333,12 @@ const readingTools = [
       const program = await loadProgram(backend, home_dir);
       const process = getProcessByName(program, name);
       if (part === "code") {
-        if (program.programType !== "resident") {
-          return buildCodePrompt(program, process, process.code, request);
-        }
-        const kind = process.nodeKind ?? "FBPProcess";
-        if (!offersNodeCodePrompt(kind)) {
-          throw new Refusal(`${name} is a Supervisor, whose code script generation writes.`);
-        }
-        const [reference, inherited] = await Promise.all([
-          backend.getNodeReference(kind).catch(err => ({ reference: "", error: String(err) })),
-          backend.getInheritedHooks(kind).catch(err => ({ hooks: {}, error: String(err) })),
-        ]);
-        return buildNodeCodePrompt(program, process, { ...makeEmptyNodeCode(), ...process.nodeCode }, request, {
-          reference: reference.reference,
-          referenceError: reference.error,
-          inherited: inherited.hooks,
-          inheritedError: inherited.error,
-        });
+        return composeProcessCodePrompt(backend, program, process, request);
       }
       if (part === "options_handler") {
-        const handler = process.optionsHandler;
-        const language = handler.language ?? "bash";
-        if (handler.mode === "array") {
-          return buildOptionsHandlerPrompt(program, process, "array", handler.arrayCode ?? "", request, language);
-        }
-        if (handler.mode === "generator") {
-          return buildOptionsHandlerPrompt(program, process, "generator", handler.generatorSizeCode ?? GENERATOR_SIZE_TEMPLATE, request, language);
-        }
-        throw new Refusal(`${name} is in ${handler.mode} mode: only the code of an array or generator options handler has a code prompt.`);
+        return composeOptionsHandlerPrompt(program, process, request);
       }
-      const method = PROCESS_METHODS.find(m => m.name === part);
-      if (!method) {
-        throw new Refusal(`part is "code", "options_handler" or one of ${PROCESS_METHODS.map(m => m.name).join(", ")}, not "${part}".`);
-      }
-      if (program.programType === "resident") {
-        throw new Refusal("A node of a resident program has no additional methods.");
-      }
-      const methods = process.additionalMethods;
-      // The environments and images that the method may hold as data
-      const listedByKey: Partial<Record<MethodCodeKey, unknown[] | undefined>> = {
-        condaEnvsCode: methods.condaEnvs,
-        dockerImgsCode: methods.dockerImgs,
-      };
-      const listed = listedByKey[method.key];
-      if (listed?.length) {
-        const field = method.key === "condaEnvsCode" ? "condaEnvs" : "dockerImgs";
-        throw new Refusal(
-          `${name} gives its ${method.key === "condaEnvsCode" ? "Conda environments as data (a name and a YAML file each)" : "Docker images as data (a list of images)"}, from which the method is written, and data has no code prompt: change them with update_process (additionalMethods.${field}), or, in a program described in Python (a <name>.py beside <name>.sh), in ${method.name}= of its Python description, then run debasher_build <name>.py.`
-        );
-      }
-      const language = method.key === "skipCode" ? methods.skipLanguage ?? "bash" : "bash";
-      return buildMethodPrompt(program, process, method.key, methods[method.key] ?? "", request, language);
+      return composeMethodPrompt(program, process, part, request);
     }
   ),
 
