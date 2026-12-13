@@ -778,10 +778,18 @@ a process: it merges two options with the same label into one, and fails at run
 time if they get different values.
 
 - The editor refuses a label that the process already has, and `validateEdits`
-  refuses it too (`findOptionLabelProblem` in `models/process.ts`).
-- A program saved against the rule, for example one edited by hand, still
-  loads: the canvas node and the inspector of each such process name the
-  repeated labels, so that the user relabels or removes all but one.
+  refuses it too (`findOptionLabelProblem` in `models/process.ts`), for an
+  option added or relabeled, and for each option of a new process: an edit
+  that adds a process brings all the options of the process at once.
+- A program held against the rule, such as one in a `.debasher/program.json`
+  of before the artifact, or a topology file whose labels differ only in the
+  spaces around them, still loads (a topology file that gives a label twice
+  does not: see "Loading a program"). The canvas node and the inspector of
+  each such process name the repeated labels, so that the user relabels or
+  removes all but one. Until
+  then, script generation refuses the program, and so does a save: the
+  topology file keys the options of a process by their labels, and would keep
+  only one of the options that share a label.
 
 **What `value` holds.** It depends on the other fields. Except for a connected
 input that is not on `shared_dir`, it is what the generated script has to
@@ -1438,7 +1446,7 @@ Script generation refuses what this table lists, by subject:
 
 | Subject | Refused |
 |------|----------------|
-| The label of an option (any mode) | a label that the engine refuses (see "Processes and options") |
+| The label of an option (any mode) | a label that the engine refuses; a label that another option of the same process has (see "Processes and options") |
 | The source of a value (a process not in `manual` mode) | an option both `fromProcessSpec` and a command line option; an output taken from the process specifications; a command line option with an option channel other than `none` |
 | The option channel and the subpath (a process not in `manual` mode) | an input on `process_outdir`; an option on `value_desc` whose label does not start with `-out` or `--out`, the label by which the engine tells an output; a subpath on an option channel other than `shared_dir` and `process_outdir`, a fanout family included |
 | Connections | more than one into an input of a process not in `manual` mode, unless every one comes from an output that names the same shared directory (never into a fanout family, see the kind of a fanout family below); one from a fanout family into an input of a process in `standard` mode (a process in `manual` mode is written as it is); one into an input of a process not in `manual` mode that takes its value from elsewhere: a flag, a command line option (a task shaping option included) or an option taken from the process specifications |
@@ -6135,7 +6143,8 @@ A **named edit** is an edit written with names: `{op: "connect", from: {process:
 ids to what they add. It resolves each named edit against the program that the
 edits before it leave, so that a named edit may name a process or an option that
 an earlier one added. It stops at the first name that matches nothing, or at a
-label that two options of a process share, saying which named edit it is.
+label that two options of a process share (a process of the program, or one that
+the named edit adds), saying which named edit it is.
 
 Beyond the edits, a named edit:
 
@@ -6179,10 +6188,11 @@ becomes
  changes: {countSourceOptionId: <id of -w of b>}}
 ```
 
-Resolving checks names only, as above: whether the edits are allowed (a valid
-label, a connection that the engine accepts, and the like) is for
-`validateEdits`. The answers of the MCP tools name things the same way and show
-no ids.
+Resolving checks names only, as above, and that the options of a new process
+give each label once, since two named options of one label would fill one
+option: whether the edits are allowed (a valid label, a connection that the
+engine accepts, and the like) is for `validateEdits`. The answers of the MCP
+tools name things the same way and show no ids.
 
 ## Edits from an agent
 

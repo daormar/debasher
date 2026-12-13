@@ -5,7 +5,7 @@ import type { ProgramOption } from "./option";
 import { DIRECTORY_CHANNELS } from "./option";
 import type { ProgramProcess } from "./process";
 import { findOptionLabelProblem, findProcessNameProblem, findSpecsNumberProblem } from "./process";
-import type { Program } from "./program";
+import type { Program, ProgramType } from "./program";
 import type { EditOp, ProcessChanges } from "./programEdits";
 import { applyEdit } from "./programEdits";
 import { findSeqProcessesProblem } from "./seqProcess";
@@ -134,8 +134,9 @@ function findMissingOptionProblem(process: ProgramProcess, id: string): string |
 
 // Takes a program and an "addProcess" edit; returns why it cannot be
 // applied, or null: an id already taken, a second Supervisor, a name that
-// the editor refuses, or CPUs or memory that is not a positive whole
-// number.
+// the editor refuses, an option label that the editor refuses (one with
+// blanks around it, or that another option of the new process has), or CPUs
+// or memory that is not a positive whole number.
 function findAddProcessProblem(program: Program, edit: EditOf<"addProcess">): string | null {
   if (findProcess(program, edit.process.id)) {
     return `A process with id "${edit.process.id}" already exists.`;
@@ -149,9 +150,25 @@ function findAddProcessProblem(program: Program, edit: EditOf<"addProcess">): st
   }
   return (
     findProcessNameProblem(listTakenNames(program), edit.process.name, program.programType) ??
+    findNewOptionLabelProblem(edit.process, program.programType) ??
     findSpecsNumberProblem(`Process "${edit.process.name}"`, edit.process.computationalSpecs) ??
     findSupervisorProblem(edit.process)
   );
+}
+
+// Takes a new process and the type of its program; returns why the label of
+// one of its options cannot label it, or null. Each option is checked as
+// addOption checks it, against the options before it, since an edit that adds
+// a process brings all its options at once.
+function findNewOptionLabelProblem(process: ProgramProcess, programType: ProgramType): string | null {
+  for (const [index, option] of process.options.entries()) {
+    const before = { ...process, options: process.options.slice(0, index) };
+    const problem = findOptionLabelProblem(before, option.label, programType);
+    if (problem) {
+      return problem;
+    }
+  }
+  return null;
 }
 
 // Takes a program and an "updateProcess" edit; returns why it cannot be

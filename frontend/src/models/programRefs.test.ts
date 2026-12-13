@@ -141,6 +141,19 @@ describe("resolveNamedEdits", () => {
     expect(requests.channel).toBe("fifo");
   });
 
+  it("refuses a label that the options of a new process give twice, instead of losing the fields of one", () => {
+    const resolution = resolveNamedEdits(program(), [{
+      op: "addProcess",
+      name: "watch",
+      nodeKind: "DirectoryWatcher",
+      options: [{ label: "-outrequests", description: "first" }, { label: "-outrequests ", description: "second" }],
+    }], counter());
+
+    expect(resolution).toEqual({
+      error: "Edit 1 (addProcess): The options of the new process give the label -outrequests twice: give each label once, with all its fields in one option.",
+    });
+  });
+
   it("changes only the given fields of a field that holds an object", () => {
     const from = program();
     from.processes[0].computationalSpecs = { cpus: 1, mem: 256 };

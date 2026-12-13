@@ -403,6 +403,15 @@ def test_a_name_shared_by_a_process_and_a_sequential_process_is_refused():
         generate_script(_seq_program([clash], [_make_process([])]), skip_redundant_check=True)
 
 
+# The topology file keys the options of a process by their labels, and
+# would keep only one of the two
+def test_two_options_with_one_label_are_refused():
+    first = _make_file_option("input", label="-in")
+    second = first.model_copy(update={"id": "o2"})
+    with pytest.raises(ValueError, match='Process "count" has more than one option labeled "-in"'):
+        generate_script(_seq_program([], [_make_process([first, second])]), skip_redundant_check=True)
+
+
 def test_two_sequential_processes_with_one_name_are_refused():
     first = SeqProcess(id="a", name="step")
     second = SeqProcess(id="b", name="step")

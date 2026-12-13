@@ -468,8 +468,9 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   defines the node (this program's, for a node of its own). The classes look for
   `-watchdir`, `-outrequests`, `-pfile`, `-process`, `-runsdir` and `-outdone`
   by name, so do not rename them; give their fields as options with the same
-  labels. These options are the only way to set the directory, the program and
-  the runs root: the classes have no attribute for them. A watcher without
+  labels, one option per label. These options are the only way to set the
+  directory, the program and the runs root: the classes have no attribute for
+  them. A watcher without
   `-outrequests` or a launcher without an input runs but does nothing, and says
   so in a warning notice. `-pfile` (data type `string`, not `file`) is looked
   for in the directory of that module and then in `DEBASHER_MOD_DIR`; `-process`

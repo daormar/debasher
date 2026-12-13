@@ -524,12 +524,23 @@ def _add_program_function(program):
 def _refuse_bad_option_labels(program: Program) -> None:
     """Takes a program; returns nothing. Raises ValueError for an option
     whose label the engine refuses, which would fail the run when the
-    engine defines the options of the process."""
+    engine defines the options of the process, and for a label that two
+    options of a process share."""
     for process in program.processes:
+        seen: set[str] = set()
         for option in process.options:
             problem = find_option_label_problem(option.label)
             if problem:
                 raise ValueError(f'Option "{option.label}" on "{process.name}": {problem}')
+            # The engine merges two options of one label, and the topology
+            # file, which keys the options of a process by their labels,
+            # would keep only one of them
+            if option.label in seen:
+                raise ValueError(
+                    f'Process "{process.name}" has more than one option labeled "{option.label}": '
+                    "relabel or remove one of them."
+                )
+            seen.add(option.label)
 
 
 def _refuse_bad_seq_processes(program: Program) -> None:

@@ -216,11 +216,21 @@ function applyNamedSeqProcessChanges(seqProcess: SeqProcess, changes: NamedSeqPr
 // option, the option that it fills: the option of the same label that the
 // process starts with (the options of a library process, or those that the
 // class of a node relies on, see makeStandardNodeOptions), or a new one.
+// Throws a NameError when two named options give one label.
 function matchStartingOptions(
   starting: ProgramOption[],
   namedOptions: { label: string }[],
   newId: () => string
 ): ProgramOption[] {
+  // Two named options of one label would fill one option, and the fields of
+  // the second would be lost
+  const seen = new Set<string>();
+  for (const { label } of namedOptions) {
+    if (seen.has(label.trim())) {
+      throw new NameError(`The options of the new process give the label ${label.trim()} twice: give each label once, with all its fields in one option.`);
+    }
+    seen.add(label.trim());
+  }
   return namedOptions.map(
     ({ label }) => starting.find(option => option.label === label) ?? createOption(newId(), label)
   );

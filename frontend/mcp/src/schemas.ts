@@ -192,7 +192,8 @@ export const addProcessFields = {
     .describe("In a resident program: the node kind of a node that no module of the preamble defines."),
   changes: processChanges.optional()
     .describe("The fields of the process (description, language, code, ...), as update_process takes them."),
-  options: z.array(newOption).optional(),
+  options: z.array(newOption).optional()
+    .describe("The options of the process, each label once (the labels are unique in a process); one with the label of an option that the process starts with (of a library process, or that the class of a node needs) gives the fields of that option."),
   position: position.optional().describe("Where on the canvas; by default, to the right of every process."),
 };
 

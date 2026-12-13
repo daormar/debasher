@@ -211,6 +211,16 @@ describe("validateEdits", () => {
     ]);
   });
 
+  it("refuses a new process whose options repeat a label, or give one with blanks around it", () => {
+    expect(validateEdits(program(), [
+      { op: "addProcess", process: process("c", [createOption("c1", "-in"), createOption("c2", "-in")]) },
+      { op: "addProcess", process: process("d", [createOption("d1", "-in"), createOption("d2", "-x ")]) },
+    ])).toEqual([
+      'Process "c" already has an option labeled -in.',
+      '"-x " has spaces around it, which an option label cannot have.',
+    ]);
+  });
+
   it("refuses CPUs or memory that is not a positive whole number, of a process or a sequential process", () => {
     expect(validateEdits(program(), [{ op: "addProcess", process: { ...process("c", []), computationalSpecs: { cpus: 0.5 } } }]))
       .toEqual(['Process "c" is given cpus=0.5, which is not a positive whole number: give a whole number of CPUs and of MB of memory, 1 or more.']);
