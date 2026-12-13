@@ -39,6 +39,9 @@ export async function loadProgram(backend: Backend, homeDir: string): Promise<Pr
   return normalizeProgram(await backend.loadProgram(homeDir));
 }
 
+// An addProcess named edit.
+type NamedAddProcess = Extract<NamedEdit, { op: "addProcess" }>;
+
 /**
  * Takes the backend, the program and the named edits; returns the named edits
  * with what the library brings for each process that they add, as the dialog
@@ -48,48 +51,79 @@ export async function loadProgram(backend: Backend, homeDir: string): Promise<Pr
  */
 async function addLibraryInfo(backend: Backend, program: Program, named: NamedEdit[]): Promise<NamedEdit[]> {
 
-  const adds = named.filter(edit => edit.op === "addProcess" && !edit.info && !edit.nodeInfo);
+  const adds = named.filter(
+    (edit): edit is NamedAddProcess => edit.op === "addProcess" && !edit.info && !edit.nodeInfo
+  );
 
   if (adds.length === 0) {
     return named;
   }
 
-  const { preamble, envVars } = program;
-
-  // In a resident program, a node that a module defines comes with what that
-  // module brings, and any other name needs the node kind of the new node
   if (program.programType === "resident") {
-    const suggested = new Set((await backend.suggestNodes(preamble, envVars).catch(() => [])).map(node => node.name));
-    const nodeInfos = new Map<string, NodeInfo>();
-    for (const edit of adds) {
-      if (edit.op !== "addProcess" || edit.nodeKind) {
-        continue;
-      }
-      if (!suggested.has(edit.name)) {
-        throw new Refusal(
-          `No module of the preamble defines a node named "${edit.name}": give the node kind of the new node.`
-        );
-      }
-      nodeInfos.set(edit.name, await backend.getNodeInfo(preamble, envVars, edit.name));
-    }
-    return named.map(edit =>
-      edit.op === "addProcess" && nodeInfos.has(edit.name) ? { ...edit, nodeInfo: nodeInfos.get(edit.name) } : edit
-    );
+    const nodeInfos = await findNodeInfos(backend, program, adds);
+    return attachLibraryInfo(named, nodeInfos, nodeInfo => ({ nodeInfo }));
   }
 
-  // In a general program, a process that a module of the preamble defines
-  // comes with its description, options and code
+  const infos = await findProcessInfos(backend, program, adds);
+  return attachLibraryInfo(named, infos, info => ({ info }));
+
+}
+
+// Takes the backend, a resident program and the addProcess edits; returns the
+// node that a module of the preamble defines for each of their names, for
+// those that give no node kind. Throws a Refusal for a name that gives no node
+// kind and that no module defines.
+async function findNodeInfos(
+  backend: Backend,
+  program: Program,
+  adds: NamedAddProcess[]
+): Promise<Map<string, NodeInfo>> {
+  const { preamble, envVars } = program;
+  const suggested = new Set((await backend.suggestNodes(preamble, envVars).catch(() => [])).map(node => node.name));
+  const nodeInfos = new Map<string, NodeInfo>();
+  for (const edit of adds) {
+    if (edit.nodeKind) {
+      continue;
+    }
+    if (!suggested.has(edit.name)) {
+      throw new Refusal(
+        `No module of the preamble defines a node named "${edit.name}": give the node kind of the new node.`
+      );
+    }
+    nodeInfos.set(edit.name, await backend.getNodeInfo(preamble, envVars, edit.name));
+  }
+  return nodeInfos;
+}
+
+// Takes the backend, a general program and the addProcess edits; returns the
+// process that a module of the preamble defines for each of their names, null
+// when it could not be read.
+async function findProcessInfos(
+  backend: Backend,
+  program: Program,
+  adds: NamedAddProcess[]
+): Promise<Map<string, ProcessInfo | null>> {
+  const { preamble, envVars } = program;
   const suggested = new Set(await backend.suggestProcessNames(preamble, envVars).catch(() => []));
   const infos = new Map<string, ProcessInfo | null>();
   for (const edit of adds) {
-    if (edit.op === "addProcess" && suggested.has(edit.name)) {
+    if (suggested.has(edit.name)) {
       infos.set(edit.name, await backend.getProcessInfo(preamble, envVars, edit.name).catch(() => null));
     }
   }
-  return named.map(edit =>
-    edit.op === "addProcess" && infos.has(edit.name) ? { ...edit, info: infos.get(edit.name) } : edit
-  );
+  return infos;
+}
 
+// Takes the named edits, what the library has for each name and how to put it
+// into an addProcess edit; returns the named edits with it put in.
+function attachLibraryInfo<T>(
+  named: NamedEdit[],
+  found: Map<string, T>,
+  makeFields: (value: T) => Partial<NamedAddProcess>
+): NamedEdit[] {
+  return named.map(edit =>
+    edit.op === "addProcess" && found.has(edit.name) ? { ...edit, ...makeFields(found.get(edit.name) as T) } : edit
+  );
 }
 
 // Takes named edits; returns the names that they give to a process or a
