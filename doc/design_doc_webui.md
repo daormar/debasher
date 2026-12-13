@@ -6504,12 +6504,16 @@ it with `models/claudeCommand.ts`).
   a note that says so.
 
 When the backend runs Claude Code in the page, the dialog also asks where
-Claude Code runs, with the choice "Where": "In this editor", chosen when the
-dialog opens, or "In a terminal of your own". The selector of the conversation
-applies to both. With "In this editor", the dialog offers "Open in the page"
-(see "The terminal panel"); with "In a terminal of your own", it gives the
-command described here. When the backend does not run Claude Code in the page,
-the dialog asks nothing and gives the command.
+Claude Code runs, with two radio buttons below the selector of the
+conversation, "Where": "In this editor", chosen when the dialog opens, or "In a
+terminal of your own". The selector of the conversation applies to both. With
+"In this editor", the dialog offers "Open in the page" (see "The terminal
+panel"); with "In a terminal of your own", it gives the command described here.
+When the backend does not run Claude Code in the page, the dialog asks nothing
+and gives the command. The command that installs Claude Code, where the backend
+gives one, is shown whichever way is chosen. The dialog keeps one size whichever
+way is chosen, so that the choice does not make it jump, and scrolls what does
+not fit; the box of the command is as tall as the command.
 
 The dialog asks the backend, when it opens, how it offers Claude Code
 (`GET /api/webui/info`, `routers/webui.py`), and shows only its title and
@@ -7009,19 +7013,18 @@ then succeeds in the first one.
 
 # Claude Code in the page
 
-This section describes a second way of running `debasher_claude`, besides the
-command that the user copies (see "The command in the Help menu"): a terminal
-at the bottom of the editor, where the backend runs Claude Code on the open
-program and the browser shows its screen and takes its keys
-(`api/claude_sessions.py` and `api/routers/claude.py` in the backend,
-`store/ClaudeTerminalContext.tsx` and `components/ClaudeTerminalPanel.tsx` in
-the frontend). The launcher, the MCP server, the permissions, the plugin and
-the command to copy are the same for both ways: a session in the page runs the
-same `debasher_claude`, with the same user, installation and account of Claude
-Code as the user's own terminal would.
-This section describes the session in the page, how the page opens one, the
-pseudo-terminal that carries it, the terminal panel that shows it, where the
-session runs, and how it is tested.
+This section describes the second way of running `debasher_claude` (see
+"Claude Code on a program"): a terminal at the bottom of the editor, where the
+backend runs Claude Code on the open program and the browser shows its screen
+and takes its keys (`api/claude_sessions.py` and `api/routers/claude.py` in
+the backend, `store/ClaudeTerminalContext.tsx` and
+`components/ClaudeTerminalPanel.tsx` in the frontend). The backend builds the
+command of a session itself (see "The session in the page"). The session runs
+the same launcher, MCP server, permissions and plugin as the command that the
+user copies, with the installation and account of Claude Code of the user who
+started the backend (see "Where the session runs"). It covers the session in
+the page, how the page opens one, the pseudo-terminal that carries it, the
+terminal panel that shows it, where the session runs, and how it is tested.
 
 ## The session in the page
 
@@ -7166,24 +7169,15 @@ the generic family to no font. The user drags its upper edge to change its
 height, which the tab keeps in its memory only, and can fold it away with "Hide"
 while the session goes on: a hidden panel leaves a mini window in the bottom
 left corner of the canvas, beside its controls, with the state of the session
-and "Show", which brings the panel back. Where `GET /api/webui/info` says that
-the backend offers a session in the page (it does not in the cases where the
-request for one gets 503, see "Opening a session in the page"), the "Claude
-Code" dialog asks where Claude Code runs, with the two radio buttons of "Where",
-"In this editor" and "In a terminal of your own", below the selector of the
-conversation, which applies to both ways. Below them, the dialog shows what the
-way chosen needs. For the first, "Open in the page" opens the terminal panel and
-starts Claude Code the way the selector of the conversation shows; while the tab
-has a session, the button reads "Show it in the page" and shows the panel
-instead. For the second, the dialog shows the URL of the backend and the command
-to copy. The first way is chosen when the dialog opens, as the more direct one.
-The command that installs Claude Code, where the backend gives one, is shown
-whichever way is chosen. The dialog keeps one size whichever way is chosen, so
-that the choice does not make it jump, and scrolls what does not fit; the box of
-the command is as tall as the command. Elsewhere the dialog asks nothing and
-shows only the URL of the backend and the command to copy, with the selector of
-the conversation and the command that installs Claude Code among its fields. The
-keys typed in the terminal go to it alone, never to the shortcuts of the canvas.
+and "Show", which brings the panel back. The keys typed in the terminal go to
+it alone, never to the shortcuts of the canvas.
+
+The "Claude Code" dialog opens the panel; its choice "Where" is described in
+"The command in the Help menu". With "In this editor", which the dialog
+chooses when it opens, as the more direct way, "Open in the page" opens the
+terminal panel and starts Claude Code the way the selector of the conversation
+shows; while the tab has a session, the button reads "Show it in the page" and
+shows the panel instead.
 
 The panel says what the session is doing. A refused request for a session is
 shown in words (the program is not saved, the session in the page is not offered
