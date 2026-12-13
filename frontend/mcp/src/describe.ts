@@ -303,27 +303,42 @@ function listSelfContainedLines(program: Program): string[] {
  * the two, or "(nothing changes)".
  */
 export function describeChanges(before: Program, after: Program): string {
-  const old = listSelfContainedLines(before);
-  const now = listSelfContainedLines(after);
-  // common[i][j]: the length of a longest common subsequence of old[i..]
-  // and now[j..].
-  const common = Array.from({ length: old.length + 1 }, () => Array.from({ length: now.length + 1 }, () => 0));
-  for (let i = old.length - 1; i >= 0; i--) {
-    for (let j = now.length - 1; j >= 0; j--) {
-      common[i][j] = old[i] === now[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+  const beforeLines = listSelfContainedLines(before);
+  const afterLines = listSelfContainedLines(after);
+  // commonLength[i][j]: the length of a longest common subsequence of
+  // beforeLines[i..] and afterLines[j..]. The table is filled from the end,
+  // since each cell depends on the one to its right, the one below and the
+  // diagonal.
+  const commonLength = Array.from(
+    { length: beforeLines.length + 1 },
+    () => Array.from({ length: afterLines.length + 1 }, () => 0)
+  );
+  for (let i = beforeLines.length - 1; i >= 0; i--) {
+    for (let j = afterLines.length - 1; j >= 0; j--) {
+      commonLength[i][j] = beforeLines[i] === afterLines[j]
+        ? commonLength[i + 1][j + 1] + 1
+        : Math.max(commonLength[i + 1][j], commonLength[i][j + 1]);
     }
   }
+  // Both lists are walked together: a line found in both is skipped as
+  // unchanged; otherwise the side whose next step keeps the longer common
+  // subsequence moves on, which tells a line removed from a line added
   const lines: string[] = [];
   let i = 0;
   let j = 0;
-  while (i < old.length || j < now.length) {
-    if (i < old.length && j < now.length && old[i] === now[j]) {
+  while (i < beforeLines.length || j < afterLines.length) {
+    if (i < beforeLines.length && j < afterLines.length && beforeLines[i] === afterLines[j]) {
       i++;
       j++;
-    } else if (i < old.length && (j === now.length || common[i + 1][j] >= common[i][j + 1])) {
-      lines.push(`- ${old[i++]}`);
+    } else if (
+      i < beforeLines.length &&
+      // On a tie the removed line goes first, so that a changed line shows
+      // as "-" then "+"
+      (j === afterLines.length || commonLength[i + 1][j] >= commonLength[i][j + 1])
+    ) {
+      lines.push(`- ${beforeLines[i++]}`);
     } else {
-      lines.push(`+ ${now[j++]}`);
+      lines.push(`+ ${afterLines[j++]}`);
     }
   }
   return lines.length > 0 ? lines.join("\n") : "(nothing changes)";

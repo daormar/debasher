@@ -3,7 +3,7 @@ import { validateEdits } from "../../src/models/editValidation";
 import type { NodeInfo } from "../../src/models/node";
 import type { ProcessInfo } from "../../src/models/process";
 import type { Program } from "../../src/models/program";
-import type { EditOp } from "../../src/models/programEdits";
+import type { EditOp, TouchedGroups } from "../../src/models/programEdits";
 import { applyEdit, applyEdits, dissolveGroups, findGroupsTouchedBy, normalizeProgram } from "../../src/models/programEdits";
 import { findNextFreePosition } from "../../src/models/programLayout";
 import type { NamedEdit } from "../../src/models/programRefs";
@@ -201,6 +201,45 @@ function formatGroupList(groups: Map<string, string>): string {
   return [...new Set(groups.values())].map(name => `"${name}"`).join(", ");
 }
 
+// Takes the problems that validateEdits found; returns when there are none.
+// Throws a Refusal that lists them otherwise.
+function refuseProblems(problems: string[]): void {
+  if (problems.length > 0) {
+    throw new Refusal(["Nothing was changed. The edits break these rules:", ...problems.map(p => `- ${p}`)].join("\n"));
+  }
+}
+
+// Takes the groups of processes added with another program that the edits
+// touch, and whether the call says detach_groups; returns when there are none
+// or the call says so. Throws a Refusal that names them otherwise, where the
+// editor would ask the user.
+function refuseTouchedGroups(groups: TouchedGroups, detachGroups: boolean): void {
+  if (groups.size > 0 && !detachGroups) {
+    throw new Refusal(
+      `Nothing was changed. The edits change processes added with program ${formatGroupList(groups)} ` +
+      `("Add program"), which is generated as one debasher::add_debasher_program call. Changing them dissolves ` +
+      "the whole group: each of its processes is then generated on its own. Call again with " +
+      "detach_groups to do so."
+    );
+  }
+}
+
+// Takes the backend, a program and its home directory; returns once the
+// program is saved there under the digest it was loaded with. Throws a
+// Refusal when the save is refused for its digest.
+async function saveUnderDigest(backend: Backend, program: Program, homeDir: string): Promise<void> {
+  try {
+    await backend.saveProgram(program, homeDir);
+  } catch (err) {
+    if (err instanceof DigestConflict) {
+      throw new Refusal(
+        `Nothing was saved: ${err.message} Read the program again with get_program and make the edits again.`
+      );
+    }
+    throw err;
+  }
+}
+
 /**
  * Takes the backend, a home directory, named edits and the flags of the call;
  * returns the answer: with `dryRun`, the proposal of the edits, with nothing
@@ -225,23 +264,18 @@ export async function editProgram(
     throw new Refusal(resolution.error);
   }
 
-  const problems = validateEdits(program, resolution.edits);
-  if (problems.length > 0) {
-    throw new Refusal(["Nothing was changed. The edits break these rules:", ...problems.map(p => `- ${p}`)].join("\n"));
-  }
+  refuseProblems(validateEdits(program, resolution.edits));
 
+  // Placing the added processes is no rule, so it comes after the check
   const edits = placeAddedProcesses(program, enriched, resolution.edits);
 
+  // The groups are looked at once the edits are known to be valid, so that no
+  // call proposes to dissolve a group for edits that are refused anyway
   const groups = findGroupsTouchedBy(program, edits);
-  if (groups.size > 0 && !detachGroups) {
-    throw new Refusal(
-      `Nothing was changed. The edits change processes added with program ${formatGroupList(groups)} ` +
-      `("Add program"), which is generated as one debasher::add_debasher_program call. Changing them dissolves ` +
-      "the whole group: each of its processes is then generated on its own. Call again with " +
-      "detach_groups to do so."
-    );
-  }
+  refuseTouchedGroups(groups, detachGroups);
 
+  // The groups are dissolved before the edits apply, and the changes are
+  // described against the program before that, so that their end shows
   const edited = applyEdits(dissolveGroups(program, new Set(groups.keys())), edits);
   const changes = describeChanges(program, edited);
   const dissolved = groups.size > 0 ? `\nDissolves the groups of program ${formatGroupList(groups)}.` : "";
@@ -253,16 +287,7 @@ export async function editProgram(
     };
   }
 
-  try {
-    await backend.saveProgram(edited, homeDir);
-  } catch (err) {
-    if (err instanceof DigestConflict) {
-      throw new Refusal(
-        `Nothing was saved: ${err.message} Read the program again with get_program and make the edits again.`
-      );
-    }
-    throw err;
-  }
+  await saveUnderDigest(backend, edited, homeDir);
 
   return { text: `Saved. Changes:\n${changes}${dissolved}` };
 
