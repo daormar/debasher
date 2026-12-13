@@ -6145,7 +6145,34 @@ a map, such as the program options, is given whole. A named edit that adds a
 process may carry what the library brings for it, as the dialog that names a
 new process does.
 
-Resolving only resolves names: whether the edits are allowed is for
+Resolving a named edit replaces each name of something that already exists by
+its id:
+
+- a process name, by the id of that process;
+- a label of an existing option, by the id of that option;
+- the two ends of a new connection, each by the ids of its process and its
+  option;
+- the two ends of an existing connection, to remove that connection or change
+  how it is drawn, by the id of that edge;
+- the label of a count source option, by the id of that option of the same
+  process.
+
+For example, the named edit
+
+```
+{op: "updateOption", process: "b", option: "-ind-ith",
+ changes: {countSource: "-w"}}
+```
+
+becomes
+
+```
+{op: "updateOption", processId: <id of b>, optionId: <id of -ind-ith of b>,
+ changes: {countSourceOptionId: <id of -w of b>}}
+```
+
+Resolving checks names only, as above: whether the edits are allowed (a valid
+label, a connection that the engine accepts, and the like) is for
 `validateEdits`. The answers of the MCP tools name things the same way and show
 no ids.
 
