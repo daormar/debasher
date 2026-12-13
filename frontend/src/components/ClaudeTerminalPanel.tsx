@@ -30,6 +30,8 @@ const TERMINAL_THEME = {
 
 const encoder = new TextEncoder();
 
+// Takes nothing; shows the panel of the session of the editor, or nothing
+// while the editor has no panel.
 export default function ClaudeTerminalPanel() {
 
   const terminal = useClaudeTerminal();
@@ -42,6 +44,8 @@ export default function ClaudeTerminalPanel() {
     return null;
   }
 
+  // Takes the press on the upper edge; returns nothing. Follows the pointer
+  // to change the height, until it is released.
   function startResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
     const startY = event.clientY;
@@ -124,7 +128,8 @@ export default function ClaudeTerminalPanel() {
 
 }
 
-// The terminal itself, made once for the editor and given to the session.
+// Takes nothing; shows the terminal itself, made once for the editor and
+// given to the session.
 function TerminalView() {
 
   const { attach, type, resize, phase, visible } = useClaudeTerminal();

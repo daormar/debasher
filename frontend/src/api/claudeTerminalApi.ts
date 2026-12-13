@@ -20,6 +20,8 @@ export type SessionAnswer =
   | { ticket: string }
   | { status: number; detail: string };
 
+// Takes the request of a session; returns the ticket, or the status and the
+// detail of the refusal.
 export async function requestClaudeSession(request: SessionRequest): Promise<SessionAnswer> {
   const response = await postJson("/api/claude/session", request);
 
@@ -31,8 +33,9 @@ export async function requestClaudeSession(request: SessionRequest): Promise<Ses
   return { status: response.status, detail };
 }
 
-// The address of the WebSocket of a session, on the origin of the page,
-// which the backend serves (the dev server forwards it, as it does /api).
+// Takes a ticket and the location of the page; returns the address of the
+// WebSocket of the session, on the origin of the page (the dev server forwards
+// it, as it does /api).
 export function terminalUrl(
   ticket: string,
   location: Pick<Location, "protocol" | "host"> = window.location,

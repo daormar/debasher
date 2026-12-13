@@ -3,13 +3,10 @@ import { useState, useSyncExternalStore } from "react";
 import { hasToken, isTokenRefused, subscribeTokenRefused } from "../api/apiFetch";
 import { checkToken } from "../api/webuiApi";
 
-// Shown over every screen while the tab has no token that the backend takes:
-// none, as when the page was opened without the address that debasher_webui
-// printed, or a token that the backend no longer knows, once it restarted with
-// another. It leaves the tab as it is, unsaved changes included. Opening the
-// address in this tab changes only its fragment, which loads nothing again,
-// and the tab takes the token (see main.tsx); "Retry" asks the backend again,
-// with the token that another tab may have stored meanwhile.
+// Takes nothing; shows, over every screen, the notice of a tab that has no
+// token that the backend takes (none, or one that the backend no longer
+// knows), with "Retry", or nothing while the token is taken. Leaves the tab
+// as it is, unsaved changes included.
 export default function TokenNotice() {
 
   const refused =
@@ -21,6 +18,8 @@ export default function TokenNotice() {
     return null;
   }
 
+  // Asks the backend again, with the token that another tab may have stored
+  // meanwhile; the address opened in this tab is taken by main.tsx.
   async function retry() {
     setPending(true);
     try {

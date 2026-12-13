@@ -9,8 +9,9 @@ export const CLOSE_NORMAL = 1000;
 export const CLOSE_BAD_TICKET = 1008;
 export const CLOSE_TAKEN_OVER = 4001;
 
-// A control message of the backend, in JSON: the exit status of the process,
-// just before the WebSocket closes. Anything else is not one.
+// Takes a text message of the backend; returns the exit status of the process
+// that the message carries (sent just before the WebSocket closes), or null
+// for any other message.
 export function exitStatusOf(text: string): number | null {
   try {
     const message = JSON.parse(text);
@@ -20,13 +21,15 @@ export function exitStatusOf(text: string): number | null {
   }
 }
 
-// The control message of the page that gives the terminal its size.
+// Takes a number of columns and of rows; returns the control message of the
+// page that gives the terminal that size.
 export function resizeMessage(cols: number, rows: number): string {
   return JSON.stringify({ resize: [cols, rows] });
 }
 
-// Why a session ended, from how its WebSocket closed and the exit status the
-// backend gave before (null if it gave none).
+// Takes the closing code of the WebSocket and the exit status that the
+// backend gave before (null if it gave none); returns why the session ended,
+// in words.
 export function endingNotice(code: number, exitStatus: number | null): string {
   if (code === CLOSE_TAKEN_OVER) {
     return "The session was opened in another page.";
@@ -45,7 +48,8 @@ export function endingNotice(code: number, exitStatus: number | null): string {
   return "The connection to the backend was lost: it may have stopped.";
 }
 
-// What a refused request for a session says to the user.
+// Takes the status and the detail of a refused request for a session; returns
+// what the panel says to the user.
 export function refusalNotice(status: number, detail: string): string {
   switch (status) {
     case 404:
@@ -62,9 +66,9 @@ export function refusalNotice(status: number, detail: string): string {
   }
 }
 
-// What "Close" asks before it leaves the editor, or null when it has nothing
-// to lose: the unsaved changes, and the session of Claude Code in the page,
-// which ends with the editor.
+// Takes whether the program has unsaved changes and whether a session in the
+// page is active; returns what "Close" of the program asks before it leaves
+// the editor, or null when it has nothing to lose.
 export function closeQuestion(unsavedChanges: boolean, sessionActive: boolean): string | null {
   if (unsavedChanges && sessionActive) {
     return "Close the program? The changes made since it was last saved are lost, and the session of Claude Code ends.";

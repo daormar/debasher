@@ -59,11 +59,13 @@ const NO_TERMINAL: ClaudeTerminal = {
 
 const ClaudeTerminalContext = createContext<ClaudeTerminal>(NO_TERMINAL);
 
-// Outside an editor (a dialog tested on its own) there is no session.
+// Takes nothing; returns the session of the editor, or one that does nothing
+// outside an editor (a dialog tested on its own).
 export function useClaudeTerminal(): ClaudeTerminal {
   return useContext(ClaudeTerminalContext);
 }
 
+// Takes a phase; returns true when the session is starting or running.
 export function isSessionActive(phase: TerminalPhase): boolean {
   return phase === "starting" || phase === "running";
 }
@@ -74,6 +76,8 @@ interface Props {
   children: ReactNode;
 }
 
+// Takes the home directory of the program and the children; gives them the
+// session of Claude Code in the page of that program, and owns its WebSocket.
 export function ClaudeTerminalProvider({ homeDir, children }: Props) {
 
   const [phase, setPhase] = useState<TerminalPhase>("none");
@@ -90,6 +94,8 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
   // Whether a request for a session waits for its answer.
   const requestingRef = useRef(false);
 
+  // Takes bytes of the session; writes them to the terminal of the panel, or
+  // keeps them until the panel gives one.
   const write = useCallback((data: Uint8Array) => {
     if (sinkRef.current) {
       sinkRef.current.write(data);
@@ -98,6 +104,10 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     }
   }, []);
 
+  // Takes how the conversation starts and whether to take the session over;
+  // returns nothing. Asks for a ticket and opens the WebSocket of the session,
+  // or records why the request was refused. Does nothing without a saved
+  // program, or while a request or a session is under way.
   const start = useCallback(async (conversation: ClaudeConversation, takeOver = false) => {
     if (!homeDir || requestingRef.current || socketRef.current) {
       return;
@@ -164,6 +174,8 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     };
   }, [homeDir, write]);
 
+  // Takes nothing; returns nothing. Ends the session, if any, and takes the
+  // panel away.
   const end = useCallback(() => {
     // A request still waiting for its answer opens nothing once it comes.
     attemptRef.current++;
@@ -177,6 +189,8 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     setTakeOverOffered(false);
   }, []);
 
+  // Takes the terminal of the panel; returns the function that detaches it.
+  // Writes into it what the session wrote before.
   const attach = useCallback((sink: TerminalSink) => {
     sinkRef.current = sink;
     for (const data of pendingRef.current) {
@@ -190,6 +204,8 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     };
   }, []);
 
+  // Takes the bytes that the user typed; returns nothing. Sends them to the
+  // session while its WebSocket is open.
   const type = useCallback((data: Uint8Array<ArrayBuffer>) => {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
@@ -197,6 +213,8 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     }
   }, []);
 
+  // Takes the size of the terminal; returns nothing. Sends it to the session
+  // while its WebSocket is open.
   const resize = useCallback((cols: number, rows: number) => {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {

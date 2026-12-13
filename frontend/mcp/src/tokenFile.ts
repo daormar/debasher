@@ -15,6 +15,8 @@ interface TokenFileContent {
   started: string;
 }
 
+// Takes a port and the environment; returns the path of the token file of
+// the backend on that port.
 export function tokenFilePath(port: string, env: NodeJS.ProcessEnv = process.env): string {
   const dir = env.XDG_RUNTIME_DIR
     ? join(env.XDG_RUNTIME_DIR, "debasher")
@@ -22,18 +24,21 @@ export function tokenFilePath(port: string, env: NodeJS.ProcessEnv = process.env
   return join(dir, `webui-${port}.token`);
 }
 
+// Takes a URL; returns its port, or the default port of its scheme.
 export function urlPort(url: URL): string {
   return url.port || (url.protocol === "https:" ? "443" : "80");
 }
 
+// Returns true when the host of a URL is localhost or a loopback address.
 export function isLoopbackHost(hostname: string): boolean {
   return hostname === "localhost"
     || hostname === "[::1]"
     || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname);
 }
 
-// When the process `pid` started, as `ps -o lstart=` prints it in the C locale
-// and in UTC, as the backend recorded it; empty when there is no such process.
+// Takes a PID; returns when that process started, as `ps -o lstart=` prints
+// it in the C locale and in UTC, as the backend recorded it, or an empty
+// string when there is no such process.
 export function processStartTime(pid: number): string {
   try {
     return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
@@ -46,8 +51,9 @@ export function processStartTime(pid: number): string {
   }
 }
 
-// Whether `pid` is a live process of the user: a signal 0 to the process of
-// another user fails (EPERM), as to one that does not exist (ESRCH).
+// Returns true when `pid` is a live process of the user: a signal 0 to the
+// process of another user fails (EPERM), as to one that does not exist
+// (ESRCH).
 export function isOwnLiveProcess(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -57,6 +63,8 @@ export function isOwnLiveProcess(pid: number): boolean {
   }
 }
 
+// Takes the path of a token file; returns its content, or null when the file
+// cannot be read or is not a token file.
 function readTokenFile(path: string): TokenFileContent | null {
   try {
     const content = JSON.parse(readFileSync(path, "utf8"));
@@ -78,6 +86,10 @@ export interface TokenFromFile {
   describe: () => string;
 }
 
+// Takes the URL of the backend and the environment; returns the token source
+// of the MCP server: the token of the token file of that port, only towards a
+// loopback host and while its backend is alive, and what to say of it when
+// the backend refuses a request.
 export function tokenFromFile(url: URL, env: NodeJS.ProcessEnv = process.env): TokenFromFile {
   const port = urlPort(url);
   const path = tokenFilePath(port, env);
@@ -93,6 +105,7 @@ export function tokenFromFile(url: URL, env: NodeJS.ProcessEnv = process.env): T
   // comparison is the costly part of the check (it runs ps).
   let checked: { raw: string; started: string } | null = null;
 
+  // Takes nothing; returns the token of the token file, or null.
   function token(): string | null {
     const content = readTokenFile(path);
     if (content === null || !isOwnLiveProcess(content.pid)) {

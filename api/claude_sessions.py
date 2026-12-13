@@ -96,6 +96,10 @@ def set_terminal_size(fd: int, cols: int, rows: int) -> None:
 
 @dataclass
 class Ticket:
+    """A ticket that opens one session: its value, the home directory whose
+    place it holds, the command and the size of the terminal of the session,
+    and when it expires."""
+
     value: str
     home_dir: str
     command: list[str]

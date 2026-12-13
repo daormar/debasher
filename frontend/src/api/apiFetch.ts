@@ -13,6 +13,8 @@ export type TokenSource = () => string | null;
 // works alone, and another tab needs the address with the token again.
 let tokenInMemory: string | null = null;
 
+// Takes nothing; returns the token kept in the local storage, else the one in
+// the memory of the tab, or null.
 function storedToken(): string | null {
   try {
     return window.localStorage.getItem(TOKEN_KEY) ?? tokenInMemory;
@@ -21,6 +23,8 @@ function storedToken(): string | null {
   }
 }
 
+// Takes a token; returns nothing. Keeps the token in the memory of the tab
+// and, where the browser allows it, in the local storage.
 function keepToken(token: string): void {
   tokenInMemory = token;
   try {
@@ -32,20 +36,21 @@ function keepToken(token: string): void {
 
 let tokenSource: TokenSource = () => (typeof window === "undefined" ? null : storedToken());
 
+// Takes a token source; returns nothing. Makes apiFetch take its token from
+// that source (the token file, under the MCP server).
 export function setTokenSource(source: TokenSource): void {
   tokenSource = source;
 }
 
+// Returns true when the token source gives a token.
 export function hasToken(): boolean {
   return tokenSource() !== null;
 }
 
 /**
- * Keeps the token that the address of the page brings in its fragment
- * (`#token=...`), and takes the fragment out of the address, so that the token
- * stays neither in the address bar, nor in the history, nor in a link copied
- * from it. The browser never sends the fragment to the server. Tells whether
- * the address brought a token.
+ * Takes the location and the history of the page; returns true when the
+ * address brought a token in its fragment (`#token=...`). Keeps that token
+ * and takes the fragment out of the address.
  */
 export function takeTokenFromAddress(
   location: Pick<Location, "hash" | "pathname" | "search"> = window.location,
@@ -56,6 +61,8 @@ export function takeTokenFromAddress(
     return false;
   }
   keepToken(token);
+  // The token stays neither in the address bar, nor in the history, nor in a
+  // link copied from it; the browser never sends the fragment to the server.
   history.replaceState(history.state, "", location.pathname + location.search);
   return true;
 }
@@ -66,10 +73,14 @@ let tokenRefused = false;
 
 const refusalListeners = new Set<() => void>();
 
+// Returns true when the backend refused the token of this tab, or the tab has
+// none.
 export function isTokenRefused(): boolean {
   return tokenRefused;
 }
 
+// Takes whether the token is refused; returns nothing. Records it and, when
+// it changes, tells the listeners.
 function setTokenRefused(refused: boolean): void {
   if (tokenRefused !== refused) {
     tokenRefused = refused;
@@ -77,14 +88,18 @@ function setTokenRefused(refused: boolean): void {
   }
 }
 
+// Takes nothing; returns nothing. Records the token of the tab as refused.
 export function markTokenRefused(): void {
   setTokenRefused(true);
 }
 
+// Takes nothing; returns nothing. Records the token of the tab as taken.
 export function clearTokenRefused(): void {
   setTokenRefused(false);
 }
 
+// Takes a listener; returns the function that unsubscribes it. The listener
+// is called whenever the token becomes refused or taken again.
 export function subscribeTokenRefused(listener: () => void): () => void {
   refusalListeners.add(listener);
   return () => {
@@ -92,15 +107,17 @@ export function subscribeTokenRefused(listener: () => void): () => void {
   };
 }
 
-// A path of the backend itself: the token goes to no other site.
+// Takes the input of a request; returns true when it is a path of the backend
+// itself (a relative URL): the token goes to no other site.
 function isBackendPath(input: string): boolean {
   return input.startsWith("/") && !input.startsWith("//");
 }
 
 /**
- * fetch for a path of the backend (`/api/...`), with the token added. The
- * fetch called is the one of the moment, which the MCP server and the tests
- * replace. A request refused for its token (401) marks the token refused.
+ * Takes the input and the options of a request, as fetch does; returns the
+ * response of the fetch of the moment (which the MCP server and the tests
+ * replace), with the token added for a path of the backend. A request refused
+ * for its token (401) marks the token refused.
  */
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   const token = isBackendPath(input) ? tokenSource() : null;

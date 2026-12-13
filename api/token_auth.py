@@ -146,6 +146,9 @@ class TokenAuthMiddleware:
         )
 
     async def __call__(self, scope, receive, send):
+        """Takes the ASGI scope, receive and send of a request; returns
+        nothing. Passes the request on, or refuses it for its host (400) or
+        its token (401)."""
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
