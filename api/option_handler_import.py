@@ -877,19 +877,28 @@ def _record_procspec(state: _ParseState, func: str, tokens: list, flags: _Traili
     return True
 
 
-def _record_flag(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
-    """Takes the state and a define_flag call; returns True when its label
-    is a literal, recording nothing."""
+def _is_flag_label_literal(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_flag call; returns True when its label,
+    the first argument, is a literal."""
+    # Nothing to record: a flag has no value, and whether it is given on the
+    # command line comes, as its type does, from debasher_get_proc_info
     return tokens[0][1]
 
 
-def _record_cmdline(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+def _is_cmdline_label_literal(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
     """Takes the state and a define_cmdline_* call; returns True when its
-    label is a literal, recording nothing."""
+    label, the second argument, is a literal."""
     # The seven define_cmdline_* variants: <cmdline_ref> <label> <optlist>.
+    # Nothing to record: the value comes from the command line, and the type
+    # of the option and whether it is mandatory from debasher_get_proc_info
     return tokens[1][1]
 
 
+# The function that each call of the grammar is handed to, with the state,
+# the name of the call, its arguments and its trailing flags: it records in
+# the state what the call says of its option and returns True, or returns
+# False for a call outside the grammar. A call that says nothing to record
+# (a flag, a define_cmdline_* call, the default) is only checked
 _CALL_RECORDERS = {
     "define_opt_from_proc_out": _record_connection,
     "define_opt_from_proc_task_out": _record_connection,
@@ -902,7 +911,7 @@ _CALL_RECORDERS = {
     "define_fifo_opt": _record_fifo,
     "define_fifo_opt_generator": _record_fifo,
     "define_procspec_opt": _record_procspec,
-    "define_flag": _record_flag,
+    "define_flag": _is_flag_label_literal,
 }
 
 
@@ -969,7 +978,7 @@ def _parse_primitive_calls(
         tokens, flags = _strip_trailing_flags(func, _tokenize(call_match.group("args") or ""))
         if len(tokens) != _CALL_TOKEN_COUNTS[func]:
             return None
-        if not _CALL_RECORDERS.get(func, _record_cmdline)(state, func, tokens, flags):
+        if not _CALL_RECORDERS.get(func, _is_cmdline_label_literal)(state, func, tokens, flags):
             return None
 
         i += 1
