@@ -6522,13 +6522,18 @@ backend, for the user to copy (`components/ClaudeCodeDialog.tsx`, which builds
 it with `models/claudeCommand.ts`).
 
 - **The URL** is the one that the backend gives: the address and the port that
-  `debasher_webui` listens on, as seen from the machine where it runs (the
-  local machine when it listens on every address), which is where the command
-  runs too, whatever address the browser reached it by (a tunnel, the port of
-  a container). A backend that uvicorn started by hand does not know its port
-  and gives none; the URL is then the origin of the page, which the backend
-  serves (under the dev server, which forwards `/api` to the backend, that
-  origin reaches the API as well). The user can change the URL in the dialog.
+  `debasher_webui` listens on, as seen from the machine where it runs (the local
+  machine when it listens on every address), which is where the command runs
+  too, whatever address the browser reached it by (a tunnel, the port of a
+  container). The URL names the local machine `127.0.0.1`, not `localhost` as
+  the token URL does (see "The token"): the loopback address does not depend on
+  how the machine resolves a name. On a system whose IPv6 sockets take no IPv4
+  (`bindv6only`), a backend that listens on `::` is not reached through
+  `127.0.0.1`, and the user corrects the URL in the dialog. A backend that
+  uvicorn started by hand does not know its port and gives none; the URL is then
+  the origin of the page, which the backend serves (under the dev server, which
+  forwards `/api` to the backend, that origin reaches the API as well). The user
+  can change the URL in the dialog.
 - **The token** is not in the command: the MCP server reads it from the token
   file (see "The token file").
 - **Quoting.** The home directory and the URL are quoted for a POSIX shell when
@@ -6917,9 +6922,11 @@ listens on every address of the machine: `0.0.0.0` and `::` are not the address
 of any machine, but tell the backend to accept connections on all the addresses
 of its machine. A browser cannot connect to `0.0.0.0` or `::`, and the backend
 cannot know by which of its addresses the browser will reach the backend. So
-the token URL then names `localhost`, the name of the loopback address. Every
-address includes the loopback address, so `localhost` reaches the backend from
-the machine of the backend:
+the token URL then names `localhost`, the name of the loopback address, and
+the name by which a person knows the machine and opens the web UI again: the
+page keeps the token in the local storage of its origin. Every address
+includes a loopback address, and `localhost` reaches the backend from the
+machine of the backend through the loopback address it resolves to:
 
 ```
 http://localhost:8000/#token=<token>

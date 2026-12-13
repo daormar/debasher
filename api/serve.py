@@ -128,7 +128,9 @@ def bind(host: str, port: int) -> socket.socket:
 def make_token_url(host: str, port: int, token: str) -> str:
     """Takes the host and port that the backend listens on and the token;
     returns the address of the web UI that holds the token."""
-    # No browser opens the address of every address: the local machine does.
+    # No browser opens the address of every address: the local machine does,
+    # by the name that a person knows it by. The page keeps the token in the
+    # storage of its origin, so the user opens the web UI by this name again.
     shown = "localhost" if is_every_address(host) else format_url_host(host)
     return f"http://{shown}:{port}/#token={token}"
 

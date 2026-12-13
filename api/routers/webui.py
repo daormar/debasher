@@ -48,6 +48,11 @@ def get_backend_url() -> str | None:
     if not port:
         return None
     host = os.environ.get(HOST_ENV_VAR, "")
+    # A backend on every address is reached from its own machine through the
+    # loopback address 127.0.0.1, whatever that machine resolves localhost to.
+    # A backend on "::" in a system whose IPv6 sockets take no IPv4
+    # (bindv6only) is not reached there, and the user corrects the URL in the
+    # dialog.
     return f"http://{'127.0.0.1' if is_every_address(host) else format_url_host(host)}:{port}"
 
 
