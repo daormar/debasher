@@ -899,6 +899,10 @@ class Supervisor(_PortWorker):
         # relaunched node would write its PID into the Supervisor's .id
         # file, never its own. Overridable for a node that needs something
         # non-standard.
+        #
+        # A missing DEBASHER_LIBEXECDIR fails the Supervisor on purpose,
+        # through its guarded checker thread: the engine always exports it,
+        # so without it no node could ever be relaunched
         command = self._get_launch_process_command(node_name)
         # Non-blocking, so the checker thread keeps watching the other
         # nodes; a short-lived thread waits for the launcher itself (it
