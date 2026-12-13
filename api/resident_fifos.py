@@ -113,10 +113,14 @@ def parse_payload(text: str, mode: str) -> Any:
 
 
 def _refuse_constant(name: str) -> Any:
+    """Takes the name of a JSON constant (NaN, Infinity, -Infinity); never
+    returns: raises ValueError, since the constant is not a JSON value."""
     raise ValueError(f"{name} is not a JSON value: send null, or the text in text mode")
 
 
 def _parse_finite_float(text: str) -> float:
+    """Takes the text of a JSON number; returns the number as a float.
+    Raises ValueError when the number is too large for a finite float."""
     value = float(text)
     if not math.isfinite(value):
         raise ValueError(f"{text} is too large for a float: send the text in text mode")

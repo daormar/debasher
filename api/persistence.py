@@ -104,6 +104,8 @@ def is_home_in_output_dir(home_dir: str, output_dir: str) -> bool:
 
 
 def _expand_home_dir(home_dir: str) -> Path:
+    """Takes a home directory as the user gave it; returns it as a Path, with
+    a leading "~" expanded."""
     return Path(home_dir).expanduser()
 
 
@@ -380,6 +382,8 @@ def _hold_home_dir_lock(home_dir: Path):
 
 
 def _holds_text(path: Path, text: str) -> bool:
+    """Takes a path and a text; returns True when the path is a file that
+    holds exactly that text, False too when the file cannot be read."""
     try:
         return path.is_file() and path.read_text() == text
     except OSError:

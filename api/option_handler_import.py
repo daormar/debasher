@@ -217,6 +217,8 @@ _EMBEDDED_VAR_RE = re.compile(r"\$\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|\$(?P<b
 
 
 def _strip_one_quote_layer(text: str) -> str:
+    """Takes a text; returns it without its enclosing double quotes, or
+    unchanged when it is not enclosed in them."""
     if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
         return text[1:-1]
     return text
@@ -239,6 +241,7 @@ def _resolve_embedded_refs(expr: str, locals_table: dict[str, str], known_local_
     unresolved = False
 
     def substitute(match: re.Match) -> str:
+        """Takes a match of a variable reference; returns its replacement."""
         nonlocal unresolved
         name = match.group("braced") or match.group("bare")
         if name in locals_table:
@@ -451,6 +454,9 @@ _FANOUT_DONE_LINE = "done"
 
 
 def _parse_shared_dir_ref(arg: str) -> SharedDirRef:
+    """Takes the shared directory argument of a define_opt_from_shared_dir
+    call; returns a SharedDirRef to the variable when the argument is a bare
+    reference to one, else to the literal name."""
     var_match = _VAR_REF_RE.match(arg)
     if var_match:
         return SharedDirRef(var_name=var_match.group("name"))
@@ -471,17 +477,32 @@ _SUBPATH_SCAN_RE = re.compile(
 
 
 def scan_process_outdir_labels(source: str) -> set[str]:
-    """Best-effort companion to scan_connections/..., same reasoning."""
+    """
+    Takes the source of an option definition function; returns the labels
+    of its define_opt_from_process_outdir calls, found by a scan of the
+    text, best effort, for a function outside the grammar (see _scan_facts).
+    """
     return {match.group("label") for match in _PROCESS_OUTDIR_SCAN_RE.finditer(source)}
 
 
 def scan_subpaths(source: str) -> dict[str, str]:
-    """Best-effort companion to scan_connections/..., same reasoning."""
+    """
+    Takes the source of an option definition function; returns the subpath
+    given with "--subdir" to each define_opt_from_shared_dir or
+    define_opt_from_process_outdir call, by option label, found by a scan
+    of the text, best effort, for a function outside the grammar (see
+    _scan_facts).
+    """
     return {match.group("label"): match.group("subpath") for match in _SUBPATH_SCAN_RE.finditer(source)}
 
 
 def scan_shared_dir_refs(source: str) -> dict[str, SharedDirRef]:
-    """Best-effort companion to scan_connections/..., same reasoning."""
+    """
+    Takes the source of an option definition function; returns the shared
+    directory of each define_opt_from_shared_dir call, by option label,
+    found by a scan of the text, best effort, for a function outside the
+    grammar (see _scan_facts).
+    """
     return {
         match.group("label"): _parse_shared_dir_ref(match.group("arg"))
         for match in _SHARED_DIR_SCAN_RE.finditer(source)
@@ -489,6 +510,8 @@ def scan_shared_dir_refs(source: str) -> dict[str, SharedDirRef]:
 
 
 def _build_fanout_for_re(var: str) -> re.Pattern:
+    """Takes the count variable of a fanout-family block; returns the
+    regex of its `for ((i=0; i<var; i++))` line."""
     return re.compile(rf'^for\s+\(\(i=0;\s*i<{re.escape(var)};\s*i\+\+\)\)$')
 
 
@@ -503,15 +526,19 @@ _FANOUT_CONSUMER_OPT_RE = re.compile(rf'^(?P<base>-[^"$]+)\$\{{{TASK_IDX_VAR}\}}
 
 def _parse_fanout_count(body: list[str], start: int) -> tuple[int, str, str | None, str | None] | None:
     """
-    The count-read of a fanout-family block (see the comment above
-    _FANOUT_COUNT_RE) at body[start]: (lines it takes, its variable, the
+    Takes a body and the index of one of its lines; returns, for the
+    count-read of a fanout-family block (see the comment above
+    _FANOUT_COUNT_RE) that starts there, (lines it takes, its variable, the
     label of the count source option or None, the process whose number of
-    tasks it asks for or None), exactly one of the last two set. None if
+    tasks it asks for or None), exactly one of the last two set; None if
     body[start] starts no count-read.
     """
+    # A count read from a count source option takes one line
     count_match = _FANOUT_COUNT_RE.match(body[start])
     if count_match:
         return 1, count_match.group("var"), count_match.group("count_label"), None
+    # A count asked of the number of tasks of a process takes two: the
+    # declaration of its variable (and of "i" at most), then the call
     decl_match = _FANOUT_TASKS_DECL_RE.match(body[start])
     if decl_match is None or start + 1 >= len(body):
         return None
@@ -534,12 +561,12 @@ def _try_parse_fanout_block(
     starts there, (lines it takes, label of the family such as "-outf-ith",
     label of the count source option such as "-w" or None, process whose
     number of tasks counts the family or None, value text or None,
-    ConnectionRef or None, the flags that end the call when the value is a
-    fifo name, else None). Exactly one
-    of the count source and the process is set, and one of the value and
-    the connection. None if the lines there have another shape, for the
-    caller to parse that line on its own.
+    ConnectionRef or None, fifo flags of the call or None), with exactly
+    one of the count source and the process set, and one of the value and
+    the connection; None if the lines there have another shape.
     """
+    # On None the caller parses that line on its own; the fifo flags are
+    # set only when the value is a fifo name
     count = _parse_fanout_count(body, start)
     if count is None:
         return None
@@ -619,12 +646,15 @@ class _ParseState:
     allow_fanout_consumer: bool
 
     def chase(self, text: str) -> tuple[str, bool]:
+        """Takes a value text; returns it chased through the locals of the
+        state, as _chase_local_value does."""
         return _chase_local_value(text, self.locals_table, self.known_local_names)
 
 
 def _is_skipped_line(line: str) -> bool:
-    """A blank line, a comment, or the fixed header or footer of an option
-    definition function, which say nothing of the options."""
+    """Takes a line of a body; returns True when the line is blank, a
+    comment, or part of the fixed header or footer of an option definition
+    function, none of which says anything of the options."""
     return (
         not line
         or bool(_COMMENT_RE.match(line))
@@ -634,8 +664,11 @@ def _is_skipped_line(line: str) -> bool:
 
 
 def _record_local(state: _ParseState, line: str) -> bool:
-    """Records a `local NAME=EXPR` line, for later values to be chased
-    through; False if `line` is not one."""
+    """Takes the state and a line; returns True when the line is a `local
+    NAME=EXPR`, which it records in the state, else False."""
+    # The local is kept for the values of later calls to be chased through;
+    # one that cannot be resolved is still known, so that a reference to it
+    # is refused rather than taken for a global
     local_match = _LOCAL_ASSIGN_RE.match(line)
     if not local_match:
         return False
@@ -649,6 +682,9 @@ def _record_local(state: _ParseState, line: str) -> bool:
 
 
 def _record_fanout_block(state: _ParseState, fanout_match) -> None:
+    """Takes the state and the tuple of _try_parse_fanout_block; returns
+    nothing. Records the family with its count source or count process,
+    and its connection or its value (with its fifo flags)."""
     _consumed, fanout_label, count_label, count_process, value_text, connection, fifo_flags = fanout_match
     if count_label is not None:
         state.facts.fanout_count_source_labels[fanout_label] = count_label
@@ -686,6 +722,11 @@ def _strip_trailing_flags(func: str, tokens: list) -> tuple[list, _TrailingFlags
 
 
 def _record_connection(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_opt_from_proc_out or
+    define_opt_from_proc_task_out call; returns True after recording its
+    connection, False when the call is outside the grammar."""
+    # The option of the source may be "<base>${task_idx}", the member of a
+    # fanout family, when the parse allows a fanout consumer
     label, proc, opt = tokens[0], tokens[1], tokens[-2]
     opt_ok = opt[1]
     fanout_consumer_base = None
@@ -716,6 +757,9 @@ def _record_connection(state: _ParseState, func: str, tokens: list, flags: _Trai
 
 
 def _record_literal(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_opt, define_infile_opt or
+    define_indir_opt call; returns True after recording its value, False
+    when the call is outside the grammar."""
     # define_infile_opt (define_indir_opt) is define_opt for an input file
     # (directory), whose value the engine resolves against the module's
     # directory; script_generation.py writes it for every "file"-typed
@@ -732,6 +776,9 @@ def _record_literal(state: _ParseState, func: str, tokens: list, flags: _Trailin
 
 
 def _record_shared_dir(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_opt_from_shared_dir call; returns True
+    after recording its shared directory, subpath and value, False when the
+    call is outside the grammar."""
     label, shdirname = tokens[0], tokens[1]
     if not label[1]:
         return False
@@ -748,6 +795,9 @@ def _record_shared_dir(state: _ParseState, func: str, tokens: list, flags: _Trai
 
 
 def _record_process_outdir(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_opt_from_process_outdir call; returns
+    True after recording its label and subpath, False when the call is
+    outside the grammar."""
     # The process output directory, or a task subdirectory of it: nothing
     # to capture but the label and the subpath, its option gets channel
     # "process_outdir" (see program_import.py).
@@ -761,6 +811,8 @@ def _record_process_outdir(state: _ParseState, func: str, tokens: list, flags: _
 
 
 def _record_value_desc(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_value_desc_opt call; returns True after
+    recording its label, False when the call is outside the grammar."""
     # Its value is an engine-synthesized descriptor for the process's own
     # output, consumed elsewhere via define_opt_from_proc_out: nothing to
     # capture but the label, so its option gets channel "value_desc"
@@ -773,6 +825,9 @@ def _record_value_desc(state: _ParseState, func: str, tokens: list, flags: _Trai
 
 
 def _record_fifo(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_fifo_opt or define_fifo_opt_generator
+    call; returns True after recording its fifo name as its value, with its
+    fifo flags, False when the call is outside the grammar."""
     # Unlike define_value_desc_opt, the fifo name IS a real, user-chosen
     # value (not engine-synthesized), kept the same way as a plain
     # define_opt's value, alongside marking the option's channel as "fifo".
@@ -799,6 +854,9 @@ def _record_fifo_flags(state: _ParseState, label: str, flags: _TrailingFlags) ->
 
 
 def _record_procspec(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_procspec_opt call; returns True after
+    recording its specification attribute name as its value, False when the
+    call is outside the grammar."""
     # <process_spec> <label> <specname> <optlist>. specname isn't chased
     # through locals (unlike define_opt/define_fifo_opt's value):
     # script_generation.py always regenerates it as a literal, never a
@@ -812,10 +870,14 @@ def _record_procspec(state: _ParseState, func: str, tokens: list, flags: _Traili
 
 
 def _record_flag(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_flag call; returns True when its label
+    is a literal, recording nothing."""
     return tokens[0][1]
 
 
 def _record_cmdline(state: _ParseState, func: str, tokens: list, flags: _TrailingFlags) -> bool:
+    """Takes the state and a define_cmdline_* call; returns True when its
+    label is a literal, recording nothing."""
     # The seven define_cmdline_* variants: <cmdline_ref> <label> <optlist>.
     return tokens[1][1]
 
@@ -913,6 +975,10 @@ def _parse_function_source(
     allow_fanout_blocks: bool = False,
     allow_fanout_consumer: bool = False,
 ) -> _OptionFacts | None:
+    """Takes the `declare -f` source of an option definition function and
+    what its body may hold besides its calls; returns what the body says of
+    the options, or None when the source is not a well formed function dump
+    or its body holds something outside the grammar."""
     body = get_function_body_lines(source)
     if body is None:
         return None
@@ -952,13 +1018,12 @@ _VERBATIM_ARRAY_FOR_RE = re.compile(rf'^for\s+{TASK_IDX_VAR}\s+in\s+"\$\{{!array
 
 def _scan_locals(lines: list[str]) -> tuple[dict[str, str], set[str]]:
     """
-    Extracts `local NAME=EXPR` assignments from `lines` (in order,
-    chasing each against the ones before it, see
-    _resolve_embedded_refs) without validating anything else about
-    `lines`: used only to seed _parse_primitive_calls's local-chasing
-    state for a loop body from its own arrayCode section, which is
-    otherwise left opaque/verbatim (see _parse_array_define_opts).
+    Takes some lines; returns the resolved locals (name to text) and the
+    names of every local of their `local NAME=EXPR` assignments, without
+    validating anything else about `lines`.
     """
+    # Each local is chased against the ones before it, in order (see
+    # _resolve_embedded_refs)
     locals_table: dict[str, str] = {}
     known_local_names: set[str] = set()
     for line in lines:
@@ -976,11 +1041,13 @@ def _scan_locals(lines: list[str]) -> tuple[dict[str, str], set[str]]:
 
 def _find_array_code_end(lines: list[str], for_index: int, normalize) -> int:
     """
-    Where arrayCode ends in `lines`, the part of an array-mode body after
-    its header: at the loop (`for_index`), or at the `local task_idx`
-    declaration right before it, skipping any blank or comment lines in
-    between. `normalize` turns a line into the form the regexes match.
+    Takes the lines of an array-mode body after its header, the index of
+    its loop and a function that turns a line into the form the regexes
+    match; returns the index where arrayCode ends: at the `local task_idx`
+    declaration right before the loop when there is one, else at the loop.
     """
+    # Blank and comment lines between the declaration and the loop are
+    # skipped
     i = for_index - 1
     while i >= 0 and (not normalize(lines[i]) or normalize(lines[i]).startswith("#")):
         i -= 1
@@ -1057,6 +1124,12 @@ def _parse_array_define_opts(source: str) -> tuple[str, _OptionFacts] | None:
 
 
 def scan_connections(source: str) -> list[ConnectionRef]:
+    """
+    Takes the source of an option definition function; returns the
+    connections of its define_opt_from_proc_out and
+    define_opt_from_proc_task_out calls, found by a scan of the text, best
+    effort, for a function outside the grammar (see _scan_facts).
+    """
     return [
         ConnectionRef(
             option_label=match.group("label"),
@@ -1078,7 +1151,11 @@ def scan_value_descriptor_labels(source: str) -> set[str]:
 
 
 def scan_fifo_labels(source: str) -> set[str]:
-    """Best-effort companion to scan_connections/scan_value_descriptor_labels, same reasoning."""
+    """
+    Takes the source of an option definition function; returns the labels
+    of its define_fifo_opt[_generator] calls, found by a scan of the text,
+    best effort, for a function outside the grammar (see _scan_facts).
+    """
     return {match.group("label") for match in _FIFO_SCAN_RE.finditer(source)}
 
 
@@ -1099,7 +1176,12 @@ def scan_fifo_tags(source: str) -> dict[str, str]:
 
 
 def scan_mirrored_fifo_labels(source: str) -> set[str]:
-    """Best-effort companion to scan_fifo_labels, same reasoning."""
+    """
+    Takes the source of an option definition function; returns the labels
+    of its define_fifo_opt[_generator] calls that carry "--mirror", found
+    by a scan of the text, best effort, for a function outside the grammar
+    (see _scan_facts).
+    """
     return {match.group("label") for match in _MIRRORED_FIFO_SCAN_RE.finditer(source)}
 
 
@@ -1117,7 +1199,11 @@ def scan_procspec_values(source: str) -> dict[str, str]:
 
 
 def scan_procspec_labels(source: str) -> set[str]:
-    """Best-effort companion to scan_connections/scan_value_descriptor_labels, same reasoning."""
+    """
+    Takes the source of an option definition function; returns the labels
+    of its define_procspec_opt calls, found by a scan of the text, best
+    effort, for a function outside the grammar (see _scan_facts).
+    """
     return set(scan_procspec_values(source))
 
 
@@ -1202,16 +1288,17 @@ def _get_verbatim_header_stripped_body(script_path: Path, code: str, debasher_mo
 
 def _find_verbatim_array_for_index(rest: list[str]) -> int | None:
     """
-    Verbatim counterpart to matching _ARRAY_FOR_RE at a fixed index: the
-    "; do" may be inline (see _VERBATIM_ARRAY_FOR_RE) or on its own next
-    line (_ARRAY_DO_LINE, same as the normalized shape) -- either is
-    accepted. None if no line matches the for-loop shape at all, or one
-    does but isn't actually followed by a "do" either way (malformed).
+    Takes the lines of a verbatim array-mode body after its header; returns
+    the index of its `for task_idx in ...` loop line, the verbatim
+    counterpart of matching _ARRAY_FOR_RE; None when no line has that
+    shape, or the first one that does is followed by no "do".
     """
     for i, line in enumerate(rest):
         stripped = line.strip()
         if not _VERBATIM_ARRAY_FOR_RE.match(stripped):
             continue
+        # The "do" may be inline (see _VERBATIM_ARRAY_FOR_RE) or on the
+        # next line, as in the normalized shape (_ARRAY_DO_LINE)
         if stripped.endswith("do"):
             return i
         if i + 1 < len(rest) and rest[i + 1].strip() == _ARRAY_DO_LINE:
@@ -1222,13 +1309,11 @@ def _find_verbatim_array_for_index(rest: list[str]) -> int | None:
 
 def _get_verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str) -> str | None:
     """
-    Best-effort verbatim counterpart to _parse_array_define_opts's own
-    header/loop-boundary trim: same idea as _get_verbatim_header_stripped_body,
-    but additionally cuts off at the "for task_idx in ..." loop marker
-    (see _ARRAY_FOR_RE), and at the "local task_idx" right before it
-    when there is one: arrayCode is only ever the code *before* that loop;
-    option_handler_generation.py's _add_array_opts_func re-emits the loop itself
-    fresh from the process's parsed options, never from stored text.
+    Takes the module path, the `declare -f` source of an array-mode
+    _define_opts and the DeBasher module directory; returns its original
+    arrayCode, as written, best effort: the verbatim counterpart of the
+    trim of _parse_array_define_opts. None when the original source cannot
+    be recovered, or has no header or no loop of that shape.
     """
     body = get_verbatim_body_lines(code, get_module_source_getter(script_path, debasher_mod_dir))
     if body is None:
@@ -1236,6 +1321,11 @@ def _get_verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str
     header_end = _skip_verbatim_header(body)
     if header_end is None:
         return None
+    # arrayCode is only ever the code before the `for task_idx in ...` loop
+    # (see _ARRAY_FOR_RE), and before the `local task_idx` right before it
+    # when there is one: option_handler_generation.py's
+    # _add_array_opts_func writes the loop again from the parsed options of
+    # the process, never from stored text
     rest = body[header_end:]
     for_index = _find_verbatim_array_for_index(rest)
     if for_index is None:
@@ -1275,13 +1365,14 @@ def _make_handler_result(handler: OptionsHandler, facts: _OptionFacts | None = N
 
 def _scan_facts(source: str) -> _OptionFacts:
     """
-    What can still be recovered, on a best-effort basis, of the options of
-    a function that does not fit the grammar: a process that falls back to
-    "manual" still shouldn't show a connected, value-descriptor, fifo or
-    process-spec option as if it were a fixed-value one just because its
-    call happened to sit inside whatever unparseable statement caused the
-    fallback.
+    Takes the source of option definition functions that do not fit the
+    grammar; returns what a scan of the text still recovers of their
+    options, best effort.
     """
+    # A process that falls back to "manual" still should not show a
+    # connected, value-descriptor, fifo or process-spec option as if it
+    # were a fixed-value one just because its call sat inside the
+    # statement that caused the fallback
     return _OptionFacts(
         # The specification attribute name is the value of a process-spec
         # option, so that a manual process still shows the right dropdown

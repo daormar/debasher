@@ -44,13 +44,15 @@ _DOCKER_RE = re.compile(rf"^{_PREFIX}pull_docker_img\s+{_WORD.format('img')}(?:\
 
 
 def _get_matched_word(match: re.Match, name: str) -> str:
+    """Takes a match of one of the patterns above and the name of a _WORD
+    group in it; returns the word that the group matched, quoted or bare."""
     quoted = match.group(f"{name}q")
     return quoted if quoted is not None else match.group(f"{name}b")
 
 
 def _split_statements(code: str | None) -> list[str]:
-    """The lines of a body that say something, stripped, leaving out empty
-    lines and comments."""
+    """Takes the code of a body, or None; returns its lines that say
+    something, stripped, leaving out empty lines and comments."""
     return [line.strip() for line in (code or "").splitlines() if line.strip() and not line.strip().startswith("#")]
 
 
@@ -71,6 +73,10 @@ def _read_python_file_text(module_dir: Path, path: str) -> str | None:
 
 
 def _recover_tasks_file(process: ProgramProcess, module_dir: Path) -> None:
+    """Takes a process imported from a module in `module_dir`; returns
+    nothing. Replaces the array or count body of its options handler with the
+    Python tasks file that the body calls, when the body is exactly the call
+    that script generation writes and the file can be read."""
     handler = process.optionsHandler
     if handler.mode == "array":
         match = _ARRAY_RE.match("\n".join(_split_statements(handler.arrayCode)))
@@ -92,6 +98,10 @@ def _recover_tasks_file(process: ProgramProcess, module_dir: Path) -> None:
 
 
 def _recover_skip_file(process: ProgramProcess, module_dir: Path) -> None:
+    """Takes a process imported from a module in `module_dir`; returns
+    nothing. Replaces its skip body with the Python skip file that the body
+    calls, when the body is exactly the call that script generation writes
+    for this process and the file can be read."""
     methods = process.additionalMethods
     statements = _split_statements(methods.skipCode)
     match = _SKIP_RE.match(statements[0]) if len(statements) == 1 else None
@@ -107,6 +117,9 @@ def _recover_skip_file(process: ProgramProcess, module_dir: Path) -> None:
 
 
 def _recover_env_data(process: ProgramProcess) -> None:
+    """Takes an imported process; returns nothing. Replaces its conda_envs
+    and docker_imgs bodies with the lists of environments and images, each
+    body only when every statement of it is a call with literal arguments."""
     methods = process.additionalMethods
     conda = [_CONDA_RE.match(line) for line in _split_statements(methods.condaEnvsCode)]
     if conda and all(conda):
@@ -119,10 +132,10 @@ def _recover_env_data(process: ProgramProcess) -> None:
 
 
 def recover_function_files(process: ProgramProcess, module_dir: Path) -> None:
-    """Gives `process`, imported from a module in `module_dir`, its tasks
-    file and its skip file in Python and its Conda environments and Docker
-    images as data, where the module holds them in the form that script
-    generation writes."""
+    """Takes a process imported from a module in `module_dir`; returns
+    nothing. Gives `process` its tasks file and its skip file in Python and
+    its Conda environments and Docker images as data, where the module holds
+    them in the form that script generation writes."""
     _recover_tasks_file(process, module_dir)
     _recover_skip_file(process, module_dir)
     _recover_env_data(process)

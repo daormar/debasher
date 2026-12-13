@@ -55,11 +55,16 @@ _FUNCTION_DEF_RE = re.compile(r"^(?:function\s+)?[A-Za-z_][A-Za-z0-9_]*\s*\(\s*\
 
 
 def _get_option_direction(label: str) -> Literal["input", "output"]:
-    """Mirrors frontend/src/models/option.ts's getOptionDirection."""
+    """Takes the label of an option; returns "output" when the label starts
+    with "-out" or "--out", "input" otherwise, as getOptionDirection in
+    frontend/src/models/option.ts does."""
     return "output" if label.startswith("-out") or label.startswith("--out") else "input"
 
 
 def _build_program_option(info: ProcessInfoOption) -> ProgramOption:
+    """Takes an option that debasher_get_proc_info documents; returns a new
+    option of the program model with its fields, a new id, an empty value
+    and its direction taken from the label."""
     return ProgramOption(
         id=str(uuid.uuid4()),
         label=info.label,
@@ -90,6 +95,8 @@ def _synthesize_option(label: str) -> ProgramOption:
 
 
 def _parse_float(raw: str) -> float | None:
+    """Takes the raw value of a specification; returns it as a float, or
+    None when it is not a number."""
     try:
         return float(raw)
     except ValueError:
@@ -125,11 +132,11 @@ def _parse_whole_number(name: str, field: str, raw: str | None) -> int | None:
 
 def _build_computational_specs(name: str, raw: dict[str, str]) -> ComputationalSpecs:
     """
-    Maps debasher::_show_proc_specs's raw "### Computational
-    Specifications" attribute dict of the process `name` (engine attribute
-    names: cpus, mem, time, plus nodes/account/partition/throttle which
-    ComputationalSpecs doesn't model and are ignored here) onto the app's
-    typed ComputationalSpecs. Raises RuntimeError when cpus or mem is not a
+    Takes the name of a process and the raw "### Computational
+    Specifications" dict that debasher::_show_proc_specs prints for it
+    (engine attribute names); returns the typed ComputationalSpecs of the
+    model. Attributes the model does not hold (nodes, account, partition,
+    throttle) are left out. Raises RuntimeError when cpus or mem is not a
     positive whole number.
     """
     # The specifications that the nodes of a resident program read, which
@@ -149,7 +156,9 @@ def _build_computational_specs(name: str, raw: dict[str, str]) -> ComputationalS
 
 
 def _parse_yes_or_no(value):
-    """The bool of a specification written yes or no, None when not given."""
+    """Takes the raw value of a specification written yes or no, or None;
+    returns True for "yes" (any case and blanks), False for any other value,
+    None when the value is not given."""
     if value is None:
         return None
     return str(value).strip().lower() == "yes"
@@ -169,10 +178,10 @@ _RESIDENT_NUMERIC_SPECS = (
 
 def _parse_alias_opt_map(raw_value: str | None) -> list[AliasOptMapping]:
     """
-    Parses the engine's "alias_opt_map" attribute value
-    ("OLD:NEW[,OLD:NEW...]", see
-    debasher::_validate_alias_opt_map in
-    engine/debasher_lib_programs.sh) into the app's typed pairs.
+    Takes the raw value of the engine's "alias_opt_map" attribute
+    ("OLD:NEW[,OLD:NEW...]", see debasher::_validate_alias_opt_map in
+    engine/debasher_lib_programs.sh), or None; returns its typed pairs, or
+    [] when the value is empty or not given.
     """
     if not raw_value:
         return []
@@ -185,13 +194,15 @@ def _parse_alias_opt_map(raw_value: str | None) -> list[AliasOptMapping]:
 
 def _build_additional_specs(raw: dict[str, str]) -> AdditionalSpecs:
     """
-    Maps debasher::_show_proc_specs's raw "### Additional
-    Specifications" attribute dict onto the app's typed AdditionalSpecs.
-    "force" (engine value "yes", see script_generation.py's
-    _format_additional_specs) is treated as a boolean by presence alone, so
-    unlike the other fields it isn't passed through by value.
+    Takes the raw "### Additional Specifications" dict that
+    debasher::_show_proc_specs prints for a process; returns the typed
+    AdditionalSpecs of the model, with force True when the dict holds
+    "force", whatever its value.
     """
     return AdditionalSpecs(
+        # "force" (engine value "yes", see script_generation.py's
+        # _format_additional_specs) is a boolean by presence alone, so unlike
+        # the other fields it is not passed through by value
         force="force" in raw,
         processdeps=raw.get("processdeps"),
         alias=raw.get("alias"),

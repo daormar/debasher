@@ -42,6 +42,12 @@ _FIELD_BY_SUFFIX = {
 def resolve_additional_methods(
     methods_code: dict[str, str], script_path: Path, debasher_mod_dir: str = ""
 ) -> AdditionalMethods:
+    """
+    Takes the `declare -f` source of the methods of a process by method
+    label, the path of its module and the module directory of DeBasher;
+    returns the AdditionalMethods with the body of each method found, as its
+    author wrote it when the source can be recovered.
+    """
     fields: dict[str, str] = {}
 
     for suffix, field_name in _FIELD_BY_SUFFIX.items():
@@ -54,7 +60,7 @@ def resolve_additional_methods(
         fields[field_name] = "\n".join(body).strip()
 
         # Best-effort upgrade to the method's exact original source
-        # (comments/indentation intact) -- no fixed positional-arg
+        # (comments/indentation intact). No fixed positional-arg
         # header to strip here (unlike arrayCode/generatorSizeCode),
         # since script_generation.py's _add_method_body_func wraps the
         # stored body straight into "<name><suffix>() { ... }" with no

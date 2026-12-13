@@ -24,9 +24,9 @@ Y_SPACING = 160.0
 
 def layout(names: list[str], connections: list[tuple[str, str]]) -> dict[str, tuple[float, float]]:
     """
-    The position of each process, by name, given the names in their order
-    in the program and the connections as (source process, target process)
-    pairs.
+    Takes the names of the processes in their order in the program and the
+    connections as (source process, target process) pairs; returns the
+    position (x, y) of each process, by name.
     """
     layer = {name: 0 for name in names}
     for _ in range(len(names)):

@@ -26,16 +26,17 @@ NSSEP_MARKER = "__NSSEP__"
 
 def find_process_name_problem(name: str) -> str | None:
     """
-    Why the engine would refuse `name` as the name of a process, or None
-    when it would take it: the function of a process "a_post" would be
-    the post method of a process "a". The reason is a clause that follows
-    '"<name>" cannot name a process: ' in a message.
+    Takes a process name; returns why the engine would refuse `name` as the
+    name of a process, or None when the engine would take it. The reason is
+    a clause that follows '"<name>" cannot name a process: ' in a message.
     """
     if not _PROCESS_NAME_RE.match(name):
         return (
             'a name is one or more dot-separated parts ("org.mymodule.name"), each made of letters, '
             "digits and underscores and not starting with a digit."
         )
+    # The function of a process "a_post" would be the post method of a
+    # process "a"
     for ending in [s for s in RESERVED_PROCESS_METHOD_SUFFIXES if s]:
         if name.endswith(ending):
             return f'it ends in "{ending}", the suffix of a method of a process: choose a name that does not end in it.'
@@ -52,9 +53,9 @@ def find_process_name_problem(name: str) -> str | None:
 
 def find_option_label_problem(label: str) -> str | None:
     """
-    Why the engine would refuse `label` as the label of an option, or None
-    when it would take it. The reason is a clause that follows a message
-    that names the option.
+    Takes an option label; returns why the engine would refuse `label` as
+    the label of an option, or None when the engine would take it. The
+    reason is a clause that follows a message that names the option.
     """
     # The engine would keep the spaces as part of the label
     if label != label.strip():

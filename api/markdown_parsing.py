@@ -146,7 +146,9 @@ class ProcessInfo(BaseModel):
 
 
 def split_markdown_sections(markdown: str) -> dict[str, list[str]]:
-    """Group lines under their nearest "### <title>" heading."""
+    """Takes the Markdown of a process; returns {title: lines} with the lines
+    under each "### <title>" heading, up to the next "### " or "## "
+    heading."""
     sections: dict[str, list[str]] = {}
     current: str | None = None
 
@@ -181,6 +183,9 @@ def _join_option_items(lines: list[str]) -> list[str]:
 
 
 def parse_options(lines: list[str]) -> list[ProcessInfoOption]:
+    """Takes the lines of a section of options; returns one ProcessInfoOption
+    per item of its list, with "string" as the data type of an item whose
+    declared type the model does not know."""
     options = []
 
     for line in _join_option_items(lines):
@@ -224,6 +229,9 @@ def parse_options(lines: list[str]) -> list[ProcessInfoOption]:
 
 
 def parse_code(lines: list[str]) -> tuple[ProcessLanguage, str]:
+    """Takes the lines of a section; returns the language and the code of its
+    first fenced block, with "bash" as the language when the fence names
+    none that a process can have, and "" as the code without a block."""
     language: ProcessLanguage = "bash"
     code_lines: list[str] = []
     in_fence = False
@@ -357,11 +365,12 @@ def get_verbatim_function_body_lines(source: str) -> list[str] | None:
 
 def parse_code_blocks(lines: list[str]) -> list[str]:
     """
-    Like parse_code, but returns every ```<lang> ... ``` fenced block in
-    `lines` (fence lines excluded) rather than just the first: for
-    sections that may concatenate several of them back to back, such as
-    "Process Option Handler".
+    Takes the lines of a section; returns the code of every ```<lang> ... ```
+    fenced block in `lines`, fence lines excluded, where parse_code returns
+    only the first.
     """
+    # For sections that may concatenate several blocks back to back, such
+    # as "Process Option Handler"
     blocks: list[str] = []
     current: list[str] | None = None
 
@@ -379,9 +388,10 @@ def parse_code_blocks(lines: list[str]) -> list[str]:
 
 
 def parse_option_handler(lines: list[str]) -> dict[str, str]:
-    """Classifies each block from parse_code_blocks by the reserved
-    method suffix its function name (first line, "<funcname> ()") ends
-    with. A block whose name matches none of them is ignored."""
+    """Takes the lines of the "Process Option Handler" section; returns
+    {reserved method suffix: block} for each block of parse_code_blocks
+    whose function name (first line, "<funcname> ()") ends with one of the
+    suffixes. A block whose name matches none of them is left out."""
     handlers: dict[str, str] = {}
 
     for block in parse_code_blocks(lines):
@@ -399,11 +409,11 @@ def parse_option_handler(lines: list[str]) -> dict[str, str]:
 
 def parse_methods_with_code(lines: list[str]) -> dict[str, str]:
     """
-    Maps method label -> raw `declare -f` source, for each "#### <label>"
-    subsection under "### Process Methods" (see _METHOD_HEADING_RE).
-    Empty when the section has no such subsections at all, i.e. the
-    Markdown was produced with a plain --show-meths rather than
-    --show-meths-with-code.
+    Takes the lines of the "Process Methods" section; returns {method label:
+    raw `declare -f` source} for each "#### <label>" subsection (see
+    _METHOD_HEADING_RE), or {} when the section has no such subsections at
+    all, as when the Markdown was produced with a plain --show-meths rather
+    than --show-meths-with-code.
     """
     methods: dict[str, str] = {}
     current_label: str | None = None
@@ -430,6 +440,8 @@ def parse_methods_with_code(lines: list[str]) -> dict[str, str]:
 
 
 def parse_specs(lines: list[str]) -> dict[str, str]:
+    """Takes the lines of a section of specifications; returns {key: value}
+    for each "- `<key>`: <value>" line of it."""
     specs = {}
 
     for line in lines:
@@ -441,6 +453,9 @@ def parse_specs(lines: list[str]) -> dict[str, str]:
 
 
 def parse_proc_info_markdown(markdown: str) -> ProcessInfo:
+    """Takes the Markdown that debasher_get_proc_info prints for a process;
+    returns its ProcessInfo, each field read from its section, empty when
+    the section is missing."""
     sections = split_markdown_sections(markdown)
 
     description = "\n".join(sections.get("Description", [])).strip()

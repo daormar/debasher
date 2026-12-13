@@ -59,6 +59,8 @@ def normalize_part(text: str) -> str:
 
 
 def _indent_lines(text: str, indent: str) -> str:
+    """Takes a text and an indent; returns the text with every line that is
+    not blank prefixed with `indent`, and every blank line emptied."""
     return "\n".join(indent + line if line.strip() else "" for line in text.splitlines())
 
 
@@ -235,6 +237,8 @@ def _is_hook(statement: ast.stmt) -> bool:
 
 
 def _get_start_line(statement: ast.stmt) -> int:
+    """Takes a statement; returns the number of its first line, that of its
+    first decorator when it has any."""
     decorators = getattr(statement, "decorator_list", [])
     return min([statement.lineno, *(decorator.lineno for decorator in decorators)])
 

@@ -172,13 +172,14 @@ def _parse_bullet_section(
     markdown: str, heading_re: re.Pattern[str], item_re: re.Pattern[str]
 ) -> list[re.Match[str]]:
     """
-    Collect "- ..." bullet matches under the first line matching
-    `heading_re`, stopping at the next "## ..." heading: mirrors how
-    parse_module_markdown scopes its own "## Shared Directories"
-    section. Used for the two standalone (single-section) doc_mod
-    calls below, each run with only its own flag so no other "## ..."
-    section precedes it.
+    Takes the Markdown of debasher_doc_mod, the pattern of a section heading
+    and the pattern of an item; returns the matches of `item_re` among the
+    lines after the first line matching `heading_re`, up to the next
+    "## ..." heading.
     """
+    # Scoped as parse_module_markdown scopes its own "## Shared Directories"
+    # section. The callers below run doc_mod with only their own flag, so
+    # that no other "## ..." section precedes the one read here
     matches: list[re.Match[str]] = []
     in_section = False
     for line in markdown.splitlines():
@@ -225,8 +226,10 @@ def parse_all_envvars_markdown(markdown: str) -> dict[str, str]:
 
 def parse_resolved_vars_markdown(markdown: str) -> dict[str, str]:
     """
-    Parse the output of run_doc_mod_resolve_vars. A name that was never
-    set after loading the module comes back mapped to "", not omitted.
+    Takes the Markdown that run_doc_mod_resolve_vars reads from
+    debasher_doc_mod; returns each name of its "## Resolved Variables"
+    section mapped to its value, a name never set after loading the module
+    mapped to "", not omitted.
     """
     return {
         m.group("name").strip(): m.group("value")
@@ -268,9 +271,10 @@ def run_doc_mod_resolve_vars(
 
 
 def _parse_module_section_value(markdown: str, title: str) -> str | None:
-    """The first non-empty line of the module section "## <title>" that
-    debasher_doc_mod prints, without the backticks, or None without the
-    section."""
+    """Takes the Markdown of debasher_doc_mod and the title of a module
+    section; returns the first non-empty line of the section "## <title>",
+    stripped of blanks and backticks, or None when the section is missing
+    or blank."""
     in_section = False
     for line in markdown.splitlines():
         heading_match = _PROCESS_HEADING_RE.match(line)
@@ -328,6 +332,8 @@ def parse_module_markdown(
     current_module_section: str | None = None
 
     def flush_process() -> None:
+        """Takes nothing; returns nothing. Adds the process being read, if
+        any, with its lines to `processes`."""
         if current_process_name is not None:
             processes.append((current_process_name, "\n".join(current_process_lines)))
 

@@ -84,6 +84,8 @@ def _make_external_control_port(node: ProgramProcess) -> ProgramOption:
 
 
 def _is_fanout_label(label: str) -> bool:
+    """Takes an option label; returns True when the label names a fanout
+    family: it ends in "-ith" after a base of its own."""
     return label.endswith("-ith") and label[: -len("-ith")].lstrip("-") != ""
 
 
@@ -376,6 +378,8 @@ def _split_wiring_edges(
     by_id = {process.id: process for process in processes}
 
     def get_option(process_id, option_id):
+        """Takes a process id and an option id; returns the process and the
+        option, each None when not found."""
         process = by_id.get(process_id)
         option = next((o for o in process.options if o.id == option_id), None) if process else None
         return process, option

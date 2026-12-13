@@ -13,7 +13,8 @@ INDENT = " " * INDENT_WIDTH
 
 
 def indent_block(text: str, indent: str) -> str:
-    """Prefixes every non-blank line of `text` with `indent`, preserving its own relative indentation."""
+    """Takes a text and an indent; returns the text with every non-empty line
+    prefixed with `indent`, its own relative indentation kept."""
     return "\n".join(indent + line if line else line for line in text.splitlines())
 
 

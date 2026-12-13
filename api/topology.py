@@ -305,6 +305,8 @@ class _StringLoader(yaml.SafeLoader):
     by the model from the string."""
 
     def construct_mapping(self, node, deep=False):
+        """Takes a mapping node of the file; returns its dict, as the
+        standard loader does. Raises TopologyError for a key given twice."""
         seen = set()
         for key_node, _ in node.value:
             key = self.construct_object(key_node, deep=deep)
@@ -324,6 +326,8 @@ class _Flow(dict):
 
 class _Dumper(yaml.SafeDumper):
     def ignore_aliases(self, data):
+        """Takes a value being written; returns True, so that the file holds
+        no YAML anchor or alias, a value written twice written in full."""
         return True
 
 
@@ -353,6 +357,8 @@ def _represent_number(dumper: yaml.SafeDumper, number: float):
 
 
 def _represent_flow(dumper: yaml.SafeDumper, data: _Flow):
+    """Takes the YAML dumper and a _Flow mapping; returns the node that writes
+    it in flow style."""
     return dumper.represent_mapping("tag:yaml.org,2002:map", data, flow_style=True)
 
 
@@ -362,6 +368,8 @@ _Dumper.add_representer(_Flow, _represent_flow)
 
 
 def _format_validation_message(error: ValidationError) -> str:
+    """Takes a validation error of the model; returns its problems in one
+    line, each as "<dotted location>: <message>", joined with "; "."""
     problems = []
     for item in error.errors():
         where = ".".join(str(part) for part in item["loc"]) or "the file"
@@ -558,20 +566,28 @@ def write_code_files(program: Program, directory: str | Path) -> None:
 
 
 def _build_alias_opt_map_dict(mappings: list[AliasOptMapping]) -> dict[str, str]:
+    """Takes the alias option map of the model; returns it as the topology
+    file writes it, {from label: to label}."""
     return {mapping.fromLabel: mapping.toLabel for mapping in mappings}
 
 
 def _build_alias_opt_map_list(mapping: dict[str, str]) -> list[AliasOptMapping]:
+    """Takes the alias option map of the topology file, {from label: to
+    label}; returns it as the model holds it, one pair per entry."""
     return [AliasOptMapping(fromLabel=from_label, toLabel=to_label) for from_label, to_label in mapping.items()]
 
 
 def _make_topology_group(group: GroupSource | None) -> TopologyGroup | None:
+    """Takes the group source of a process in the model, or None; returns the
+    group of the topology file, or None without one."""
     if group is None:
         return None
     return TopologyGroup(program=group.programName, id=group.groupId, size=group.groupSize)
 
 
 def _make_program_group(group: TopologyGroup | None) -> GroupSource | None:
+    """Takes the group of a process in the topology file, or None; returns
+    the group source of the model, or None without one."""
     if group is None:
         return None
     return GroupSource(programName=group.program, groupId=group.id, groupSize=group.size)
@@ -614,6 +630,9 @@ def _make_code_keys(artifact: Artifact, program_name: str, process) -> dict:
 
 
 def _make_topology_specs(specs: ComputationalSpecs, additional: AdditionalSpecs) -> TopologySpecs:
+    """Takes the computational and additional specifications of a process;
+    returns the specs of the topology file: the computational ones that are
+    given, with processdeps and force."""
     return TopologySpecs(
         **specs.model_dump(exclude_none=True),
         processdeps=additional.processdeps,
@@ -735,6 +754,8 @@ def _make_topology_seq_process(artifact: Artifact, program: Program, seq_process
 
 
 def _make_topology_execution(options: ExecutionOptions) -> TopologyExecution:
+    """Takes the execution options of a program; returns them as the
+    topology file writes them."""
     return TopologyExecution(
         scheduler=options.scheduler,
         builtin_sched_cpus=options.builtinSchedCpus,
@@ -1031,6 +1052,8 @@ def _make_program_seq_process(topology: Topology, files: Mapping[str, str], name
 
 
 def _make_program_execution(execution: TopologyExecution) -> ExecutionOptions:
+    """Takes the execution options of the topology file; returns them as the
+    model holds them."""
     return ExecutionOptions(
         scheduler=execution.scheduler,
         builtinSchedCpus=execution.builtin_sched_cpus,

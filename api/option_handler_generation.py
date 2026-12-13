@@ -27,8 +27,9 @@ def _get_fifo_tag_flag(option) -> str:
 
 
 def _write_define_opts_func_header():
-    """Returns the fixed lines that open an option definition function: the
-    arguments that the engine calls it with, and the empty option list."""
+    """Takes nothing; returns the fixed lines that open an option definition
+    function: the arguments that the engine calls it with, and the empty
+    option list."""
     lines = []
     lines.append(INDENT + "# Initialize variables")
     lines.append(INDENT + "local cmdline=$1")
@@ -40,8 +41,8 @@ def _write_define_opts_func_header():
 
 
 def _write_generate_opts_func_header():
-    """Returns the fixed lines that open a _generate_opts: those of an
-    option definition function, and the index of the task."""
+    """Takes nothing; returns the fixed lines that open a _generate_opts:
+    those of an option definition function, and the index of the task."""
     # The engine calls _generate_opts with the index of the task as a fifth
     # argument (see debasher_lib_processes.sh)
     lines = _write_define_opts_func_header()
@@ -50,8 +51,8 @@ def _write_generate_opts_func_header():
 
 
 def _write_define_opts_func_foot():
-    """Returns the fixed line that ends an option definition function, which
-    saves the list as the options of its task."""
+    """Takes nothing; returns the fixed line that ends an option definition
+    function, which saves the list as the options of its task."""
     lines = []
     lines.append(INDENT + "debasher::save_opt_list optlist")
     return lines
@@ -205,18 +206,19 @@ def normalize_connected_inputs(program: Program) -> Program:
 
 def map_connections_by_option(program: Program) -> dict[tuple[str, str], Connections]:
     """
-    Maps a target option, as (process id, option id), to the edges
-    connected to it, as (source process name, source option label, source
-    process mode) triples. The edges are the one source of truth about what
-    is connected: an option is connected when it has an entry here, whatever
-    its value holds (the "[proc;opt]" connection sentinel that the frontend
-    derives from the edges is only shown and saved). A non-command-line,
-    non-fanout input may have more than one entry (fan-in, see isValidEdge
-    in the frontend); every other option has at most one, or none.
+    Takes a program; returns, for each target option as (process id, option
+    id), the edges connected to it, as (source process name, source option
+    label, source process mode) triples. A non-command-line, non-fanout
+    input may have more than one entry (fan-in, see isValidEdge in the
+    frontend); every other option has at most one, or none.
     """
     processes_by_id = {process.id: process for process in program.processes}
     result: dict[str, list[tuple[str, str, str]]] = {}
 
+    # The edges are the one source of truth about what is connected: an
+    # option is connected when it has an entry here, whatever its value
+    # holds (the "[proc;opt]" connection sentinel that the frontend derives
+    # from the edges is only shown and saved)
     for edge in program.edges:
         source_process = processes_by_id.get(edge.sourceProcessId)
         if source_process is None:
@@ -241,10 +243,11 @@ Readers = list[tuple[str, str]]
 
 def map_readers_by_option(program: Program) -> dict[tuple[str, str], Readers]:
     """
-    Maps a source option, as (process id, option id), to the processes
-    that its edges reach. Only a fanout family without a count source
-    option reads it (see _find_fanout_count_process): its count is then the
-    number of tasks of the process that reads it.
+    Takes a program; returns, for each source option as (process id, option
+    id), the processes that its edges reach, as (target process name,
+    target process mode) pairs. Only a fanout family without a count source
+    option reads the map (see _find_fanout_count_process): its count is
+    then the number of tasks of the process that reads it.
     """
     processes_by_id = {process.id: process for process in program.processes}
     result: dict[tuple[str, str], Readers] = {}
@@ -286,10 +289,13 @@ _FANOUT_SUFFIX = "-ith"
 
 
 def _get_fanout_base_label(label: str) -> str:
+    """Takes a fanout family label; returns it without its "-ith" suffix."""
     return label[: -len(_FANOUT_SUFFIX)]
 
 
 def is_fanout_label(label: str) -> bool:
+    """Takes an option label; returns True when the label names a fanout
+    family: it ends in "-ith" after a base of its own."""
     if not label.endswith(_FANOUT_SUFFIX):
         return False
     # Excludes the degenerate bare "-ith"/"--ith".
@@ -297,6 +303,8 @@ def is_fanout_label(label: str) -> bool:
 
 
 def _get_fanout_count_var(count_source_label: str) -> str:
+    """Takes the label of a count source option; returns the name of the
+    Bash variable that holds its count ("-w" -> "count_w")."""
     # Named after the count source option ("-w" -> "count_w"): the prefix
     # keeps it apart from the fixed variables of the function (cmdline,
     # optlist, the loop's i...), which a label such as "-i" would overwrite.
@@ -305,6 +313,9 @@ def _get_fanout_count_var(count_source_label: str) -> str:
 
 
 def _get_fanout_tasks_count_var(option_label: str) -> str:
+    """Takes the label of a fanout family; returns the name of the Bash
+    variable that holds its count of tasks ("-reportdir-ith" ->
+    "n_reportdir")."""
     # The count of a family counted by the tasks of another process,
     # named after the family itself ("-reportdir-ith" -> "n_reportdir"),
     # so that two families of a process never share it.
@@ -312,6 +323,12 @@ def _get_fanout_tasks_count_var(option_label: str) -> str:
 
 
 def _find_fanout_count_source_option(process, option):
+    """
+    Takes a process and one of its fanout families with a count source
+    option; returns that count source option. Raises ValueError when the
+    process has no such option, or when the option is not on the command
+    line or is a task shaping option.
+    """
     source = next(
         (o for o in process.options if o.id == option.countSourceOptionId),
         None,
@@ -340,14 +357,17 @@ def _find_fanout_count_source_option(process, option):
 
 def _find_fanout_count_process(process, option, process_modes, connections: Connections, readers: Readers) -> str:
     """
-    The process whose number of tasks counts a fanout family without a
-    count source option: the one at the other end of its connections, the
-    process that it reads for an input family and the one that reads it
-    for an output family. It has to be in "array" or "generator" mode, the
-    modes whose tasks a family connects to one by one; the engine answers
-    about either, at the cost, for an "array" process not defined yet, of
-    running its whole option definition again.
+    Takes a process, one of its fanout families without a count source
+    option, the modes of the processes by name, and the connections into
+    and the readers of the family; returns the name of the process whose
+    number of tasks counts the family: the process that an input family
+    reads, or the one that reads an output family. Raises ValueError when
+    the family has no such process, several, or one in a mode other than
+    "array" or "generator".
     """
+    # Only "array" and "generator" have tasks that a family connects to one
+    # by one; the engine answers about either, at the cost, for an "array"
+    # process not defined yet, of running its whole option definition again
     ends = {name for name, _, _ in connections} if option.direction == "input" else {name for name, _ in readers}
     if not ends:
         raise ValueError(
@@ -535,12 +555,15 @@ def _write_fanout_definition_lines(
 
 def _refuse_conflicting_option_sources(process, option) -> None:
     """
-    Refuses an option whose value would come from two places at once. A
-    command line option takes its value from the command line and nowhere
-    else, so it can be neither delivered through an option channel nor
-    taken from the process specifications: the engine itself would take
-    whatever value the process defined.
+    Takes a process and one of its options; returns nothing. Raises
+    ValueError for an option whose value would come from two places at
+    once, or whose channel, process spec source or subpath does not fit its
+    direction or label.
     """
+    # A command line option takes its value from the command line and
+    # nowhere else, so it can be neither delivered through an option
+    # channel nor taken from the process specifications: the engine itself
+    # would take whatever value the process defined
     if option.commandLine and option.channel != "none":
         raise ValueError(
             f'Option "{option.label}" on "{process.name}" can\'t be both '

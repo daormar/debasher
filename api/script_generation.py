@@ -51,10 +51,8 @@ from .topology import get_code_file_path, get_method_file_path, write_code_files
 SCRIPT_HEADER = "# AUTOMATICALLY GENERATED DEBASHER SCRIPT"
 
 def _fill_default_specs(specs: ComputationalSpecs) -> ComputationalSpecs:
-    """The computational specifications of a process with the default of
-    each of cpus, mem and time that it does not give, which the engine
-    requires of a process; a sequential process keeps its own, all of them
-    optional."""
+    """Takes the computational specifications of a process; returns a copy
+    with the default of each of cpus, mem and time that they do not give."""
     return specs.model_copy(
         update={
             "cpus": DEFAULT_PROCESS_CPUS if specs.cpus is None else specs.cpus,
@@ -65,6 +63,9 @@ def _fill_default_specs(specs: ComputationalSpecs) -> ComputationalSpecs:
 
 
 def _format_computational_specs(specs: ComputationalSpecs | SeqComputationalSpecs) -> str:
+    """Takes the computational specifications of a process or a sequential
+    process; returns them as the engine reads them: "name=value" pairs
+    separated by spaces, for the specifications that are set."""
     parts = []
     if specs.cpus is not None:
         parts.append(f"cpus={specs.cpus:g}")
@@ -107,12 +108,18 @@ RESIDENT_COMP_SPEC_NAMES = (
 
 
 def _format_alias_opt_map(specs: AdditionalSpecs) -> str | None:
+    """Takes the additional specifications of a process; returns the value
+    of its alias_opt_map attribute ("from:to" pairs separated by commas), or
+    None when the specifications map no option."""
     if not specs.aliasOptMap:
         return None
     return ",".join(f"{m.fromLabel}:{m.toLabel}" for m in specs.aliasOptMap)
 
 
 def _format_additional_specs(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str:
+    """Takes the additional specifications of a process or a sequential
+    process; returns them as the engine reads them: "name=value" attributes
+    separated by ";", for the specifications that are set."""
     parts = []
     # A sequential process has neither "force" nor "processdeps"
     if getattr(specs, "force", False):
@@ -159,6 +166,8 @@ def _format_additional_specs(specs: AdditionalSpecs | SeqAdditionalSpecs) -> str
 
 
 def _add_preamble(preamble):
+    """Takes the preamble of a program; returns the lines of the module that
+    hold it, none for an empty preamble."""
     if preamble:
         return [preamble]
     else:
@@ -166,6 +175,9 @@ def _add_preamble(preamble):
 
 
 def _add_document_module_func(name, description):
+    """Takes the name of a program and its description; returns the lines
+    of the _document method of its module, which does nothing for an empty
+    description."""
     lines = [f"{name}{MODULE_DOCUMENT_SUFFIX}()", "{"]
     if description:
         lines.append(f'{INDENT}debasher::document_module "{quote_text(description)}"')
@@ -185,6 +197,9 @@ def _add_program_type_func(name, durability):
 
 
 def _add_shared_dirs_func(name, shared_dirs):
+    """Takes the name of a program and its shared directories; returns the
+    lines of the method of its module that defines each shared directory, a
+    method that does nothing when there are none."""
     lines = [f"{name}{MODULE_SHARED_DIRS_SUFFIX}()", "{"]
     if shared_dirs:
         for shared_dir in shared_dirs:
@@ -196,6 +211,8 @@ def _add_shared_dirs_func(name, shared_dirs):
 
 
 def _add_document_proc_func(process):
+    """Takes a process; returns the lines of its _document method, which
+    does nothing for a process without a description."""
     lines = [f"{process.name}{PROCESS_METHOD_DOCUMENT_SUFFIX}()", "{"]
     if process.description:
         lines.append(f'{INDENT}debasher::document_process "{quote_text(process.description)}"')
@@ -206,8 +223,8 @@ def _add_document_proc_func(process):
 
 
 def _list_task_options(process):
-    """The options that the tasks of the process receive: all but its task
-    shaping options."""
+    """Takes a process; returns the options that its tasks receive: all but
+    its task shaping options."""
     return [option for option in process.options if not option.taskShaping]
 
 
@@ -233,10 +250,11 @@ def _add_explain_opts_func(process):
 
 def _refuse_bad_task_shaping_option(process, option) -> None:
     """
-    Refuses a task shaping option that the engine would not take as one:
-    it is a mandatory command line option with a value, which no
-    connection, option channel or process specification can give, and
-    which is not a fanout family.
+    Takes a process and one of its task shaping options; returns nothing.
+    Raises ValueError when the engine would not take the option as one: a
+    task shaping option is a mandatory command line option with a value,
+    which no connection, option channel or process specification can give,
+    and which is not a fanout family.
     """
     if not (option.commandLine and option.mandatory):
         raise ValueError(
@@ -257,8 +275,9 @@ def _refuse_bad_task_shaping_option(process, option) -> None:
 
 
 def _add_explain_task_shaping_opts_func(process):
-    """The method that declares the task shaping options of the process, or
-    nothing when it has none."""
+    """Takes a process; returns the lines of the method that declares its
+    task shaping options, none when it has none. Raises ValueError for a
+    task shaping option that the engine would not take as one."""
     shaping_options = [option for option in process.options if option.taskShaping]
     if not shaping_options:
         return []
@@ -271,6 +290,9 @@ def _add_explain_task_shaping_opts_func(process):
 
 
 def _add_identify_cmdline_opts_func(process):
+    """Takes a process; returns the lines of its _identify_cmdline_opts,
+    which marks each command line option that a task receives as mandatory
+    or not."""
     # A task shaping option is a command line option already, and the
     # engine refuses a mark on it
     lines = [f"{process.name}{PROCESS_METHOD_IDENTIFY_CMDLINE_OPTS_SUFFIX}()", "{"]
@@ -322,6 +344,9 @@ def _write_code_definition_lines(process_name: str, language: str, code: str) ->
 
 
 def _add_exec_func(process):
+    """Takes a process; returns the lines that define its code in the
+    module, none for a process without code or for an alias or an
+    external alias."""
     # An alias/external alias supplies the implementation itself (the
     # engine builds the "<processname>()" wrapper from the "alias"/
     # "ext_alias" additional-spec attribute, see
@@ -383,12 +408,12 @@ def _set_body_from_data(process, bodies: dict, field: str, data_field: str, what
 
 
 def _get_method_bodies(process) -> dict[str, str]:
-    """The body of each additional method of a process, by the field of
-    AdditionalMethods that holds it: as the process gives it, but for a skip
-    method in Python, which calls its skip file, and for the Conda
-    environments and Docker images given as data, which become the calls
-    of the engine that declare them. Raises ValueError for data given both
-    as a list and as the body of its method."""
+    """Takes a process; returns the body of each of its additional methods,
+    by the field of AdditionalMethods that holds it: as the process gives
+    it, but for a skip method in Python, which calls its skip file, and for
+    the Conda environments and Docker images given as data, which become
+    the calls of the engine that declare them. Raises ValueError for data
+    given both as a list and as the body of its method."""
     methods = process.additionalMethods
     bodies = {field: getattr(methods, field) for field, _ in _ADDITIONAL_METHOD_SUFFIXES}
     if methods.skipLanguage == "python" and methods.skipCode:
@@ -543,13 +568,15 @@ def _refuse_colliding_names(program: Program) -> None:
 
 def _refuse_module_method_names(program: Program) -> None:
     """
-    Refuses a process or a sequential process whose function would be a
-    method of the module of the program: one named as the program, whose
-    `_document` method would be that of the module, or as the program
-    followed by the suffix of a module method (`<program>_program`). The
-    rule of the engine for a process name does not see it, since it
-    depends on the name of the module and not on the process alone.
+    Takes a program; returns nothing. Raises ValueError for a process or a
+    sequential process whose function would be a method of the module of
+    the program: one named as the program, whose `_document` method would be
+    that of the module, or as the program followed by the suffix of a module
+    method (`<program>_program`).
     """
+    # The rule of the engine for a process name does not see the clash,
+    # since the clash depends on the name of the module and not on the
+    # process alone
     module_methods = {program.name + suffix: suffix for suffix in RESERVED_MODULE_METHOD_SUFFIXES}
     members = [("Process", p) for p in program.processes] + [("Sequential process", p) for p in program.seqProcesses]
     for kind, member in members:
@@ -660,6 +687,10 @@ def _build_script(
 
 
 def _get_proc_info_code(script_path: Path, process_name: str, debasher_mod_dir: str) -> str:
+    """Takes the path of a script, a process name and the DEBASHER_MOD_DIR to
+    load modules from; returns the code that debasher_get_proc_info reports
+    for that process. Raises RuntimeError when debasher_get_proc_info is
+    missing, fails or times out."""
     markdown = run_get_proc_info(script_path, process_name, debasher_mod_dir)
     return parse_proc_info_markdown(markdown).code
 
@@ -872,6 +903,8 @@ def refer_to_process_files(program: Program) -> Program:
     # beside it and names itself in its errors (see "Embedded code and
     # external aliases" in doc/design_doc_webui.md)
     def refer_to_file(process):
+        """Takes a process or a sequential process; returns it as an external
+        alias of its process file when selected, else unchanged."""
         if not _refers_to_process_file(process):
             return process
         specs = process.additionalSpecs.model_copy(update={"externalAlias": get_code_file_path(program.name, process)})
