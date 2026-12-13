@@ -373,6 +373,9 @@ def _signal_group(pgid: int, signum: int) -> None:
     to the group, if the group still exists and may be signalled."""
     try:
         os.killpg(pgid, signum)
+    # PermissionError only when no process of the group may be signalled, so
+    # the process of the session is gone: what is left belongs to another
+    # user (a sudo in the terminal) or the number went to another group
     except (ProcessLookupError, PermissionError):
         pass
 
