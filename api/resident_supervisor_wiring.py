@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from .debasher_constants import TASK_IDX_VAR
 from .models import Program, ProgramEdge, ProgramOption, ProgramProcess
+from .option_handler_generation import is_fanout_label
 
 # The labels of the Supervisor wiring on a node, which no option of the user
 # may take.
@@ -83,12 +84,6 @@ def _make_external_control_port(node: ProgramProcess) -> ProgramOption:
     )
 
 
-def _is_fanout_label(label: str) -> bool:
-    """Takes an option label; returns True when the label names a fanout
-    family: it ends in "-ith" after a base of its own."""
-    return label.endswith("-ith") and label[: -len("-ith")].lstrip("-") != ""
-
-
 def _find_count_source(program: Program, node: ProgramProcess) -> ProgramOption | None:
     """
     Takes a program and an array or generator node of it; returns the command
@@ -126,7 +121,7 @@ def _find_count_source(program: Program, node: ProgramProcess) -> ProgramOption 
             # count source the Supervisor can copy when it is a command line
             # option
             other_option = next((o for o in other.options if o.id == other_option_id), None)
-            if other_option is None or not _is_fanout_label(other_option.label):
+            if other_option is None or not is_fanout_label(other_option.label):
                 continue
             count_source = next((o for o in other.options if o.id == other_option.countSourceOptionId), None)
             if count_source is not None and count_source.commandLine:
