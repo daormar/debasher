@@ -36,6 +36,8 @@ REFUSED_DETAIL = (
 
 
 def token_from_env() -> str:
+    """Takes nothing; returns the token of the backend, from its environment
+    variable. Raises RuntimeError when the variable is not set."""
     token = os.environ.get(TOKEN_ENV_VAR, "")
     if not token:
         raise RuntimeError(
@@ -46,10 +48,14 @@ def token_from_env() -> str:
 
 
 def is_every_address(host: str) -> bool:
+    """Takes a host to listen on; returns True when the host means every
+    address."""
     return host in ("", "0.0.0.0", "::")
 
 
 def is_loopback(host: str) -> bool:
+    """Takes a host; returns True when the host is localhost or a loopback
+    address."""
     if host == "localhost":
         return True
     try:
@@ -59,16 +65,18 @@ def is_loopback(host: str) -> bool:
 
 
 def url_host(host: str) -> str:
-    """`host` as the host of a URL: an IPv6 address between brackets."""
+    """Takes a host; returns `host` as the host of a URL: an IPv6 address
+    between brackets."""
     return f"[{host}]" if ":" in host else host
 
 
 def allowed_hosts(listen_host: str) -> frozenset[str] | None:
     """
-    The hosts that a request may name in its Host header, for a backend that
-    listens on `listen_host`; None when it listens on every address, and
-    cannot know every name that it is reached by.
+    Takes the host that the backend listens on; returns the hosts that a
+    request may name in its Host header, or None when the backend listens on
+    every address.
     """
+    # A backend on every address cannot know every name that it is reached by.
     if is_every_address(listen_host):
         return None
     if is_loopback(listen_host):
@@ -77,7 +85,7 @@ def allowed_hosts(listen_host: str) -> frozenset[str] | None:
 
 
 def host_name(host_header: str) -> str:
-    """The host of a Host header, without its port."""
+    """Takes a Host header; returns its host, lowercase, without its port."""
     host_header = host_header.strip().lower()
     if host_header.startswith("["):
         return host_header[: host_header.find("]") + 1]
@@ -86,10 +94,11 @@ def host_name(host_header: str) -> str:
 
 def page_paths(static_dir: Path | None) -> frozenset[str]:
     """
-    The paths of the page of the web UI, which a GET or HEAD reaches without
-    the token: `/` and the files of the built frontend, the same for every
-    user and holding none of their data.
+    Takes the directory of the built frontend (or None); returns the paths of
+    the page of the web UI, which a GET or HEAD reaches without the token:
+    `/` and the files of the directory.
     """
+    # The page is the same for every user and holds none of their data.
     paths = {"/"}
     if static_dir is not None and static_dir.is_dir():
         paths |= {f"/{entry.name}" for entry in static_dir.iterdir() if entry.is_file()}
@@ -97,6 +106,8 @@ def page_paths(static_dir: Path | None) -> frozenset[str]:
 
 
 def bearer_token(authorization: str) -> str | None:
+    """Takes an Authorization header; returns its bearer token, or None when
+    the scheme is not Bearer."""
     scheme, _, token = authorization.partition(" ")
     return token.strip() if scheme.lower() == "bearer" else None
 
@@ -123,6 +134,8 @@ class TokenAuthMiddleware:
         self.ticketed = ticketed
 
     def _has_token(self, headers: dict[bytes, bytes]) -> bool:
+        """Takes the headers of a request; returns True when its
+        Authorization header carries the token."""
         token = bearer_token(headers.get(b"authorization", b"").decode("latin-1"))
         return token is not None and secrets.compare_digest(
             token.encode(), self.token.encode()
@@ -154,6 +167,9 @@ class TokenAuthMiddleware:
         await self._refuse(scope, receive, send, 401, REFUSED_DETAIL)
 
     async def _refuse(self, scope, receive, send, status: int, detail: str):
+        """Takes the ASGI scope, receive and send, a status and a detail;
+        returns nothing. Closes a WebSocket with code 1008, or answers an
+        HTTP request with `status` and `detail`."""
         if scope["type"] == "websocket":
             # Policy violation: a websocket is refused before it is accepted.
             await send({"type": "websocket.close", "code": 1008})

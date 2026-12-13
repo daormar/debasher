@@ -34,6 +34,10 @@ class ListDirsResponse(BaseModel):
 def _list_entries(
     target: Path, include_files: bool, extensions: list[str] | None
 ) -> list[FsEntry]:
+    """Takes a directory, whether to list its files and the extensions that
+    the files listed must end with (any, when None or empty); returns its
+    entries, directories first, each group sorted by name without case, or
+    no entry when the directory cannot be read."""
     entries: list[FsEntry] = []
     lowered_extensions = [ext.lower() for ext in extensions] if extensions else None
 
@@ -65,16 +69,18 @@ def _list_entries(
 @router.post("/list-dirs", response_model=ListDirsResponse)
 def list_dirs(request: ListDirsRequest) -> ListDirsResponse:
     """
-    Lists the immediate contents of `request.path` (the server
-    process's home directory when empty): directories always, plus
-    files when `includeFiles` is set (optionally filtered to
-    `extensions`, e.g. [".sh"]). Backs both the directory-only picker
-    (Load program) and the file picker (Import program's script path).
-    Unlike program_files.py's endpoints, this isn't sandboxed to a
-    single program's home directory: it lets the user navigate
-    anywhere the server process can read, the same as a desktop
-    file-open dialog.
+    Takes a request with a path (the home directory of the server process
+    when blank), whether to include files and their extensions (e.g.
+    [".sh"]); returns the directory, its parent (None at the root)
+    and its immediate contents: directories always, plus the files when
+    `includeFiles` is set, filtered by `extensions`. Answers 400 when the
+    path is not a directory.
     """
+    # Backs both the directory-only picker (Load program) and the file
+    # picker (Import program's script path). Unlike the endpoints of
+    # program_files.py, this one is not sandboxed to the home directory of a
+    # single program: the user navigates anywhere the server process can
+    # read, as in the file-open dialog of a desktop.
     target = (
         Path(request.path).expanduser().resolve()
         if request.path.strip()

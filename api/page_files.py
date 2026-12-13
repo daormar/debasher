@@ -14,6 +14,8 @@ class PageFiles(StaticFiles):
     """
 
     def file_response(self, *args, **kwargs) -> Response:
+        """Takes the arguments of StaticFiles.file_response; returns its
+        response with the header "Cache-Control: no-cache"."""
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"
         return response

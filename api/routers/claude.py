@@ -40,11 +40,12 @@ class SessionTicket(BaseModel):
 @router.post("/session", response_model=SessionTicket)
 async def request_session(request: SessionRequest) -> SessionTicket:
     """
-    A ticket that opens a session of Claude Code in the page on the program
-    saved in `homeDir` (see "Opening a session in the page" in
-    doc/design_doc_webui.md). The command of the session is fixed here, from
-    the program and the way its conversation starts; a takeover ends the
-    session of another tab and always starts with the last conversation.
+    Takes the request of a session; returns a ticket that opens a session of
+    Claude Code in the page on the program saved in `homeDir` (see "Opening a
+    session in the page" in doc/design_doc_webui.md). Raises HTTPException
+    503 when this backend offers no session in the page, 400 for an empty
+    `homeDir`, 404 when no program is saved there and 409 when another tab
+    holds the session and the request does not take it over.
     """
     refusal = claude_terminal_refusal()
     url = backend_url()
@@ -60,6 +61,9 @@ async def request_session(request: SessionRequest) -> SessionTicket:
             status_code=404, detail=f"No program is saved in {request.homeDir!r}"
         )
 
+    # The command of the session is fixed here, from the program and the way
+    # its conversation starts; a takeover ends the session of another tab and
+    # always starts with the last conversation
     start = "continue" if request.takeOver else request.start
     command = claude_command(str(launcher), home_dir, url, start)
     try:
@@ -77,10 +81,11 @@ async def request_session(request: SessionRequest) -> SessionTicket:
 @router.websocket("/terminal")
 async def terminal(websocket: WebSocket, ticket: str = "") -> None:
     """
-    The terminal of a session in the page, opened with a ticket of
-    /session, which serves once: the bytes of the terminal both ways, and
-    the control messages in JSON (see "The pseudo-terminal" in
-    doc/design_doc_webui.md).
+    Takes the WebSocket and a ticket of /session, which serves once; returns
+    nothing, once the session ends. Carries the terminal of a session in the
+    page: the bytes of the terminal both ways, and the control messages in
+    JSON (see "The pseudo-terminal" in doc/design_doc_webui.md). Closes the
+    WebSocket with CLOSE_BAD_TICKET for a ticket that is unknown or expired.
     """
     session = TerminalSession()
     granted = registry.redeem(ticket, session)

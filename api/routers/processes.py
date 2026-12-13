@@ -181,6 +181,8 @@ def _get_verbatim_code(code: str, preamble: str, program_env_vars: dict[str, str
         return code
 
     def get_source(funcname: str) -> str | None:
+        """Takes a function name; returns its verbatim source, or None when
+        that cannot be recovered."""
         verbatim = _run_preamble_tool(_GET_VERBATIM_FUNC_SOURCE_SCRIPT, preamble, program_env_vars, funcname)
         return verbatim.rstrip("\n") if verbatim else None
 

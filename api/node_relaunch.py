@@ -106,6 +106,8 @@ def _is_down(task: Task) -> bool:
 
 
 def _format_task_label(process_name: str, task: Task) -> str:
+    """Takes a process name and one of its tasks; returns the label of the
+    task: the process name, followed by ":<index>" for a task of an array."""
     return process_name if task.index is None else f"{process_name}:{task.index}"
 
 

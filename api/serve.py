@@ -28,6 +28,8 @@ DEFAULT_PORT = 8000
 
 
 def token_dir() -> Path:
+    """Takes nothing; returns the directory of the token files:
+    $XDG_RUNTIME_DIR/debasher, or ~/.debasher/run without XDG_RUNTIME_DIR."""
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
     if runtime_dir:
         return Path(runtime_dir) / "debasher"
@@ -35,16 +37,19 @@ def token_dir() -> Path:
 
 
 def token_file_path(port: int) -> Path:
+    """Takes a port; returns the path of the token file of the backend that
+    listens on that port."""
     return token_dir() / f"webui-{port}.token"
 
 
 def process_start_time(pid: int) -> str:
     """
-    When the process `pid` started, as `ps -o lstart=` prints it, which
-    debasher_mcp compares with the same command: in the C locale and in UTC,
-    so that both read the same text whatever their environment. Empty when it
-    cannot be told, as where there is no ps (a slim container image).
+    Takes a PID; returns the time at which the process `pid` started, as
+    `ps -o lstart=` prints it, or an empty string when that cannot be told
+    (as where there is no ps, in a slim container image).
     """
+    # debasher_mcp compares the time with the same command: the C locale and
+    # UTC make both read the same text whatever their environment.
     env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
     try:
         result = subprocess.run(
@@ -58,9 +63,9 @@ def process_start_time(pid: int) -> str:
 
 def private_dir(directory: Path) -> bool:
     """
-    Creates `directory` readable only by the user if it is missing, and tells
-    whether it is fit for the token file: the user's own, with no access for
-    anyone else.
+    Takes a directory; returns True when the directory is fit for the token
+    file: the user's own, with no access for anyone else. Creates
+    `directory`, readable only by the user, if it is missing.
     """
     try:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -72,10 +77,12 @@ def private_dir(directory: Path) -> bool:
 
 def write_token_file(path: Path, token: str, pid: int, started: str) -> None:
     """
-    Writes the token file through a new temporary file, readable only by the
-    user from the start, that then takes its name, so that a reader never sees
-    half of it.
+    Takes the path of the token file, the token, the PID of the backend and
+    the time at which it started; returns nothing. Writes the token file
+    atomically, readable only by the user.
     """
+    # A new temporary file, readable only by the user from the start, then
+    # takes the name of the token file, so that a reader never sees half of it.
     content = json.dumps({"token": token, "pid": pid, "started": started})
     temp_path = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
     fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -89,7 +96,8 @@ def write_token_file(path: Path, token: str, pid: int, started: str) -> None:
 
 
 def remove_token_file(path: Path, token: str) -> None:
-    """Removes the token file if it still holds `token`, and not another's."""
+    """Takes the path of the token file and the token; returns nothing.
+    Removes the token file if it still holds `token`, and not another's."""
     try:
         if json.loads(path.read_text()).get("token") == token:
             path.unlink()
@@ -99,9 +107,10 @@ def remove_token_file(path: Path, token: str) -> None:
 
 def bind(host: str, port: int) -> socket.socket:
     """
-    A socket bound to `host` and `port` and listening. It never takes
-    SO_REUSEPORT, which would let another process bind the same port.
+    Takes a host and a port; returns a socket bound to them and listening.
+    Raises OSError when the address cannot be bound.
     """
+    # Never SO_REUSEPORT, which would let another process bind the same port.
     family, kind, proto, _, address = socket.getaddrinfo(
         host or None, port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE
     )[0]
@@ -117,6 +126,8 @@ def bind(host: str, port: int) -> socket.socket:
 
 
 def token_url(host: str, port: int, token: str) -> str:
+    """Takes the host and port that the backend listens on and the token;
+    returns the address of the web UI that holds the token."""
     # No browser opens the address of every address: the local machine does.
     shown = "localhost" if is_every_address(host) else url_host(host)
     return f"http://{shown}:{port}/#token={token}"
@@ -124,23 +135,30 @@ def token_url(host: str, port: int, token: str) -> str:
 
 def exit_on_signal(signum, frame):
     """
-    Ends the backend through the cleanup of main. uvicorn stops on SIGTERM and
-    SIGINT and then raises the signal again with the handler found before it,
-    and the default one of SIGTERM would end the process before the token file
-    is removed.
+    Takes a signal number and a frame, as a signal handler; returns nothing.
+    Raises SystemExit(128 + signum), so that the backend ends through the
+    cleanup of main.
     """
+    # uvicorn stops on SIGTERM and SIGINT and then raises the signal again
+    # with the handler found before it, and the default one of SIGTERM would
+    # end the process before the token file is removed.
     raise SystemExit(128 + signum)
 
 
 def stop_on_hangup(signum, frame):
     """
-    Stops the backend as SIGTERM does when its terminal closes (SIGHUP), which
-    uvicorn leaves alone, so that it ends in order and removes the token file.
+    Takes a signal number and a frame, as the handler of SIGHUP; returns
+    nothing. Sends SIGTERM to the backend itself, so that the backend stops
+    as on SIGTERM when its terminal closes.
     """
+    # uvicorn leaves SIGHUP alone: through SIGTERM the backend ends in order
+    # and removes the token file.
     signal.raise_signal(signal.SIGTERM)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
+    """Takes the command line arguments; returns them parsed: `host` and
+    `port`."""
     parser = argparse.ArgumentParser(prog="debasher_webui")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -148,6 +166,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def main(argv: list[str]) -> int:
+    """Takes the command line arguments; returns the exit status: 1 when the
+    address cannot be bound, else 0 once uvicorn stops. Runs the backend."""
     args = parse_args(argv)
 
     signal.signal(signal.SIGTERM, exit_on_signal)

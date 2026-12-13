@@ -67,26 +67,30 @@ _ACQUIRE_TERMINAL = (
 
 
 def claude_command(launcher: str, home_dir: str, url: str, start: Start) -> list[str]:
-    """The command of a session: debasher_claude on the program, in the theme
-    of the panel, and nothing that the page could choose but the way the
-    conversation starts."""
+    """Takes the path of debasher_claude, the home directory of the program,
+    the URL of the backend and the way the conversation starts; returns the
+    command of a session: debasher_claude on the program, in the theme of the
+    panel."""
+    # Nothing that the page could choose but the way the conversation starts
     return [launcher, "--home-dir", home_dir, "--url", url, "--theme", THEME, *START_ARGS[start]]
 
 
 def session_env(base: dict[str, str]) -> dict[str, str]:
     """
-    The environment of a session: the backend's own, with the terminal that
-    the terminal panel emulates and without the token, which the MCP server
-    reads from the token file.
+    Takes the environment of the backend; returns the environment of a
+    session: the backend's own, with the terminal that the terminal panel
+    emulates and without the token.
     """
+    # The MCP server of the session reads the token from the token file
     env = {name: value for name, value in base.items() if name != TOKEN_ENV_VAR}
     env["TERM"] = TERM
     return env
 
 
 def set_terminal_size(fd: int, cols: int, rows: int) -> None:
-    """Give the pseudo-terminal a size, which the kernel tells the process of
-    the session about (SIGWINCH)."""
+    """Takes the master end of a pseudo-terminal, a number of columns and a
+    number of rows; returns nothing. Gives the pseudo-terminal that size,
+    which the kernel tells the process of the session about (SIGWINCH)."""
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
 
@@ -117,10 +121,11 @@ class TerminalSession:
         self._taken_over = False
 
     async def take_over(self) -> None:
-        """End the session for another tab, and wait until its process is
-        gone, so that its conversation is complete on disk."""
+        """Takes nothing; returns nothing. Ends the session for another tab
+        and waits until the process of the session is gone."""
         self._taken_over = True
         self._stop.set()
+        # Once the process is gone, its conversation is complete on disk
         await self._ended.wait()
 
     async def run(
@@ -131,10 +136,12 @@ class TerminalSession:
         on_end: Callable[[], None],
     ) -> None:
         """
-        Accept `websocket`, run the command of the ticket in a
-        pseudo-terminal and carry it over the WebSocket until the process
-        ends, the WebSocket closes or another tab takes the session over;
-        `on_end` frees the place of the program.
+        Takes the WebSocket of a tab, the ticket of the session, the
+        environment of its process and a callback `on_end`; returns nothing.
+        Accepts `websocket`, runs the command of the ticket in a
+        pseudo-terminal and carries it over the WebSocket until the process
+        ends, the WebSocket closes or another tab takes the session over,
+        then calls `on_end`, which frees the place of the program.
         """
         master = None
         process = None
@@ -193,12 +200,15 @@ class Registry:
         self._places: dict[str, Ticket | TerminalSession] = {}
 
     def _drop_expired(self) -> None:
+        """Takes nothing; returns nothing. Forgets every ticket that expired."""
         now = self._clock()
         for ticket in list(self._tickets.values()):
             if ticket.expires <= now:
                 self._forget(ticket)
 
     def _forget(self, ticket: Ticket) -> None:
+        """Takes a ticket; returns nothing. Drops the ticket, and the place of
+        its home directory when the ticket still holds it."""
         self._tickets.pop(ticket.value, None)
         if self._places.get(ticket.home_dir) is ticket:
             del self._places[ticket.home_dir]
@@ -207,10 +217,13 @@ class Registry:
         self, home_dir: str, command: list[str], cols: int, rows: int, take_over: bool
     ) -> str:
         """
-        A ticket for a session on `home_dir`, which holds the place of the
-        program. A place already held raises SessionInUse, unless the
-        request takes it over: then its ticket is dropped, or its session
-        ended, before the new ticket is given.
+        Takes the home directory of the program, the command of the session,
+        the size of its terminal and whether the request takes over a place
+        already held; returns the value of a new ticket, which holds the place
+        of the program. Raises SessionInUse when the place is held and
+        `take_over` is false. With `take_over`, the ticket that holds the
+        place is dropped, or the session that holds it ended, before the new
+        ticket is given.
         """
         while True:
             self._drop_expired()
@@ -238,8 +251,9 @@ class Registry:
         return ticket.value
 
     def redeem(self, value: str, session: TerminalSession) -> Ticket | None:
-        """The ticket of `value`, which serves once, with its place given to
-        `session`; None for a ticket that is unknown or expired."""
+        """Takes the value of a ticket and the session that redeems it;
+        returns the ticket, with its place given to `session`, or None for a
+        ticket that is unknown or expired. A ticket serves once."""
         self._drop_expired()
         ticket = self._tickets.pop(value, None)
         if ticket is None:
@@ -248,20 +262,26 @@ class Registry:
         return ticket
 
     def release(self, home_dir: str, session: TerminalSession) -> None:
-        """Free the place of a session that ended, unless another holds it."""
+        """Takes a home directory and a session that ended; returns nothing.
+        Frees the place of the session, unless another holds it."""
         if self._places.get(home_dir) is session:
             del self._places[home_dir]
 
     def holds(self, home_dir: str) -> bool:
+        """Takes a home directory; returns True when a ticket or a session
+        holds its place."""
         self._drop_expired()
         return home_dir in self._places
 
 
 async def _wait_ready(fd: int, writing: bool) -> None:
+    """Takes a file descriptor and whether to wait to write (else to read);
+    returns nothing, once the event loop sees the descriptor ready."""
     loop = asyncio.get_running_loop()
     ready = loop.create_future()
 
     def wake() -> None:
+        """Takes nothing; returns nothing. Resolves `ready` once."""
         if not ready.done():
             ready.set_result(None)
 
@@ -279,8 +299,9 @@ async def _wait_ready(fd: int, writing: bool) -> None:
 
 
 async def _pump_output(master: int, websocket: WebSocket) -> None:
-    """What the process writes, to the page. The next read waits for the
-    send, so a slow page slows the process down."""
+    """Takes the master end of the pseudo-terminal and the WebSocket;
+    returns nothing, once no process holds the pseudo-terminal. Sends what
+    the process writes to the page."""
     while True:
         try:
             data = os.read(master, 65536)
@@ -292,12 +313,15 @@ async def _pump_output(master: int, websocket: WebSocket) -> None:
             return
         if not data:
             return
+        # The next read waits for the send, so a slow page slows the process
+        # down
         await websocket.send_bytes(data)
 
 
 async def _pump_input(master: int, websocket: WebSocket) -> None:
-    """What the user types, to the process, and the control messages of the
-    page; ends when the WebSocket closes."""
+    """Takes the master end of the pseudo-terminal and the WebSocket;
+    returns nothing, once the WebSocket closes. Writes what the user types to
+    the process and applies the control messages of the page."""
     while True:
         message = await websocket.receive()
         if message["type"] == "websocket.disconnect":
@@ -309,8 +333,9 @@ async def _pump_input(master: int, websocket: WebSocket) -> None:
 
 
 def _control(master: int, text: str) -> None:
-    """A control message of the page; one that is not understood is
-    ignored."""
+    """Takes the master end of the pseudo-terminal and a control message of
+    the page; returns nothing. Applies a resize; a message that is not
+    understood is ignored."""
     try:
         cols, rows = json.loads(text)["resize"]
         if isinstance(cols, int) and isinstance(rows, int) and cols > 0 and rows > 0:
@@ -320,6 +345,8 @@ def _control(master: int, text: str) -> None:
 
 
 async def _write_all(fd: int, data: bytes) -> None:
+    """Takes a non-blocking file descriptor and bytes; returns nothing, once
+    all the bytes are written."""
     while data:
         try:
             written = os.write(fd, data)
@@ -330,7 +357,9 @@ async def _write_all(fd: int, data: bytes) -> None:
 
 
 async def _close(websocket: WebSocket, last_text: str | None, code: int) -> None:
-    """Close a WebSocket that the page may have closed already."""
+    """Takes a WebSocket, a last text to send before closing (or None) and a
+    closing code; returns nothing. Closes the WebSocket, which the page may
+    have closed already."""
     try:
         if last_text is not None:
             await websocket.send_text(last_text)
@@ -340,6 +369,8 @@ async def _close(websocket: WebSocket, last_text: str | None, code: int) -> None
 
 
 def _signal_group(pgid: int, signum: int) -> None:
+    """Takes a process group and a signal; returns nothing. Sends the signal
+    to the group, if the group still exists and may be signalled."""
     try:
         os.killpg(pgid, signum)
     except (ProcessLookupError, PermissionError):
@@ -348,11 +379,13 @@ def _signal_group(pgid: int, signum: int) -> None:
 
 async def _hang_up(process: asyncio.subprocess.Process) -> None:
     """
-    End the process session of a session in the page, as a closed terminal
-    does: SIGHUP to its group, then SIGKILL if it still lives a few seconds
-    later. A process that already ended may leave others of its group
-    behind, which get the hangup too.
+    Takes the process of a session in the page; returns nothing, once the
+    process has ended. Ends the process session as a closed terminal does:
+    SIGHUP to its group, then SIGKILL if the process still lives a few
+    seconds later.
     """
+    # A process that already ended may leave others of its group behind,
+    # which get the hangup too
     _signal_group(process.pid, signal.SIGHUP)
     if process.returncode is not None:
         return

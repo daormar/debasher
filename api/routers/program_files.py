@@ -169,6 +169,9 @@ class FileTreeResponse(BaseModel):
 
 
 def _build_tree_response(home_dir: str, program_name: str) -> FileTreeResponse:
+    """Takes a home directory and the program name; returns the file tree of
+    the home directory (see _build_tree), with no entry when the home
+    directory does not exist."""
     home = Path(home_dir).expanduser().resolve()
     if not home.is_dir():
         return FileTreeResponse(entries=[])

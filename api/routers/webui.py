@@ -38,11 +38,12 @@ class WebuiInfoResponse(BaseModel):
 
 def backend_url() -> str | None:
     """
-    The URL of the backend from its own machine, where debasher_claude runs:
-    the address and port that it listens on, the local machine when it
-    listens on every address. None for a backend that uvicorn started by
-    hand, whose port it does not know.
+    Takes nothing; returns the URL of the backend from its own machine,
+    where debasher_claude runs: the address and port that the backend listens
+    on, or the local machine when it listens on every address. Returns None
+    for a backend that uvicorn started by hand.
     """
+    # A backend that uvicorn started by hand does not know its port
     port = os.environ.get(PORT_ENV_VAR)
     if not port:
         return None
@@ -52,10 +53,8 @@ def backend_url() -> str | None:
 
 def claude_terminal_refusal() -> str | None:
     """
-    Why this backend offers no session of Claude Code in the page, or None
-    when it does. A backend that uvicorn started by hand knows no URL of its
-    own and writes no token file, so the MCP server of a session would not
-    reach it.
+    Takes nothing; returns why this backend offers no session of Claude Code
+    in the page, or None when it does.
     """
     if os.environ.get(CLAUDE_CODE_ENV_VAR) == "no":
         return f"This web UI does not offer Claude Code ({CLAUDE_CODE_ENV_VAR} is no)"
@@ -64,6 +63,8 @@ def claude_terminal_refusal() -> str | None:
             "This web UI does not run Claude Code in the page "
             f"({CLAUDE_CODE_TERMINAL_ENV_VAR} is no)"
         )
+    # A backend that uvicorn started by hand knows no URL of its own and
+    # writes no token file, so the MCP server of a session would not reach it
     if backend_url() is None:
         return (
             "This backend does not know its own address: start it with "
@@ -77,11 +78,11 @@ def claude_terminal_refusal() -> str | None:
 @router.get("/info", response_model=WebuiInfoResponse)
 def get_webui_info() -> WebuiInfoResponse:
     """
-    What this web UI offers that depends on where it runs: whether the
-    Help menu gives the command that starts Claude Code on a program, what
-    that command is run through, the command that installs Claude Code
-    there, the URL of the backend that the command names, and whether it
-    runs Claude Code in the page.
+    Takes nothing; returns what this web UI offers that depends on where it
+    runs: whether the Help menu gives the command that starts Claude Code on
+    a program, what that command is run through, the command that installs
+    Claude Code there, the URL of the backend that the command names, and
+    whether the backend runs Claude Code in the page.
     """
     return WebuiInfoResponse(
         claudeCode=os.environ.get(CLAUDE_CODE_ENV_VAR) != "no",

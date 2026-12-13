@@ -59,12 +59,15 @@ def _cap_tail_lines(text: str) -> str:
 
 
 def _make_debasher_env(program: Program) -> dict[str, str]:
+    """Takes a program; returns the environment of the server with the
+    DEBASHER_MOD_DIR of the program (empty when the program sets none)."""
     env = os.environ.copy()
     env["DEBASHER_MOD_DIR"] = program.envVars.get("DEBASHER_MOD_DIR", "")
     return env
 
 
 def _is_resident(program: Program) -> bool:
+    """Takes a program; returns True when the program is resident."""
     return program.programType == "resident"
 
 
@@ -1243,6 +1246,8 @@ def stop_process(request: StopProcessRequest) -> StopProgramResponse:
 
 
 def _has_supervisor(program: Program) -> bool:
+    """Takes a program; returns True when one of its processes is a
+    Supervisor."""
     return any(p.nodeKind == "Supervisor" for p in program.processes)
 
 

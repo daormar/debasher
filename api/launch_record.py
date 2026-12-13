@@ -76,6 +76,7 @@ def _make_launch_record(program: Program) -> dict:
 
 
 def _get_record_path(output_dir: str) -> Path:
+    """Takes an output directory; returns the path of its launch record."""
     return Path(output_dir) / RECORD_NAME
 
 
