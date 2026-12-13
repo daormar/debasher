@@ -449,7 +449,7 @@ class ProgramLauncher(FBPProcess):
             ("batch_conda_support", "BATCH_CONDA_SUPPORT"),
             ("batch_docker_support", "BATCH_DOCKER_SUPPORT"),
         ):
-            setattr(self, attribute, self._as_yes_or_no(name, getattr(self, attribute)))
+            setattr(self, attribute, self._parse_yes_or_no(name, getattr(self, attribute)))
         runs_root = self.opts.get(_RUNS_ROOT_OPTION)
         if runs_root and not os.path.isabs(runs_root):
             raise ValueError(
@@ -531,7 +531,7 @@ class ProgramLauncher(FBPProcess):
             )
         return outdir
 
-    def _as_yes_or_no(self, name, value):
+    def _parse_yes_or_no(self, name, value):
         """Takes the `name` of a computational specification and its
         `value`; returns the bool that the value gives: a bool as it is,
         "yes" or "no" as text. Raises ValueError for any other value."""
