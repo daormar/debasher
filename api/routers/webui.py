@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..paths import find_bin_tool
-from ..token_auth import HOST_ENV_VAR, PORT_ENV_VAR, is_every_address, url_host
+from ..token_auth import HOST_ENV_VAR, PORT_ENV_VAR, is_every_address, format_url_host
 
 router = APIRouter(prefix="/api/webui", tags=["webui"])
 
@@ -36,7 +36,7 @@ class WebuiInfoResponse(BaseModel):
     claudeCodeTerminal: bool
 
 
-def backend_url() -> str | None:
+def get_backend_url() -> str | None:
     """
     Takes nothing; returns the URL of the backend from its own machine,
     where debasher_claude runs: the address and port that the backend listens
@@ -48,10 +48,10 @@ def backend_url() -> str | None:
     if not port:
         return None
     host = os.environ.get(HOST_ENV_VAR, "")
-    return f"http://{'127.0.0.1' if is_every_address(host) else url_host(host)}:{port}"
+    return f"http://{'127.0.0.1' if is_every_address(host) else format_url_host(host)}:{port}"
 
 
-def claude_terminal_refusal() -> str | None:
+def find_claude_terminal_refusal() -> str | None:
     """
     Takes nothing; returns why this backend offers no session of Claude Code
     in the page, or None when it does.
@@ -65,7 +65,7 @@ def claude_terminal_refusal() -> str | None:
         )
     # A backend that uvicorn started by hand knows no URL of its own and
     # writes no token file, so the MCP server of a session would not reach it
-    if backend_url() is None:
+    if get_backend_url() is None:
         return (
             "This backend does not know its own address: start it with "
             "debasher_webui to run Claude Code in the page"
@@ -88,6 +88,6 @@ def get_webui_info() -> WebuiInfoResponse:
         claudeCode=os.environ.get(CLAUDE_CODE_ENV_VAR) != "no",
         claudeCodePrefix=os.environ.get(CLAUDE_CODE_PREFIX_ENV_VAR) or None,
         claudeCodeInstall=os.environ.get(CLAUDE_CODE_INSTALL_ENV_VAR) or None,
-        backendUrl=backend_url(),
-        claudeCodeTerminal=claude_terminal_refusal() is None,
+        backendUrl=get_backend_url(),
+        claudeCodeTerminal=find_claude_terminal_refusal() is None,
     )

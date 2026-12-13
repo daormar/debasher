@@ -22,12 +22,12 @@ from pathlib import Path
 
 import uvicorn
 
-from .token_auth import HOST_ENV_VAR, PORT_ENV_VAR, TOKEN_ENV_VAR, is_every_address, url_host
+from .token_auth import HOST_ENV_VAR, PORT_ENV_VAR, TOKEN_ENV_VAR, is_every_address, format_url_host
 
 DEFAULT_PORT = 8000
 
 
-def token_dir() -> Path:
+def get_token_dir() -> Path:
     """Takes nothing; returns the directory of the token files:
     $XDG_RUNTIME_DIR/debasher, or ~/.debasher/run without XDG_RUNTIME_DIR."""
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
@@ -36,13 +36,13 @@ def token_dir() -> Path:
     return Path.home() / ".debasher" / "run"
 
 
-def token_file_path(port: int) -> Path:
+def get_token_file_path(port: int) -> Path:
     """Takes a port; returns the path of the token file of the backend that
     listens on that port."""
-    return token_dir() / f"webui-{port}.token"
+    return get_token_dir() / f"webui-{port}.token"
 
 
-def process_start_time(pid: int) -> str:
+def get_process_start_time(pid: int) -> str:
     """
     Takes a PID; returns the time at which the process `pid` started, as
     `ps -o lstart=` prints it, or an empty string when that cannot be told
@@ -61,7 +61,7 @@ def process_start_time(pid: int) -> str:
     return result.stdout.strip()
 
 
-def private_dir(directory: Path) -> bool:
+def prepare_private_dir(directory: Path) -> bool:
     """
     Takes a directory; returns True when the directory is fit for the token
     file: the user's own, with no access for anyone else. Creates
@@ -125,11 +125,11 @@ def bind(host: str, port: int) -> socket.socket:
     return sock
 
 
-def token_url(host: str, port: int, token: str) -> str:
+def make_token_url(host: str, port: int, token: str) -> str:
     """Takes the host and port that the backend listens on and the token;
     returns the address of the web UI that holds the token."""
     # No browser opens the address of every address: the local machine does.
-    shown = "localhost" if is_every_address(host) else url_host(host)
+    shown = "localhost" if is_every_address(host) else format_url_host(host)
     return f"http://{shown}:{port}/#token={token}"
 
 
@@ -187,11 +187,11 @@ def main(argv: list[str]) -> int:
     # A copy of the socket keeps the port bound after uvicorn closes its own,
     # until the token file is removed.
     held = sock.dup()
-    path = token_file_path(args.port)
+    path = get_token_file_path(args.port)
     try:
         # Without the time at which the backend started, debasher_mcp could
         # not tell it from a process that took its PID after it died.
-        started = process_start_time(os.getpid())
+        started = get_process_start_time(os.getpid())
         if not started:
             print(
                 "debasher_webui: cannot tell when this process started (is ps "
@@ -199,7 +199,7 @@ def main(argv: list[str]) -> int:
                 "find the token",
                 file=sys.stderr,
             )
-        elif private_dir(path.parent):
+        elif prepare_private_dir(path.parent):
             write_token_file(path, token, os.getpid(), started)
         else:
             print(
@@ -210,7 +210,7 @@ def main(argv: list[str]) -> int:
 
         print(
             "Open the web interface at this address, which holds its token:\n\n"
-            f"    {token_url(args.host, args.port, token)}\n",
+            f"    {make_token_url(args.host, args.port, token)}\n",
             file=sys.stderr,
         )
 

@@ -39,10 +39,10 @@ if frontend_dist.is_dir():
 # which refuses to start without one.
 app.add_middleware(
     token_auth.TokenAuthMiddleware,
-    token=token_auth.token_from_env(),
-    hosts=token_auth.allowed_hosts(
+    token=token_auth.read_token_from_env(),
+    hosts=token_auth.get_allowed_hosts(
         os.environ.get(token_auth.HOST_ENV_VAR, token_auth.DEFAULT_HOST)
     ),
-    pages=token_auth.page_paths(frontend_dist),
+    pages=token_auth.list_page_paths(frontend_dist),
     ticketed=frozenset({claude.TERMINAL_PATH}),
 )

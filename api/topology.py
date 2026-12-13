@@ -34,7 +34,7 @@ from typing import Literal, Mapping, Optional
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
 
-from .layout import layout
+from .layout import compute_layout
 from .models import (
     AdditionalMethods,
     AdditionalSpecs,
@@ -1075,7 +1075,7 @@ def _place(program: Program, unplaced_names: set[str]) -> None:
     if not unplaced:
         return
     names_by_id = {process.id: process.name for process in program.processes}
-    positions = layout(
+    positions = compute_layout(
         [process.name for process in program.processes],
         [(names_by_id[edge.sourceProcessId], names_by_id[edge.targetProcessId]) for edge in program.edges],
     )

@@ -11,11 +11,11 @@ from ..claude_sessions import (
     SessionInUse,
     Start,
     TerminalSession,
-    claude_command,
-    session_env,
+    build_claude_command,
+    make_session_env,
 )
 from ..paths import find_bin_tool
-from .webui import backend_url, claude_terminal_refusal
+from .webui import get_backend_url, find_claude_terminal_refusal
 
 router = APIRouter(prefix="/api/claude", tags=["claude"])
 
@@ -47,8 +47,8 @@ async def request_session(request: SessionRequest) -> SessionTicket:
     `homeDir`, 404 when no program is saved there and 409 when another tab
     holds the session and the request does not take it over.
     """
-    refusal = claude_terminal_refusal()
-    url = backend_url()
+    refusal = find_claude_terminal_refusal()
+    url = get_backend_url()
     launcher = find_bin_tool("debasher_claude")
     if refusal is not None or url is None or launcher is None:
         raise HTTPException(status_code=503, detail=refusal)
@@ -65,7 +65,7 @@ async def request_session(request: SessionRequest) -> SessionTicket:
     # its conversation starts; a takeover ends the session of another tab and
     # always starts with the last conversation
     start = "continue" if request.takeOver else request.start
-    command = claude_command(str(launcher), home_dir, url, start)
+    command = build_claude_command(str(launcher), home_dir, url, start)
     try:
         ticket = await registry.reserve(
             home_dir, command, request.cols, request.rows, request.takeOver
@@ -95,6 +95,6 @@ async def terminal(websocket: WebSocket, ticket: str = "") -> None:
     await session.run(
         websocket,
         granted,
-        session_env(dict(os.environ)),
+        make_session_env(dict(os.environ)),
         on_end=lambda: registry.release(granted.home_dir, session),
     )

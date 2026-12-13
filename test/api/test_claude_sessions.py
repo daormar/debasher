@@ -21,8 +21,8 @@ from api.claude_sessions import (  # noqa: E402
     Registry,
     SessionInUse,
     TerminalSession,
-    claude_command,
-    session_env,
+    build_claude_command,
+    make_session_env,
 )
 from api.persistence import METADATA_DIRNAME, PROGRAM_FILENAME  # noqa: E402
 from api.routers import claude  # noqa: E402
@@ -204,17 +204,17 @@ async def _gone(pid: int) -> bool:
 def test_the_command_is_debasher_claude_on_the_program_and_how_it_starts():
     base = ["claude_launcher", "--home-dir", "/p", "--url", "http://127.0.0.1:8000", "--theme", "light"]
 
-    assert claude_command("claude_launcher", "/p", "http://127.0.0.1:8000", "new") == base
-    assert claude_command("claude_launcher", "/p", "http://127.0.0.1:8000", "continue") == [
+    assert build_claude_command("claude_launcher", "/p", "http://127.0.0.1:8000", "new") == base
+    assert build_claude_command("claude_launcher", "/p", "http://127.0.0.1:8000", "continue") == [
         *base, "--", "--continue"
     ]
-    assert claude_command("claude_launcher", "/p", "http://127.0.0.1:8000", "resume") == [
+    assert build_claude_command("claude_launcher", "/p", "http://127.0.0.1:8000", "resume") == [
         *base, "--", "--resume"
     ]
 
 
 def test_the_session_has_the_environment_of_the_backend_without_the_token():
-    env = session_env({"PATH": "/bin", TOKEN_ENV_VAR: "s3cret", "TERM": "dumb"})
+    env = make_session_env({"PATH": "/bin", TOKEN_ENV_VAR: "s3cret", "TERM": "dumb"})
 
     assert env == {"PATH": "/bin", "TERM": "xterm-256color"}
 

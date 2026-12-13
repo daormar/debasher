@@ -66,7 +66,7 @@ _ACQUIRE_TERMINAL = (
 )
 
 
-def claude_command(launcher: str, home_dir: str, url: str, start: Start) -> list[str]:
+def build_claude_command(launcher: str, home_dir: str, url: str, start: Start) -> list[str]:
     """Takes the path of debasher_claude, the home directory of the program,
     the URL of the backend and the way the conversation starts; returns the
     command of a session: debasher_claude on the program, in the theme of the
@@ -75,7 +75,7 @@ def claude_command(launcher: str, home_dir: str, url: str, start: Start) -> list
     return [launcher, "--home-dir", home_dir, "--url", url, "--theme", THEME, *START_ARGS[start]]
 
 
-def session_env(base: dict[str, str]) -> dict[str, str]:
+def make_session_env(base: dict[str, str]) -> dict[str, str]:
     """
     Takes the environment of the backend; returns the environment of a
     session: the backend's own, with the terminal that the terminal panel
@@ -329,10 +329,10 @@ async def _pump_input(master: int, websocket: WebSocket) -> None:
         if message.get("bytes"):
             await _write_all(master, message["bytes"])
         elif message.get("text"):
-            _control(master, message["text"])
+            _apply_control_message(master, message["text"])
 
 
-def _control(master: int, text: str) -> None:
+def _apply_control_message(master: int, text: str) -> None:
     """Takes the master end of the pseudo-terminal and a control message of
     the page; returns nothing. Applies a resize; a message that is not
     understood is ignored."""

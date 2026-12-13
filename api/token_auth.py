@@ -35,7 +35,7 @@ REFUSED_DETAIL = (
 )
 
 
-def token_from_env() -> str:
+def read_token_from_env() -> str:
     """Takes nothing; returns the token of the backend, from its environment
     variable. Raises RuntimeError when the variable is not set."""
     token = os.environ.get(TOKEN_ENV_VAR, "")
@@ -64,13 +64,13 @@ def is_loopback(host: str) -> bool:
         return False
 
 
-def url_host(host: str) -> str:
+def format_url_host(host: str) -> str:
     """Takes a host; returns `host` as the host of a URL: an IPv6 address
     between brackets."""
     return f"[{host}]" if ":" in host else host
 
 
-def allowed_hosts(listen_host: str) -> frozenset[str] | None:
+def get_allowed_hosts(listen_host: str) -> frozenset[str] | None:
     """
     Takes the host that the backend listens on; returns the hosts that a
     request may name in its Host header, or None when the backend listens on
@@ -81,10 +81,10 @@ def allowed_hosts(listen_host: str) -> frozenset[str] | None:
         return None
     if is_loopback(listen_host):
         return LOOPBACK_NAMES
-    return LOOPBACK_NAMES | {url_host(listen_host).lower()}
+    return LOOPBACK_NAMES | {format_url_host(listen_host).lower()}
 
 
-def host_name(host_header: str) -> str:
+def parse_host_name(host_header: str) -> str:
     """Takes a Host header; returns its host, lowercase, without its port."""
     host_header = host_header.strip().lower()
     if host_header.startswith("["):
@@ -92,7 +92,7 @@ def host_name(host_header: str) -> str:
     return host_header.split(":", 1)[0]
 
 
-def page_paths(static_dir: Path | None) -> frozenset[str]:
+def list_page_paths(static_dir: Path | None) -> frozenset[str]:
     """
     Takes the directory of the built frontend (or None); returns the paths of
     the page of the web UI, which a GET or HEAD reaches without the token:
@@ -105,7 +105,7 @@ def page_paths(static_dir: Path | None) -> frozenset[str]:
     return frozenset(paths)
 
 
-def bearer_token(authorization: str) -> str | None:
+def parse_bearer_token(authorization: str) -> str | None:
     """Takes an Authorization header; returns its bearer token, or None when
     the scheme is not Bearer."""
     scheme, _, token = authorization.partition(" ")
@@ -136,7 +136,7 @@ class TokenAuthMiddleware:
     def _has_token(self, headers: dict[bytes, bytes]) -> bool:
         """Takes the headers of a request; returns True when its
         Authorization header carries the token."""
-        token = bearer_token(headers.get(b"authorization", b"").decode("latin-1"))
+        token = parse_bearer_token(headers.get(b"authorization", b"").decode("latin-1"))
         return token is not None and secrets.compare_digest(
             token.encode(), self.token.encode()
         )
@@ -150,7 +150,7 @@ class TokenAuthMiddleware:
 
         if self.hosts is not None:
             host = headers.get(b"host")
-            if host is None or host_name(host.decode("latin-1")) not in self.hosts:
+            if host is None or parse_host_name(host.decode("latin-1")) not in self.hosts:
                 await self._refuse(scope, receive, send, 400, "Unknown host")
                 return
 

@@ -22,7 +22,7 @@ X_SPACING = 220.0
 Y_SPACING = 160.0
 
 
-def layout(names: list[str], connections: list[tuple[str, str]]) -> dict[str, tuple[float, float]]:
+def compute_layout(names: list[str], connections: list[tuple[str, str]]) -> dict[str, tuple[float, float]]:
     """
     Takes the names of the processes in their order in the program and the
     connections as (source process, target process) pairs; returns the

@@ -22,17 +22,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def test_the_token_file_is_private_and_holds_the_backend(tmp_path):
     directory = tmp_path / "debasher"
-    assert serve.private_dir(directory)
+    assert serve.prepare_private_dir(directory)
     path = directory / "webui-8000.token"
 
-    serve.write_token_file(path, "tok", os.getpid(), serve.process_start_time(os.getpid()))
+    serve.write_token_file(path, "tok", os.getpid(), serve.get_process_start_time(os.getpid()))
 
     assert directory.stat().st_mode & 0o777 == 0o700
     assert path.stat().st_mode & 0o777 == 0o600
     content = json.loads(path.read_text())
     assert content["token"] == "tok"
     assert content["pid"] == os.getpid()
-    assert content["started"] == serve.process_start_time(os.getpid()) != ""
+    assert content["started"] == serve.get_process_start_time(os.getpid()) != ""
     assert [p.name for p in directory.iterdir()] == ["webui-8000.token"]
 
 
@@ -41,7 +41,7 @@ def test_a_directory_open_to_others_is_not_private(tmp_path):
     directory.mkdir(mode=0o755)
     directory.chmod(0o755)
 
-    assert not serve.private_dir(directory)
+    assert not serve.prepare_private_dir(directory)
 
 
 def test_the_token_file_of_another_backend_is_not_removed(tmp_path):
@@ -58,7 +58,7 @@ def test_the_token_file_of_another_backend_is_not_removed(tmp_path):
 def test_no_start_time_is_told_without_ps(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", str(tmp_path))
 
-    assert serve.process_start_time(os.getpid()) == ""
+    assert serve.get_process_start_time(os.getpid()) == ""
 
 
 def test_the_backend_listens_only_on_the_local_machine_unless_told_otherwise():
@@ -69,9 +69,9 @@ def test_the_backend_listens_only_on_the_local_machine_unless_told_otherwise():
 
 
 def test_the_token_url_names_a_host_that_a_browser_opens():
-    assert serve.token_url("127.0.0.1", 8000, "t") == "http://127.0.0.1:8000/#token=t"
-    assert serve.token_url("0.0.0.0", 8000, "t") == "http://localhost:8000/#token=t"
-    assert serve.token_url("::1", 8001, "t") == "http://[::1]:8001/#token=t"
+    assert serve.make_token_url("127.0.0.1", 8000, "t") == "http://127.0.0.1:8000/#token=t"
+    assert serve.make_token_url("0.0.0.0", 8000, "t") == "http://localhost:8000/#token=t"
+    assert serve.make_token_url("::1", 8001, "t") == "http://[::1]:8001/#token=t"
 
 
 def _free_port() -> int:

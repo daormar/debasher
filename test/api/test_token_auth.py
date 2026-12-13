@@ -79,12 +79,12 @@ def test_a_backend_on_every_address_checks_no_host():
 
 
 def test_allowed_hosts_follow_the_address_listened_on():
-    assert token_auth.allowed_hosts("127.0.0.1") == token_auth.LOOPBACK_NAMES
-    assert token_auth.allowed_hosts("localhost") == token_auth.LOOPBACK_NAMES
-    assert token_auth.allowed_hosts("0.0.0.0") is None
-    assert token_auth.allowed_hosts("::") is None
-    assert "192.168.1.20" in token_auth.allowed_hosts("192.168.1.20")
-    assert "[fe80::1]" in token_auth.allowed_hosts("fe80::1")
+    assert token_auth.get_allowed_hosts("127.0.0.1") == token_auth.LOOPBACK_NAMES
+    assert token_auth.get_allowed_hosts("localhost") == token_auth.LOOPBACK_NAMES
+    assert token_auth.get_allowed_hosts("0.0.0.0") is None
+    assert token_auth.get_allowed_hosts("::") is None
+    assert "192.168.1.20" in token_auth.get_allowed_hosts("192.168.1.20")
+    assert "[fe80::1]" in token_auth.get_allowed_hosts("fe80::1")
 
 
 def test_page_paths_are_the_files_of_the_built_frontend(tmp_path):
@@ -92,18 +92,18 @@ def test_page_paths_are_the_files_of_the_built_frontend(tmp_path):
     (tmp_path / "favicon.svg").write_text("")
     (tmp_path / "assets").mkdir()
 
-    assert token_auth.page_paths(tmp_path) == {"/", "/index.html", "/favicon.svg"}
-    assert token_auth.page_paths(None) == {"/"}
+    assert token_auth.list_page_paths(tmp_path) == {"/", "/index.html", "/favicon.svg"}
+    assert token_auth.list_page_paths(None) == {"/"}
 
 
 def test_the_backend_does_not_start_without_a_token(monkeypatch):
     monkeypatch.delenv(token_auth.TOKEN_ENV_VAR, raising=False)
     with pytest.raises(RuntimeError):
-        token_auth.token_from_env()
+        token_auth.read_token_from_env()
 
     monkeypatch.setenv(token_auth.TOKEN_ENV_VAR, "")
     with pytest.raises(RuntimeError):
-        token_auth.token_from_env()
+        token_auth.read_token_from_env()
 
 
 TICKETED = frozenset({"/api/claude/terminal"})
