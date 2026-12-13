@@ -7,6 +7,7 @@ import { hasSupervisor } from "../../src/models/node";
 import type { InspectNodeCommand, NodeSummary } from "../../src/models/nodeState";
 import { buildSummaryRows } from "../../src/models/nodeState";
 import type { MethodCodeKey, ProgramProcess } from "../../src/models/process";
+import { createProcess } from "../../src/models/process";
 import type { Program } from "../../src/models/program";
 import { normalizeProgram } from "../../src/models/programEdits";
 import { layoutProcesses } from "../../src/models/programLayout";
@@ -386,18 +387,20 @@ const libraryTools = [
 
   makeTool(
     "get_library_process",
-    "What a process or node of the library brings: its description, options and code. Fails with the reason when the preamble cannot be read.",
+    "What a process or node of the library brings: its description, its options as add_process makes them and get_process then shows them (direction, data type, channel, command line, mandatory, value...), and its code. Fails with the reason when the preamble cannot be read.",
     { home_dir: schemas.homeDir, name: z.string().min(1) },
     READS,
     async (backend, { home_dir, name }) => {
       const { programType, preamble, envVars } = await loadProgram(backend, home_dir);
+      // Each option is shown as add_process will make it, and get_process will
+      // show it: of the process that add_process would add
       if (programType === "resident") {
         const info = await backend.getNodeInfo(preamble, envVars, name);
-        const process = { name, options: info.options } as ProgramProcess;
+        const process = createProcess(name, name, { nodeInfo: info }, () => crypto.randomUUID());
         return [
           `${name} (${info.nodeKind})`,
           ...(info.description ? [info.description] : []),
-          ...info.options.map(option => `  ${formatOptionLine(process, option)}`),
+          ...process.options.map(option => `  ${formatOptionLine(process, option)}`),
           ...Object.entries(info.nodeCode).flatMap(([part, code]) => code ? [`Node code ${part}:`, code] : []),
         ].join("\n");
       }
@@ -405,13 +408,11 @@ const libraryTools = [
       if (!info) {
         throw new Refusal(`No module of the preamble defines a process named "${name}".`);
       }
+      const process = createProcess(name, name, { info }, () => crypto.randomUUID());
       return [
         `${name} (${info.language})`,
         ...(info.description ? [info.description] : []),
-        ...info.options.map(option =>
-          `  ${option.label} (${[option.dataType, option.commandLine ? "command line" : null, option.taskShaping ? "task shaping" : null, option.mandatory ? "mandatory" : null]
-            .filter(Boolean).join(", ")})${option.description ? `: ${option.description}` : ""}`
-        ),
+        ...process.options.map(option => `  ${formatOptionLine(process, option)}`),
         ...(info.code ? ["Code:", info.code] : []),
       ].join("\n");
     }

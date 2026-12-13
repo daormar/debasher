@@ -6292,9 +6292,11 @@ The MCP tools are grouped by what they do.
   - `import_module`: imports a DeBasher module (a `.sh` file), places its
     processes and derives its connection sentinels as the store does on load,
     and saves the program into a new home directory.
-- **The library.** `search_library` and `get_library_process` list and
-  describe the processes, or in a resident program the nodes, that the
-  modules of the preamble define, through the `processes` endpoints. A
+- **The library.** `search_library` and `get_library_process` list and describe
+  the processes, or in a resident program the nodes, that the modules of the
+  preamble define, through the `processes` endpoints. `get_library_process`
+  shows each option as `get_process` shows it once `add_process` has added the
+  process, since it describes the process that `add_process` would make. A
   preamble that the tools of the engine cannot read makes both fail with the
   reason that the backend gives, as `add_process` does (see "Edits from an
   agent").

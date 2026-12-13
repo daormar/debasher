@@ -496,6 +496,69 @@ describe("editing a program", () => {
     expect(added.position).toEqual({ x: 540, y: 100 });
   });
 
+  it("shows an option of the library as get_process shows it once the process is added", async () => {
+    const backend = fakeBackend([program()], {
+      suggestProcessNames: async () => ["align"],
+      getProcessInfo: async (_preamble, _envVars, name) => name === "align"
+        ? {
+          description: "Aligns the reads.",
+          language: "bash",
+          code: "align() { :; }",
+          options: [
+            { label: "-outf", dataType: "file", description: "the alignments", commandLine: false, mandatory: false },
+            { label: "-n", dataType: "string", description: "", commandLine: true, mandatory: true },
+          ],
+        }
+        : null,
+    });
+
+    const library = await text(backend, "get_library_process", { home_dir: HOME, name: "align" });
+    expect(library).toContain("  -outf (output, file): the alignments");
+    expect(library).toContain("  -n (input, string, command line, mandatory)");
+
+    await call(backend, "add_process", { home_dir: HOME, name: "align" });
+    const added = await text(backend, "get_process", { home_dir: HOME, process: "align" });
+    for (const line of library.split("\n").filter(line => line.startsWith("  -"))) {
+      expect(added).toContain(line.trim());
+    }
+
+    await expect(call(backend, "get_library_process", { home_dir: HOME, name: "nope" }))
+      .rejects.toThrow('No module of the preamble defines a process named "nope".');
+  });
+
+  it("shows a node of the library with its node kind, options and code", async () => {
+    const backend = fakeBackend([program({ programType: "resident", processes: [] })], {
+      getNodeInfo: async () => ({
+        description: "Counts the words.",
+        nodeKind: "FBPProcess",
+        nodeCode: { ...makeEmptyNodeCode(), initializeRuntime: "self.count = 0" },
+        options: [createOption("t-in", "-in")],
+        optionsHandler: { mode: "standard" },
+      }),
+    });
+
+    const shown = await text(backend, "get_library_process", { home_dir: HOME, name: "Tally" });
+
+    expect(shown).toContain("Tally (FBPProcess)");
+    expect(shown).toContain("  -in (input");
+    expect(shown).toContain("self.count = 0");
+  });
+
+  it("shows the connections of a process, and only those", async () => {
+    const backend = fakeBackend([program({
+      processes: [process("a", ["-outf"]), process("b", ["-in", "-x"], 320), process("c", ["-in"], 540)],
+      edges: [
+        { id: "e1", sourceProcessId: "id-a", sourceOptionId: "a-outf", targetProcessId: "id-b", targetOptionId: "b-in" },
+        { id: "e2", sourceProcessId: "id-a", sourceOptionId: "a-outf", targetProcessId: "id-c", targetOptionId: "c-in" },
+      ],
+    })]);
+
+    const shown = await text(backend, "get_process", { home_dir: HOME, process: "b" });
+
+    expect(shown).toContain("a -outf -> b -in");
+    expect(shown).not.toContain("-> c -in");
+  });
+
   it("places several added processes apart from each other", async () => {
     const backend = fakeBackend([program()]);
 

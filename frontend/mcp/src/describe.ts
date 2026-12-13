@@ -1,4 +1,5 @@
 import { findFanoutCountProcesses } from "../../src/models/connections";
+import type { ProgramEdge } from "../../src/models/edge";
 import { isLabelEdge } from "../../src/models/edge";
 import { isFanoutOption } from "../../src/models/option";
 import type { ProgramOption } from "../../src/models/option";
@@ -119,11 +120,12 @@ function formatSeqProcessLine(seqProcess: SeqProcess): string {
   return `${seqProcess.name} (${traits.join(", ")})${description}`;
 }
 
-// Takes a program; returns one line per connection, "process label -> process
-// label", with a label edge marked as such.
-export function formatConnectionLines(program: Program): string[] {
+// Takes a program and some of its edges, all of them by default; returns one
+// line per edge, "process label -> process label", with a label edge marked
+// as such.
+export function formatConnectionLines(program: Program, edges: ProgramEdge[] = program.edges): string[] {
   const byId = new Map(program.processes.map(process => [process.id, process]));
-  return program.edges.map(edge => {
+  return edges.map(edge => {
     const source = byId.get(edge.sourceProcessId);
     const target = byId.get(edge.targetProcessId);
     return (
@@ -221,8 +223,9 @@ function formatFilesLine(process: ProgramProcess): string[] {
 // text: its options, files, specifications, connections and code.
 export function describeProcess(program: Program, process: ProgramProcess): string {
   const { computationalSpecs, additionalSpecs, nodeCode } = process;
-  const connections = formatConnectionLines(program).filter(line =>
-    line.startsWith(`${process.name} `) || line.includes(`-> ${process.name} `)
+  const connections = formatConnectionLines(
+    program,
+    program.edges.filter(edge => edge.sourceProcessId === process.id || edge.targetProcessId === process.id)
   );
   return [
     ...formatProcessLines(program, process),
