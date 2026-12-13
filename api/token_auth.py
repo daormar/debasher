@@ -101,6 +101,10 @@ def list_page_paths(static_dir: Path | None) -> frozenset[str]:
     # The page is the same for every user and holds none of their data.
     paths = {"/"}
     if static_dir is not None and static_dir.is_dir():
+        # The top level is enough: the page is a single file, with its
+        # scripts and styles inside, beside the files of frontend/public. A
+        # file in a subdirectory would need the token, which the browser
+        # does not send for what the page loads itself.
         paths |= {f"/{entry.name}" for entry in static_dir.iterdir() if entry.is_file()}
     return frozenset(paths)
 
