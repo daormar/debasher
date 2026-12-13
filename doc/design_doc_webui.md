@@ -6601,9 +6601,10 @@ Claude Code there with:
 
 - the MCP server, as a server named `debasher` that runs the installed
   `debasher_mcp` with the URL given (`--mcp-config`, as a JSON string, since the
-  URL is only known when the session starts). A server of the same name that
-  the user registered with Claude Code gives way to it for the session, and
-  the user's other servers stay;
+  URL is only known when the session starts). Claude Code lets the server
+  `debasher` passed with `--mcp-config` replace, for the session, a server
+  named `debasher` that the user registered with Claude Code, and keeps the
+  other servers that the user registered;
 - the permissions of the MCP tools (`--settings`, see "The permissions of the
   MCP tools"), and, with them, the color theme given with `--theme`, if any,
   which overrides the user's own for the session alone and changes none of
@@ -6820,11 +6821,33 @@ the container, whatever port the host maps to it.
 sets, and installed among the commands; `make install` installs the plugin.
 The tests:
 
-- those of `debasher_claude` (`frontend/mcp/src/debasherClaude.test.ts`) build
-  it the same way, against a `debasher_mcp` and a Claude Code that write down
-  what they are given;
+- those of `debasher_claude` (`frontend/mcp/src/debasherClaude.test.ts`).
+  What the launcher does is compose the command line of Claude Code and start
+  it in the home directory, so its tests check that command line. They cannot
+  run the real programs: Claude Code would open an interactive session, which
+  needs an account and a terminal, and the real `debasher_mcp` needs the
+  bundle of the MCP server built. So each test builds the launcher as `make`
+  does, into a temporary directory, with two stand-ins beside it:
+  - a `debasher_mcp` that only answers `--claude-settings`, with fixed
+    settings. The launcher calls `debasher_mcp` for nothing else (the session
+    starts the real server later, through `--mcp-config`), and fixed settings
+    let a test check that `--settings` carries them as they are, with the
+    theme added when one is given;
+  - a Claude Code, which `DEBASHER_CLAUDE_CMD` names, that starts no session:
+    it writes down the directory it was started in and each argument it was
+    given, and ends. The tests read what it wrote and check each part of the
+    command: the home directory as the current directory, the plugin and the
+    rule on Read (by its real path, with the package data behind a symbolic
+    link too), the MCP configuration with its URL, the settings, the line
+    added to the system prompt, and the first message after `--`. With
+    `--dry-run`, they also check that every skill of the plugin is a mode
+    that starts a session with its command;
 - those of the permissions (`frontend/mcp/src/claudeSettings.test.ts`) check
-  that every MCP tool is ruled by what it says it does.
+  that every MCP tool is ruled by what it says it does;
+- those of the plugin (`frontend/mcp/src/plugin.test.ts`) check that the
+  names of the skills agree in their `SKILL.md`, in the selector of modes of
+  the "Claude Code" dialog (`CLAUDE_SKILLS`) and in the prefix of
+  `.claude-plugin/plugin.json`, and that the files the skills read exist.
 
 # Access to the backend: the token
 

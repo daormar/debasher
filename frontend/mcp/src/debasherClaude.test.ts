@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -121,6 +123,35 @@ describe("debasher_claude", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/^cd .*home\\ with\\ space && /);
     expect(result.stdout).toContain("/debasher:help");
+  });
+
+  // Claude Code compares the paths it reads without symbolic links, so the
+  // rule on Read names the real path of the plugin
+  it("gives the plugin by its real path when the package data lies behind a symbolic link", () => {
+    const linked = join(root, "bin", "debasher_claude_linked");
+    symlinkSync(join(root, "share"), join(root, "linked_share"));
+    const source = readFileSync(launcher, "utf8").replace(`debasher_pkgdatadir="${root}/share"`, `debasher_pkgdatadir="${root}/linked_share"`);
+    executable(linked, source);
+
+    const result = spawnSync(linked, ["--home-dir", home], {
+      env: { ...process.env, DEBASHER_CLAUDE_CMD: fakeClaude }, encoding: "utf8",
+    });
+
+    expect(result.status).toBe(0);
+    const args = claudeArgs();
+    expect(option(args, "--plugin-dir")).toBe(join(root, "share", "claude", "plugin"));
+    expect(option(args, "--allowedTools")).toBe(`Read(/${join(root, "share", "claude", "plugin")}/**)`);
+  });
+
+  // The modes are the names of the skills of the plugin
+  it("starts a session in the mode of each skill of the plugin", () => {
+    const skills = readdirSync(fileURLToPath(new URL("../../claude/plugin/skills", import.meta.url)));
+    expect(skills.length).toBeGreaterThan(0);
+    for (const skill of skills) {
+      const result = launch(["--home-dir", home, "--mode", skill, "--dry-run"]);
+      expect(result.status, skill).toBe(0);
+      expect(result.stdout).toContain(`/debasher:${skill}`);
+    }
   });
 
   it("refuses to start without the plugin of DeBasher", () => {
