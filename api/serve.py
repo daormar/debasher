@@ -167,7 +167,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str]) -> int:
     """Takes the command line arguments; returns the exit status: 1 when the
-    address cannot be bound, else 0 once uvicorn stops. Runs the backend."""
+    address cannot be bound, else 0 once uvicorn stops. Runs the backend; a
+    failure of uvicorn ends it through SystemExit, with the status of
+    uvicorn, after the token file is removed."""
     args = parse_args(argv)
 
     signal.signal(signal.SIGTERM, exit_on_signal)
@@ -220,6 +222,8 @@ def main(argv: list[str]) -> int:
         remove_token_file(path, token)
         held.close()
         sock.close()
+    # Reached only when uvicorn stopped normally: it reports a failure by
+    # exiting (a module that cannot be imported, a failed startup).
     return 0
 
 
