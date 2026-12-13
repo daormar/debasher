@@ -1639,7 +1639,7 @@ class FBPProcess(_PortWorker):
             return
 
         if epoch is None:
-            epoch = self._get_own_round_epoch(halt)
+            epoch = self._get_own_round_epoch()
             if epoch is None:
                 return
         elif self._round is not None and epoch == self._round.epoch:
@@ -1658,13 +1658,12 @@ class FBPProcess(_PortWorker):
         if not self._round.pending:
             self._close_round()
 
-    def _get_own_round_epoch(self, halt):
+    def _get_own_round_epoch(self):
         """
-        Takes whether the trigger is a shutdown (`halt`, which does not
-        change the answer); returns the epoch
-        of the round that a trigger without an epoch starts, the one after
-        the last this node closed, abandoned or has open, or None, with a
-        warning, if the trigger is to be ignored because a halt is open.
+        Takes nothing; returns the epoch of the round that a trigger without
+        an epoch starts, the one after the last this node closed, abandoned
+        or has open, or None, with a warning, if the trigger is to be
+        ignored because a halt is open.
         """
         if self._round is None:
             return self._last_epoch + 1
