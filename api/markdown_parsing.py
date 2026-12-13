@@ -202,6 +202,9 @@ def parse_options(lines: list[str]) -> list[ProcessInfoOption]:
         type_match = _OPTION_TYPE_RE.match(rest)
         if type_match:
             declared_type = type_match.group("type")
+            # To the engine the type is free text that it only shows (an
+            # empty one makes a flag); the model knows five, and takes any
+            # other as a string
             data_type = declared_type if declared_type in _MODEL_DATA_TYPES else "string"  # type: ignore[assignment]
             rest = type_match.group("rest")
 
@@ -242,6 +245,9 @@ def parse_code(lines: list[str]) -> tuple[ProcessLanguage, str]:
             if fence_match:
                 in_fence = True
                 candidate = fence_match.group("lang")
+                # The engine writes only these languages, and itself falls
+                # back to bash for an external file of an unknown extension
+                # (debasher::_get_doc_language_for_file)
                 if candidate in _PROCESS_LANGUAGES:
                     language = candidate  # type: ignore[assignment]
         elif line.strip() == "```":
