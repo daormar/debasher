@@ -67,11 +67,12 @@ DURABILITY_NON_DURABLE = "non-durable"
 
 def _read_durability():
     """
-    The durability mode of the program from DEBASHER_PROGRAM_DURABILITY:
-    durable when the variable is not set or empty (a process built without
-    the engine). Raises ValueError for any other value, which the engine
-    never exports.
+    Takes nothing; returns the durability mode of the program, read from
+    DEBASHER_PROGRAM_DURABILITY. Raises ValueError for a value that is not
+    a durability mode, which the engine never exports.
     """
+    # Durable when the variable is not set or empty (a process built without
+    # the engine)
     durability = os.environ.get("DEBASHER_PROGRAM_DURABILITY") or DURABILITY_DURABLE
     if durability not in (DURABILITY_DURABLE, DURABILITY_NON_DURABLE):
         raise ValueError(
@@ -82,14 +83,16 @@ def _read_durability():
 
 
 def _get_deadline(timeout):
-    """The time.monotonic() by which a wait of `timeout` seconds ends, or
-    None, for a wait with no end, if `timeout` is None."""
+    """Takes `timeout`, in seconds or None; returns the time.monotonic() by
+    which a wait of `timeout` seconds ends, or None, for a wait with no end,
+    if `timeout` is None."""
     return None if timeout is None else time.monotonic() + timeout
 
 
 def _join_until(thread, deadline):
-    """Joins `thread`, if it is not None, until `deadline` (see
-    _get_deadline), at once if that has passed."""
+    """Takes a thread or None and a deadline (see _get_deadline); returns
+    nothing. Joins `thread`, if it is not None, until `deadline`, at once if
+    the deadline has passed."""
     if thread is None:
         return
     if deadline is None:
@@ -100,29 +103,32 @@ def _join_until(thread, deadline):
 
 def _parse_opts(argv, flags=()):
     """
-    Parses argv into a name -> value dict, following DeBasher's own
-    "-optname value" CLI convention (see debasher_lib_args.sh): one or
-    two leading dashes, both stripped, so "-inf"/"--inf" both become the
-    key "inf". A name in `flags` is a flag, given with no value
-    (define_flag), and takes the value True. `argv` is expected in the raw sys.argv shape a Python
-    heredoc receives from debasher::_create_heredoc_func_body: element 0
-    is "-c" (python's own placeholder for a "-c script" invocation),
-    followed eventually by a "--" marker and then the actual option
-    pairs; everything up to and including that marker is ignored. If no
-    "--" marker is present, element 0 alone is skipped instead (the
-    shape a plain sys.argv, or a hand-built argv missing the marker,
-    would have).
+    Takes `argv`, in the raw sys.argv shape that a Python heredoc receives,
+    and `flags`, the names of the options given with no value; returns a
+    dict from option name, without its leading dashes, to value, True for a
+    flag. Raises ValueError when an item is not an option name, or when an
+    option that is not a flag misses its value.
     """
+    # The shape that debasher::_create_heredoc_func_body gives: element 0 is
+    # "-c" (python's own placeholder for a "-c script" invocation), followed
+    # eventually by a "--" marker and then the actual option pairs;
+    # everything up to and including that marker is ignored. Without the
+    # marker (a plain sys.argv, or a hand-built argv missing it), element 0
+    # alone is skipped
     if "--" in argv:
         argv = argv[argv.index("--") + 1 :]
     else:
         argv = argv[1:]
 
+    # DeBasher's own "-optname value" CLI convention (see
+    # debasher_lib_args.sh): one or two leading dashes, both stripped, so
+    # "-inf" and "--inf" both become the key "inf"
     opts = {}
     it = iter(argv)
     for name in it:
         if not name.startswith("-"):
             raise ValueError(f"expected an option name starting with '-', got {name!r}")
+        # A flag (define_flag) is given with no value
         if name.lstrip("-") in flags:
             opts[name.lstrip("-")] = True
             continue
@@ -136,8 +142,9 @@ def _parse_opts(argv, flags=()):
 
 def _open_fifo_reader(path):
     """
-    Opens a fifo for the process that reads it and returns (real read end,
-    ghost write end), without blocking whatever the state of its peer.
+    Takes the path of a fifo; returns the pair (real read end, ghost write
+    end) of the process that reads the fifo, opened without blocking
+    whatever the state of its peer.
     """
     # With O_NONBLOCK a read-only open returns at once even with no writer
     # around. O_RDWR is not used: POSIX leaves it undefined for fifos.
@@ -170,8 +177,9 @@ _STOP_POLL_SECS = 0.2
 
 def _open_fifo_writer(path):
     """
-    Opens a fifo for the process that writes it and returns (real write end,
-    ghost read end), without blocking whatever the state of its peer.
+    Takes the path of a fifo; returns the pair (real write end, ghost read
+    end) of the process that writes the fifo, opened without blocking
+    whatever the state of its peer.
     """
     # The same order as _open_fifo_reader. Holding a read end of its own, the
     # writer never gets EPIPE: while its peer is down, what it writes waits
@@ -188,10 +196,11 @@ def _open_fifo_writer(path):
 
 def _write_all(fd, text):
     """
-    Writes the whole text (a str, or bytes that are already encoded) to a
-    blocking fd, coping with partial writes.
+    Takes a blocking fd and `text`, a str or bytes that are already encoded;
+    returns nothing. Writes the whole text to the fd.
     """
     data = text.encode("utf-8") if isinstance(text, str) else bytes(text)
+    # os.write may write only part of the data
     while data:
         data = data[os.write(fd, data) :]
 
@@ -296,11 +305,12 @@ class _PortWorker:
 
     def _apply_comp_specs(self, comp_specs):
         """
-        Sets, on this instance, over what the class says, the limits that the
-        computational specifications of the process give (see
-        _COMP_SPEC_ATTRS): the engine exports them to the process as
-        DEBASHER_PROCESS_COMP_SPECS, fields `name=value` separated by ";" or,
-        in the legacy form, by blanks.
+        Takes `comp_specs`, the computational specifications of the process
+        as the engine exports them in DEBASHER_PROCESS_COMP_SPECS (fields
+        `name=value` separated by ";" or, in the legacy form, by blanks);
+        returns nothing. Sets, on this instance, over what the class says,
+        the attributes that they give (see _COMP_SPEC_ATTRS). Raises
+        ValueError when a numeric specification is not a positive number.
         """
         separator = ";" if ";" in comp_specs else None
         for field in comp_specs.split(separator):
@@ -334,17 +344,20 @@ class _PortWorker:
 
     def _take_ports_from_engine(self, ports):
         """
-        Sets the ports of this process, on this instance, from what the
-        engine exports to it as DEBASHER_PROCESS_PORTS: fields `name=value`
-        separated by ";" (see _PORT_FIELDS), each value a list separated by
-        ",", which _parse_port_field turns into the value of the attribute.
-        Empty when the engine does not run the process: the class attributes
-        are then its ports. When the engine gives them, the class must not
-        declare any, so that the options of the module are the only place
-        that says what the ports of a process are.
+        Takes `ports`, as the engine exports them in DEBASHER_PROCESS_PORTS
+        (fields `name=value` separated by ";", see _PORT_FIELDS, each value a
+        list separated by ","); returns nothing. Sets each port attribute on
+        this instance from its field (see _parse_port_field). Raises
+        ValueError when a subclass declares the ports that the engine gives,
+        or for an unknown field.
         """
+        # Empty when the engine does not run the process: the class
+        # attributes are then its ports
         if not ports:
             return
+        # When the engine gives the ports, the class must not declare any, so
+        # that the options of the module are the only place that says what
+        # the ports of a process are
         mro = type(self).__mro__
         # The class that lists the fields, FBPProcess or Supervisor: its own
         # attributes are the defaults, those of its subclasses a declaration
@@ -374,18 +387,26 @@ class _PortWorker:
 
     def _parse_port_field(self, attribute, items):
         """
-        The value of the class attribute `attribute` from the items of its
-        field in DEBASHER_PROCESS_PORTS (see _take_ports_from_engine).
+        Takes the name of a class attribute that names ports, `attribute`,
+        and the items of its field in DEBASHER_PROCESS_PORTS (see
+        _take_ports_from_engine); returns the value of the attribute. Each
+        subclass implements it.
         """
         raise NotImplementedError
 
     def _get_input_ports(self):
+        """Takes nothing; returns the input ports, a dict {tag: option_name}.
+        Each subclass implements it."""
         raise NotImplementedError
 
     def _get_output_ports(self):
+        """Takes nothing; returns the output ports, a dict {tag: option_name}.
+        Each subclass implements it."""
         raise NotImplementedError
 
     def _check_declared_ports(self):
+        """Takes nothing; returns nothing. Raises ValueError when the option of
+        a declared port is not among the options of the process."""
         option_names = [
             *self._get_input_ports().values(),
             *self._get_output_ports().values(),
@@ -398,6 +419,9 @@ class _PortWorker:
                 )
 
     def _make_logger(self):
+        """Takes nothing; returns the logger of this class, which writes to
+        stderr at the level of the -log-level option (DEFAULT_LOG_LEVEL when
+        it is not given)."""
         level_name = self.opts.get("log-level", self.DEFAULT_LOG_LEVEL).upper()
         logger = logging.getLogger(type(self).__name__)
         logger.setLevel(level_name)
@@ -431,25 +455,28 @@ class _PortWorker:
 
     def _count_fds_needed(self):
         """
-        How many descriptors this process needs open at once: both ends of
-        the fifo of every port (see _open_fifo_reader and _open_fifo_writer),
-        and FD_MARGIN.
+        Takes nothing; returns how many descriptors this process needs open
+        at once: both ends of the fifo of every port (see _open_fifo_reader
+        and _open_fifo_writer), and FD_MARGIN.
         """
         return 2 * (len(self._get_input_ports()) + len(self._get_output_ports())) + self.FD_MARGIN
 
     def _raise_fd_limit(self):
         """
-        Raises this process's limit of open descriptors (RLIMIT_NOFILE) to
-        what it needs (see _count_fds_needed), which grows with the number of its
-        ports, and so with the options of the program for a fan-in node or a
-        Supervisor. A process may raise its soft limit up to its hard limit;
-        when the hard limit is lower than what it needs, it stops with an
-        error that says both, before it opens anything.
+        Takes nothing; returns nothing. Lifts the soft limit of open
+        descriptors (RLIMIT_NOFILE) of this process to what it needs (see
+        _count_fds_needed). Raises RuntimeError when the hard limit is lower
+        than what it needs, or when the limit cannot be raised.
         """
+        # What it needs grows with the number of its ports, and so with the
+        # options of the program for a fan-in node or a Supervisor
         needed = self._count_fds_needed()
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         if soft == resource.RLIM_INFINITY or soft >= needed:
             return
+        # A process may raise its soft limit only up to its hard limit: past
+        # it, the process stops with an error that says both, before it opens
+        # anything
         if hard != resource.RLIM_INFINITY and hard < needed:
             raise RuntimeError(
                 f"{type(self).__name__}: needs {needed} open descriptors, for the "
@@ -468,9 +495,11 @@ class _PortWorker:
 
     def _open_fifos(self):
         """
-        Opens the fifo of every declared port that is not open yet, so a
-        second call opens only what is missing. Raises the limit of open
-        descriptors first, if the ports need it (see _raise_fd_limit).
+        Takes nothing; returns nothing. Opens the fifo of every declared port
+        that is not open yet, so a second call opens only what is missing,
+        after raising the limit of open descriptors if the ports need it.
+        Raises RuntimeError when that limit cannot be raised (see
+        _raise_fd_limit).
         """
         self._raise_fd_limit()
         for tag, option_name in self._get_input_ports().items():
@@ -482,8 +511,9 @@ class _PortWorker:
 
     def _on_stop_signal(self, signum, frame):
         """
-        The handler of SIGTERM that run() installs: notes that a stop was
-        asked for, and nothing else.
+        Takes the number and frame of the signal; returns nothing. The
+        handler of SIGTERM that run() installs: notes that a stop was asked
+        for, and nothing else.
         """
         # A handler runs on the main thread between any two instructions,
         # also while that thread holds the lock of an Event in wait() or
@@ -494,8 +524,9 @@ class _PortWorker:
 
     def _wait_for_stop(self, event):
         """
-        Waits until `event` is set, or until a stop signal arrives, in which
-        case it sets `event` itself, so that whatever else waits on it wakes.
+        Takes an event; returns nothing. Waits until `event` is set, or until
+        a stop signal arrives, and then sets `event` itself, so that whatever
+        else waits on the event wakes.
         """
         # A stop signal is seen at most one _STOP_POLL_SECS after it arrives
         while not event.wait(_STOP_POLL_SECS):
@@ -504,14 +535,16 @@ class _PortWorker:
 
     def start_threads(self):
         """
-        Opens every fifo that is not open yet (see _open_fifos), then starts
-        one reader thread per declared input port, one writer thread per
-        declared output port, and the brain thread. Nothing here waits for a
-        peer: every endpoint holds both ends of its fifo (see
-        _open_fifo_reader and _open_fifo_writer), so the channel outlives the
-        crash of either process and the processes can start in any order.
-        Every thread is a daemon and runs through _run_guarded.
+        Takes nothing; returns nothing. Opens every fifo that is not open yet
+        (see _open_fifos), then starts one reader thread per declared input
+        port, one writer thread per declared output port, and the brain
+        thread, each a daemon that runs through _run_guarded. Waits for no
+        peer.
         """
+        # Nothing here waits for a peer: every endpoint holds both ends of its
+        # fifo (see _open_fifo_reader and _open_fifo_writer), so the channel
+        # outlives the crash of either process and the processes can start in
+        # any order
         self._open_fifos()
 
         for tag, option_name in self._get_input_ports().items():
@@ -524,7 +557,8 @@ class _PortWorker:
         self._brain_thread = self._start_guarded_thread("brain", self._brain_loop)
 
     def _start_writer_threads(self):
-        """Starts the writer thread of every output port that has none yet."""
+        """Takes nothing; returns nothing. Starts the writer thread of every
+        output port that has none yet."""
         for tag, option_name in self._get_output_ports().items():
             if tag in self._writer_threads:
                 continue
@@ -533,8 +567,9 @@ class _PortWorker:
             )
 
     def _start_guarded_thread(self, name, loop, *args):
-        """Starts a daemon thread named `name` that runs `loop(*args)`
-        through _run_guarded, and returns it."""
+        """Takes a thread name, a loop and its arguments; returns the daemon
+        thread, already started, named `name`, that runs `loop(*args)`
+        through _run_guarded."""
         # A daemon, so that a thread blocked for ever (a writer whose peer is
         # down, a brain stuck in process_data) never keeps the process from
         # ending once run() returns or raises: the interpreter would wait for
@@ -548,9 +583,10 @@ class _PortWorker:
 
     def _run_guarded(self, loop, *args):
         """
-        Runs `loop(*args)`, the body of a thread of this process. If it
-        raises, or returns before the process is stopping, the thread has
-        died: logs why, records the first such death for run() (see
+        Takes `loop`, the body of a thread of this process, and its
+        arguments; returns nothing. Runs `loop(*args)`. If the loop raises, or
+        returns before the process is stopping, the thread has died: logs
+        why, records the first such death for run() (see
         _stop_after_dead_thread) and wakes run() (see _wake_run).
         """
         try:
@@ -572,8 +608,8 @@ class _PortWorker:
             )
 
     def _record_dead_thread(self, exc):
-        """Records `exc` as what ended the current thread, unless another
-        thread died first, and wakes run()."""
+        """Takes `exc`, what ended the current thread; returns nothing.
+        Records `exc`, unless another thread died first, and wakes run()."""
         with self._thread_error_lock:
             if self._thread_error is None:
                 self._dead_thread_name = threading.current_thread().name
@@ -581,17 +617,17 @@ class _PortWorker:
         self._wake_run()
 
     def _wake_run(self):
-        """Wakes run(), which then ends the process because a thread died
-        (see _stop_after_dead_thread). Each class sets the event its run()
-        waits on."""
+        """Takes nothing; returns nothing. Wakes run(), which then ends the
+        process because a thread died (see _stop_after_dead_thread). Each
+        class sets the event its run() waits on."""
         raise NotImplementedError
 
     def _stop_after_dead_thread(self):
         """
-        Stops every thread, without CLOSE, waiting for them at most
-        DEAD_THREAD_STOP_TIMEOUT_SECS in all, and raises a RuntimeError
-        that carries what ended the thread that died. Called by run() once
-        a thread has died.
+        Takes nothing; never returns. Stops every thread, without CLOSE,
+        waiting for them at most DEAD_THREAD_STOP_TIMEOUT_SECS in all, and
+        raises a RuntimeError that carries what ended the thread that died.
+        Called by run() once a thread has died.
         """
         # Without CLOSE: the process is relaunched, and its peers must not
         # take it for one that has finished for good. The wait is bounded,
@@ -607,10 +643,10 @@ class _PortWorker:
 
     def _is_dead_thread_part_of_stop(self):
         """
-        True if a stop signal arrived before a thread of this process died,
-        or within one _STOP_POLL_SECS after; run() then stops as it does for
-        the signal, not as for a crash. Called by run() once a thread has
-        died.
+        Takes nothing; returns True when a stop signal arrived before a
+        thread of this process died, or within one _STOP_POLL_SECS after.
+        Called by run() once a thread has died: on True, run() stops as it
+        does for the signal, not as for a crash.
         """
         # The stop signal goes to the whole process group, so it also ends
         # the children of the node. A thread that watches such a child can
@@ -622,12 +658,12 @@ class _PortWorker:
 
     def stop_threads(self, timeout=None, close=True):
         """
-        Tells every thread to stop and waits for them, for up to `timeout`
-        seconds in all, or for ever if None, except that a writer is waited
-        for at most WRITER_STOP_TIMEOUT_SECS. With close=True each writer
-        sends CLOSE after what is queued; with close=False it sends nothing
-        more. Then closes the descriptors of every port whose thread has
-        ended.
+        Takes `timeout`, in seconds for the whole stop or None for no limit,
+        and `close`; returns nothing. Tells every thread to stop and waits for
+        them, a writer at most WRITER_STOP_TIMEOUT_SECS. With close=True each
+        writer sends CLOSE after what is queued; with close=False it sends
+        nothing more. Then closes the descriptors of every port whose thread
+        has ended.
         """
         # First, so that a thread that a class stops before these, such as
         # the observation thread, is not taken for one that ended on its own
@@ -636,9 +672,10 @@ class _PortWorker:
 
     def _join_threads(self, deadline, close):
         """
-        The body of stop_threads(), which waits until `deadline` (see
-        _get_deadline). A class with threads of its own extends this, not
-        stop_threads(), so that one deadline bounds them all.
+        Takes a deadline (see _get_deadline) and `close` (see stop_threads);
+        returns nothing. The body of stop_threads(), which waits for the
+        threads until `deadline`. A class with threads of its own extends
+        this, not stop_threads(), so that one deadline bounds them all.
         """
         self._close_on_stop = close
         # A reader sees _stopping, which stop_threads() has set, within
@@ -669,7 +706,8 @@ class _PortWorker:
         self._close_finished_fifos()
 
     def _close_finished_fifos(self):
-        """Closes the descriptors of every port whose thread has ended."""
+        """Takes nothing; returns nothing. Closes the descriptors of every
+        port whose thread has ended."""
         for threads, fds in (
             (self._reader_threads, self._reader_fds),
             (self._writer_threads, self._writer_fds),
@@ -686,10 +724,10 @@ class _PortWorker:
 
     def _drops_after_close(self, tag):
         """
-        Whether the reader of `tag`, once its writer has sent CLOSE, drops
-        everything that follows (True, the default) or delivers it as usual
-        (False). A subclass overrides it for the ports it hears after a
-        CLOSE.
+        Takes an input port `tag`; returns True when the reader of `tag`,
+        once its writer has sent CLOSE, drops everything that follows (the
+        default), False when it delivers it as usual. A subclass overrides it
+        for the ports it hears after a CLOSE.
         """
         # CLOSE says that the writer has finished for good: what a later
         # incarnation of it sends can only repeat what was already delivered,
@@ -698,48 +736,53 @@ class _PortWorker:
 
     def _get_port_types(self, tag):
         """
-        The envelope types that the input port `tag` carries, besides HELLO,
-        which every writer of the engine sends on any channel, and CLOSE,
-        which a writer sends when it has finished for good; a reader drops
-        any other with a warning. None, the default, takes
-        every type: a plain _PortWorker gives its ports no kind.
+        Takes an input port `tag`; returns the envelope types that `tag`
+        carries besides HELLO and CLOSE, or None, the default, for every
+        type. A reader drops any other type with a warning.
         """
+        # HELLO, which every writer of the engine sends on any channel, and
+        # CLOSE, which a writer sends when it has finished for good, go on
+        # every port. A plain _PortWorker gives its ports no kind
         return None
 
     def _is_closed_at_start(self, tag):
         """
-        Whether the reader of `tag` starts already past a CLOSE, that is,
-        in the mode in which it drops what its writer sends (see
-        _drops_after_close). A node relaunched after its writer had said
-        CLOSE knows it from what it recovered, and asks for it here. It has
-        no effect on a class that delivers what follows a CLOSE.
+        Takes an input port `tag`; returns True when the reader of `tag`
+        starts already past a CLOSE, that is, in the mode in which it drops
+        what its writer sends (see _drops_after_close). No effect on a class
+        that delivers what follows a CLOSE.
         """
+        # A node relaunched after its writer had said CLOSE knows it from
+        # what it recovered, and asks for it by overriding this
         return False
 
     def _on_arrival(self, tag, envelope, line):
         """
-        Called with every envelope that the transport does not consume itself
-        (everything but HELLO), in the order in which it was read, and the
-        only way an envelope gets onto the inbound queue. `line` is the text
-        exactly as it arrived. The base class puts (tag, type, payload) on
-        the queue and has no use for the text; a subclass overrides this, or
-        _on_arrivals, to do something with each envelope at the moment it
-        arrives, before the thread that processes it can see it.
+        Takes an input port `tag`, an envelope that the transport does not
+        consume itself (everything but HELLO) and `line`, its text exactly as
+        it arrived; returns nothing. Puts (tag, type, payload) on the inbound
+        queue, the only way an envelope gets there; called in the order of
+        reading. A subclass overrides this, or _on_arrivals, to act on each
+        envelope as it arrives, before the thread that processes it sees it.
         """
         self._inbound_queue.put((tag, envelope.type, envelope.payload))
 
     def _on_arrivals(self, tag, envelopes):
         """
-        Called by a reader thread with the (envelope, line) pairs of one block
-        it has read from its fifo, in order: every envelope of the block that
-        reaches the node, at once, so that a subclass can record them all
-        together (see FBPProcess._on_arrivals). The base class hands each one
-        to _on_arrival.
+        Takes an input port `tag` and the (envelope, line) pairs of one block
+        that its reader thread read from the fifo, in order: every envelope
+        of the block that reaches the node; returns nothing. Hands each pair
+        to _on_arrival. Given a block at once, so that a subclass can record
+        all of them together (see FBPProcess._on_arrivals).
         """
         for envelope, line in envelopes:
             self._on_arrival(tag, envelope, line)
 
     def _reader_loop(self, tag, option_name):
+        """Takes an input port `tag` and its option name; returns nothing.
+        The body of the reader thread of `tag`: hands what arrives on its
+        fifo to _on_arrivals, a block at a time, until the node stops. Raises
+        ValueError on a corrupt stream (see _decode_line)."""
         rfd, _ = self._reader_fds[tag]
         self.log.debug("reader for %r reading %r", tag, self.opts[option_name])
 
@@ -783,10 +826,10 @@ class _PortWorker:
 
     def _read_lines_by_block(self, rfd):
         """
-        Reads the fifo a block at a time, and yields the complete lines of
-        each block, without their newline. A line cut at the end of a block
-        waits for the next one. Ends, before its next read, when the node is
-        stopping, or when the fifo has no writer left.
+        Takes the read end of a fifo; yields, for each block read, its
+        complete lines without their newline. A line cut at the end of a
+        block waits for the next one. Ends, before its next read, when the
+        node is stopping, or when the fifo has no writer left.
         """
         # The pieces of a line not yet complete: a long message arrives in
         # many reads, and only the read that brings its end is searched and
@@ -819,8 +862,9 @@ class _PortWorker:
                 return
 
     def _warn_dropped_after_close(self, tag, state):
-        """Logs a line that the reader of `tag` drops after a CLOSE: a
-        warning for the first one, debug for the rest."""
+        """Takes an input port `tag` and the state of its reader; returns
+        nothing. Logs a line that the reader drops after a CLOSE: a warning
+        for the first one, debug for the rest."""
         if state.warned:
             self.log.debug("reader for %r dropped a line sent after CLOSE", tag)
             return
@@ -835,11 +879,12 @@ class _PortWorker:
 
     def _decode_line(self, tag, raw_line, state):
         """
-        Decodes one line of the stream of `tag`, without its newline.
-        Returns the (envelope, line) pair, `line` being its text as it
-        arrived, or None when the line is consumed here: a blank line, a
-        HELLO, a fragment kept until the next line, or a JSON line that is
-        not an envelope, dropped with a warning. Raises ValueError on a
+        Takes an input port `tag`, one line of its stream without its
+        newline, and the state of its reader; returns the (envelope, line)
+        pair, `line` being its text as it arrived, or None when the line is
+        consumed here: a blank line, a HELLO, a fragment kept until the next
+        line, or a JSON line that is not an envelope, dropped with a warning.
+        Raises ValueError on a
         corrupt stream: an unparsable line not followed by a HELLO.
         """
         if not raw_line:
@@ -882,7 +927,8 @@ class _PortWorker:
         return envelope, line
 
     def _raise_if_fragment(self, tag, state):
-        """Raises ValueError if the reader of `tag` keeps an unparsable line,
+        """Takes an input port `tag` and the state of its reader; returns
+        nothing. Raises ValueError if the reader keeps an unparsable line,
         which the line that has just arrived does not excuse."""
         if state.fragment is not None:
             raise ValueError(
@@ -891,8 +937,9 @@ class _PortWorker:
             )
 
     def _does_port_carry(self, tag, envelope_type):
-        """Whether the port `tag` carries envelopes of `envelope_type`;
-        warns when it does not. CLOSE is carried by every port."""
+        """Takes an input port `tag` and an envelope type; returns True when
+        the port carries envelopes of that type, and warns when it does not.
+        CLOSE is carried by every port."""
         types = self._get_port_types(tag)
         if envelope_type == TYPE_CLOSE or types is None or envelope_type in types:
             return True
@@ -906,6 +953,10 @@ class _PortWorker:
         return False
 
     def _writer_loop(self, tag, option_name):
+        """Takes an output port `tag` and its option name; returns nothing.
+        The body of the writer thread of `tag`: sends a HELLO, then every
+        line of its outbound queue until the stop sentinel, and then a CLOSE
+        if the stop asks for one."""
         wfd, _ = self._writer_fds[tag]
         out_queue = self._outbound_queues[tag]
         self.log.debug("writer for %r writing %r", tag, self.opts[option_name])
@@ -923,30 +974,38 @@ class _PortWorker:
                     _write_all(wfd, encode_close(self._get_close_payload(tag)) + "\n")
                 break
             _write_all(wfd, line + "\n")
+            # Neither HELLO nor CLOSE: no subclass ever needs to track them
             self._on_written(tag, line)
         self.log.debug("writer for %r stopped", tag)
 
     def _on_written(self, tag, line):
         """
-        Called with every line once the writer thread has finished writing
-        it (never for the leading HELLO or a closing CLOSE, neither of which
-        a subclass ever needs to track). The base class has no use for it;
+        Takes an output port `tag` and a line that its writer thread has
+        finished writing; returns nothing. Never called for the leading HELLO
+        or a closing CLOSE. The base class has no use for it;
         FBPProcess overrides it to know which of what send_data numbered is
         still only in memory (see _unwritten, the outbound backlog).
         """
 
     def _get_close_payload(self, tag):
         """
-        The `last_seq` that this port's own CLOSE carries (see encode_close),
-        or None for an empty payload. The base class has no counter of its
+        Takes an output port `tag`; returns the `last_seq` that its own CLOSE
+        carries (see encode_close), or None for an empty payload. The base
+        class has no counter of its
         own to report; FBPProcess overrides it with `_out_seq[tag]`.
         """
         return None
 
     def _brain_loop(self):
+        """Takes nothing; returns nothing. The body of the brain thread, the
+        only consumer of the inbound queue. Each subclass implements it."""
         raise NotImplementedError
 
     def _get_execdir(self):
+        """Takes nothing; returns the directory of this process, from
+        DEBASHER_PROCESS_EXECDIR. Raises RuntimeError when the variable is
+        not set (only the builtin scheduler of the engine sets it, when it
+        launches a process)."""
         execdir = os.environ.get("DEBASHER_PROCESS_EXECDIR")
         if not execdir:
             raise RuntimeError(
@@ -958,35 +1017,45 @@ class _PortWorker:
 
     def _get_task_idx(self):
         """
-        The index of this task, if the process is an array of tasks (the
-        engine exports DEBASHER_PROCESS_TASK_IDX only then), or None.
+        Takes nothing; returns the index of this task, if the process is an
+        array of tasks, or None.
         """
+        # The engine exports DEBASHER_PROCESS_TASK_IDX only for an array
         task_idx = os.environ.get("DEBASHER_PROCESS_TASK_IDX")
         return int(task_idx) if task_idx else None
 
     def _get_execdir_entry(self, name):
         """
-        The path of `name` inside this process's own directory. The tasks
-        of an array process share that directory, the same way the engine's
-        own files do, so a task adds its index to the name, as in
-        <process>_<idx>.id: "checkpoints_2" for task 2, "checkpoints" for
-        a process that is not an array.
+        Takes `name`; returns the path of `name` inside the directory of this
+        process, with the index of the task added for an array process:
+        "checkpoints_2" for task 2, "checkpoints" for a process that is not an
+        array. Raises RuntimeError as _get_execdir does.
         """
+        # The tasks of an array process share that directory, the same way
+        # the engine's own files do, so a task adds its index to the name, as
+        # in <process>_<idx>.id
         task_idx = self._get_task_idx()
         entry = name if task_idx is None else f"{name}_{task_idx}"
         return os.path.join(self._get_execdir(), entry)
 
     def send_data(self, tag, payload, seq=None):
         """
-        Enqueues a DATA envelope for tag's writer thread to send. `seq` is
-        the sender's per-channel counter (see FBPProcess.send_data, which
-        is where it is actually assigned); a plain _PortWorker has no
-        counter of its own and leaves it out.
+        Takes an output port `tag`, a payload and `seq`, the per-channel
+        counter of the sender, or None; returns nothing. Enqueues a DATA
+        envelope for the writer thread of `tag` to send. FBPProcess.send_data
+        assigns `seq`; a plain _PortWorker has no counter of its own and
+        leaves it out.
         """
         self._outbound_queues[tag].put(encode_data(payload, seq=seq))
 
     def _send_barrier(self, tag, epoch, halt=False, last_seq=None):
+        """Takes an output port `tag` and the fields of a BARRIER (see
+        encode_barrier); returns nothing. Enqueues the BARRIER for the
+        writer thread of `tag` to send."""
         self._outbound_queues[tag].put(encode_barrier(epoch, halt=halt, last_seq=last_seq))
 
     def _send_interact(self, tag, command, args=None):
+        """Takes an output port `tag`, a command and its arguments; returns
+        nothing. Enqueues an INTERACT envelope (see encode_interact) for the
+        writer thread of `tag` to send."""
         self._outbound_queues[tag].put(encode_interact(command, args))

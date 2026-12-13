@@ -74,7 +74,8 @@ class _Checkpoint:
     channel_state: dict = dataclasses.field(default_factory=dict)
 
     def to_dict(self, schema_version):
-        """The checkpoint as the JSON object of its file."""
+        """Takes the schema version to write; returns the checkpoint as the
+        JSON object of its file."""
         return {
             "schema_version": schema_version,
             "epoch": self.epoch,
@@ -90,9 +91,10 @@ class _Checkpoint:
     @classmethod
     def from_dict(cls, data, schema_version, where):
         """
-        The checkpoint that the JSON object `data` of the file `where` holds.
-        Raises ValueError if it was written with another schema version, and
-        KeyError, naming the field, if a field that it reads is missing.
+        Takes the JSON object `data` of the checkpoint file `where` and the
+        schema version expected; returns the _Checkpoint that `data` holds.
+        Raises ValueError if `data` was written with another schema version,
+        and KeyError, naming the field, if a field that it reads is missing.
         """
         if data["schema_version"] != schema_version:
             raise ValueError(
@@ -125,11 +127,13 @@ class _Round:
 
     @property
     def epoch(self):
+        """Takes nothing; returns the epoch of the capture of the round."""
         return self.capture.epoch
 
 
 def _list_checkpoint_epochs(checkpoints_dir):
-    """The epochs of the checkpoint files `<epoch>.json` in `checkpoints_dir`."""
+    """Takes a checkpoints directory; returns the epochs of the checkpoint
+    files `<epoch>.json` in `checkpoints_dir`, in no particular order."""
     epochs = []
     for name in os.listdir(checkpoints_dir):
         if not name.endswith(".json"):
@@ -153,8 +157,8 @@ def _list_checkpoint_epochs(checkpoints_dir):
 
 
 def _format_missing_numbers(first, last):
-    """The sequence numbers from `first` to `last`, as an error names them:
-    "4", or "4 to 7"."""
+    """Takes the first and the last of a range of missing sequence numbers;
+    returns the range as an error names it: "4", or "4 to 7"."""
     return f"{first}" if first == last else f"{first} to {last}"
 
 
@@ -501,7 +505,9 @@ class FBPProcess(_PortWorker):
 
     def _parse_port_field(self, attribute, items):
         """
-        A list of ports, except SUPERVISOR_PORT, a single port or None (see
+        Takes the name of a port attribute and the items of its field;
+        returns the value of the attribute: a list of ports, except for
+        SUPERVISOR_PORT, a single port or None (see
         _PortWorker._take_ports_from_engine).
         """
         if attribute == "SUPERVISOR_PORT":
@@ -509,9 +515,17 @@ class FBPProcess(_PortWorker):
         return items
 
     def _get_input_ports(self):
+        """Takes nothing; returns a dict from the tag of each input port to
+        its option: INPUT_PORTS, each port its own tag."""
         return {port: port for port in self.INPUT_PORTS}
 
     def _check_declared_ports(self):
+        """
+        Takes nothing; returns nothing. Raises ValueError when a port is
+        missing from the options (see _PortWorker._check_declared_ports),
+        or when CONTROL_PORTS or EXTERNAL_PORTS name a port that is not in
+        INPUT_PORTS, or SUPERVISOR_PORT one that is not in OUTPUT_PORTS.
+        """
         super()._check_declared_ports()
         unknown = [port for port in self.CONTROL_PORTS if port not in self.INPUT_PORTS]
         if unknown:
@@ -532,6 +546,8 @@ class FBPProcess(_PortWorker):
             )
 
     def _get_output_ports(self):
+        """Takes nothing; returns a dict from the tag of each output port to
+        its option: OUTPUT_PORTS, each port its own tag."""
         return {port: port for port in self.OUTPUT_PORTS}
 
     # -- startup sequence --
@@ -650,9 +666,10 @@ class FBPProcess(_PortWorker):
 
     def _restore_checkpoint(self, checkpoint):
         """
-        Restores what `checkpoint` holds: the node state, through
-        restore_node_state(), its epoch, the closed ports, the sequence
-        numbers and the outbound backlog. The input log is not touched.
+        Takes a _Checkpoint; returns nothing. Restores what `checkpoint`
+        holds: the node state, through restore_node_state(), its epoch, the
+        closed ports, the sequence numbers and the outbound backlog. The
+        input log is not touched.
         """
         self.restore_node_state(checkpoint.node_state)
         self._last_epoch = checkpoint.epoch
@@ -670,13 +687,14 @@ class FBPProcess(_PortWorker):
 
     def _load_latest_checkpoint(self):
         """
-        Returns the _Checkpoint of the highest epoch in this process's
-        checkpoints directory, or None if there is none yet (a brand new
-        process, or one that has never closed an epoch). Raises ValueError
-        if its schema version is not this class's, and KeyError if a field
-        that it reads is missing: a real incompatibility, never papered over by falling
-        back to an older checkpoint or a default value.
+        Takes nothing; returns the _Checkpoint of the highest epoch in this
+        process's checkpoints directory, or None if there is none yet (a
+        brand new process, or one that has never closed an epoch). Raises
+        ValueError if its schema version is not this class's, and KeyError
+        if a field that it reads is missing.
         """
+        # A bad latest checkpoint is a real incompatibility, never papered
+        # over by falling back to an older checkpoint or a default value
         checkpoints_dir = self._get_checkpoints_dir()
         if not os.path.isdir(checkpoints_dir):
             return None
@@ -696,45 +714,51 @@ class FBPProcess(_PortWorker):
 
     def start_threads(self):
         """
-        Starts everything _PortWorker.start_threads() already does
-        (reader/writer/brain threads), plus this class's own heartbeat
-        thread. The input log has to be open before any reader thread
-        runs: run() opens it after recovering a checkpoint, and a node
-        that is driven without run() gets it opened here, empty of any
-        checkpoint. Also writes this incarnation's control ports file (see
-        _write_control_ports_file), since self.opts is enough for that on
-        its own, with no need to wait for any of the above, and its first
-        node info file (see _write_node_info), before the heartbeat thread
-        that writes it again is started.
+        Takes nothing; returns nothing. Starts everything
+        _PortWorker.start_threads() already does (reader, writer and brain
+        threads), plus the heartbeat thread and, when the class observes,
+        the observation thread. Also writes the control ports file of this
+        incarnation and its first node info file, and opens the input log
+        if it is not open yet.
         """
+        # self.opts is enough for the control ports file on its own, with no
+        # need to wait for anything below
         self._write_control_ports_file()
+        # The input log has to be open before any reader thread runs: run()
+        # opens it after recovering a checkpoint, and a node that is driven
+        # without run() gets it opened here, empty of any checkpoint
         if self._durable and self._input_log is None:
             self._open_input_log(0)
         self._closed_at_start_ports = frozenset(self._closed_ports)
         super().start_threads()
         self._started_at = time.time()
+        # The first node info file, before the heartbeat thread that writes
+        # it again is started
         self._report_node_info()
         self._heartbeat_thread = self._start_guarded_thread("heartbeat", self._heartbeat_loop)
         if self._observes():
             self._observe_thread = self._start_guarded_thread("observer", self._observe_loop)
 
     def _get_control_ports_path(self):
+        """Takes nothing; returns the path of the control ports file in the
+        directory of this process."""
         return self._get_execdir_entry("control_ports")
 
     def _write_control_ports_file(self):
         """
-        Writes, one per line, the fifo path of every one of this node's
-        CONTROL_PORTS: how an external tool with no other knowledge of this
-        program finds where to write a trigger for it, the same way it
-        already finds a node's PID from its `.id` file (see debasher_stop).
-        Written even when there are none (an empty file), so that its mere
-        absence still means "this incarnation hasn't started yet". Atomic
-        (temp file + rename), the same pattern _save_checkpoint uses,
-        though nothing here changes after this first write of an
-        incarnation.
+        Takes nothing; returns nothing. Writes the control ports file: one
+        line per port of CONTROL_PORTS, its fifo path, and an empty file
+        when there are none. An external tool with no other knowledge of
+        this program finds there where to write a trigger for the node, the
+        same way it already finds the PID of a node from its `.id` file (see
+        debasher_stop).
         """
         os.makedirs(self._get_execdir(), exist_ok=True)
         path = self._get_control_ports_path()
+        # Atomic (temp file + rename), the same pattern _save_checkpoint
+        # uses, though nothing here changes after this first write of an
+        # incarnation. Written even when there are no control ports, so that
+        # its mere absence still means "this incarnation hasn't started yet"
         tmp_path = f"{path}.tmp"
         with open(tmp_path, "w") as f:
             for port in self.CONTROL_PORTS:
@@ -742,25 +766,28 @@ class FBPProcess(_PortWorker):
         os.replace(tmp_path, path)
 
     def _get_node_info_path(self):
+        """Takes nothing; returns the path of the node info file in the
+        directory of this process."""
         return self._get_execdir_entry("node_info")
 
     def _get_node_info_extra(self):
-        """What a subclass of the runtime library adds to the node info file,
-        under names of its own: nothing here."""
+        """Takes nothing; returns the dict of what a subclass of the runtime
+        library adds to the node info file, under names of its own: empty
+        here."""
         return {}
 
     def _write_node_info(self):
         """
-        Writes the node info file: what a tool outside the node (see
-        debasher_inspect_resident) needs to know of it and cannot read
-        anywhere else. The limits in force, which the class and the
-        computational specifications of the process decide, and the size of
-        the outbound backlog, which lives only in memory, and whose copy in a
-        checkpoint is missing precisely when it grows too large. Written when
-        the threads start and again at every tick of the heartbeat thread.
-        Atomic (temp file + rename), like a checkpoint. Nothing in the node
-        reads it back: it is not part of the state of the node.
+        Takes nothing; returns nothing. Writes the node info file: what a
+        tool outside the node (see debasher_inspect_resident) needs to know
+        of it and cannot read anywhere else, the limits in force, which the
+        class and the computational specifications of the process decide,
+        and the size of the outbound backlog. Nothing in the node reads it
+        back: it is not part of the state of the node. Raises OSError when
+        the file cannot be written.
         """
+        # The outbound backlog lives only in memory, and its copy in a
+        # checkpoint is missing precisely when it grows too large
         with self._out_backlog_lock:
             out_backlog_bytes = dict(self._unwritten_port_bytes)
         info = {
@@ -784,15 +811,18 @@ class FBPProcess(_PortWorker):
             "checkpoints_skipped_since": self._checkpoints_skipped_since,
         }
         path = self._get_node_info_path()
+        # Atomic (temp file + rename), like a checkpoint
         tmp_path = f"{path}.tmp"
         with open(tmp_path, "w") as f:
             json.dump(info, f)
         os.replace(tmp_path, path)
 
     def _report_node_info(self):
-        """Writes the node info file. One that cannot be written is not a
-        reason to stop the node: it only reports, so the node goes on and
-        its file goes stale."""
+        """Takes nothing; returns nothing. Writes the node info file, when
+        the threads start and at every tick of the heartbeat thread; one
+        that cannot be written leaves a warning in the log."""
+        # A node info file only reports: one that cannot be written is not a
+        # reason to stop the node, which goes on while its file goes stale
         try:
             self._write_node_info()
         except OSError as exc:
@@ -800,9 +830,10 @@ class FBPProcess(_PortWorker):
 
     def _join_threads(self, deadline, close):
         """
-        Stops the observation thread, then the threads of _PortWorker, then
-        the heartbeat thread, all by the same `deadline`, and closes the
-        input log.
+        Takes the `deadline` of the stop and whether to send CLOSE
+        (`close`); returns nothing. Stops the observation thread, then the
+        threads of _PortWorker, then the heartbeat thread, all by the same
+        `deadline`, and closes the input log.
         """
         self._heartbeat_stop.set()
         self._observe_stop.set()
@@ -814,20 +845,25 @@ class FBPProcess(_PortWorker):
             self._input_log.close()
 
     def _wake_run(self):
+        """Takes nothing; returns nothing. Wakes run() by setting the event
+        of a stop request that run() waits on."""
         self._stop_requested.set()
 
     # -- observation of the outside world --
 
     def _observes(self):
+        """Takes nothing; returns True when the class redefines observe()."""
         return type(self).observe is not FBPProcess.observe
 
     def _get_observe_port(self):
-        """The name under which inject() brings what the node observes to
-        process_data, or None if it has none. A subclass may decide it from
-        its ports."""
+        """Takes nothing; returns the name under which inject() brings what
+        the node observes to process_data, or None if it has none. A
+        subclass may decide it from its ports."""
         return self.OBSERVE_PORT
 
     def _observe_loop(self):
+        """Takes nothing; returns once the node stops. Calls observe() every
+        OBSERVE_INTERVAL_SECS, or sooner when observe_now() asks for it."""
         while not self._observe_stop.is_set():
             self.observe()
             self._observe_wake.wait(self.OBSERVE_INTERVAL_SECS)
@@ -873,14 +909,21 @@ class FBPProcess(_PortWorker):
         self._on_arrivals(port, [(decode_envelope(line), line)])
 
     def _is_closed_at_start(self, tag):
+        """Takes the tag of an input port; returns True when the port was
+        already closed when the threads started."""
         return tag in self._closed_at_start_ports
 
     def _drops_after_close(self, tag):
+        """Takes the tag of an input port; returns True when its reader drops
+        what follows a CLOSE: every port but a control port."""
         # Several writers feed a control port in turn: what one sends after
         # another said CLOSE must be heard.
         return tag not in self.CONTROL_PORTS
 
     def _get_port_types(self, tag):
+        """Takes the tag of an input port; returns the envelope types that
+        the port carries: INTERACT on a control port, DATA and BARRIER on
+        any other."""
         # A control port carries only commands; a business port, and an
         # external one (whose source may write the marker of a round),
         # messages and markers.
@@ -889,16 +932,24 @@ class FBPProcess(_PortWorker):
         return (TYPE_DATA, TYPE_BARRIER)
 
     def _on_arrival(self, tag, envelope, line):
+        """Takes the tag of a port, an envelope and its line; returns
+        nothing. Hands the envelope to _on_arrivals as a block of one."""
         self._on_arrivals(tag, [(envelope, line)])
 
     def _on_arrivals(self, tag, envelopes):
         """
-        Records in the input log, and then queues for the brain thread, the
-        envelopes of one block that a reader thread has taken from its fifo, all
-        of them in one write (see _log_arrivals). The lock keeps
-        the positions in the log in the order in which the brain thread gets
-        the envelopes, across the reader threads of every port.
+        Takes the tag of a port and the (envelope, line) pairs of one block
+        that its reader thread has taken from its fifo; returns nothing.
+        Records the envelopes in the input log, all of them in one write
+        (see _log_arrivals), and then queues them for the brain thread.
+        Raises RuntimeError when an envelope arrives before the input log is
+        open, ValueError on a gap in the sequence numbers or on a CLOSE that
+        claims more than was accepted (after logging and queueing what came
+        before), and what _log_arrivals raises.
         """
+        # The lock keeps the positions in the log in the order in which the
+        # brain thread gets the envelopes, across the reader threads of
+        # every port
         with self._arrival_lock:
             if self._durable and self._input_log is None:
                 raise RuntimeError(
@@ -919,12 +970,13 @@ class FBPProcess(_PortWorker):
 
     def _filter_by_seq(self, tag, envelopes):
         """
-        Returns the (envelope, line) pairs of `envelopes` to log, the
-        (CLOSE, number accepted by then) pairs to check (see
-        _check_close_claims), and the ValueError of a gap in the sequence
-        numbers, or None: a DATA numbered above the next one, or a marker
-        whose last_seq is above the last one accepted. After a gap it
-        returns only what came before it.
+        Takes the tag of a port and the (envelope, line) pairs of a block;
+        returns the pairs of `envelopes` to log, the (CLOSE, number accepted
+        by then) pairs to check (see _check_close_claims), and the
+        ValueError of a gap in the sequence numbers, or None: a DATA
+        numbered above the next one, or a marker whose last_seq is above the
+        last one accepted. After a gap the pairs to log are only those that
+        came before it. Drops duplicates and advances the accepted numbers.
         """
         # In a non-durable program the numbers say nothing across a relaunch:
         # a relaunched writer numbers from 1 again, a relaunched reader has
@@ -990,13 +1042,16 @@ class FBPProcess(_PortWorker):
 
     def _log_arrivals(self, tag, accepted):
         """
-        Writes the envelopes `accepted` in the input log, in one write, and
-        returns their positions: the records are in the file before the
-        brain thread can see them. If this raises, the exception ends
-        the reader thread, which is how the heartbeat notices: after a failed
-        write none of them is queued, and at the size cap only the
-        ones logged before it are.
+        Takes the tag of a port and the (envelope, line) pairs `accepted`;
+        returns their positions in the input log, after writing them there
+        in one write. Raises LogCapReached at the size cap of the log, after
+        queueing the envelopes logged before it, and OSError when the write
+        fails (RuntimeError on every write after it), with none of them
+        queued.
         """
+        # The records are in the file before the brain thread can see them.
+        # An exception here ends the reader thread, which is how the
+        # heartbeat notices
         # In a non-durable program nothing is written: the positions come
         # from a counter of this incarnation, so that the brain thread and
         # a launcher node still see each envelope numbered in its order
@@ -1029,11 +1084,13 @@ class FBPProcess(_PortWorker):
             ) from None
 
     def _queue_arrivals(self, tag, accepted, positions):
-        """Queues for the brain thread the envelopes that were given
-        `positions`; in a non-durable program it also counts the size of
-        each line, by position, which the brain thread takes off the count
-        when it dequeues the envelope."""
+        """Takes the tag of a port, the (envelope, line) pairs `accepted`
+        and the `positions` given to them; returns nothing. Queues for the
+        brain thread the envelopes that were given `positions`, in a
+        non-durable program counting the size of each line."""
         for pos, (envelope, line) in zip(positions, accepted):
+            # The size is counted by position, which the brain thread takes
+            # off the count when it dequeues the envelope
             if not self._durable:
                 self._inbound_bytes += len(line)
                 self._inbound_sizes[pos] = len(line)
@@ -1041,15 +1098,16 @@ class FBPProcess(_PortWorker):
 
     def _wait_for_room_in_inbound_queue(self):
         """
-        In a non-durable program, waits, under _arrival_lock, while the
-        lines on the inbound queue weigh INBOUND_QUEUE_MAX_BYTES or more,
-        so that what the node has read and not yet processed stays bounded:
-        the fifo of the waiting reader fills, and then the backlog of its
-        writer. Returns at once in a durable program, where the cap of the
-        input log bounds it, and once the node is stopping.
+        Takes nothing; returns once the lines on the inbound queue weigh
+        less than INBOUND_QUEUE_MAX_BYTES, at once in a durable program, or
+        once the node is stopping. Called under _arrival_lock.
         """
+        # In a durable program the cap of the input log bounds what the node
+        # has read and not yet processed
         if self._durable:
             return
+        # Waiting keeps that bounded here: the fifo of the waiting reader
+        # fills, and then the backlog of its writer
         warned = False
         while self._inbound_bytes >= self.INBOUND_QUEUE_MAX_BYTES and not self._stopping.is_set():
             if not warned:
@@ -1063,7 +1121,9 @@ class FBPProcess(_PortWorker):
             self._inbound_room.wait(self._INBOUND_POLL_SECS)
 
     def _check_close_claims(self, tag, close_checks):
-        """Raises if a CLOSE claims to have sent more than was accepted."""
+        """Takes the tag of a port and its (CLOSE, number accepted by then)
+        pairs; returns nothing. Raises ValueError if a CLOSE claims to have
+        sent more than was accepted."""
         for envelope, accepted in close_checks:
             claimed = envelope.payload.get("last_seq")
             if claimed is not None and claimed > accepted:
@@ -1074,6 +1134,9 @@ class FBPProcess(_PortWorker):
                 )
 
     def _brain_loop(self):
+        """Takes nothing; returns once it dequeues the stop. Processes each
+        queued envelope in order: a DATA through process_data(), a BARRIER,
+        an INTERACT or a CLOSE through the round logic."""
         while True:
             queued = self._inbound_queue.get()
             if queued is _STOP:
@@ -1112,11 +1175,13 @@ class FBPProcess(_PortWorker):
 
     def _run_process_data(self, port_name, packet):
         """
-        Calls process_data() for one message, on the calling thread, and marks
+        Takes the name of a port and a packet; returns nothing. Calls
+        process_data() for that message, on the calling thread, and marks
         that thread as the one that may send while the call lasts (see
-        send_data). Both the brain thread and the thread that replays the
-        input log go through here.
+        send_data).
         """
+        # Both the brain thread and the thread that replays the input log go
+        # through here
         self._handler_thread = threading.get_ident()
         try:
             self.process_data(port_name, packet)
@@ -1175,6 +1240,9 @@ class FBPProcess(_PortWorker):
         self._request_notice(None)
 
     def _request_notice(self, notice):
+        """Takes a notice, or None to take it away; returns nothing. Writes
+        the notice file, or, while the input log replays, keeps the request
+        for the end of the replay."""
         with self._notice_lock:
             if self._replaying:
                 self._replayed_notice = notice
@@ -1182,33 +1250,38 @@ class FBPProcess(_PortWorker):
             self._write_notice(notice)
 
     def _apply_replayed_notice(self):
-        """Applies what the replay that just ended asked for last, if
-        anything: a long replay costs one write."""
+        """Takes nothing; returns nothing. Applies the last notice request of
+        the replay that just ended, if it made any."""
+        # Only the last request counts: a long replay costs one write
         with self._notice_lock:
             notice, self._replayed_notice = self._replayed_notice, _NO_NOTICE_REQUEST
             if notice is not _NO_NOTICE_REQUEST:
                 self._write_notice(notice)
 
     def _get_notice_path(self):
+        """Takes nothing; returns the path of the notice file in the
+        directory of this process."""
         return self._get_execdir_entry("notice")
 
     def _write_notice(self, notice):
         """
-        Makes the notice file hold `notice`, or removes it for None, unless
-        it already does. Atomic (temp file + rename), like the node info
-        file. Called with _notice_lock held. A file that cannot be written
-        is not a reason to stop the node: a notice only reports. The copy in
-        memory then stays as it was, so asking for this notice again tries
-        the write again.
+        Takes a notice, or None; returns nothing. Makes the notice file hold
+        `notice`, or removes the file for None, unless the file already
+        does. A file that cannot be written leaves a warning in the log.
+        Called with _notice_lock held.
         """
         if notice == self._notice:
             return
         path = self._get_notice_path()
+        # A file that cannot be written is not a reason to stop the node: a
+        # notice only reports. The copy in memory then stays as it was, so
+        # asking for this notice again tries the write again
         try:
             if notice is None:
                 self._remove_if_present(path)
             else:
                 os.makedirs(self._get_execdir(), exist_ok=True)
+                # Atomic (temp file + rename), like the node info file
                 tmp_path = f"{path}.tmp"
                 with open(tmp_path, "w") as f:
                     json.dump({**notice, "set_at": time.time()}, f)
@@ -1220,6 +1293,8 @@ class FBPProcess(_PortWorker):
 
     @staticmethod
     def _remove_if_present(path):
+        """Takes a path; returns nothing. Removes the file at `path`, if
+        there is one. Raises OSError when the file cannot be removed."""
         try:
             os.remove(path)
         except FileNotFoundError:
@@ -1227,14 +1302,17 @@ class FBPProcess(_PortWorker):
 
     def _find_wiring_problem(self):
         """
-        What the ports of the node lack for its class to do its work, or
-        None. A class of the runtime library that relies on a port by the
-        name it gives it (DirectoryWatcher, ProgramLauncher) redefines it;
-        run() turns the answer into a warning notice at every start.
+        Takes nothing; returns what the ports of the node lack for its class
+        to do its work, as a text, or None. A class of the runtime library
+        that relies on a port by the name it gives it (DirectoryWatcher,
+        ProgramLauncher) redefines it.
         """
         return None
 
     def _remove_notice_file(self):
+        """Takes nothing; returns nothing. Removes the notice file and
+        forgets the notice; a file that cannot be removed leaves a warning
+        in the log."""
         with self._notice_lock:
             try:
                 self._remove_if_present(self._get_notice_path())
@@ -1311,9 +1389,9 @@ class FBPProcess(_PortWorker):
 
     def _wait_for_room_in_backlog(self, size):
         """
-        Returns once a message of `size` bytes, no larger than
-        OUT_BACKLOG_FAIL_BYTES, fits under it, or once the node is told to
-        stop.
+        Takes the `size` in bytes of a message, no larger than
+        OUT_BACKLOG_FAIL_BYTES; returns once the message fits in the
+        outbound backlog under that limit, or once the node is told to stop.
         """
         # The replay runs on the main thread before run() waits for a stop,
         # so a stop signal is looked at here too
@@ -1333,48 +1411,54 @@ class FBPProcess(_PortWorker):
 
     def _on_written(self, tag, line):
         """
-        The writer thread has finished writing `line`. If it is the numbered
-        DATA line send_data is still waiting to see written (always the
-        oldest one queued for `tag`, since a queue is FIFO and _unwritten is
-        only ever appended to in that same order), it leaves the backlog: a
-        crash from here on no longer loses it, since it already reached the
-        fifo (see the Contract's limits on that). A BARRIER, an INTERACT or a
-        CLOSE line never matches, and changes nothing here.
+        Takes the tag of an output port and a `line` that its writer thread
+        has finished writing; returns nothing. Takes the line out of the
+        outbound backlog when it is the numbered DATA line that send_data is
+        still waiting to see written; a BARRIER, an INTERACT or a CLOSE line
+        changes nothing.
         """
+        # A crash from here on no longer loses the line, since it already
+        # reached the fifo (see the Contract's limits on that)
         with self._out_backlog_lock:
             backlog = self._unwritten.get(tag)
+            # The line awaited is always the oldest one queued for `tag`,
+            # since a queue is FIFO and _unwritten is only ever appended to
+            # in that same order
             if backlog and backlog[0][1] == line:
                 backlog.pop(0)
                 self._unwritten_bytes -= len(line)
                 self._unwritten_port_bytes[tag] -= len(line)
 
     def _add_to_out_backlog(self, tag, seq, line):
-        """Appends a numbered DATA line to the outbound backlog of `tag`,
-        keeping its sizes up to date. The caller holds _out_backlog_lock."""
+        """Takes the tag of an output port, a sequence number and its DATA
+        line; returns nothing. Appends the line to the outbound backlog of
+        `tag`, keeping its sizes up to date. The caller holds
+        _out_backlog_lock."""
         self._unwritten.setdefault(tag, []).append((seq, line))
         self._unwritten_bytes += len(line)
         self._unwritten_port_bytes[tag] = self._unwritten_port_bytes.get(tag, 0) + len(line)
 
     def _get_close_payload(self, tag):
         """
-        `_out_seq[tag]`, 0 if this port never sent anything: by the time a
-        writer thread is about to send CLOSE, the brain thread has already
-        stopped, so nothing can bump this again and reading it here needs no
-        lock.
+        Takes the tag of an output port; returns the `last_seq` that its
+        CLOSE carries: `_out_seq[tag]`, 0 if this port never sent anything.
         """
+        # By the time a writer thread is about to send CLOSE, the brain
+        # thread has already stopped, so nothing can bump this again and
+        # reading it here needs no lock
         return self._out_seq.get(tag, 0)
 
     def _restore_out_backlog(self, out_backlog):
         """
-        Re-enqueues, with their original numbers, the DATA that a round's
-        capture found still unwritten (see _snapshot_out_backlog): what
-        send_data had already numbered before the crash but the writer
-        thread had not yet gotten to. Called by _restore_checkpoint, before
-        anything else is sent, so these reach a neighbor ahead of whatever
-        process_data() sends again while replaying the input log. Bypasses
-        send_data itself (its numbering has already happened, and this does
-        not run from inside process_data()).
+        Takes the outbound backlog of a checkpoint, {tag: [{"seq":,
+        "payload":}, ...]}; returns nothing. Queues again, with their
+        original numbers, the DATA that a round's capture found still
+        unwritten (see _snapshot_out_backlog): what send_data had already
+        numbered before the crash but the writer thread had not yet gotten
+        to.
         """
+        # Bypasses send_data itself: its numbering has already happened, and
+        # this does not run from inside process_data()
         for tag, entries in out_backlog.items():
             for entry in entries:
                 seq = entry["seq"]
@@ -1385,12 +1469,13 @@ class FBPProcess(_PortWorker):
 
     def _snapshot_out_backlog(self):
         """
-        A round's own copy of _unwritten, taken at the capture (see
-        _open_round): {tag: [{"seq":, "payload":}, ...]}, decoded
-        fresh from each line rather than kept as the line itself, so the
-        checkpoint holds plain values, not escaped JSON text, and a port
-        with nothing unwritten is left out entirely.
+        Takes nothing; returns a copy of the outbound backlog for the
+        capture of a round (see _open_round): {tag: [{"seq":, "payload":},
+        ...]}, with a port that has nothing unwritten left out.
         """
+        # Each payload is decoded fresh from its line rather than kept as the
+        # line itself, so the checkpoint holds plain values, not escaped JSON
+        # text
         with self._out_backlog_lock:
             return {
                 tag: [{"seq": seq, "payload": decode_envelope(line).payload} for seq, line in entries]
@@ -1399,6 +1484,9 @@ class FBPProcess(_PortWorker):
             }
 
     def _heartbeat_loop(self):
+        """Takes nothing; returns once the node stops. At every
+        HEARTBEAT_INTERVAL_SECS, while no thread has died, sends a heartbeat
+        to the Supervisor, if there is one, and writes the node info file."""
         # The first heartbeat goes out one interval after the threads start,
         # not at once: a heartbeat resets the relaunch budget of the node at
         # the Supervisor, so it has to show that the node has run for a
@@ -1408,8 +1496,9 @@ class FBPProcess(_PortWorker):
         # A thread that dies ends the process (see _run_guarded), so a
         # heartbeat only says that the process runs, which is what the
         # Supervisor cannot tell from its PID alone: a node suspended, kept
-        # off the CPU or inside a call that keeps the GIL sends none. A Supervisor is optional (SUPERVISOR_PORT
-        # is None if there is none). None goes out once a thread has died,
+        # off the CPU or inside a call that keeps the GIL sends none. A
+        # Supervisor is optional (SUPERVISOR_PORT is None if there is
+        # none). None goes out once a thread has died,
         # while run() stops the others: it would reset the count of
         # relaunches of a node that dies again after every relaunch.
         while not self._heartbeat_stop.wait(self.HEARTBEAT_INTERVAL_SECS):
@@ -1423,9 +1512,11 @@ class FBPProcess(_PortWorker):
 
     def _on_barrier(self, port_name, payload):
         """
-        A marker settles its port in the round it belongs to. A marker of
-        another round opens it, if _may_round_open allows it, replacing the
-        round that is open; otherwise it is ignored.
+        Takes the port of a marker and its payload; returns nothing. The
+        marker settles its port in the round it belongs to, and the round
+        closes once no port is pending. A marker of another round opens that
+        round, if _may_round_open allows it, replacing the round that is
+        open; otherwise it is ignored.
         """
         epoch = payload["epoch"]
         halt = payload["halt"]
@@ -1454,15 +1545,16 @@ class FBPProcess(_PortWorker):
 
     def _may_round_open(self, epoch, halt, what):
         """
-        Whether a round that reaches this node, other than the open one, may
-        open, replacing the open round if there is one. Rounds do not overlap
-        on a node: a newer round replaces an older one (see
-        _abandon_round), unless the older one is a halt and the newer
-        one is not, since a halt is never given up for a snapshot. A round
-        older than the open one, or one that this node has closed or
-        abandoned, is stale. When the answer is no, the reason is logged,
-        `what` naming what brought the round.
+        Takes the `epoch` of a round other than the open one, whether it is
+        a halt, and `what` brought it; returns True when the round may open,
+        replacing the open round if there is one. When the answer is no, the
+        reason is logged, `what` naming what brought the round.
         """
+        # Rounds do not overlap on a node: a newer round replaces an older
+        # one (see _abandon_round), unless the older one is a halt and the
+        # newer one is not, since a halt is never given up for a snapshot. A
+        # round older than the open one, or one that this node has closed or
+        # abandoned, is stale
         if self._round is None:
             if epoch <= self._last_epoch:
                 self.log.warning("ignoring %s: that round is over", what)
@@ -1476,20 +1568,25 @@ class FBPProcess(_PortWorker):
         return True
 
     def _switch_to_round(self, epoch, halt, arrived_port):
-        """Abandons the open round, if any, and opens the round of `epoch`."""
+        """Takes an `epoch`, whether its round is a halt and the port of the
+        marker that opens it, or None; returns nothing. Abandons the open
+        round, if any, and opens the round of `epoch`."""
         if self._round is not None:
             self._abandon_round(replaced_by=epoch)
         self._open_round(epoch, halt, arrived_port)
 
     def _on_close(self, port_name):
         """
-        The writer of `port_name` has finished for good, so no marker will
-        ever come from it. If a round is open and this port was still
-        pending, it stops being so, and the round closes if it was the last
-        one; what was already recorded for the port stays in the round's
-        channel state. Ports that are closed when a round opens are left
-        out of it altogether (see _open_round).
+        Takes the input port whose writer has finished for good; returns
+        nothing. Marks the port closed, except a control port, which a CLOSE
+        leaves as it was. If a round is open and the port was still pending,
+        the port stops being so, and the round closes if it was the last
+        one.
         """
+        # No marker will ever come from the port. What was already recorded
+        # for the port stays in the round's channel state; ports that are
+        # closed when a round opens are left out of it altogether (see
+        # _open_round)
         if port_name in self.CONTROL_PORTS:
             self.log.debug("the writer of control port %r said CLOSE, which changes nothing", port_name)
             return
@@ -1501,6 +1598,9 @@ class FBPProcess(_PortWorker):
                 self._close_round()
 
     def _on_interact(self, payload):
+        """Takes the payload of an INTERACT; returns nothing. Hands a
+        start_snapshot or a shutdown to _on_trigger, and ignores, with a
+        warning, any other command or an epoch that is not an integer."""
         command = payload["command"]
         if command in ("start_snapshot", "shutdown"):
             args = payload.get("args")
@@ -1517,11 +1617,13 @@ class FBPProcess(_PortWorker):
 
     def _on_trigger(self, halt, epoch=None):
         """
-        What an initiator does with a trigger, a shutdown when `halt`: opens
-        the round of `epoch`, or of a number of its own when the trigger
-        carries none (see _get_own_round_epoch), replacing the open round when
-        the rules of rounds allow it, and closes it at once when no port is
-        pending. Ignores the trigger once the node has halted.
+        Takes whether a trigger is a shutdown (`halt`) and the `epoch` it
+        carries, or None; returns nothing. Opens the round of `epoch`, or of
+        a number of its own when the trigger carries none (see
+        _get_own_round_epoch), replacing the open round when the rules of
+        rounds allow it, and closes it at once when no port is pending.
+        Ignores the trigger once the node has halted, and in a non-durable
+        program.
         """
         if not self._durable:
             self.log.warning(
@@ -1555,28 +1657,32 @@ class FBPProcess(_PortWorker):
 
     def _get_own_round_epoch(self, halt):
         """
-        The epoch of the round that a trigger without an epoch starts, the
-        one after the last this node closed, abandoned or has open, or None
-        if the trigger is to be ignored. It replaces an open snapshot, so
-        that an initiator whose marker was lost, and whose round would
-        otherwise stay open for ever, gets out of it at its next trigger;
-        the number has to be above the open one for the nodes that have
-        that round open to replace it too. It is ignored if a halt is open:
-        a halt is never given up, and a second one adds nothing.
+        Takes whether the trigger is a shutdown (`halt`, which does not
+        change the answer); returns the epoch
+        of the round that a trigger without an epoch starts, the one after
+        the last this node closed, abandoned or has open, or None, with a
+        warning, if the trigger is to be ignored because a halt is open.
         """
         if self._round is None:
             return self._last_epoch + 1
+        # A halt is never given up, and a second one adds nothing
         if self._round.halt:
             self.log.warning("ignoring a trigger: the halt of round %s is open", self._round.epoch)
             return None
+        # The trigger replaces an open snapshot, so that an initiator whose
+        # marker was lost, and whose round would otherwise stay open for
+        # ever, gets out of it at its next trigger; the number has to be
+        # above the open one for the nodes that have that round open to
+        # replace it too
         return self._round.epoch + 1
 
     def _open_round(self, epoch, halt, arrived_port):
         """
-        Opens the round of `epoch` at this node: captures the node state and
-        the bookkeeping, forwards the marker, and waits for the pending ports
-        (see below; never `arrived_port`, the port of the marker that opened
-        it, if a marker did).
+        Takes an `epoch`, whether its round is a halt, and `arrived_port`,
+        the port of the marker that opens the round, or None; returns
+        nothing. Opens the round of `epoch` at this node: captures the node
+        state and the bookkeeping, forwards the marker, and waits for the
+        pending ports (never `arrived_port`).
         """
         # The node state is copied: it is taken now and written when the round
         # closes, and process_data goes on changing the objects of the node in
@@ -1615,12 +1721,14 @@ class FBPProcess(_PortWorker):
 
     def _abandon_round(self, replaced_by):
         """
-        Drops the round in progress because a newer one reached this node:
-        what it had captured is discarded and no checkpoint is written for
-        its epoch, which this node will not use again. The markers that it
-        already sent stay sent; the nodes downstream drop the round the same
-        way when the newer marker reaches them.
+        Takes the epoch of the round that `replaced_by` the open one;
+        returns nothing. Drops the round in progress, with a warning: what
+        it had captured is discarded and no checkpoint is written for its
+        epoch, which this node will not use again.
         """
+        # The markers that the round already sent stay sent; the nodes
+        # downstream drop the round the same way when the newer marker
+        # reaches them
         self.log.warning(
             "abandoning round %s: round %s reached this node while it was open",
             self._round.epoch,
@@ -1630,7 +1738,8 @@ class FBPProcess(_PortWorker):
         self._round = None
 
     def _close_round(self):
-        """Closes the open round and hands what it captured to _on_epoch_closed."""
+        """Takes nothing; returns nothing. Closes the open round and hands
+        what it captured to _on_epoch_closed."""
         closed = self._round
         self._last_epoch = max(self._last_epoch, closed.epoch)
         self._round = None
@@ -1638,8 +1747,10 @@ class FBPProcess(_PortWorker):
 
     def _on_epoch_closed(self, checkpoint, halt):
         """
-        Writes the checkpoint of a closed round and tells the Supervisor; on
-        a halt, also sets _halted and writes the halted marker.
+        Takes the _Checkpoint of a closed round and whether the round was a
+        halt; returns nothing. Writes the checkpoint and tells the
+        Supervisor; on a halt, also sets _halted and writes the halted
+        marker.
         """
         epoch = checkpoint.epoch
         path = self._save_checkpoint(checkpoint)
@@ -1675,25 +1786,31 @@ class FBPProcess(_PortWorker):
             )
 
     def _get_checkpoints_dir(self):
+        """Takes nothing; returns the path of the checkpoints directory in
+        the directory of this process."""
         return self._get_execdir_entry("checkpoints")
 
     def _get_halted_marker_path(self):
+        """Takes nothing; returns the path of the halted marker in the
+        directory of this process."""
         return self._get_execdir_entry("halted")
 
     def _write_halted_marker(self, epoch):
         """
-        Marks this incarnation as having closed a halt round, for an
-        external tool to notice with no other knowledge of this node's
-        state: its content is the epoch, so that a tool that recorded the
-        epoch on disk before it triggered a round can tell this apart from
-        a marker left over from an earlier halt this node has since been
-        resumed from (never cleared: nothing here ever reads it back).
-        Atomic (temp file + rename), same as a checkpoint; unlike one, it
-        is not schema-versioned or pruned, since only its latest content
-        is ever meaningful.
+        Takes the `epoch` of a halt round that closed; returns nothing.
+        Writes the halted marker, whose content is the epoch: an external
+        tool notices there, with no other knowledge of this node's state,
+        that this incarnation closed a halt round. The marker is never
+        cleared: nothing here ever reads it back.
         """
+        # The epoch lets a tool that recorded the epoch on disk before it
+        # triggered a round tell this apart from a marker left over from an
+        # earlier halt this node has since been resumed from
         os.makedirs(self._get_execdir(), exist_ok=True)
         path = self._get_halted_marker_path()
+        # Atomic (temp file + rename), same as a checkpoint; unlike one, it
+        # is not schema-versioned or pruned, since only its latest content
+        # is ever meaningful
         tmp_path = f"{path}.tmp"
         with open(tmp_path, "w") as f:
             f.write(str(epoch))
@@ -1701,13 +1818,17 @@ class FBPProcess(_PortWorker):
 
     def _save_checkpoint(self, checkpoint):
         """
-        Writes `checkpoint`, unless the outbound backlog it would carry is
-        over OUT_BACKLOG_MAX_BYTES: then it writes nothing and returns None,
-        with a warning, rather than a checkpoint whose own file could grow
-        without bound. Whatever checkpoint this node had before stays the
-        latest one on disk; its own replay of the input log, next time it
-        starts, only grows longer, never wrong. Returns the path written.
+        Takes a _Checkpoint; returns the path of the checkpoint file
+        written, and prunes the old ones. Returns None, with a warning and
+        nothing written, when the outbound backlog that the checkpoint would
+        carry is over OUT_BACKLOG_MAX_BYTES. Raises OSError when the file
+        cannot be written, and RuntimeError when the pruning cannot read the
+        oldest kept checkpoint (see _prune_input_log).
         """
+        # Skipping rather than writing a checkpoint whose own file could grow
+        # without bound: whatever checkpoint this node had before stays the
+        # latest one on disk, and its own replay of the input log, next time
+        # it starts, only grows longer, never wrong
         epoch = checkpoint.epoch
         backlog_bytes = sum(
             len(json.dumps(entry))
@@ -1739,7 +1860,11 @@ class FBPProcess(_PortWorker):
         return final_path
 
     def _prune_old_checkpoints(self, checkpoints_dir):
-        epochs = sorted(_list_checkpoint_epochs(checkpoints_dir), reverse=True)
+        """Takes the checkpoints directory; returns nothing. Deletes all but
+        the CHECKPOINT_RETENTION newest checkpoints, and the segments of the
+        input log that the kept ones do not need. Raises what
+        _prune_input_log raises."""
+        epochs =sorted(_list_checkpoint_epochs(checkpoints_dir), reverse=True)
         for old_epoch in epochs[self.CHECKPOINT_RETENTION :]:
             os.remove(os.path.join(checkpoints_dir, f"{old_epoch}.json"))
 
@@ -1755,10 +1880,10 @@ class FBPProcess(_PortWorker):
 
     def _open_input_log(self, capture_pos):
         """
-        Opens the input log and recovers what earlier incarnations left in it.
-        `capture_pos` is the position that the restored checkpoint reflects
-        (0 if there is none). Raises ValueError if the log does not reach it
-        (see _InputLog.recover).
+        Takes `capture_pos`, the position that the restored checkpoint
+        reflects (0 if there is none); returns nothing. Opens the input log
+        and recovers what earlier incarnations left in it. Raises ValueError
+        if the log does not reach `capture_pos` (see _InputLog.recover).
         """
         # The log of a node with a checkpoint always reaches its capture_pos:
         # the envelope at that position was logged before the brain thread saw
@@ -1779,13 +1904,15 @@ class FBPProcess(_PortWorker):
 
     def _replay_input_log(self, capture_pos):
         """
-        Re-executes process_data() on every DATA record of the input log above
-        `capture_pos`, in log order, which is the order in which the brain
-        thread processed them, and restores the closed ports and the counters
-        of sequence numbers to what they were before the crash. Raises
-        ValueError on a DATA on a port already closed, or if the log cannot be
-        trusted (see _InputLog.replay). Reads from disk only.
+        Takes the `capture_pos` of the restored checkpoint; returns nothing.
+        Runs process_data() again on every DATA record of the input log
+        above `capture_pos`, in log order, and restores the closed ports and
+        the counters of sequence numbers to what they were before the crash.
+        Raises ValueError on a DATA on a port already closed, or if the log
+        cannot be trusted (see _InputLog.replay).
         """
+        # The log order is the order in which the brain thread processed the
+        # records. The replay reads from disk only
         replayed = 0
         self._replaying = True
         try:
@@ -1833,11 +1960,12 @@ class FBPProcess(_PortWorker):
 
     def _prune_input_log(self, checkpoints_dir, kept_epochs):
         """
-        Deletes the segments of the input log that no kept checkpoint needs:
-        those whose records all lie at or below the capture_pos of the
-        oldest kept checkpoint. Raises RuntimeError, before deleting
-        anything, if that checkpoint cannot be read. Without an open log
-        there is nothing to prune.
+        Takes the checkpoints directory and the epochs of the kept
+        checkpoints; returns nothing. Deletes the segments of the input log
+        that no kept checkpoint needs: those whose records all lie at or
+        below the capture_pos of the oldest kept checkpoint. Without an open
+        log there is nothing to prune. Raises RuntimeError, before deleting
+        anything, if that checkpoint cannot be read.
         """
         if self._input_log is None or not kept_epochs:
             return
