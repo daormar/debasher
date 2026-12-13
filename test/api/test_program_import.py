@@ -520,6 +520,26 @@ def test_a_value_of_an_array_task_may_use_a_local_of_its_array_code(tmp_path):
     assert work.options[0].value == "${process_outdir}/${task_idx}.txt"
 
 
+
+def test_the_array_code_keeps_its_comments_whatever_comes_between_the_loop_and_its_do(tmp_path):
+    # Bash takes a comment between the line of the loop and its "do"; the
+    # code of the author before the loop is still recovered as written
+    defs = "\n".join([
+        'work_explain_opts() { debasher::explain_opt "-id" "<string>" "id"; }',
+        "work_define_opts()", "{",
+        "    local cmdline=$1", "    local process_spec=$2", "    local process_name=$3", "    local process_outdir=$4",
+        "", "    # the samples of the run", "    local array=(a b)", "",
+        '    for task_idx in "${!array[@]}"', "    # one task per sample", "    do",
+        '        local optlist=""',
+        '        debasher::define_opt "-id" "${array[$task_idx]}" optlist || return 1',
+        "        save_opt_list optlist", "    done", "}",
+        "work() { :; }",
+    ])
+    [work] = import_program_from_script(_write_script(tmp_path, "sample_array_do", defs, ["work"]), "").processes
+
+    assert work.optionsHandler.mode == "array"
+    assert work.optionsHandler.arrayCode == "# the samples of the run\nlocal array=(a b)"
+
 def _generator_defs(size_body: list[str], generate_opts: bool) -> str:
     lines = [
         'gen_explain_opts() { debasher::explain_opt "-id" "<int>" "id"; }',

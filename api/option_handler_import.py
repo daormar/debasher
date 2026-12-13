@@ -1028,8 +1028,8 @@ _ARRAY_DONE_LINE = "done"
 # _ARRAY_FOR_RE matches against always has "for ...; do" split across two
 # lines (bash's own declare -f pretty-printing), but a hand/DeBasher-
 # authored source overwhelmingly writes it as a single "for ...; do"
-# line instead (see e.g. share/debasher/programs/debasher_array_example.
-# sh) -- so this optionally allows the same trailing "; do" inline.
+# line instead (see e.g. data/programs/debasher_array_example.sh), so
+# this optionally allows the same trailing "; do" inline.
 _VERBATIM_ARRAY_FOR_RE = re.compile(rf'^for\s+{TASK_IDX_VAR}\s+in\s+"\$\{{!array\[@\]\}}"\s*(?:;\s*do)?$')
 
 
@@ -1297,22 +1297,16 @@ def _get_verbatim_header_stripped_body(script_path: Path, code: str, debasher_mo
 def _find_verbatim_array_for_index(rest: list[str]) -> int | None:
     """
     Takes the lines of a verbatim array-mode body after its header; returns
-    the index of its `for task_idx in ...` loop line, the verbatim
-    counterpart of matching _ARRAY_FOR_RE; None when no line has that
-    shape, or the first one that does is followed by no "do".
+    the index of the first line with the shape of its `for task_idx in ...`
+    loop (with or without "; do", see _VERBATIM_ARRAY_FOR_RE), the verbatim
+    counterpart of matching _ARRAY_FOR_RE; None when no line has that shape.
     """
-    for i, line in enumerate(rest):
-        stripped = line.strip()
-        if not _VERBATIM_ARRAY_FOR_RE.match(stripped):
-            continue
-        # The "do" may be inline (see _VERBATIM_ARRAY_FOR_RE) or on the
-        # next line, as in the normalized shape (_ARRAY_DO_LINE)
-        if stripped.endswith("do"):
-            return i
-        if i + 1 < len(rest) and rest[i + 1].strip() == _ARRAY_DO_LINE:
-            return i
-        return None
-    return None
+    # The first one, as _parse_array_define_opts takes it. Its "do" is not
+    # looked for: that parse has already found it in the normalized body,
+    # and only the code before the loop is kept, so whatever the author
+    # wrote between the loop and its "do" (a comment, a blank line) does not
+    # matter
+    return next((i for i, line in enumerate(rest) if _VERBATIM_ARRAY_FOR_RE.match(line.strip())), None)
 
 
 def _get_verbatim_array_code(script_path: Path, code: str, debasher_mod_dir: str) -> str | None:
