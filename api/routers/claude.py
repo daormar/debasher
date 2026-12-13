@@ -48,6 +48,8 @@ async def request_session(request: SessionRequest) -> SessionTicket:
     holds the session and the request does not take it over.
     """
     refusal = find_claude_terminal_refusal()
+    # The address and the launcher are asked again for the command; with no
+    # refusal both exist, and the check only tells the type checker so
     url = get_backend_url()
     launcher = find_bin_tool("debasher_claude")
     if refusal is not None or url is None or launcher is None:
