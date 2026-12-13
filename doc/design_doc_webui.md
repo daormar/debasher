@@ -6515,25 +6515,24 @@ gives one, is shown whichever way is chosen. The dialog keeps one size whichever
 way is chosen, so that the choice does not make it jump, and scrolls what does
 not fit; the box of the command is as tall as the command.
 
-The dialog asks the backend, when it opens, how it offers Claude Code
-(`GET /api/webui/info`, `routers/webui.py`), and shows only its title and
-"Close" until the backend answers. The backend answers from its environment and
-its installation:
+What the dialog shows depends on where and how the backend was started, which
+the browser cannot know. Two examples: a backend whose directories are not
+those of the machine where `debasher_claude` runs, where neither the launcher
+nor the MCP tools would find the program by its home directory; and a backend
+in a container, where the command runs through `docker compose exec`. The
+backend learns this from its environment: from variables that whoever starts
+it sets, and from the address and the port that `api/serve.py` puts there.
+When the dialog opens, it asks the backend (`GET /api/webui/info`,
+`routers/webui.py`), and shows only its title and "Close" until the backend
+answers. The answer holds:
 
-- `DEBASHER_WEBUI_CLAUDE_CODE` set to `no`: it does not offer Claude Code, and
-  the dialog gives no command and says why: the directories of the backend are
-  not those of the machine where `debasher_claude` would run, so neither the
-  launcher nor the MCP tools would find the program by its home directory;
-- `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX`: the command that `debasher_claude` is
-  run through, to run it where the backend runs, as the `docker compose exec`
-  of the Docker image (see "Claude Code in the Docker image");
-- `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`: the command that installs Claude Code
-  there, which the dialog says to run the first time;
-- the URL of the command (see above), from the address and the port that
-  `api/serve.py` puts in the environment of the backend;
-- whether the backend runs Claude Code in the page, which the backend does not
-  where `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is set to `no`, among other cases
-  (see "Opening a session in the page").
+| What the backend answers, and from where | What the dialog does with it |
+|----------------------------------------|---------------------------|
+| whether it offers Claude Code at all: not when `DEBASHER_WEBUI_CLAUDE_CODE` is `no` | gives no command, and says that the directories of the backend are not those of the machine where Claude Code would run |
+| the command that `debasher_claude` is run through, to run it where the backend runs: `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX`, which the Docker image sets (see "Claude Code in the Docker image") | puts it before the command, and says that Claude Code runs in the container of the web UI |
+| the command that installs Claude Code where `debasher_claude` runs: `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`, which the Docker image sets too | says to run it the first time |
+| the URL of the backend from its own machine: the address and the port that `api/serve.py` puts in the environment of the backend (see the URL above) | fills the field "Backend URL" with it, or with the origin of the page |
+| whether it runs Claude Code in the page: not when `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is `no`, among other cases (see "Opening a session in the page") | offers the radio buttons "Where" |
 
 A backend that does not answer is taken to offer the command as it is, with the
 origin of the page as the URL, since a command that does not work there harms
