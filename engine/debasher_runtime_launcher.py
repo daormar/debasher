@@ -85,28 +85,35 @@ _DEBASHER_EXEC_OPTIONS = frozenset({
 
 
 def _write_json_atomically(path, obj):
-    """Writes `obj` to `path` through a temporary file renamed into place, so
-    that a reader sees the old content or the new one, never half of it."""
+    """Takes a `path` and a JSON value `obj`; returns nothing. Writes `obj`
+    to `path` through a temporary file renamed into place."""
     tmp_path = f"{path}.tmp"
     with open(tmp_path, "w") as f:
         json.dump(obj, f)
+    # Renamed into place, so that a reader sees the old content or the new
+    # one, never half of it
     os.replace(tmp_path, path)
 
 
 def _read_json(path):
+    """Takes a `path`; returns the JSON value in the file. Raises
+    FileNotFoundError when there is no file, and ValueError when its content
+    is not JSON."""
     with open(path) as f:
         return json.load(f)
 
 
 def _get_pid_start_time(pid):
     """
-    The start time of the process `pid` as the engine records it for a task
-    of the built-in scheduler (see debasher::_builtin_sched_pid_start_time in
-    engine/debasher_lib_sched_builtin.sh): what "ps -o lstart=" gives with
-    the locale and the time zone fixed, so that whoever reads it gets the
-    same text, its blanks turned into "_". None when there is no such
-    process, or no ps to ask.
+    Takes a process id `pid`; returns the start time of that process as the
+    engine records it for a task of the built-in scheduler (see
+    debasher::_builtin_sched_pid_start_time in
+    engine/debasher_lib_sched_builtin.sh): what "ps -o lstart=" gives, its
+    blanks turned into "_". Returns None when there is no such process, or
+    no ps to ask.
     """
+    # The locale and the time zone fixed, so that whoever reads the start
+    # time gets the same text
     try:
         result = subprocess.run(
             ["ps", "-o", "lstart=", "-p", str(pid)],
@@ -124,9 +131,10 @@ def _get_pid_start_time(pid):
 
 
 def _get_launch_id(pid):
-    """The id that launcher.pid keeps of the shell of a batch run with
-    process id `pid`: "<pid>@<start time>", "<pid>" without ps to ask, or
-    "<pid>@" for a shell already gone (see _is_shell_alive)."""
+    """Takes the process id `pid` of the shell of a batch run; returns the
+    id that launcher.pid keeps of that shell: "<pid>@<start time>", "<pid>"
+    without ps to ask, or "<pid>@" for a shell already gone (see
+    _is_shell_alive)."""
     # The start time, since the system may give the PID of a shell that
     # has ended to another process, which would then pass for the shell
     start = _get_pid_start_time(pid)
@@ -138,10 +146,11 @@ def _get_launch_id(pid):
 
 
 def _is_pid_signalable(pid):
-    """Whether a process with id `pid` exists that this user can signal: a
-    process of another user is never the shell of a batch run."""
+    """Takes a process id `pid`; returns True when a process with that id
+    exists and this user can signal it."""
     try:
         os.kill(pid, 0)
+    # A process of another user is never the shell of a batch run
     except (ProcessLookupError, PermissionError):
         return False
     return True
@@ -149,27 +158,31 @@ def _is_pid_signalable(pid):
 
 def _is_shell_alive(launch_id):
     """
-    Whether the shell that `launch_id` (see _get_launch_id) names still runs: a
-    process with its id exists, this user can signal it, and, when the id has
-    a start time, it started at that time. A start time that cannot be read
-    now, with no ps to ask, leaves the process id alone to decide, as does an
-    id without one, as an earlier launch wrote it.
+    Takes a `launch_id` (see _get_launch_id); returns True when the shell
+    that it names still runs: a process with its id exists, this user can
+    signal it, and, when the id has a start time, it started at that time.
     """
     pid_text, has_start, recorded = launch_id.partition("@")
     pid = int(pid_text)
     if not _is_pid_signalable(pid):
         return False
+    # An id without a start time, as an earlier launch wrote it: the process
+    # id alone decides
     if not has_start:
         return True
+    # An empty start time: the shell was already gone at its launch
     if not recorded:
         return False
+    # A start time that cannot be read now, with no ps to ask, leaves the
+    # process id alone to decide
     current = _get_pid_start_time(pid)
     return current is None or current == recorded
 
 
 def _read_launch_id(path):
-    """The id in launcher.pid (see _get_launch_id), or None when there is none,
-    or none that gives a process id."""
+    """Takes the `path` of a launcher.pid; returns the id in it (see
+    _get_launch_id), or None when there is none, or none that gives a
+    process id."""
     try:
         with open(path) as f:
             launch_id = f.read().strip()
@@ -180,6 +193,8 @@ def _read_launch_id(path):
 
 
 def _read_exit_code(run_dir):
+    """Takes a `run_dir`; returns the exit code in its exit_code file, or
+    None when there is none, or none that is a whole number."""
     try:
         with open(os.path.join(run_dir, _EXIT_CODE_FILE)) as f:
             return int(f.read().strip())
@@ -188,17 +203,18 @@ def _read_exit_code(run_dir):
 
 
 def _get_registrations_dir_of(process_outdir):
-    """Where a launcher node lists its registrations, in the output directory
-    of its process."""
+    """Takes the output directory of the process of a launcher node,
+    `process_outdir`; returns the directory where the node lists its
+    registrations."""
     return os.path.join(process_outdir, _BOOKKEEPING_DIR, "registrations")
 
 
 def _read_registrations(registrations_dir):
     """
-    The batch runs registered in `registrations_dir`, as (registrations,
-    unreadable): the (position, run) of each, in the order of their
-    positions, and the names of the files that end in .json and cannot be
-    read as one. Both empty if the directory does not exist.
+    Takes a `registrations_dir`; returns (registrations, unreadable): the
+    (position, run) of each batch run registered there, in the order of
+    their positions, and the names of the files that end in .json and cannot
+    be read as one. Both are empty when the directory does not exist.
     """
     try:
         names = os.listdir(registrations_dir)
@@ -226,8 +242,9 @@ def _read_registrations(registrations_dir):
 
 
 def _read_launch_pos(run_dir):
-    """The position of the request that wrote the launch.json of `run_dir`,
-    or None when there is no launch.json."""
+    """Takes a `run_dir`; returns the position of the request that wrote
+    its launch.json, or None when there is no launch.json. Raises ValueError
+    when the content of launch.json is not JSON."""
     try:
         return _read_json(os.path.join(run_dir, _LAUNCH_FILE)).get("pos")
     except FileNotFoundError:
@@ -236,14 +253,15 @@ def _read_launch_pos(run_dir):
 
 def _get_batch_run_state(run_dir, single_process, ask_program_status):
     """
-    The state of the batch run of `run_dir`, from what the directory holds
-    alone, as (state, exit code): ("registered", None), never launched;
-    ("running", None); ("finished", 0) or ("failed", code), once it has
-    ended; or ("stopped", None), stopped before it ended, to be launched
-    again. `single_process` is whether it runs a single process with
-    debasher_exec_process. `ask_program_status(run_dir)` gives the exit code of
+    Takes a `run_dir`, `single_process` (True when the batch run runs a
+    single process with debasher_exec_process) and
+    `ask_program_status(run_dir)`, which gives the exit code of
     debasher_status on the directory, or None when the caller does not ask
-    it now, which counts as in progress.
+    it now; returns the state of the batch run, from what the directory
+    holds alone, as (state, exit code): ("registered", None), never
+    launched; ("running", None); ("finished", 0) or ("failed", code), once
+    it has ended; or ("stopped", None), stopped before it ended, to be
+    launched again.
     """
     # The PID before the exit code: a shell writes its exit code before it
     # ends, so one found gone had written it already, and one that has
@@ -265,18 +283,20 @@ def _get_batch_run_state(run_dir, single_process, ask_program_status):
     if single_process:
         return ("stopped", None)
     # The program may still be running under its scheduler, or have
-    # finished
+    # finished; a status not asked now counts as in progress
     return _get_state_from_program_status(ask_program_status(run_dir))
 
 
 def _get_state_from_program_status(status):
     """
-    The state of a batch run whose debasher_exec is gone without leaving
-    its exit code, from the exit code of debasher_status on its run
-    directory (None when not asked, which counts as in progress): running
-    while something of the program is in progress, finished if everything
-    finished, and else stopped, to be launched again.
+    Takes `status`, the exit code of debasher_status on the run directory of
+    a batch run whose debasher_exec is gone without leaving its exit code,
+    or None when not asked; returns (state, exit code) as
+    _get_batch_run_state does: running while something of the program is in
+    progress, finished if everything finished, and else stopped, to be
+    launched again.
     """
+    # A status not asked counts as in progress
     if status is None or status == _PROGRAM_IN_PROGRESS:
         return ("running", None)
     if status == _PROGRAM_FINISHED:
@@ -285,8 +305,8 @@ def _get_state_from_program_status(status):
 
 
 def ask_program_status(debasher_status, run_dir):
-    """The exit code of `debasher_status` (the path of the tool) on a run
-    directory."""
+    """Takes the path of the tool `debasher_status` and a `run_dir`;
+    returns the exit code of debasher_status on that run directory."""
     result = subprocess.run(
         [debasher_status, "-d", run_dir],
         stdin=subprocess.DEVNULL,
@@ -458,9 +478,10 @@ class ProgramLauncher(FBPProcess):
 
     def _find_pfile(self, pfile):
         """
-        The general program `pfile` as an absolute path. Raises ValueError
-        when it is not found, and RuntimeError when the environment lacks
-        what the search needs.
+        Takes the general program `pfile`, as -pfile gives it; returns the
+        general program as an absolute path. Raises ValueError when it is
+        not found, and RuntimeError when the environment lacks what the
+        search needs.
         """
         # Accepted, but it ties the program to one machine
         if os.path.isabs(pfile):
@@ -498,6 +519,9 @@ class ProgramLauncher(FBPProcess):
         return result.stdout.strip()
 
     def _get_outdir(self):
+        """Takes nothing; returns the output directory of the process, from
+        DEBASHER_PROCESS_OUTDIR. Raises RuntimeError when that variable is
+        not set."""
         outdir = os.environ.get("DEBASHER_PROCESS_OUTDIR")
         if not outdir:
             raise RuntimeError(
@@ -508,28 +532,34 @@ class ProgramLauncher(FBPProcess):
         return outdir
 
     def _as_yes_or_no(self, name, value):
-        """The bool that the value `value` of the specification `name`
-        gives: a bool as it is, "yes" or "no" as text; anything else is
-        refused, as the engine refuses it when it loads the program."""
+        """Takes the `name` of a computational specification and its
+        `value`; returns the bool that the value gives: a bool as it is,
+        "yes" or "no" as text. Raises ValueError for any other value."""
         if isinstance(value, bool):
             return value
         if value in ("yes", "no"):
             return value == "yes"
+        # Refused, as the engine refuses it when it loads the program
         raise ValueError(
             f"{type(self).__name__}: the computational specification {name}={value!r} is not yes or no"
         )
 
     def _get_runs_root(self):
-        """The absolute path under which the run directories go: the option
-        -runsdir, else the output directory of the process."""
+        """Takes nothing; returns the absolute path under which the run
+        directories go: the option -runsdir, else the output directory of
+        the process. Raises RuntimeError as _get_outdir does, without
+        -runsdir."""
         return self.opts.get(_RUNS_ROOT_OPTION) or self._get_outdir()
 
     def _get_bookkeeping_path(self, *names):
+        """Takes the `names` of a path under the bookkeeping directory of the
+        node; returns that path, in the output directory of the process."""
         return os.path.join(self._get_outdir(), _BOOKKEEPING_DIR, *names)
 
     def _get_node_info_extra(self):
-        """What debasher_inspect_resident needs to find the batch runs of
-        the node and tell their states."""
+        """Takes nothing; returns what debasher_inspect_resident needs to
+        find the batch runs of the node and tell their states: the runs root
+        and the process launched alone, None for the whole program."""
         return {
             "launcher": {
                 "runs_root": self._get_runs_root(),
@@ -538,9 +568,13 @@ class ProgramLauncher(FBPProcess):
         }
 
     def _get_run_dir(self, run):
+        """Takes the name `run` of a run directory; returns its path under
+        the runs root."""
         return os.path.join(self._get_runs_root(), run)
 
     def _find_wiring_problem(self):
+        """Takes nothing; returns, as a text, the problem of a node with no
+        input port that carries data, or None when it has one."""
         if not [port for port in self.INPUT_PORTS if port not in self.CONTROL_PORTS]:
             return (
                 "no input port: the node never receives a request, so it never launches "
@@ -584,17 +618,18 @@ class ProgramLauncher(FBPProcess):
 
     def _get_request_number(self):
         """
-        The number of the request that process_data is handling, which
-        names its registration and, by default, its run directory. In a
-        durable program it is the position of the request in the input log,
-        which a replay gives it again. In a non-durable program the
-        positions start at 1 in each incarnation, so the number comes from
-        a counter kept in the bookkeeping of the node, written before the
-        request registers anything: a crash in between skips a number and
-        never reuses one.
+        Takes nothing; returns the number of the request that process_data
+        is handling, which names its registration and, by default, its run
+        directory: in a durable program the position of the request in the
+        input log, in a non-durable one the next value of a counter kept in
+        the bookkeeping of the node.
         """
+        # A replay gives the request the same position again
         if self._durable:
             return self._current_pos
+        # The positions start at 1 in each incarnation; the counter is
+        # written before the request registers anything, so that a crash in
+        # between skips a number and never reuses one
         number = self._last_request_number + 1
         path = self._get_bookkeeping_path(_REQUEST_COUNTER_FILE)
         tmp_path = f"{path}.tmp"
@@ -619,7 +654,8 @@ class ProgramLauncher(FBPProcess):
     # -- registration --
 
     def _find_request_error(self, packet):
-        """What is wrong with a request, or None if nothing is."""
+        """Takes a request `packet`; returns what is wrong with it, as a
+        text, or None if nothing is."""
         if not isinstance(packet, dict):
             return "a request is a JSON object"
         opts = packet.get("opts", {})
@@ -654,10 +690,11 @@ class ProgramLauncher(FBPProcess):
         return None
 
     def _register(self, packet):
-        """Registers the batch run that the request `packet` asks for, with
-        launch.json in its run directory and the registration in the list of
-        the node; drops, with an error, a request that is not well formed or
-        whose run directory belongs to another request."""
+        """Takes a request `packet`; returns nothing. Registers the batch run
+        that the request asks for, with launch.json in its run directory and
+        the registration in the list of the node; drops, with an error, a
+        request that is not well formed or whose run directory belongs to
+        another request."""
         error = self._find_request_error(packet)
         if error is not None:
             self.log.error("dropping the request at position %s: %s", self._current_pos, error)
@@ -707,13 +744,12 @@ class ProgramLauncher(FBPProcess):
 
     def _on_run_ended(self, packet):
         """
-        Announces on DONE_PORT the end of a batch run that observe()
-        brought in: `packet` is what _report_end gave inject(),
-        {"run": <name of the run>, "pos": <position of its request>,
-        "exit_code": <int>}, as the input log gives it back, live or in a
-        replay. Sends {"run", "run_dir", "status", "exit_code"} once for
-        each request; drops, with an error, a packet without run or
-        position.
+        Takes the end of a batch run that observe() brought in, `packet`:
+        what _report_end gave inject(), {"run": <name of the run>, "pos":
+        <position of its request>, "exit_code": <int>}, as the input log
+        gives it back, live or in a replay; returns nothing. Sends {"run",
+        "run_dir", "status", "exit_code"} on DONE_PORT once for each
+        request; drops, with an error, a packet without run or position.
         """
         run = packet.get("run") if isinstance(packet, dict) else None
         pos = packet.get("pos") if isinstance(packet, dict) else None
@@ -742,18 +778,19 @@ class ProgramLauncher(FBPProcess):
     # -- the observation of the batch runs --
 
     def _get_observe_port(self):
-        """RUNS_DONE_PORT if the node has DONE_PORT to send done messages
-        on, so that observe() brings in the end of each batch run; None
-        otherwise, and observe() only launches."""
+        """Takes nothing; returns RUNS_DONE_PORT when the node has
+        DONE_PORT, else None."""
+        # With DONE_PORT to send done messages on, observe() brings in the
+        # end of each batch run; without it, observe() only launches
         return self.RUNS_DONE_PORT if self.DONE_PORT in self.OUTPUT_PORTS else None
 
     def observe(self):
         self._check_runs()
 
     def _list_registrations(self):
-        """The registered batch runs, (position, run), in the order of their
-        positions. Logs once in this incarnation each registration that
-        cannot be read."""
+        """Takes nothing; returns the registered batch runs, (position,
+        run), in the order of their positions. Logs once in this
+        incarnation each registration that cannot be read."""
         registrations_dir = _get_registrations_dir_of(self._get_outdir())
         registrations, unreadable = _read_registrations(registrations_dir)
         # Registrations are written atomically, so only a crash of the
@@ -770,9 +807,10 @@ class ProgramLauncher(FBPProcess):
 
     def _check_runs(self):
         """
-        One pass over the registered batch runs: collects the exit codes of
-        those that ended, reports their ends, and launches what the free
-        slots allow, in the order of the positions.
+        Takes nothing; returns nothing. Makes one pass over the registered
+        batch runs: collects the exit codes of those that ended, reports
+        their ends, and launches what the free slots allow, in the order of
+        the positions.
         """
         self._reap_children()
         running = 0
@@ -809,21 +847,21 @@ class ProgramLauncher(FBPProcess):
 
     def _reap_children(self):
         """
-        Waits for the shells of the batch runs that this incarnation launched
-        and that have ended, so that none is left a zombie. How a batch run
-        ended is not learned here: its shell wrote it into the run directory
-        before it ended (see _get_batch_run_state).
+        Takes nothing; returns nothing. Waits for the shells of the batch
+        runs that this incarnation launched and that have ended, so that
+        none is left a zombie.
         """
+        # How a batch run ended is not learned here: its shell wrote it into
+        # the run directory before it ended (see _get_batch_run_state)
         for run_dir, child in list(self._children.items()):
             if child.poll() is not None:
                 del self._children[run_dir]
 
     def _ask_program_status(self, run_dir):
         """
-        The exit code of debasher_status on a run directory, asked at most
-        once every STATUS_CHECK_INTERVAL_SECS for each; None when it was
-        asked more recently than that, which _get_batch_run_state counts as in
-        progress.
+        Takes a `run_dir`; returns the exit code of debasher_status on it,
+        asked at most once every STATUS_CHECK_INTERVAL_SECS for each run
+        directory, or None when it was asked more recently than that.
         """
         now = time.monotonic()
         last = self._status_checked_at.get(run_dir)
@@ -834,12 +872,18 @@ class ProgramLauncher(FBPProcess):
 
     @staticmethod
     def _write_exit_code(run_dir, exit_code):
+        """Takes a `run_dir` and an `exit_code`; returns nothing. Writes the
+        exit code into the exit_code file of the run directory, through a
+        temporary file renamed into place."""
         tmp_path = os.path.join(run_dir, f"{_EXIT_CODE_FILE}.tmp")
         with open(tmp_path, "w") as f:
             f.write(f"{exit_code}\n")
         os.replace(tmp_path, os.path.join(run_dir, _EXIT_CODE_FILE))
 
     def _get_tool_path(self, name):
+        """Takes the `name` of a tool of DeBasher; returns its path in
+        DEBASHER_BINDIR. Raises RuntimeError when that variable is not
+        set."""
         bindir = os.environ.get("DEBASHER_BINDIR")
         if not bindir:
             raise RuntimeError(
@@ -850,6 +894,9 @@ class ProgramLauncher(FBPProcess):
         return os.path.join(bindir, name)
 
     def _get_libexec_tool_path(self, name):
+        """Takes the `name` of an internal tool of DeBasher; returns its path
+        in DEBASHER_LIBEXECDIR. Raises RuntimeError when that variable is
+        not set."""
         libexecdir = os.environ.get("DEBASHER_LIBEXECDIR")
         if not libexecdir:
             raise RuntimeError(
@@ -873,17 +920,17 @@ class ProgramLauncher(FBPProcess):
 
     def _launch(self, run_dir):
         """
-        Launches the batch run of a run directory, with the options of its
-        request, in a session of its own, so that it outlives a crash of the
-        node and a stop of the resident program: the program with
-        debasher_exec, which run again on a directory skips the processes
-        that had finished, or, with -process, that process alone with
-        debasher_exec_process, from the run directory.
+        Takes a `run_dir`; returns nothing. Launches the batch run of the run
+        directory, with the options of its request, in a session of its own:
+        the program with debasher_exec, or, with -process, that process
+        alone with debasher_exec_process, from the run directory.
         """
         record = _read_json(os.path.join(run_dir, _LAUNCH_FILE))
         opts = []
         for name, value in record.get("opts", {}).items():
             opts += [name, value]
+        # debasher_exec, run again on a directory, skips the processes that
+        # had finished
         if self._process is None:
             # Under the built-in scheduler debasher_exec waits for the
             # program on its own; under Slurm it only does with --wait
@@ -930,6 +977,8 @@ class ProgramLauncher(FBPProcess):
                 stdin=subprocess.DEVNULL,
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
+                # So that the batch run outlives a crash of the node and a
+                # stop of the resident program
                 start_new_session=True,
             )
         self._children[run_dir] = child
@@ -941,10 +990,10 @@ class ProgramLauncher(FBPProcess):
 
     def _report_end(self, run, run_dir, pos):
         """
-        Brings the end of a batch run into the node (inject), and only then,
-        once it is logged, marks the run directory as notified, so that a
-        crash in between reports it again, and never loses it. A node without
-        DONE_PORT reports nothing.
+        Takes the name `run` of a batch run, its `run_dir` and the position
+        `pos` of its request; returns nothing. Brings the end of the batch
+        run into the node (inject), then marks the run directory as
+        notified. A node without DONE_PORT reports nothing.
         """
         notified = os.path.join(run_dir, _NOTIFIED_FILE)
         if os.path.exists(notified) or self._get_observe_port() is None:
@@ -952,5 +1001,7 @@ class ProgramLauncher(FBPProcess):
         with open(os.path.join(run_dir, _EXIT_CODE_FILE)) as f:
             exit_code = int(f.read().strip())
         self.inject({"run": run, "pos": pos, "exit_code": exit_code})
+        # Marked only once the end is logged, so that a crash in between
+        # reports it again, and never loses it
         with open(notified, "w"):
             pass

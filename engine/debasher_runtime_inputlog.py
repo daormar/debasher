@@ -44,8 +44,8 @@ LogRecord = namedtuple("LogRecord", ["pos", "port", "envelope"])
 
 
 def _list_segment_files(directory):
-    """Returns [(first position, path)] of the segment files of the input log
-    in `directory`, oldest first."""
+    """Takes the directory of an input log; returns [(first position, path)]
+    of its segment files, oldest first, or [] if the directory is gone."""
     try:
         names = os.listdir(directory)
     except FileNotFoundError:
@@ -63,9 +63,9 @@ def _list_segment_files(directory):
 
 
 def _find_last_complete_line(data):
-    """The last line of the contents of a segment that ends in a newline,
-    without it, or None if there is none: whatever follows it is a torn
-    tail."""
+    """Takes the contents of a segment, as bytes; returns its last line that
+    ends in a newline, without the newline, or None if there is none."""
+    # Whatever follows the last newline is a torn tail.
     end = data.rfind(b"\n")
     if end < 0:
         return None
@@ -133,29 +133,40 @@ class _InputLog:
 
     @property
     def next_pos(self):
-        """The position that the next appended record will get."""
+        """Takes nothing; returns the position that the next appended record
+        will get."""
         return self._next_pos
 
     @property
     def total_bytes(self):
-        """Size of all the segments on disk: what the size cap is checked against."""
+        """Takes nothing; returns the size in bytes of all the segments on
+        disk, which is what the size cap is checked against."""
         return self._total_bytes
 
     def close(self):
+        """Takes nothing; returns nothing. Closes the segment being written,
+        if any."""
         if self._fd is not None:
             os.close(self._fd)
             self._fd = None
 
     def _get_segment_path(self, first_pos):
+        """Takes the first position of a segment; returns the path of its file."""
         return os.path.join(self._dir, f"{first_pos}.log")
 
     def _list_segments(self):
-        """Returns [(first position, path)] of the segment files, oldest first."""
+        """Takes nothing; returns [(first position, path)] of the segment
+        files, oldest first."""
         return _list_segment_files(self._dir)
 
     @staticmethod
     def _parse_record(raw, where):
-        """Returns (pos, port, Envelope) for one complete line, without its newline."""
+        """
+        Takes one complete line of a segment, without its newline, as bytes,
+        and `where`, the place of the line in error messages; returns
+        (pos, port, Envelope). Raises ValueError when the line is not valid
+        JSON, lacks pos, port or env, or holds an envelope that does not parse.
+        """
         try:
             obj = json.loads(raw)
         except ValueError as exc:
@@ -172,15 +183,14 @@ class _InputLog:
 
     def recover(self, must_reach=0):
         """
-        Reads what earlier incarnations left in the directory and prepares
-        this one to append after it. Raises ValueError if the log ends below
-        `must_reach`, the position that the node's latest checkpoint
-        reflects (0 if there is none): the log was lost or cut.
-
-        A segment with no complete record (an empty file, or only a torn
-        fragment) is deleted. The next record takes the position that
-        fragment would have had, so a new segment would get the same name,
-        and the fragment holds nothing that anyone can use.
+        Takes `must_reach`, the position that the latest checkpoint of the
+        node reflects (0 if there is none); returns nothing. Reads what
+        earlier incarnations left in the directory, deletes the newest
+        segments with no complete record, and prepares this incarnation to
+        append after the last record. Raises ValueError if the log ends below
+        `must_reach` (the log was lost or cut), if its last record does not
+        parse or ends below the position its segment is named for, and
+        RuntimeError if called a second time or after an append.
         """
         if self._segments or self._fd is not None:
             raise RuntimeError("recover() has to run once, before any append")
@@ -192,6 +202,10 @@ class _InputLog:
             with open(path, "rb") as f:
                 data = f.read()
             line = _find_last_complete_line(data)
+            # A segment with no complete record (an empty file, or only a torn
+            # fragment) is deleted: the next record takes the position that
+            # the fragment would have had, so a new segment would get the same
+            # name, and the fragment holds nothing that anyone can use.
             if line is None:
                 os.remove(path)
                 segments.pop()
@@ -215,23 +229,25 @@ class _InputLog:
 
     def append(self, port, line):
         """
-        Appends one record, see append_many, and returns its position.
+        Takes an input port and an envelope `line` as it arrived on it;
+        returns the position of the record appended for it. Raises as
+        append_many does.
         """
         return self.append_many([(port, line)])[0]
 
     def append_many(self, records):
         """
-        Appends a record for each (port, line) of `records`, in order: `line`
-        is an envelope exactly as it arrived on `port` (one JSON value, with no
-        newline in it). The records go to the operating system in one write,
-        with no buffering in this process, before this returns their
-        positions, which are consecutive. They all go to the same segment, so
-        a segment can pass INPUT_LOG_SEGMENT_BYTES by the size of one call.
+        Takes `records`, a list of (port, line), where `line` is an envelope
+        exactly as it arrived on `port` (one JSON value, with no newline in
+        it); returns the consecutive positions of the records appended for
+        them, in order, once the records are with the operating system, in
+        one write and with no buffering in this process.
 
-        Raises LogCapReached if a record would take the log over its size cap,
-        after writing the records before it, whose positions it carries; the
-        OSError of a write that fails; and RuntimeError on every call after
-        it.
+        Raises ValueError when a line holds a newline; LogCapReached if a
+        record would take the log over its size cap, after writing the
+        records before it, whose positions LogCapReached carries; the OSError
+        of a write that fails; and RuntimeError on every call after a failed
+        write.
         """
         # A failed write may have left a fragment at the end of the segment.
         # Appending behind it would bury it in the middle of the file, where
@@ -277,8 +293,11 @@ class _InputLog:
 
     def _write_records(self, first_pos, encoded):
         """
-        Writes the already encoded records `encoded`, numbered from
-        `first_pos`, in one write, and returns their positions.
+        Takes `first_pos` and `encoded`, the records already encoded as
+        bytes and numbered from `first_pos`; returns their positions. Writes
+        them in one write, to the segment being written or to a new one.
+        Raises the error of a write that fails, after which every append
+        refuses.
         """
         if not encoded:
             return []
@@ -298,6 +317,8 @@ class _InputLog:
                 )
                 self._segments.append([first_pos, 0])
                 self._active_bytes = 0
+            # All the records of one call go to the same segment, so a segment
+            # can pass INPUT_LOG_SEGMENT_BYTES by the size of one call.
             _write_all(self._fd, data)
         except BaseException as exc:
             self._failure = exc
@@ -311,13 +332,13 @@ class _InputLog:
 
     def replay(self, after=0):
         """
-        Yields, in order, a LogRecord(pos, port, envelope) for every record
-        with a position above `after` (0 to replay everything), reading only
-        from disk. Raises ValueError, while yielding, if the log cannot be
-        trusted to hold every record above `after`: it starts above
-        after + 1, positions are missing or out of order, a segment does not
-        start at the position it is named for, or a line that ends in a
-        newline does not parse.
+        Takes `after`, a position (0 to replay everything); yields, in order,
+        a LogRecord(pos, port, envelope) for every record with a position
+        above `after`, reading only from disk. Raises ValueError, while
+        yielding, if the log cannot be trusted to hold every record above
+        `after`: the log starts above after + 1, positions are missing or out
+        of order, a segment does not start at the position it is named for,
+        or a line that ends in a newline does not parse.
         """
         segments = self._list_segments()
         if not segments:
@@ -343,8 +364,10 @@ class _InputLog:
 
     def _start_segment(self, segments, after):
         """
-        The index in `segments` of the last segment that can hold position
-        after + 1. Raises ValueError if the first segment starts above it.
+        Takes `segments`, [(first position, path)] oldest first, and a
+        position `after`; returns the index in `segments` of the last segment
+        that can hold position after + 1. Raises ValueError if the first
+        segment starts above after + 1.
         """
         start = 0
         for i, (first_pos, _) in enumerate(segments):
@@ -359,9 +382,10 @@ class _InputLog:
 
     def _check_position(self, pos, last_pos, after, where):
         """
-        Raises ValueError unless `pos`, read at `where`, follows `last_pos`,
-        the position read before it (None for the first one), as a replay
-        after `after` needs.
+        Takes `pos`, read at `where`, `last_pos`, the position read before
+        it (None for the first one), and the position `after` of the replay;
+        returns nothing. Raises ValueError unless `pos` follows `last_pos` as
+        a replay after `after` needs.
         """
         if last_pos is None:
             # Defensive: _start_segment and the check that a segment starts
@@ -381,14 +405,15 @@ class _InputLog:
 
     def prune(self, upto):
         """
-        Deletes every segment, other than the last one, whose records are all
-        at or below `upto`: the position that the oldest checkpoint still
-        kept reflects, so nothing that a recovery from any kept checkpoint
-        needs goes away. A segment holds only positions below the first
-        position of the next one, which is how it is known to be finished
-        without reading it. The last segment is never deleted: it is the one
-        being written, or the newest one an earlier incarnation left.
+        Takes `upto`, the position that the oldest checkpoint still kept
+        reflects; returns nothing. Deletes every segment, other than the last
+        one, whose records are all at or below `upto`, so nothing that a
+        recovery from any kept checkpoint needs goes away.
         """
+        # A segment holds only positions below the first position of the
+        # next one, which is how it is known to be finished without reading
+        # it. The last segment is never deleted: it is the one being written,
+        # or the newest one an earlier incarnation left.
         while len(self._segments) > 1 and self._segments[1][0] - 1 <= upto:
             first_pos, size = self._segments.pop(0)
             self._total_bytes -= size
@@ -412,8 +437,10 @@ BadLine = namedtuple("BadLine", ["path", "lineno", "error"])
 
 
 def _read_segment(path):
-    """The contents of a segment, or None if it is gone: pruned by the node
-    after the segments were listed."""
+    """Takes the path of a segment; returns its contents, as bytes, or None
+    if the segment is gone."""
+    # A segment may have been pruned by the node after the segments were
+    # listed.
     try:
         with open(path, "rb") as f:
             return f.read()
@@ -433,8 +460,9 @@ class _InputLogReader:
         self._dir = directory
 
     def list_segments(self):
-        """[(first position, size in bytes)] of the segments on disk, oldest
-        first; one that is gone when its size is read is left out."""
+        """Takes nothing; returns [(first position, size in bytes)] of the
+        segments on disk, oldest first, leaving out a segment that is gone
+        when its size is read."""
         found = []
         for first_pos, path in _list_segment_files(self._dir):
             try:
@@ -444,8 +472,9 @@ class _InputLogReader:
         return found
 
     def read_first_pos(self):
-        """The position of the first complete record, or None if there is
-        none. Raises ValueError if that line is not a record."""
+        """Takes nothing; returns the position of the first complete record,
+        or None if there is none. Raises ValueError if the line of that
+        record is not a record."""
         for first_pos, path in _list_segment_files(self._dir):
             data = _read_segment(path)
             if data is None:
@@ -457,9 +486,10 @@ class _InputLogReader:
         return None
 
     def read_last_pos(self):
-        """The position of the last complete record, read from the newest
-        segment that has one, as recovery reads it, or None if there is none.
-        Raises ValueError if that line is not a record."""
+        """Takes nothing; returns the position of the last complete record,
+        read from the newest segment that has one, as recovery reads it, or
+        None if there is none. Raises ValueError if the line of that record
+        is not a record."""
         for first_pos, path in reversed(_list_segment_files(self._dir)):
             data = _read_segment(path)
             if data is None:
@@ -472,9 +502,10 @@ class _InputLogReader:
 
     def read_records_backwards(self):
         """
-        Yields every complete record, from the newest to the oldest, as a
-        LogRecord(pos, port, envelope), or, for a line that ends in a newline
-        and does not parse, a BadLine(path, lineno, error) in its place.
+        Takes nothing; yields every complete record, from the newest to the
+        oldest, as a LogRecord(pos, port, envelope), or, for a line that ends
+        in a newline and does not parse, a BadLine(path, lineno, error) in
+        its place.
         """
         for first_pos, path in reversed(_list_segment_files(self._dir)):
             data = _read_segment(path)

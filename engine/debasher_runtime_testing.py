@@ -102,7 +102,12 @@ def load_node(process, opts=None, inputs=(), outputs=(), durable=None):
 
 
 def _get_node_source(pfile, process):
-    """The text of the Python heredoc of `process`, as the engine runs it."""
+    """
+    Takes the path `pfile` of a module and the name of one of its
+    processes; returns the text of the Python heredoc of the process, as the
+    engine runs it. Raises RuntimeError when DEBASHER_LIBEXECDIR is not set
+    or debasher_get_node_source fails.
+    """
     key = (pfile, process)
     if key not in _source_cache:
         libexecdir = os.environ.get("DEBASHER_LIBEXECDIR")
@@ -127,8 +132,12 @@ def _get_node_source(pfile, process):
 
 def _load_node_class(process, source):
     """
-    Runs the heredoc `source` as a module of its own, without the line
-    that would start the node, and returns the class of the node.
+    Takes the name of a process and `source`, the text of its heredoc;
+    returns the class of the node, after running the heredoc as a Python
+    module of its own, without the line that would start the node. Raises
+    ValueError when the heredoc starts its node in a form not recognized,
+    defines other than one class derived from a class of the runtime
+    library, or defines a kind of node that the harness refuses.
     """
     filename = f"<heredoc of {process}>"
     tree = ast.parse(source, filename=filename)
@@ -176,8 +185,9 @@ def _load_node_class(process, source):
 
 
 def _round_trip_through_json(value):
-    """`value` as a JSON reader gets it: a tuple becomes a list, a number
-    used as a key a string."""
+    """Takes a value that JSON can encode; returns the value as a JSON
+    reader gets it: a tuple becomes a list, a number used as a key a
+    string."""
     return json.loads(json.dumps(value))
 
 
@@ -218,10 +228,10 @@ class NodeUnderTest:
     @contextlib.contextmanager
     def _use_node_env(self):
         """
-        The environment that the engine gives a node, while the node runs
-        code: its ports, its execdir, and neither computational
-        specifications nor a task index. Restored afterwards, since two
-        nodes under test share the environment of the test.
+        Takes nothing; returns a context manager that, while the node runs
+        code inside it, sets the environment that the engine gives a node:
+        its ports, its execdir, and neither computational specifications
+        nor a task index. The environment is restored on exit.
         """
         env = {
             "DEBASHER_PROCESS_PORTS": f"input={','.join(self._inputs)};output={','.join(self._outputs)}",
@@ -231,6 +241,8 @@ class NodeUnderTest:
             "DEBASHER_PROCESS_MODULE_DIR": self._module_dir,
             "DEBASHER_PROGRAM_DURABILITY": DURABILITY_DURABLE if self._durable else DURABILITY_NON_DURABLE,
         }
+        # Restored afterwards, since two nodes under test share the
+        # environment of the test
         saved = {name: os.environ.get(name) for name in env}
         try:
             for name, value in env.items():
@@ -243,10 +255,12 @@ class NodeUnderTest:
     @contextlib.contextmanager
     def _use_node_argv(self):
         """
-        The argv from which the node parses its options, in the shape that
-        the engine gives it: the class of a node takes no argument, and
-        its constructor reads sys.argv.
+        Takes nothing; returns a context manager that, inside it, sets
+        sys.argv to the argv from which the node parses its options, in the
+        shape that the engine gives it, and restores sys.argv on exit.
         """
+        # The class of a node takes no argument: its constructor reads
+        # sys.argv
         args = {name.lstrip("-"): value for name, value in self._opts.items()}
         for port in self._inputs + self._outputs:
             args.setdefault(port, os.path.join(self._tmpdir.name, "ports", port))
@@ -405,7 +419,8 @@ class NodeUnderTest:
             )
 
     def _build_new(self):
-        """A new node built as this one was, initialized as load_node does."""
+        """Takes nothing; returns a new NodeUnderTest built as this one was,
+        initialized as load_node does."""
         new = NodeUnderTest(
             self._node_class, self._opts, self._inputs, self._outputs, self._module_dir, self._durable
         )
@@ -414,6 +429,10 @@ class NodeUnderTest:
         return new
 
     def _refuse_if_non_durable(self, what):
+        """
+        Takes `what`, the name of the method that asks; returns nothing.
+        Raises RuntimeError when the node runs as in a non-durable program.
+        """
         if not self._durable:
             raise RuntimeError(
                 f"{what}: {self._node_class.__name__} runs in a non-durable program, where a node "
@@ -422,6 +441,9 @@ class NodeUnderTest:
 
 
 def _set_env(name, value):
+    """Takes the name of an environment variable and a value; returns
+    nothing. Sets the variable to the value, or unsets it when the value is
+    None."""
     if value is None:
         os.environ.pop(name, None)
     else:

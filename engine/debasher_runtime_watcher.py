@@ -110,6 +110,13 @@ class DirectoryWatcher(FBPProcess):
         self._brought_in = set()
 
     def _find_watch_dir(self):
+        """
+        Takes nothing; returns the directory to watch, from the option of
+        the process, resolved against the directory of the module when
+        relative. Raises ValueError when the option is missing or empty, and
+        RuntimeError when a relative directory cannot be resolved because
+        DEBASHER_PROCESS_MODULE_DIR is not set.
+        """
         watch_dir = self.opts.get(_WATCH_DIR_OPTION)
         if not watch_dir:
             raise ValueError(
@@ -130,6 +137,9 @@ class DirectoryWatcher(FBPProcess):
         return watch_dir
 
     def _find_wiring_problem(self):
+        """Takes nothing; returns, as a text, the lack of the output port for
+        the requests, or None when the port is there or the class sends no
+        requests."""
         if self.REQUESTS_PORT and self.REQUESTS_PORT not in self.OUTPUT_PORTS:
             return (
                 f"no output port {self.REQUESTS_PORT}: the files that the node sees are sent "

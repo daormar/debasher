@@ -215,12 +215,17 @@ class Supervisor(_PortWorker):
 
     def _parse_port_field(self, attribute, items):
         """
-        NODE_PORTS from items `<node>=<option>`, and
-        NODE_STARTUP_TIMEOUT_SECS from items `<node>=<seconds>`, where a node
-        is a process name or, for a task of an array, `<process>:<idx>`;
-        INITIATOR_PORTS and HOLD_FIFOS, lists; MANUAL_TRIGGER_PORT, a single
-        port or None (see _PortWorker._take_ports_from_engine).
+        Takes the name of a port attribute, `attribute`, and the items of its
+        field in DEBASHER_PROCESS_PORTS (see
+        _PortWorker._take_ports_from_engine); returns the value of the
+        attribute: for NODE_PORTS and NODE_STARTUP_TIMEOUT_SECS, a dict by
+        node; for MANUAL_TRIGGER_PORT, a single port or None; for
+        INITIATOR_PORTS and HOLD_FIFOS, the list of items. Raises ValueError
+        when a startup timeout is not a number.
         """
+        # NODE_PORTS items are `<node>=<option>`, NODE_STARTUP_TIMEOUT_SECS
+        # items `<node>=<seconds>`, where a node is a process name or, for a
+        # task of an array, `<process>:<idx>`
         if attribute in ("NODE_PORTS", "NODE_STARTUP_TIMEOUT_SECS"):
             by_node = {}
             for item in items:
@@ -235,18 +240,25 @@ class Supervisor(_PortWorker):
 
     @staticmethod
     def _parse_node_name(label):
-        """A node from its name in DEBASHER_PROCESS_PORTS: a process name,
-        or `<process>:<idx>` for a task of an array."""
+        """Takes the name of a node in DEBASHER_PROCESS_PORTS, `label`: a
+        process name, or `<process>:<idx>` for a task of an array; returns
+        the node, the process name or a (process_name, task_idx) tuple."""
         process_name, sep, task_idx = label.rpartition(":")
         if sep and task_idx.isdigit():
             return (process_name, int(task_idx))
         return label
 
     def _check_declared_ports(self):
+        """Takes nothing; returns nothing. Raises ValueError when a key of
+        NODE_PORTS is not a node, or when the option of a declared port is
+        not among the options of the process."""
         self._check_node_names()
         super()._check_declared_ports()
 
     def _check_node_names(self):
+        """Takes nothing; returns nothing. Raises ValueError when a key of
+        NODE_PORTS is neither a process name (str) nor a (process_name,
+        task_idx) tuple with a natural task_idx."""
         for node in self.NODE_PORTS:
             if isinstance(node, str):
                 continue
@@ -266,33 +278,41 @@ class Supervisor(_PortWorker):
                 )
 
     def _get_input_ports(self):
+        """Takes nothing; returns the input ports, a dict {tag: option_name}:
+        the heartbeat port of every node, tagged by the node, and the manual
+        trigger port, if any."""
         ports = dict(self.NODE_PORTS)
         if self.MANUAL_TRIGGER_PORT is not None:
             ports[_MANUAL_TRIGGER_TAG] = self.MANUAL_TRIGGER_PORT
         return ports
 
     def _get_output_ports(self):
+        """Takes nothing; returns the output ports, a dict {tag: option_name}:
+        one per port of INITIATOR_PORTS, tagged by its own name."""
         return {port: port for port in self.INITIATOR_PORTS}
 
     # -- startup sequence --
 
     def run(self):
         """
-        Supervisor carries no state of its own to restore: it always
-        starts fresh, and holds the fifos of the business channels (see
-        _open_held_fifos) before it can relaunch any node. Runs until
+        Takes nothing; returns nothing. Starts fresh, with no state of its
+        own to restore, holds the fifos of the business channels (see
+        _open_held_fifos) before it can relaunch any node, and runs until
         every supervised node is resolved (cleanly done, or given up on
-        after exhausting its relaunch budget) and no shutdown escalation
-        is still in flight, or until told to stop by signal (see
-        _on_stop_signal): debasher_stop_resident, when it finds a Supervisor,
-        stops it first, before touching any node it watches, precisely
-        so it cannot relaunch one out from under it.
+        after exhausting its relaunch budget) and no shutdown escalation is
+        still in flight, or until told to stop by signal (see
+        _on_stop_signal).
         """
         # Only the main thread may install a handler, and a run() driven on
-        # another thread, as by the tests, has no SIGTERM to catch
+        # another thread, as by the tests, has no SIGTERM to catch.
+        # debasher_stop_resident, when it finds a Supervisor, stops it first,
+        # before touching any node it watches, precisely so that the
+        # Supervisor cannot relaunch a node out from under it
         if threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGTERM, self._on_stop_signal)
 
+        # The held fifos are opened here, by _open_fifos, before the checker
+        # thread that relaunches nodes starts
         self.start_threads()
         self._wait_for_stop(self._all_resolved)
         # Nothing supervises the Supervisor, so it must not live on without
@@ -306,10 +326,16 @@ class Supervisor(_PortWorker):
         self.stop_threads(close=False)
 
     def start_threads(self):
+        """Takes nothing; returns nothing. Opens the fifos and starts the
+        threads of every process (see _PortWorker.start_threads), then the
+        checker thread."""
         super().start_threads()
         self._checker_thread = self._start_guarded_thread("checker", self._check_loop)
 
     def _join_threads(self, deadline, close):
+        """Takes a deadline and `close` (see _PortWorker._join_threads);
+        returns nothing. Stops and waits for the threads of every process and
+        the checker thread until `deadline`, then closes the held fifos."""
         self._checker_stop.set()
         super()._join_threads(deadline, close)
         _join_until(self._checker_thread, deadline)
@@ -318,8 +344,8 @@ class Supervisor(_PortWorker):
     # -- the fifos of the business channels --
 
     def _get_held_fifo_paths(self):
-        """The paths of HOLD_FIFOS, those the engine gives resolved
-        against the fifo directory of the program."""
+        """Takes nothing; returns the paths of HOLD_FIFOS, a relative one
+        resolved against the fifo directory of the program."""
         paths = []
         for name in self.HOLD_FIFOS:
             if not os.path.isabs(name):
@@ -328,12 +354,16 @@ class Supervisor(_PortWorker):
         return paths
 
     def _count_fds_needed(self):
+        """Takes nothing; returns how many descriptors this process needs
+        open at once: those of its ports (see _PortWorker._count_fds_needed)
+        and one per held fifo."""
         return super()._count_fds_needed() + len(self.HOLD_FIFOS)
 
     def _open_fifos(self):
         """
-        Opens the fifos of its own ports (see _PortWorker._open_fifos), then
-        holds those of the business channels.
+        Takes nothing; returns nothing. Opens the fifos of the ports of this
+        Supervisor (see _PortWorker._open_fifos), then holds those of the
+        business channels (see _open_held_fifos).
         """
         # Opening a port never blocks, so the order only has to put the held
         # fifos before the checker thread, which start_threads starts after
@@ -344,15 +374,17 @@ class Supervisor(_PortWorker):
 
     def _open_held_fifos(self):
         """
-        Opens a read end of every fifo of HOLD_FIFOS that is not open yet,
-        without blocking, and never reads from it. Raises FileNotFoundError
-        for a fifo that is missing.
+        Takes nothing; returns nothing. Opens a read end of every fifo of
+        HOLD_FIFOS that is not open yet, without blocking, and never reads
+        from it. Raises FileNotFoundError for a fifo that is missing.
         """
         for path in self._get_held_fifo_paths():
             if path not in self._held_fds:
                 self._held_fds[path] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
 
     def _close_held_fifos(self):
+        """Takes nothing; returns nothing. Closes the read end of every held
+        fifo, ignoring a failure to close one."""
         for fd in self._held_fds.values():
             try:
                 os.close(fd)
@@ -363,17 +395,26 @@ class Supervisor(_PortWorker):
     # -- brain loop: heartbeat/checkpoint_saved from nodes, manual trigger --
 
     def _wake_run(self):
+        """Takes nothing; returns nothing. Wakes run() by setting the event
+        it waits on."""
         self._all_resolved.set()
 
     def _brain_loop(self):
+        """Takes nothing; returns nothing. The body of the brain thread (see
+        _dispatch_loop)."""
         self._dispatch_loop()
 
     def _get_port_types(self, tag):
+        """Takes an input port `tag`; returns the envelope types it carries
+        besides HELLO and CLOSE: INTERACT only."""
         # Every channel of a Supervisor, a node's heartbeat or the manual
         # trigger, carries only commands.
         return (TYPE_INTERACT,)
 
     def _dispatch_loop(self):
+        """Takes nothing; returns nothing. Hands every INTERACT of the inbound
+        queue to _on_manual_trigger or _on_node_interact, by its port, and
+        ignores a CLOSE, until the queue yields _STOP."""
         while True:
             queued = self._inbound_queue.get()
             if queued is _STOP:
@@ -390,6 +431,10 @@ class Supervisor(_PortWorker):
         self.log.debug("brain thread stopped")
 
     def _on_manual_trigger(self, payload):
+        """Takes the payload of an INTERACT from the manual trigger port;
+        returns nothing. Relays its command, its args stamped with an epoch,
+        to every port of INITIATOR_PORTS, or drops it with a warning in a
+        non-durable program."""
         # A relay: Supervisor does not validate or interpret `command`,
         # matching the deliberately open-ended INTERACT catalog
         # convention used everywhere else in this design; the real safety
@@ -416,8 +461,9 @@ class Supervisor(_PortWorker):
 
     def _stamp_epoch(self, args):
         """
-        Returns `args` with an "epoch" added, unless it already has one or
-        is not a JSON object, in which case it is returned as it is.
+        Takes the args of a trigger, `args`, or None for none; returns them
+        with an "epoch" added (a new dict, {} standing for None), or as they
+        are when they already have one or are not a JSON object.
         """
         if args is None:
             args = {}
@@ -434,6 +480,9 @@ class Supervisor(_PortWorker):
         return {**args, "epoch": epoch}
 
     def _on_node_interact(self, node_name, payload):
+        """Takes a node, `node_name`, and the payload of an INTERACT it sent;
+        returns nothing. Records a heartbeat, logs a saved checkpoint and
+        ignores any other command with a warning."""
         command = payload["command"]
         if command == "heartbeat":
             self._on_heartbeat(node_name)
@@ -445,6 +494,9 @@ class Supervisor(_PortWorker):
             )
 
     def _on_heartbeat(self, node_name):
+        """Takes a node, `node_name`; returns nothing. Records its heartbeat
+        now, takes it out of the down and starting nodes and resets its
+        relaunch attempts."""
         with self._lock:
             self._last_heartbeat[node_name] = time.monotonic()
             self._down.discard(node_name)
@@ -459,6 +511,9 @@ class Supervisor(_PortWorker):
     # -- failure detection --
 
     def _check_loop(self):
+        """Takes nothing; returns nothing. The body of the checker thread:
+        checks every node each HEARTBEAT_CHECK_INTERVAL_SECS until told to
+        stop."""
         last_tick = time.monotonic()
         while not self._checker_stop.wait(self.HEARTBEAT_CHECK_INTERVAL_SECS):
             now = time.monotonic()
@@ -468,20 +523,21 @@ class Supervisor(_PortWorker):
 
     def _credit_own_stall(self, since_last_tick):
         """
-        Called by the checker thread with the time since its previous tick.
-        A tick that comes more than one HEARTBEAT_CHECK_INTERVAL_SECS late
-        means that this Supervisor itself did not run for that long
-        (starved of CPU, stopped, paused): the heartbeats that the nodes sent
-        meanwhile may still be waiting, unread, in its fifos, and the checker
-        may well run before the threads that read them. So that time is not
-        counted against any node: every node's last heartbeat moves forward
-        by as much as this tick was late. A node whose process is gone is
-        still declared down at once (see _is_node_pid_alive), which does not
-        depend on elapsed time.
+        Takes the time since the previous tick of the checker thread,
+        `since_last_tick`; returns nothing. When the tick came more than one
+        HEARTBEAT_CHECK_INTERVAL_SECS late, moves the last heartbeat of every
+        node forward by as much as the tick was late, and logs a warning.
         """
+        # A tick that late means that this Supervisor itself did not run for
+        # that long (starved of CPU, stopped, paused): the heartbeats that the
+        # nodes sent meanwhile may still be waiting, unread, in its fifos, and
+        # the checker may well run before the threads that read them
         stall = since_last_tick - self.HEARTBEAT_CHECK_INTERVAL_SECS
         if stall <= self.HEARTBEAT_CHECK_INTERVAL_SECS:
             return
+        # So that time is not counted against any node. A node whose process
+        # is gone is still declared down at once (see _is_node_pid_alive),
+        # which does not depend on elapsed time
         with self._lock:
             for node_name in self._last_heartbeat:
                 self._last_heartbeat[node_name] += stall
@@ -492,11 +548,17 @@ class Supervisor(_PortWorker):
         )
 
     def _check_once(self):
+        """Takes nothing; returns nothing. Checks every node once (see
+        _check_node), then ends the run if every node is resolved."""
         for node_name in self.NODE_PORTS:
             self._check_node(node_name)
         self._end_run_if_all_resolved()
 
     def _check_node(self, node_name):
+        """Takes a node, `node_name`; returns nothing. Marks it done when its
+        .finished exists, else, unless an escalation runs, declares it down
+        when its process is gone or it has been silent past its silence
+        limit (see _get_silence_limit)."""
         with self._lock:
             if node_name in self._done or node_name in self._given_up:
                 return
@@ -553,8 +615,8 @@ class Supervisor(_PortWorker):
 
     def _resolve_if_finished(self, node_name):
         """
-        Marks `node_name` done if its .finished exists, and returns whether it
-        did.
+        Takes a node, `node_name`; returns True when its .finished exists,
+        after marking it done, False otherwise.
         """
         if not os.path.exists(self._get_node_filename(node_name, "finished")):
             return False
@@ -566,8 +628,9 @@ class Supervisor(_PortWorker):
 
     def _declare_down_unless_finished(self, node_name):
         """
-        Declares `node_name` down (again, if it already is), unless its
-        .finished exists, in which case it marks it done.
+        Takes a node, `node_name`; returns nothing. Declares the node down
+        (again, if it already is), unless its .finished exists, in which case
+        it marks the node done.
         """
         # The script of the task writes the .finished and then exits: both
         # may have happened since the look at the start of the tick, and a
@@ -580,10 +643,10 @@ class Supervisor(_PortWorker):
 
     def _get_silence_limit(self, node_name):
         """
-        Returns how long `node_name` may go without a heartbeat before it is
-        declared down: HEARTBEAT_TIMEOUT_SECS, or its startup deadline while
-        it has not sent one since it was launched (see STARTUP_TIMEOUT_SECS).
-        Called with the lock held.
+        Takes a node, `node_name`; returns how long the node may go without
+        a heartbeat before it is declared down: HEARTBEAT_TIMEOUT_SECS, or
+        its startup deadline while it has not sent one since it was launched
+        (see STARTUP_TIMEOUT_SECS). Called with the lock held.
         """
         if node_name not in self._starting:
             return self.HEARTBEAT_TIMEOUT_SECS
@@ -591,6 +654,10 @@ class Supervisor(_PortWorker):
         return max(self.HEARTBEAT_TIMEOUT_SECS, startup or 0)
 
     def _declare_down(self, node_name):
+        """Takes a node, `node_name`; returns nothing. Unless the node is
+        already down, marks it down and counts a relaunch attempt, then calls
+        on_node_down, or, past MAX_RELAUNCH_ATTEMPTS, gives up on the node and
+        calls on_node_permanently_failed."""
         with self._lock:
             if node_name in self._down:
                 return
@@ -643,6 +710,8 @@ class Supervisor(_PortWorker):
             self.on_node_down(node_name)
 
     def _end_run_if_all_resolved(self):
+        """Takes nothing; returns nothing. Wakes run() to end when every node
+        is resolved (done, or given up on) and no escalation runs."""
         with self._lock:
             resolved = len(self._done) + len(self._given_up) == len(self.NODE_PORTS)
             no_escalation_pending = not self._escalating.is_set()
@@ -652,12 +721,14 @@ class Supervisor(_PortWorker):
     # -- paths shared with the engine's own conventions --
 
     def _get_program_exec_dir(self):
+        """Takes nothing; returns the __exec__ directory of the program."""
         # DEBASHER_PROCESS_EXECDIR is this Supervisor's own
         # __exec__/<name>/ directory; every sibling node's own directory
         # hangs off the same __exec__ parent, one level up.
         return os.path.dirname(self._get_execdir())
 
     def _get_program_outdir(self):
+        """Takes nothing; returns the output directory of the program."""
         # The output directory of the program, which debasher_stop -d and
         # the other tools take, is the parent of __exec__ (see
         # debasher::_get_prg_exec_dir_given_basedir:
@@ -670,13 +741,18 @@ class Supervisor(_PortWorker):
 
     @staticmethod
     def _get_node_process_name(node):
+        """Takes a node, `node`; returns the name of its process."""
         return node if isinstance(node, str) else node[0]
 
     @staticmethod
     def _get_node_task_idx(node):
+        """Takes a node, `node`; returns its task index, or None for the node
+        of a process with one task."""
         return None if isinstance(node, str) else node[1]
 
     def _format_node_for_stop_resident(self, node):
+        """Takes a node, `node`; returns its name as the -x option of
+        debasher_stop_resident takes it."""
         # How debasher_stop_resident's -x names a node: "<process>:<idx>"
         # for one task of a process with several, so that the other tasks
         # are still stopped, plain "<process>" otherwise.
@@ -685,13 +761,15 @@ class Supervisor(_PortWorker):
         return name if idx is None else f"{name}:{idx}"
 
     def _get_node_exec_dir(self, node):
+        """Takes a node, `node`; returns the exec directory of its process."""
         return os.path.join(self._get_program_exec_dir(), self._get_node_process_name(node))
 
     def _get_node_filename(self, node, extension):
         """
-        Returns the path of the engine's file of `node` with `extension`
-        ("id", "finished", "sched_out"): <execdir>/<process>_<idx>.<extension> for a
-        task of a process with several tasks, <execdir>/<process>.<extension>
+        Takes a node, `node`, and an `extension` ("id", "finished",
+        "sched_out"); returns the path of the engine's file of the node with
+        that extension: <execdir>/<process>_<idx>.<extension> for a task of a
+        process with several tasks, <execdir>/<process>.<extension>
         otherwise.
         """
         # Same naming as the engine's own per-task files
@@ -703,6 +781,9 @@ class Supervisor(_PortWorker):
         return os.path.join(self._get_node_exec_dir(node), f"{stem}.{extension}")
 
     def _get_launch_process_command(self, node):
+        """Takes a node, `node`; returns the command, a list of words, that
+        launches the node with debasher_launch_process. Raises RuntimeError
+        when DEBASHER_LIBEXECDIR is not set."""
         libexecdir = os.environ.get("DEBASHER_LIBEXECDIR")
         if not libexecdir:
             raise RuntimeError(
@@ -724,8 +805,8 @@ class Supervisor(_PortWorker):
 
     def _read_node_output_tail(self, node_name):
         """
-        Returns the last NODE_OUTPUT_TAIL_LINES lines of the scheduler output
-        of `node_name`, or None when it has none.
+        Takes a node, `node_name`; returns the last NODE_OUTPUT_TAIL_LINES
+        lines of its scheduler output, or None when it has none.
         """
         # Only the end of the file is read: a node may have written a lot
         path = self._get_node_filename(node_name, "sched_out")
@@ -741,8 +822,8 @@ class Supervisor(_PortWorker):
 
     def _read_node_id(self, node_name):
         """
-        Returns what the .id of `node_name` holds, "<pid>@<start time>", or
-        None when it does not exist.
+        Takes a node, `node_name`; returns what its .id holds, "<pid>@<start
+        time>", or None when the .id does not exist.
         """
         try:
             with open(self._get_node_filename(node_name, "id")) as f:
@@ -751,7 +832,8 @@ class Supervisor(_PortWorker):
             return None
 
     def _format_node_log_command(self, node):
-        """Returns the command that shows the scheduler output of `node`."""
+        """Takes a node, `node`; returns the command, a string, that shows its
+        scheduler output."""
         command = (
             f"debasher_get_sched_out -d {self._get_program_outdir()} "
             f"-p {self._get_node_process_name(node)}"
@@ -761,8 +843,8 @@ class Supervisor(_PortWorker):
 
     def _is_node_pid_alive(self, node_name):
         """
-        Returns False only when the .id of `node_name` holds a readable
-        PID whose process is gone, True otherwise.
+        Takes a node, `node_name`; returns False only when its .id holds a
+        readable PID whose process is gone, True otherwise.
         """
         # The .id holds "<pid>@<start time>" (see
         # debasher::_builtin_sched_launch_id_info); only the PID is read
@@ -786,22 +868,25 @@ class Supervisor(_PortWorker):
 
     def _drops_after_close(self, tag):
         """
-        A Supervisor reader delivers what follows a CLOSE. A node that wrote
-        CLOSE (none of the engine does) may crash later or be relaunched, and
-        must still be heard; whether a node is done for good is decided from
-        its own .finished file (see _check_node), and the manual trigger
-        channel is written by an external actor that opens, writes and closes
-        per message.
+        Takes an input port `tag`; returns False: a reader of a Supervisor
+        delivers what follows a CLOSE.
         """
+        # A node that wrote CLOSE (none of the engine does) may crash later or
+        # be relaunched, and must still be heard; whether a node is done for
+        # good is decided from its own .finished file (see _check_node), and
+        # the manual trigger channel is written by an external actor that
+        # opens, writes and closes per message
         return False
 
     # -- subclass extension points --
 
     def on_node_down(self, node_name):
         """
-        Called when the node `node_name` is declared down. By default it
-        relaunches the node exactly as the program first launched it. A
-        subclass may redefine it for a node that needs something else.
+        Takes the node `node_name`, just declared down; returns nothing. By
+        default relaunches the node exactly as the program first launched it,
+        without waiting for the launch. A subclass may redefine it for a node
+        that needs something else. Raises RuntimeError when
+        DEBASHER_LIBEXECDIR is not set.
         """
         # Default: relaunch the node through debasher_launch_process, an
         # installed engine tool that calls the built-in scheduler's own
@@ -840,11 +925,13 @@ class Supervisor(_PortWorker):
 
     def _wait_for_launcher(self, node_name, proc):
         """
-        Waits for `proc`, the process of debasher_launch_process that
-        relaunches `node_name`, so that it does not stay a zombie, and logs
-        an error naming the node and the exit code if it failed. The tool
-        ends once the node has started, not when the node ends.
+        Takes a node, `node_name`, and `proc`, the process of
+        debasher_launch_process that relaunches the node; returns nothing.
+        Waits for `proc` and logs an error naming the node and the exit code
+        if it failed.
         """
+        # Waited for so that it does not stay a zombie; the tool ends once the
+        # node has started, not when the node ends
         returncode = proc.wait()
         if returncode != 0:
             self.log.error(
@@ -855,11 +942,11 @@ class Supervisor(_PortWorker):
 
     def on_node_permanently_failed(self, node_name):
         """
-        Called when the Supervisor gives up on the node `node_name`, after
-        MAX_RELAUNCH_ATTEMPTS relaunches. By default it kills that node, if
-        it still runs, and stops the rest of the program in order with
-        debasher_stop_resident, which kills the whole program, this
-        Supervisor included, if that takes longer than
+        Takes the node `node_name`, given up on after MAX_RELAUNCH_ATTEMPTS
+        relaunches; returns nothing, without waiting for the escalation. By
+        default kills that node, if it still runs, and stops the rest of the
+        program in order with debasher_stop_resident, which kills the whole
+        program, this Supervisor included, if that takes longer than
         FORCE_STOP_TIMEOUT_SECS.
         """
         # On a thread of its own, so that the checker thread goes on seeing
@@ -871,6 +958,8 @@ class Supervisor(_PortWorker):
         thread.start()
 
     def _get_stop_resident_command(self):
+        """Takes nothing; returns the path of debasher_stop_resident. Raises
+        RuntimeError when DEBASHER_BINDIR is not set."""
         # PATH need not hold the bin directory of the engine: the scheduler
         # exports it (see debasher_builtin_sched::_launch)
         bindir = os.environ.get("DEBASHER_BINDIR")
@@ -884,9 +973,11 @@ class Supervisor(_PortWorker):
 
     def _escalate_shutdown(self, node_name):
         """
-        Runs debasher_stop_resident on the program, leaving `node_name` out
-        of the stop in order and killing it, and this Supervisor running;
-        logs an error if the tool fails. Ends the escalation either way.
+        Takes the node given up on, `node_name`; returns nothing. Runs
+        debasher_stop_resident on the program, leaving the node out of the
+        stop in order and killing it, and this Supervisor running; logs an
+        error if the tool fails. Ends the escalation either way, also when
+        the tool cannot be run, whose error then propagates.
         """
         node = self._format_node_for_stop_resident(node_name)
         self.log.warning(
