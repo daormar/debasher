@@ -6645,14 +6645,31 @@ What the rules leave to Claude Code:
 
 ## The plugin of DeBasher
 
+A plugin of Claude Code is a directory that adds to Claude Code what a
+session of it can use. The plugin of DeBasher uses two of the things that a
+plugin can hold:
+
+- **skills**: each a `SKILL.md` file whose header gives a name and a
+  description. The user calls a skill by its command, `/<plugin>:<name>`;
+  Claude Code reads the descriptions of the skills it has and calls one on
+  its own when the work asks for it. What the file says below its header is
+  read by the model as instructions;
+- **files that the skills read**, beside them in the directory of the plugin.
+  A skill names such a file through `${CLAUDE_PLUGIN_ROOT}`, which Claude Code
+  replaces with the directory of the plugin.
+
+A file `.claude-plugin/plugin.json` names the plugin, and that name is the
+prefix of the commands of its skills. `debasher_claude` gives the plugin to
+the session alone (`--plugin-dir`, see "The launcher"), with no installation
+in the user's Claude Code.
+
 The plugin of DeBasher (`frontend/claude/plugin`, installed in the
 `claude/plugin` directory of the package data) holds four skills and the
 reference they share, `reference/concepts.md`. The reference is a summary of
 DeBasher for an agent that works through the MCP tools (programs, processes and
 their code, options, connections, resident programs, business tests, running),
-which a skill reads at its start, through `${CLAUDE_PLUGIN_ROOT}`, which Claude
-Code replaces with the directory of the plugin. Each skill says what it is for
-in its description, which Claude Code reads to call it unasked, and how to work:
+which a skill reads at its start. Each skill says what it is for in its
+description, and how to work below it:
 
 - `help` answers questions on the web UI and on DeBasher, looking at the
   program with the tools that only read, and changes nothing;
