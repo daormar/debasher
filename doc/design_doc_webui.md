@@ -6450,13 +6450,25 @@ The tests need no backend:
 
 `debasher_claude` starts Claude Code on one program, with what DeBasher gives
 it: the MCP server, the permissions of its MCP tools, and the plugin of
-DeBasher. The user runs it in a terminal of their own, with the home directory
-of the program and the URL of the backend, and Claude Code edits the program
-through the MCP tools while the editor of the web UI follows what it saves (see
-"The digest of the artifact"). It uses the user's own installation and account
-of Claude Code: the web UI calls no AI service, and holds no key of one. The
-backend also runs it, for the terminal panel of the editor (see "Claude Code in
-the page").
+DeBasher. Claude Code edits the program through the MCP tools while the editor
+of the web UI follows what it saves (see "The digest of the artifact"). It uses
+the user's own installation and account of Claude Code: the web UI calls no AI
+service, and holds no key of one.
+
+`debasher_claude` runs in one of two ways:
+
+- **In a terminal of the user's own.** The "Claude Code" dialog of the Help
+  menu gives the command, for the user to copy and run (see "The command in
+  the Help menu").
+- **In the page.** From the same dialog, the backend runs `debasher_claude` in
+  a terminal panel at the bottom of the editor, and the browser shows its
+  screen and takes its keys (see "Claude Code in the page").
+
+Both ways run the same launcher, MCP server, permissions and plugin. This
+section describes the command of the Help menu, which the dialog gives for the
+first way, and what both ways share: the launcher, the permissions of the MCP
+tools, the plugin, the Docker image, and how `debasher_claude` is built and
+tested; "Claude Code in the page" describes what the second way adds.
 
 ## The command in the Help menu
 
