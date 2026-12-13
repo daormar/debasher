@@ -744,6 +744,43 @@ describe("running a program", () => {
     );
   });
 
+  it("launches nothing when the statuses before the launch cannot be read", async () => {
+    let launched = false;
+    const backend = fakeBackend([program()], {
+      fetchProgramStatus: async () => ({ state: "finished", output: "" }),
+      getProcessStatuses: async () => {
+        throw new Error("The backend failed.");
+      },
+      runProgram: async () => {
+        launched = true;
+        return { started: true, exitCode: null, output: null, digest: "1" };
+      },
+    });
+
+    await expect(call(backend, "run_program", { home_dir: HOME })).rejects.toThrow("The backend failed.");
+    expect(launched).toBe(false);
+  });
+
+  it("says that the run was launched when the statuses after the launch cannot be read", async () => {
+    RUN_START_WAIT.everyMs = 1;
+    let readings = 0;
+    const backend = fakeBackend([program()], {
+      fetchProgramStatus: async () => ({ state: "finished", output: "" }),
+      getProcessStatuses: async () => {
+        readings += 1;
+        if (readings > 1) {
+          throw new Error("The backend failed.");
+        }
+        return { statuses: {}, runInProgress: false, hasProgramState: false, output: "", notices: [] };
+      },
+      runProgram: async () => ({ started: true, exitCode: null, output: null, digest: "1" }),
+    });
+
+    expect(await text(backend, "run_program", { home_dir: HOME })).toBe(
+      "Launched, but the statuses could not be read (The backend failed.). Check the run with get_status."
+    );
+  });
+
   it("answers a launch once the run is in progress, without the statuses of the run before", async () => {
     RUN_START_WAIT.everyMs = 1;
     // debasher_exec takes the lock at the third reading, and prepares the

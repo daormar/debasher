@@ -595,20 +595,6 @@ const outputKinds = {
   options: "getProcessOpts",
 } as const;
 
-// Takes the backend and a program; returns the process statuses and whether
-// debasher_status reports the run in progress; no statuses and no run when the
-// reading fails, as it does while the output directory holds no run.
-async function readProcessStatuses(
-  backend: Backend,
-  program: Program
-): Promise<{ statuses: Record<string, string>; runInProgress: boolean }> {
-  try {
-    const { statuses, runInProgress } = await backend.getProcessStatuses(program);
-    return { statuses, runInProgress };
-  } catch {
-    return { statuses: {}, runInProgress: false };
-  }
-}
 
 // Takes the process statuses of a stopped resident program, whether it has a
 // Supervisor and whether it is durable; returns how it stopped, as the
@@ -645,7 +631,8 @@ export const RUN_START_WAIT = { totalMs: 10000, everyMs: 500 };
 /**
  * Takes the backend, a general program just launched in the background and the
  * statuses read before the launch; returns the first reading that shows the new
- * run, or the last reading once the wait of RUN_START_WAIT is over.
+ * run, or the last reading once the wait of RUN_START_WAIT is over. Throws
+ * the error of the backend when a reading fails.
  */
 async function waitForLaunchedRun(
   backend: Backend,
@@ -654,7 +641,7 @@ async function waitForLaunchedRun(
 ): Promise<{ statuses: Record<string, string>; runInProgress: boolean }> {
   const deadline = Date.now() + RUN_START_WAIT.totalMs;
   for (;;) {
-    const reading = await readProcessStatuses(backend, program);
+    const reading = await backend.getProcessStatuses(program);
     // The first readings after a launch may still show the run before. The
     // run is in progress from the moment debasher_exec takes the lock of the
     // output directory; other statuses are mostly of a run that already ended
@@ -710,7 +697,11 @@ const runningTools = [
       if ((await backend.fetchProgramStatus(program)).state === "in-progress") {
         throw new Refusal("A run is already in progress for this output directory.");
       }
-      const { statuses: before } = await readProcessStatuses(backend, program);
+      // Only the wait after the launch of a general program compares with the
+      // statuses of before. A reading that fails ends the call before the
+      // launch: an output directory with no run answers no statuses, not an
+      // error
+      const before = program.programType === "general" ? (await backend.getProcessStatuses(program)).statuses : {};
       let result;
       try {
         result = await sendSavingFirst(() => backend.runProgram(program, resume_changed_program ?? false));
@@ -747,7 +738,14 @@ const runningTools = [
       if (program.programType === "resident") {
         return "Launched. Follow the program with get_status.";
       }
-      return describeLaunchedRun(await waitForLaunchedRun(backend, program, before));
+      let reading;
+      try {
+        reading = await waitForLaunchedRun(backend, program, before);
+      } catch (err) {
+        // The run is launched: a failed reading must not read as no run
+        return `Launched, but the statuses could not be read (${err instanceof Error ? err.message : String(err)}). Check the run with get_status.`;
+      }
+      return describeLaunchedRun(reading);
     }
   ),
 

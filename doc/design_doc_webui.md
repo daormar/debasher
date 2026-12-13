@@ -6329,6 +6329,9 @@ The MCP tools are grouped by what they do.
     process `IN-PROGRESS` usually means that `debasher_exec` is still
     preparing it, and the statuses may still be those of the run before; the
     answer then says that no process is running yet, instead of listing them.
+    A reading of the statuses that fails before the launch ends the call with
+    nothing launched; a reading that fails after the launch gives an answer
+    that says the run was launched and its statuses could not be read.
     A resident program whose output directory holds program state that this
     program may not have produced (see "The directories of a resident
     program") is launched only when the call says `resume_changed_program`, as
