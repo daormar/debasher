@@ -6105,8 +6105,11 @@ The MCP server reaches the backend over HTTP:
 - at a URL given on the command line of the MCP server (`--url`), by default
   the one where `debasher_webui` listens;
 - through the endpoints that the frontend uses: `programs` to load, save and
-  import a program, `processes` to look up the processes that the modules of
-  the preamble define, and `execution` to run, observe and stop a program;
+  import a program; `processes` to look up the processes that the modules of
+  the preamble define, to check a process name with the engine, and to read
+  the node reference and the hooks that a node inherits; `execution` to run,
+  observe and stop a program; and `program_files` to list, read, write, move
+  and delete the user files of the home directory;
 - with the requests of the frontend's own clients, which name an endpoint by
   its path alone (`/api/programs/load`). In the browser, the browser completes
   the path with the address of the page, which the backend served. Under
@@ -6127,6 +6130,8 @@ The code is in `frontend/mcp/src/`:
 | File | What it holds |
 |------|---------------|
 | `backend.ts` | the clients of the backend gathered into one object; the tests replace that object with a fake one |
+| `fakeBackend.ts` | the fake client of the backend that the tests use, with the programs in memory |
+| `tokenFile.ts` | the source of the token: the token file of the port of the backend |
 | `editing.ts` | the steps of an edit (see "Edits from an agent") |
 | `describe.ts` | the text that shows a program |
 | `schemas.ts` | the parameters of the MCP tools |
@@ -6171,7 +6176,11 @@ process, the code of a node or the execution options of the program, a named
 edit gives only the fields that it changes, and the others keep their values;
 a map, such as the program options, is given whole. A named edit that adds a
 process may carry what the library brings for it, as the dialog that names a
-new process does.
+new process does. An option of such a named edit whose label is that of an
+option the new process already has (an option of the library process, or one
+that the class of a node relies on, such as `-outrequests` of a
+`DirectoryWatcher`) gives that option its fields instead of adding a second
+one.
 
 Resolving a named edit replaces each name of something that already exists by
 its id:
@@ -6258,8 +6267,9 @@ An MCP tool called with `dry_run` stops before the save and answers with a
 
 An assistant inside the web UI (see "Editing a program from an agent: the MCP
 server") would let the frontend apply a proposal with `applyEdits` once the user
-accepts it, which needs no other code. A saved edit
-answers with the digest it wrote and the same lines.
+accepts it, which needs no other code. A saved edit answers with the same
+lines and the groups that it dissolved, and no digest: the next call loads the
+program again, with the digest then on disk.
 
 A process added by an agent has no position chosen by hand. The MCP server
 places it with `findNextFreePosition`, each process that a call adds after the
@@ -6300,11 +6310,13 @@ The MCP tools are grouped by what they do.
   preamble that the tools of the engine cannot read makes both fail with the
   reason that the backend gives, as `add_process` does (see "Edits from an
   agent").
-- **Editing.** Each tool of this group takes `dry_run` and `detach_groups`.
+- **Editing.** Each tool of this group but `create_program` takes `dry_run` and
+  `detach_groups`.
   "Add program" is not offered.
-  - `create_program`, which, like `import_module`, refuses a directory that
-    already holds a program, since a save of a program not loaded from a
-    directory replaces what is there (see "The digest of the artifact").
+  - `create_program`, which takes the durability mode of a resident program
+    and, like `import_module`, refuses a directory that already holds a
+    program, since a save of a program not loaded from a directory replaces
+    what is there (see "The digest of the artifact").
   - `add_process`, `update_process`, `remove_process` and `move_process`
     (which, with `layout`, lays out every process again in layers).
   - `add_option`, `update_option` and `remove_option`.
@@ -6312,8 +6324,8 @@ The MCP tools are grouped by what they do.
     and `set_connection_display`, which switches a connection, with the other
     connections into the same input, between a line and a label edge.
   - `set_program_settings`: name, description, preamble, environment
-    variables, output directory, execution options, program options and shared
-    directories.
+    variables, output directory, execution options, program options, shared
+    directories and the durability mode of a resident program.
   - `set_seq_processes`, each of whose entries adds the sequential process it
     names, or changes or removes it if it exists.
   - `apply_edits`, which takes a list of named edits and applies them whole or
@@ -6375,6 +6387,19 @@ The MCP tools are grouped by what they do.
   `restart_node` and `relaunch_node` are offered on the nodes on which the
   canvas offers them, and refused unless the program is `live`, as the canvas
   offers them disabled otherwise.
+
+  The durability mode of a resident program changes what some MCP tools do:
+
+  - `run_program` refuses program state that a run in the other mode left,
+    which the engine does not resume: the way out is a reset of the program
+    state, or another output directory;
+  - `snapshot` refuses a non-durable program;
+  - `inspect_node` refuses `checkpoint` and `log` on a node of a non-durable
+    program, which keeps neither;
+  - `restart_node` and `relaunch_node` start a node of a non-durable program
+    with its initial state;
+  - `stop_program` stops a non-durable program without a halt, and its next
+    launch starts every node afresh.
 - **Business tests.**
   - `run_tests` runs the tests of the program as "Run tests" does (see
     "Running the tests"), and answers the test outcome and the last lines of
@@ -6399,11 +6424,21 @@ The MCP tools are grouped by what they do.
     which cannot be undone, so it is refused unless the call says `confirm`, and
     the refusal says what would be deleted.
 
-  The backend refuses, for the MCP server as for the panel, a reserved name, a
-  path that leaves the home directory and the generated script.
+  The backend refuses, for the MCP server as for the panel, a reserved name
+  and a path that leaves the home directory, and a write, a move or a deletion
+  of the topology file or the generated script, which it lists and reads.
 
-The MCP tools keep the guards of the editor through the backend, not by
-repeating them. The backend refuses:
+The backend keeps the guards of the editor, and the MCP tools rely on them.
+Some MCP tools also refuse before they send the request of the action, in
+cases in which the Run menu offers no action:
+
+- `run_program`, while `debasher_status` says that a run is in progress;
+- `reset_output_dir`, on a resident program, before it asks for `confirm`;
+- `stop_program`, when there is nothing to stop, and with `kill` on a general
+  program, which is always stopped with `debasher_stop`;
+- every MCP tool that acts on a run, on a program with no output directory.
+
+The backend refuses, for any client:
 
 - a second run on an output directory;
 - the two directories of a program in one;
