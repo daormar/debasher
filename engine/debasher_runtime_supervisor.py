@@ -976,8 +976,8 @@ class Supervisor(_PortWorker):
         Takes the node given up on, `node_name`; returns nothing. Runs
         debasher_stop_resident on the program, leaving the node out of the
         stop in order and killing it, and this Supervisor running; logs an
-        error if the tool fails. Ends the escalation either way, also when
-        the tool cannot be run, whose error then propagates.
+        error if the tool fails or cannot be run. Ends the escalation either
+        way.
         """
         node = self._format_node_for_stop_resident(node_name)
         self.log.warning(
@@ -1027,6 +1027,16 @@ class Supervisor(_PortWorker):
                     result.returncode,
                     node_name,
                 )
+        # This thread is not guarded: an error left to end it would not reach
+        # this log, and the rest of the program, not stopped, would give no
+        # reason why
+        except (RuntimeError, OSError) as err:
+            self.log.error(
+                "cannot run debasher_stop_resident to escalate the shutdown "
+                "after %r's permanent failure: %s",
+                node_name,
+                err,
+            )
         finally:
             self._escalating.clear()
             self._end_run_if_all_resolved()

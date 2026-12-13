@@ -4035,7 +4035,10 @@ node of the `Supervisor` is resolved, done or given up on, and the `Supervisor`
 ends by itself, as it always does (see "Clean-completion detection"). The
 `Supervisor` finds the output directory of the program from its own execdir, and
 the tool through `DEBASHER_BINDIR`, which `debasher_builtin_sched::_launch`
-exports, since the `PATH` need not hold the bin directory of the engine.
+exports, since the `PATH` need not hold the bin directory of the engine. If the
+tool exits with an error, or cannot be run (no `DEBASHER_BINDIR`, no tool
+there), the `Supervisor` logs an error that names the node given up on, and the
+escalation ends without stopping the other nodes.
 
 If the ordered shutdown does not end within its timeout, as when the node given
 up on was the only path to another one, the tool falls back to `debasher_stop`

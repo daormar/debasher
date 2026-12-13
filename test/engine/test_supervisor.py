@@ -947,6 +947,32 @@ def test_escalation_logs_but_still_resolves_bookkeeping_when_the_tool_fails(
     assert proc._all_resolved.is_set()
 
 
+
+@pytest.mark.parametrize("missing", ["bindir", "tool"])
+def test_an_escalation_that_cannot_run_its_tool_logs_it_and_still_resolves(
+    execdir, monkeypatch, caplog, missing
+):
+    # The rest of the program is not stopped then: the log of the Supervisor
+    # has to say so, naming the node
+    if missing == "bindir":
+        monkeypatch.delenv("DEBASHER_BINDIR", raising=False)
+    else:
+        monkeypatch.setenv("DEBASHER_BINDIR", str(execdir / "no_such_bin"))
+    proc = _Sup(opts=_FAKE_OPTS)
+    proc._given_up.add("a")
+    proc._done.add("b")
+    proc.log.addHandler(caplog.handler)
+    try:
+        with caplog.at_level("ERROR", logger=proc.log.name):
+            proc.on_node_permanently_failed("a")
+            assert _wait_until(lambda: not proc._escalating.is_set())
+    finally:
+        proc.log.removeHandler(caplog.handler)
+
+    assert "cannot run debasher_stop_resident" in caplog.text
+    assert "'a'" in caplog.text
+    assert proc._all_resolved.is_set()
+
 # --- _end_run_if_all_resolved -------------------------------------------------------
 
 
