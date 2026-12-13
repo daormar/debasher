@@ -6542,13 +6542,18 @@ dialog shows for each answer (`components/HelpMenu.test.tsx`).
 
 ## The launcher
 
+`debasher_claude` is the launcher that both ways of running Claude Code use
+(see "Claude Code on a program"): a Bash script that checks the home directory,
+gathers what DeBasher gives Claude Code and starts Claude Code there. Its
+command line:
+
 ```
 debasher_claude --home-dir <dir> [--url <url>] [--mode <mode>] [--prompt <text>]
-                [--theme <theme>]
+                [--theme <theme>] [--dry-run] [-- <options of Claude Code>]
 ```
 
-The launcher of Claude Code checks that a program is saved in the home
-directory, and starts Claude Code there with:
+The launcher checks that a program is saved in the home directory, and starts
+Claude Code there with:
 
 - the MCP server, as a server named `debasher` that runs the installed
   `debasher_mcp` with the URL given (`--mcp-config`, as a JSON string, since the
@@ -6568,20 +6573,30 @@ directory, and starts Claude Code there with:
   tools take it as `home_dir`) and the backend, and says:
   - that the editor of the web UI may have the program open;
   - that the MCP tools see the program only as saved;
-  - that the session may run in the terminal panel of that editor, which
-    reloading or closing its tab, "Close" or stopping `debasher_webui` ends, so
-    that Claude Code says so before it suggests any of them (see "Claude Code
+  - that the session may run in the terminal panel of that editor.
+    Reloading or closing the tab of the editor, "Close" in its toolbar, or
+    stopping `debasher_webui` ends a session that runs there; the
+    conversation is kept, and "Continue the last conversation" of the
+    "Claude Code" dialog takes it up. So the prompt instructs Claude Code to
+    warn the user before it suggests any of these actions (see "Claude Code
     in the page");
-- a first message: the skill of the session mode given, if any
-  (`/debasher:<mode>`), which takes the prompt given as its arguments, or else
-  the prompt alone. Claude Code takes a single first message; it goes after
-  `--`, so that an option of Claude Code that takes several values never takes
-  it as one of them. Every skill can be called later in the same session, so a
-  session moves from one kind of work to another without losing what it holds.
+- a first message, only when `--mode` or `--prompt` is given: the skill of the
+  session mode (`/debasher:<mode>`), which takes the prompt as its arguments,
+  or else the prompt alone. The command of the Help menu and the session in
+  the page give neither: Claude Code then calls a skill on its own when the
+  work asks for it. Claude Code (the `claude` command) takes a single first
+  message, which the launcher puts last, after a `--` in the command of
+  Claude Code, so that an option of Claude Code that takes several values
+  never takes the message as one of them. Every skill can be called later in
+  the same session, so a session moves from one kind of work to another
+  without losing what it holds.
 
-What follows `--` is passed to Claude Code as it is, `DEBASHER_CLAUDE_CMD`
-names the command of Claude Code, and `--dry-run` prints the command instead of
-running it.
+The options of Claude Code given after the `--` of the command line of
+`debasher_claude` (not to be confused with the `--` that the launcher itself
+puts before the first message, in the item above) go to Claude Code as they
+are, before that first message.
+`DEBASHER_CLAUDE_CMD` names the command of Claude Code, and `--dry-run` prints
+the command instead of running it.
 
 ## The permissions of the MCP tools
 
