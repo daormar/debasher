@@ -6633,7 +6633,7 @@ answers. The answer holds:
 | the command that `debasher_claude` is run through, to run it where the backend runs: `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX`, which the Docker image sets (see "Claude Code in the Docker image") | puts it before the command, and says that Claude Code runs in the container of the web UI |
 | the command that installs Claude Code where `debasher_claude` runs: `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`, which the Docker image sets too | says to run it the first time |
 | the URL of the backend from its own machine: the address and the port that `api/serve.py` puts in the environment of the backend (see the URL above) | fills the field "Backend URL" with it, or with the origin of the page |
-| whether it runs Claude Code in the page: not when `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is `no`, among other cases (see "Opening a session in the page") | offers the radio buttons "Where" |
+| whether it runs Claude Code in the page: not when `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is `no`, among other cases (see "Where the session runs") | offers the radio buttons "Where" |
 
 A backend that does not answer is taken to offer the command as it is, with the
 origin of the page as the URL, since a command that does not work there harms
@@ -7007,8 +7007,7 @@ token does not protect.
 
 ## The token
 
-`debasher_webui` draws a new token at every start, 24 random bytes from the
-secure generator of Python (`secrets.token_hex`), and prints the token URL, the
+`debasher_webui` gives the backend its token and prints the token URL, the
 address of the web UI with the token in its fragment:
 
 ```
@@ -7017,6 +7016,45 @@ http://127.0.0.1:8000/#token=<token>
 
 The user opens that URL once, and the browser keeps the token from then on (see
 "How a request carries the token").
+
+The token comes from one of three places:
+
+- **Drawn at every start**, the default: 24 random bytes from the secure
+  generator of Python (`secrets.token_hex`). The token dies with its backend,
+  and an open tab needs the new token URL after a restart.
+- **`DEBASHER_WEBUI_TOKEN`**, set by the user: the token stays the same across
+  restarts, so the open tabs keep working.
+- **`--token` of `debasher_webui`**: the same, but visible to every user of the
+  machine in the command line of the process, so the variable is the one to
+  prefer.
+
+A token that stays the same has a cost (see "What the token does not
+protect"). The backend itself takes its token from `DEBASHER_WEBUI_TOKEN`
+alone, which `debasher_webui` sets, and refuses to start when the variable is
+unset or empty: there is no way to run the backend without a token.
+
+The host of the token URL follows the address that the backend listens on,
+given with `--host`:
+
+| The backend listens on (`--host`)          | The token URL names               |
+|--------------------------------------------|-----------------------------------|
+| every address, `0.0.0.0` or `::`           | `localhost`                       |
+| the loopback address `127.0.0.1` (default) | `127.0.0.1`                       |
+| another IPv4 address of the machine        | that address                      |
+| another IPv6 address, such as `::1`        | the address between brackets, `[::1]` |
+
+`0.0.0.0` and `::` are not the address of any machine: they tell the backend to
+accept connections on all the addresses of its machine. A browser cannot connect
+to `0.0.0.0` or `::`, and the backend cannot know by which of its addresses the
+browser will reach the backend. So the token URL names `localhost`, the name of
+the loopback address. Every address includes a loopback address, and `localhost`
+reaches the backend from the machine of the backend. `localhost` is also the
+name by which a person knows the machine and opens the web UI again, which
+matters because the page keeps the token in the local storage of its origin:
+
+```
+http://localhost:8000/#token=<token>
+```
 
 The token URL that the user opens depends on where the browser and the backend
 run:
@@ -7030,11 +7068,11 @@ run:
   the port that it maps (`8000:8000` in `docker-compose.yml`) to the address of
   the container on the network that Docker gives it, not to the loopback
   address of the container. So the backend has to listen on every address of
-  the container: the Docker image starts the backend with `--host 0.0.0.0`. The
-  token URL then names `localhost` (see below), which on the machine that runs
-  the container reaches the port that Docker maps, so the user opens the token
-  URL as printed. With another port on that machine (`-p 9000:8000`), the user
-  changes the port in the URL (see `DOCKER.md`).
+  the container: the Docker image starts the backend with `--host 0.0.0.0`, and
+  the token URL names `localhost`, which on the machine that runs the container
+  reaches the port that Docker maps. The user opens the token URL as printed,
+  or, with another port on that machine (`-p 9000:8000`), changes the port in
+  the URL (see `DOCKER.md`).
 - **The browser on another machine.** The safe way is an SSH tunnel to a
   backend that listens on its loopback address: the tunnel carries a port of
   the user's machine to the loopback address of the backend, and the user opens
@@ -7047,31 +7085,6 @@ run:
   check the `Host` header (see "What the backend checks"), and the token travels
   in clear (see "What the token does not protect").
 
-The host of the token URL is the address that the backend listens on, given
-with `--host`; in the URL an IPv6 address goes between brackets, as in
-`http://[::1]:8000/`. A backend started with `--host 0.0.0.0` (or `--host ::`)
-listens on every address of the machine: `0.0.0.0` and `::` are not the address
-of any machine, but tell the backend to accept connections on all the addresses
-of its machine. A browser cannot connect to `0.0.0.0` or `::`, and the backend
-cannot know by which of its addresses the browser will reach the backend. So
-the token URL then names `localhost`, the name of the loopback address, and
-the name by which a person knows the machine and opens the web UI again: the
-page keeps the token in the local storage of its origin. Every address
-includes a loopback address, and `localhost` reaches the backend from the
-machine of the backend through the loopback address it resolves to:
-
-```
-http://localhost:8000/#token=<token>
-```
-
-A token can also be given, so that it stays the same across restarts and the
-open tabs keep working: in `DEBASHER_WEBUI_TOKEN`, or with `--token`. The
-variable is the one to prefer, since the command line of a process is visible to
-every user of the machine. A token that stays the same has a cost, though (see
-"What the token does not protect"). The backend takes its token from
-`DEBASHER_WEBUI_TOKEN` alone, which `debasher_webui` sets, and refuses to start
-when it is unset or empty: there is no way to run the backend without a token.
-
 ## How a request carries the token
 
 Every request to the API carries the token in its `Authorization` header
@@ -7081,25 +7094,29 @@ The WebSocket of a session in the page is the one exception: a browser cannot
 give it the header, so it carries a ticket that a request with the token got
 (see "Opening a session in the page").
 
-The page of the web UI takes the token from the fragment of its address when it
-loads, keeps it in the local storage of the browser (`localStorage`), and takes
-the fragment out of the address (`history.replaceState`), so that the token
-stays neither in the address bar, nor in the history of the browser, nor in a
-link copied from it. The browser never sends the fragment of an address to the
-server, so the token is never in a request line either, nor in the access log
-of the backend.
+When the page of the web UI loads, it:
+
+1. takes the token from the fragment of its address;
+2. keeps the token in the local storage of the browser (`localStorage`), or,
+   in a browser that refuses the local storage (some private windows do), in
+   the memory of the tab, and the tab then works alone: another tab needs the
+   token URL again;
+3. takes the fragment out of the address (`history.replaceState`), so that the
+   token stays neither in the address bar, nor in the history of the browser,
+   nor in a link copied from it.
+
+The browser never sends the fragment of an address to the server, so the token
+is never in a request line either, nor in the access log of the backend.
 
 Every client of the backend in the frontend (`src/api/`, `src/storage/`) sends
 its requests through one function, `apiFetch` (`src/api/apiFetch.ts`), the one
 place that sees them all. It adds the header with the token of its token source
 and calls the `fetch` of the moment, and it adds the header only to a request
 for a path of the backend itself (a relative URL), never to another site. In
-the browser the token source reads the local storage; a browser that refuses
-it (some private windows do) leaves the token in the memory of the tab, which
-then works alone: another tab needs the token URL again. The MCP server runs
-the same clients under Node.js, which has no local storage to rely on, and
-gives `apiFetch` a token source of its own, the token file (see "The token
-file").
+the browser the token source reads the local storage, or the memory of the tab.
+The MCP server runs the same clients under Node.js, which has no local storage
+to rely on, and gives `apiFetch` a token source of its own, the token file (see
+"The token file").
 
 The token is kept in the local storage, not in a cookie, because the browser
 keeps a cookie per host and sends it to every port of that host. A cookie of a
@@ -7109,18 +7126,10 @@ browser is made to open it, which any page can do. The local storage belongs to
 one origin: no page on another port reads it, and the browser sends nothing
 from it on its own.
 
-The page itself is served without a token: a `GET` or `HEAD` of `/` or of a file
-of the built frontend (`index.html`, with the scripts in it, and its icons),
-which is the same for every user and holds none of their data. Every other
-request asks for the token, so a path that is added later is closed until it is
-opened on purpose. The pages that FastAPI adds on its own to describe the API
-(`/docs`, `/redoc`, `/openapi.json`) are turned off.
-
 ## What the backend checks
 
-A middleware of the backend checks every request in this order; a request for
-the page (see "How a request carries the token") is spared the second check
-only:
+A middleware of the backend (`api/token_auth.py`) checks every request in this
+order:
 
 1. **The `Host` header**, which names the host that the client asked for. A
    backend that listens on a loopback address accepts only `localhost`,
@@ -7134,9 +7143,18 @@ only:
    even of a path that a mistake would leave open.
 2. **The token**, in the `Authorization` header. A request without it, or with
    another, is answered with 401 and the usual error body of the API
-   (`{"detail": "..."}`). The WebSocket of a session in the page is spared
-   this check, and its route checks its ticket instead (see "Opening a session
-   in the page").
+   (`{"detail": "..."}`).
+
+Two kinds of request are spared the check of the token, and only that check:
+
+- **The page**: a `GET` or `HEAD` of `/` or of a file of the built frontend
+  (`index.html`, with the scripts in it, and its icons), which is the same for
+  every user and holds none of their data. Every other request asks for the
+  token, so a path that is added later is closed until it is opened on purpose.
+  The pages that FastAPI adds on its own to describe the API (`/docs`,
+  `/redoc`, `/openapi.json`) are turned off.
+- **The WebSocket of a session in the page** (`/api/claude/terminal`), whose
+  route checks its ticket instead (see "Opening a session in the page").
 
 A page of another origin cannot act through the user's browser
 (cross-site request forgery): it has no token to send, the browser adds none
@@ -7173,8 +7191,8 @@ backend that wrote it, with the time at which that process started, as
 `ps -o lstart=` prints it in the C locale and in UTC, so that the backend and
 `debasher_mcp` read the same text whatever their environment. Where there is no
 `ps` (a slim container image), the backend cannot tell when it started, so it
-writes no token file and says so, and `debasher_mcp` takes no token file with an
-empty start time: the backend works, and only the MCP server cannot reach it.
+writes no token file and says so: the backend works, and only the MCP server
+cannot reach it.
 
 `debasher_webui` starts the backend through `api/serve.py` instead of running
 uvicorn itself, so that the token file follows the backend that owns the port:
@@ -7197,26 +7215,35 @@ uvicorn itself, so that the token file follows the backend that owns the port:
    in between. It stops so on `SIGINT`, on `SIGTERM` and on `SIGHUP`, which a
    closed terminal sends.
 
-A backend killed with no chance to clean up leaves its token file behind, and
-the next backend on that port writes over it. `debasher_mcp` reads the token
-file of the port of its URL, and uses it only if its backend is alive and the
-host of the URL is a loopback address: it never sends the token to another
-machine. The backend is alive if the process of the PID is the user's own (a
-signal 0 to it does not fail with `EPERM`) and started at the time that the file
-records, so that a PID taken again by another process after the backend died
-does not count. Its token source (`frontend/mcp/src/tokenFile.ts`) reads the
-token file again for every request, since the backend may restart with another
-token while the agent works, and `apiFetch` sends the token with the request.
-Without a token file that it can use, it sends none, and the error of the first
-refused request names the file it looked for and asks whether `debasher_webui`
-runs on this machine with that port. Neither the command of the "Claude Code"
-dialog nor a server registered with Claude Code holds the token, so neither
-changes when the backend restarts with another one. The token file of another
-user is in that user's private directory, out of reach.
+The token source of `debasher_mcp` (`frontend/mcp/src/tokenFile.ts`) uses the
+token file so:
 
-The token file is named after the port alone: two backends on the same port of
-two loopback addresses (`127.0.0.1` and `[::1]`) write the same file, and the
-last one to start wins.
+- it reads the token file of the port of its URL, again for every request,
+  since the backend may restart with another token while the agent works, and
+  `apiFetch` sends the token with the request;
+- it uses the token only if the host of the URL is a loopback address: it
+  never sends the token to another machine;
+- it uses the token only while the backend that wrote the token file is alive:
+  the process of the PID is the user's own (a signal 0 to it does not fail with
+  `EPERM`) and started at the time that the token file records, so that a PID
+  taken again by another process after the backend died does not count; a
+  token file with an empty start time is never used;
+- without a token file that it can use, it sends no token, and the error of the
+  first refused request names the token file that it looked for and asks
+  whether `debasher_webui` runs on this machine with that port.
+
+Further properties of the token file:
+
+- A backend killed with no chance to clean up leaves its token file behind,
+  and the next backend on that port writes over it.
+- Neither the command of the "Claude Code" dialog nor a server registered with
+  Claude Code holds the token, so neither changes when the backend restarts
+  with another token.
+- The token file of another user is in that user's private directory, out of
+  reach.
+- The token file is named after the port alone: two backends on the same port
+  of two loopback addresses (`127.0.0.1` and `[::1]`) write the same token
+  file, and the last one to start wins.
 
 ## Development with the token
 
@@ -7333,29 +7360,38 @@ and one of the three ways of starting the conversation. A shell, where the user
 would type any command, is not offered.
 
 A session lives as long as the WebSocket that carries its terminal (see "Opening
-a session in the page"). Each of these ends it: a tab that is reloaded or
-closed, a program closed in the editor, "End" in the terminal panel, and a
-backend that stops. Claude Code keeps its conversations on disk, by the
-directory where it runs, which `debasher_claude` makes the home directory of the
-program, so the end of a session loses only the answer that Claude Code was
-writing. What it had saved stays, and no edit is left half done, since every MCP
-tool saves the program whole, under its digest (see "The digest of the
-artifact"). A session started again with the last conversation takes it
-up where it was.
+a session in the page"). Each of these ends a session:
+
+- a tab that is reloaded or closed, or a program closed in the editor;
+- "End" in the terminal panel;
+- Claude Code that ends by itself;
+- a takeover from another tab (see below);
+- a backend that stops.
+
+Claude Code keeps its conversations on disk, by the directory where it runs,
+which `debasher_claude` makes the home directory of the program, so the end of
+a session loses only the answer that Claude Code was writing. What Claude Code
+had saved stays, and no edit is left half done, since every MCP tool saves the
+program whole, under its digest (see "The digest of the artifact"). A session
+started again with the last conversation takes the conversation up where it
+was.
 
 A backend runs at most one session in the page per program, whatever tab asked
 for it, and keeps the sessions in the registry of sessions, by home directory. A
 tab that asks for a session on a program that has one, in another tab or another
-browser, is told so, and can take it over (a takeover): the backend ends the
-other session, waits for its process to end, so that the conversation on disk is
-complete, and opens the new one with the last conversation, while the other tab,
-whose WebSocket the backend closes with code 4001, says that the session was
-opened in another page. A tab whose ticket was not yet used when another took
-its place over finds the ticket refused (code 1008). The registry of sessions
-and the tickets (see "Opening a session in the page") are the only state that
-the backend keeps between two requests (see "The backend keeps no state"):
-restarting the backend ends every session in the page, and their conversations
-stay on disk.
+browser, is told so, and can take the session over (a takeover):
+
+1. the backend ends the other session, whose WebSocket it closes with code
+   4001, and the other tab says that the session was opened in another page;
+2. the backend waits for the process of the other session to end, so that the
+   conversation on disk is complete;
+3. the backend opens the new session with the last conversation.
+
+A tab whose ticket was not yet used when another tab took the session over finds
+the ticket refused (code 1008). The registry of sessions and the tickets (see
+"Opening a session in the page") are the only state that the backend keeps
+between two requests (see "The backend keeps no state"): restarting the backend
+ends every session in the page, and their conversations stay on disk.
 
 A session of `debasher_claude` that the user started in a terminal of their own,
 with the command to copy, is not in the registry: the backend does not
@@ -7379,10 +7415,7 @@ token gets first:
    and rows, from 1 to 1000 each), and whether it is a takeover, which always
    starts with the last conversation. The token is checked as for any request,
    and the backend answers:
-   - 503 when it offers no session in the page: `DEBASHER_WEBUI_CLAUDE_CODE`
-     or `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is set to `no`, it knows no URL
-     of its own (see "Where the session runs"), or `paths.py` finds no
-     `debasher_claude`;
+   - 503 when it offers no session in the page (see "Where the session runs");
    - 400 for an empty home directory, and 422 for a size out of range;
    - 404 when no program is saved in the home directory;
    - 409 when the program has a session and the request does not take it over;
@@ -7434,29 +7467,42 @@ The WebSocket carries two kinds of message:
   to Claude Code as `SIGWINCH`; and `{"exit": <status>}` from the backend, when
   the process ends, before the backend closes the WebSocket (code 1000).
 
-When the WebSocket closes first, the backend sends `SIGHUP` to the group of the
-process, as a closed terminal does to a shell, then `SIGKILL` if the process
-still lives a few seconds later. The group gets `SIGHUP` also when the process
-ends by itself, for whatever it left behind. Either way, the backend then frees
-the place of the program in the registry of sessions. A backend that dies with
-no chance to do so closes the pseudo-terminal as it dies, and the kernel sends
-`SIGHUP` to the session of the operating system of Claude Code: no Claude Code
-outlives its backend.
+How the process of a session ends:
+
+- **The WebSocket closes first**, or another tab takes the session over: the
+  backend sends `SIGHUP` to the group of the process, as a closed terminal does
+  to a shell, then `SIGKILL` if the process still lives a few seconds later.
+- **The process ends by itself**: the backend sends its exit status and closes
+  the WebSocket, and the group still gets `SIGHUP`, for whatever the process
+  left behind.
+- **The backend dies** with no chance to hang up the process or free its place
+  in the registry of sessions: the pseudo-terminal closes
+  as the backend dies, and the kernel sends `SIGHUP` to the session of the
+  operating system of Claude Code. No Claude Code outlives its backend.
+
+In the first two cases, the backend then frees the place of the program in the
+registry of sessions.
 
 ## The terminal panel
 
-The terminal panel lies at the bottom of the editor, across its whole width,
-below the canvas and the inspector, so that Claude Code has the columns it needs
-and the canvas stays in sight while Claude Code changes the program. It shows
-the terminal with xterm.js, light like the canvas above it (a white background
-and dark text), in a font named before the generic `monospace`: xterm.js
-measures its characters in that font, and draws nothing where the browser maps
-the generic family to no font. The user drags its upper edge to change its
-height, which the tab keeps in its memory only, and can fold it away with "Hide"
-while the session goes on: a hidden panel leaves a mini window in the bottom
-left corner of the canvas, beside its controls, with the state of the session
-and "Show", which brings the panel back. The keys typed in the terminal go to
-it alone, never to the shortcuts of the canvas.
+The terminal panel (`components/ClaudeTerminalPanel.tsx`) shows the terminal
+of the session:
+
+- **Place.** At the bottom of the editor, across its whole width, below the
+  canvas and the inspector, so that Claude Code has the columns it needs and
+  the canvas stays in sight while Claude Code changes the program.
+- **Look.** The terminal is drawn by xterm.js, light like the canvas above it
+  (a white background and dark text), in a font named before the generic
+  `monospace`: xterm.js measures its characters in that font, and draws nothing
+  where the browser maps the generic family to no font.
+- **Height.** The user drags the upper edge of the panel to change its height,
+  which the tab keeps in its memory only.
+- **Hide.** "Hide" folds the panel away while the session goes on. A hidden
+  panel leaves a mini window in the bottom left corner of the canvas
+  (`components/ClaudeTerminalMini.tsx`), beside its controls, with the state of
+  the session and "Show", which brings the panel back.
+- **Keys.** The keys typed in the terminal go to the terminal alone, never to
+  the shortcuts of the canvas.
 
 The "Claude Code" dialog opens the panel; its choice "Where" is described in
 "The command in the Help menu". With "In this editor", which the dialog
@@ -7465,16 +7511,19 @@ terminal panel and starts Claude Code the way the selector of the conversation
 shows; while the tab has a session, the button reads "Show it in the page" and
 shows the panel instead.
 
-The panel says what the session is doing. A refused request for a session is
-shown in words (the program is not saved, the session in the page is not offered
-here and why), and for a program with a session open elsewhere the panel offers
-to bring it here (see "The session in the page"). When the session ends, the
-panel keeps what the terminal last showed and says why it ended (Claude Code
-ended, with its exit status; the session was opened in another page; the backend
-stopped), as the mini window does while the panel is hidden. "End" ends a
-session that is starting or running and takes the panel and its mini window
-away, and so does "Close" once the session ended or the request for one was
-refused: a new session starts from the dialog, whose selector of the
+The panel says what the session is doing, and the mini window says the same
+while the panel is hidden, except while the session runs:
+
+| The session            | The panel says                                                    | Its buttons beside "Hide" |
+|------------------------|-------------------------------------------------------------------|---------------------------|
+| starting               | "Starting..."                                                     | "End"                     |
+| running                | nothing (the mini window says "Running")                          | "End"                     |
+| refused                | why, in words: the program is not saved, the session in the page is not offered here and why, the program has a session in another page | "Close", and "Bring it here" for a session in another page (see "The session in the page") |
+| ended                  | why: Claude Code ended, with its exit status; the session was opened in another page; the backend stopped. The panel keeps what the terminal last showed | "Close" |
+
+"End" ends a session that is starting or running and takes the panel and its
+mini window away, and so does "Close" once the session ended or the request for
+one was refused: a new session starts from the dialog, whose selector of the
 conversation continues the last one when asked. What the launcher itself prints
 reaches the terminal as it is: its errors, such as a Claude Code that it does
 not find, and the login that Claude Code asks for on its first start.
@@ -7501,44 +7550,41 @@ copied command is run through (see "Claude Code in the Docker image"). Until
 Claude Code is installed, the launcher says in the terminal that it does not
 find it, and the dialog gives the command that installs it.
 
-`DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL`, set to `no` in the environment of the
-backend, turns the session in the page off and leaves the command to copy, for
-a backend whose terminal panel should not run Claude Code, while
-`DEBASHER_WEBUI_CLAUDE_CODE` set to `no` turns off both (see "Claude Code on a
-program"). `GET /api/webui/info` says whether the backend offers a session in
-the page (`claudeCodeTerminal`).
+A backend offers no session in the page when:
 
-A backend that uvicorn started by hand, as in development, knows no URL of its
-own and writes no token file (see "Development with the token"), so the MCP
-server of a session would not reach it: it offers no session in the page, and
-`GET /api/webui/info` says so, so that the dialog shows no "Open in the page".
-`python3 -m api.serve` starts a backend as `debasher_webui` does, with both.
+- `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is set to `no` in its environment, which
+  leaves the command to copy, for a backend whose terminal panel should not run
+  Claude Code;
+- `DEBASHER_WEBUI_CLAUDE_CODE` is set to `no`, which turns off the command to
+  copy as well (see "Claude Code on a program");
+- it knows no URL of its own, as a backend that uvicorn started by hand, in
+  development: such a backend also writes no token file (see "Development with
+  the token"), so the MCP server of a session would not reach it;
+- `paths.py` finds no `debasher_claude`.
+
+`GET /api/webui/info` says whether the backend offers a session in the page
+(`claudeCodeTerminal`), so that the dialog shows no "Open in the page" where it
+does not. `python3 -m api.serve` starts a backend as `debasher_webui` does, with
+a URL of its own and a token file.
 
 ## Testing the session in the page
 
-The tests of the backend (`test/api/test_claude_sessions.py`) run the routes
-with a launcher that stands in for `debasher_claude`, which writes down its
-arguments, its environment and whether it has a controlling terminal, and
-answers what it reads. It is written in Python, not in Bash, since Bash takes a
-terminal on its standard input for its controlling one by itself, which would
-hide a session without one. They check that the session has the pseudo-terminal
-for its controlling terminal, that the command is built from the request alone,
-that a ticket serves once and expires, that a second session on a program is
-refused or takes the first one over, that a closed WebSocket ends the process
-and frees the program, that a resize reaches the pseudo-terminal, that the end
-of the process is reported, and that the token is not in the environment of the
-session. The exception of the middleware (its own path, a WebSocket alone, the
-Host still checked) is tested in `test/api/test_token_auth.py`, and what
-`GET /api/webui/info` says of the session in the page, for each reason to refuse
-it, in `test/api/test_webui_info.py`. The tests of the frontend check what the
-panel shows and offers for each answer of the request and each end of the
-WebSocket, against a WebSocket that stands in for the one of the backend
-(`store/ClaudeTerminalContext.test.tsx`), and, in the editor, with a terminal
-that stands in for xterm.js, which draws nothing under jsdom
-(`components/ClaudeTerminalPanel.test.tsx`); the messages of the panel and the
-question of "Close" are tested in `models/claudeTerminal.test.ts`, and the
-address of the WebSocket and the answers of the request in
-`api/claudeTerminalApi.test.ts`.
+| Tests                                        | What they check |
+|----------------------------------------------|-----------------|
+| `test/api/test_claude_sessions.py`           | the routes, with a launcher that stands in for `debasher_claude`: the session has the pseudo-terminal for its controlling terminal; the command is built from the request alone; a ticket serves once and expires; a second session on a program is refused or takes the first one over; a closed WebSocket ends the process and frees the program; a resize reaches the pseudo-terminal; the end of the process is reported; the token is not in the environment of the session |
+| `test/api/test_token_auth.py`                | the exception of the middleware: its own path, a WebSocket alone, the `Host` still checked |
+| `test/api/test_webui_info.py`                | what `GET /api/webui/info` says of the session in the page, for each reason to refuse it |
+| `store/ClaudeTerminalContext.test.tsx`       | what the panel shows and offers for each answer of the request and each end of the WebSocket, against a WebSocket that stands in for the one of the backend |
+| `components/ClaudeTerminalPanel.test.tsx`    | the same in the editor, with a terminal that stands in for xterm.js, which draws nothing under jsdom |
+| `models/claudeTerminal.test.ts`              | the messages of the panel and the question of "Close" |
+| `api/claudeTerminalApi.test.ts`              | the address of the WebSocket and the answers of the request |
+
+The launcher of `test_claude_sessions.py` that stands in for `debasher_claude`
+writes down its arguments,
+its environment and whether it has a controlling terminal, and answers what it
+reads. It is written in Python, not in Bash, since Bash takes a terminal on its
+standard input for its controlling one by itself, which would hide a session
+without one.
 
 # Guarantees and non-goals
 
