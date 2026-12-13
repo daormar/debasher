@@ -1,0 +1,63 @@
+# Builds the Docker image of the demonstration (Dockerfile, DOCKER.md) and
+# checks inside it what the design document states of it: the MCP server
+# and debasher_claude are installed and start, the plugin of DeBasher is in
+# the package data, and ~/.local/bin, where install-claude-code puts Claude
+# Code, comes first in the PATH. Conda is left out of the image
+# (WITH_CONDA=no), which none of these needs.
+#
+# It runs when a file that the image is made of changes, and by hand.
+
+name: Docker image
+
+on:
+  push:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker-*.sh
+      - docker-compose.yml
+      - frontend/mcp/**
+      - frontend/claude/**
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker-*.sh
+      - docker-compose.yml
+      - frontend/mcp/**
+      - frontend/claude/**
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build --build-arg WITH_CONDA=no -t debasher:ci .
+
+      - name: Check the MCP server, debasher_claude and the plugin in the image
+        run: |
+          docker run --rm --entrypoint bash debasher:ci -c '
+            set -e
+            # The bundle runs under the Node.js copied from the stage of the
+            # frontend
+            debasher_mcp --help > /dev/null
+            debasher_claude --help > /dev/null
+            test -f /usr/local/share/debasher/claude/plugin/.claude-plugin/plugin.json
+            test -f /usr/local/share/debasher/claude/plugin/reference/concepts.md
+            # Where install-claude-code puts claude
+            test "${PATH%%:*}" = /home/debasher/.local/bin
+            echo "The image holds what the MCP server and Claude Code need."
+          '

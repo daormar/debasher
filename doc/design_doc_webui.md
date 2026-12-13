@@ -6829,6 +6829,14 @@ The backend listens on every address of the container, so the URL of the
 command names the local machine, from inside the container, with the port of
 the container, whatever port the host maps to it.
 
+A workflow of the continuous integration (`.github/workflows/docker.yml`)
+builds the image when a file that the image is made of changes (the
+`Dockerfile`, the scripts of the image, `frontend/mcp/`, `frontend/claude/`),
+with no conda, and checks inside it what this section states: `debasher_mcp`
+starts under the Node.js copied from the stage of the frontend,
+`debasher_claude` starts, the plugin is in the package data, and
+`~/.local/bin` comes first in the `PATH`.
+
 ## Building and testing debasher_claude
 
 `debasher_claude` is built from `frontend/claude/debasher_claude.sh`, as
