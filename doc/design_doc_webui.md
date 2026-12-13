@@ -6600,6 +6600,21 @@ the command instead of running it.
 
 ## The permissions of the MCP tools
 
+Claude Code asks the user before it uses a tool, unless a rule of its
+settings says otherwise. A rule names a tool, and for some tools what the tool
+acts on: `mcp__debasher__get_program` for an MCP tool, `Edit(<path>)` for the
+tools that edit files, `Read(<path>)` for reading. Rules come in three lists:
+
+- **allow**: the tool runs without asking;
+- **ask**: Claude Code asks every time, even when an allow rule names the same
+  tool, since an ask rule wins over an allow one;
+- **deny**: the tool is refused, whatever the other lists say.
+
+When Claude Code asks, the user can allow the tool once or for good, which
+adds an allow rule. The settings come from several places, the user's own
+among them; `debasher_claude` passes its rules for the session alone
+(`--settings`, see "The launcher"), and changes none of the user's settings.
+
 The permissions come from the MCP server itself (`debasher_mcp
 --claude-settings`, `frontend/mcp/src/claudeSettings.ts`), from what each MCP
 tool says it does (its annotations), so that an MCP tool added to the server is
@@ -6610,8 +6625,7 @@ ruled with no other change:
   tests save it and run its code, so they are not among them;
 - an MCP tool that deletes or stops something (resetting the output directory or
   the program state, deleting a user file, stopping a program, restarting a
-  node) asks every time: an "ask" rule wins over an "allow" one, so it asks even
-  once the user chose to always allow it;
+  node) asks every time, even once the user chose to always allow it;
 - any other MCP tool, which edits the program or runs it, is left to Claude
   Code, which asks until the user allows it;
 - the tools of Claude Code that edit files are denied the local state
