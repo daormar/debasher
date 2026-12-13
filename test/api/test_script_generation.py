@@ -278,8 +278,9 @@ def test_explain_opts_of_a_process_with_only_task_shaping_options_is_empty():
 def test_a_task_shaping_option_that_the_engine_would_not_take_is_refused(fields, message):
     process = _make_process([_shaping_option(**fields)])
 
+    # Refused before any of the module is written
     with pytest.raises(ValueError, match=message):
-        _add_explain_task_shaping_opts_func(process)
+        generate_script(_seq_program([], [process]), skip_redundant_check=True)
 
 
 def test_a_task_shaping_option_cannot_count_a_fanout_family():

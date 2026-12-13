@@ -274,16 +274,24 @@ def _refuse_bad_task_shaping_option(process, option) -> None:
         raise ValueError(f'Task shaping option "{option.label}" on "{process.name}" can\'t be a fanout family.')
 
 
+def _refuse_bad_task_shaping_options(program: Program) -> None:
+    """Takes a program; returns nothing. Raises ValueError for a task
+    shaping option that the engine would not take as one (see
+    _refuse_bad_task_shaping_option)."""
+    for process in program.processes:
+        for option in process.options:
+            if option.taskShaping:
+                _refuse_bad_task_shaping_option(process, option)
+
+
 def _add_explain_task_shaping_opts_func(process):
     """Takes a process; returns the lines of the method that declares its
-    task shaping options, none when it has none. Raises ValueError for a
-    task shaping option that the engine would not take as one."""
+    task shaping options, none when it has none."""
     shaping_options = [option for option in process.options if option.taskShaping]
     if not shaping_options:
         return []
     lines = [f"{process.name}{PROCESS_METHOD_EXPLAIN_TASK_SHAPING_OPTS_SUFFIX}()", "{"]
     for option in shaping_options:
-        _refuse_bad_task_shaping_option(process, option)
         lines.append(f'{INDENT}debasher::explain_task_shaping_opt "{option.label}" "<{option.dataType}>" "{quote_text(option.description)}"')
     lines.append("}")
     return lines
@@ -933,6 +941,7 @@ def generate_script(program: Program, skip_redundant_check: bool = False) -> str
     _refuse_colliding_names(program)
     _refuse_module_method_names(program)
     _refuse_bad_option_labels(program)
+    _refuse_bad_task_shaping_options(program)
     if program.programType == "resident":
         # The code of every node is assembled from its parts, never taken
         # from a module that the preamble loads, so there is nothing
