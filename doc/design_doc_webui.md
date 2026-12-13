@@ -6490,6 +6490,16 @@ The tests need no backend:
   backend, and the messages of a backend that cannot be reached and of a
   refused token.
 
+What only the installed MCP server can show is checked by `make installcheck`,
+against a real backend (`check_mcp_server` in
+`data/debasher_check_installation.sh`): the bundle starts with nothing beside
+it, the launcher finds Node.js, and, with `debasher_webui` started for the check
+on a copy of `webui_hello_world`, the MCP server reads the token from the token
+file of the port, answers over its standard input and output, shows the program
+and saves an edit, which the topology file then holds. The check is skipped
+without Node.js or without the Python packages of the web UI, and calls no MCP
+tool but `get_program` and `update_process`.
+
 # Claude Code on a program
 
 `debasher_claude` starts Claude Code on one program, with what DeBasher gives

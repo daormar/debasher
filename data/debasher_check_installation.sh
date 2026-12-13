@@ -529,6 +529,171 @@ check_resident_program()
 }
 
 ########
+# Waits until the file `path` exists while the process `pid` runs, for
+# `secs` seconds at most; returns 0 when the file exists, 1 otherwise.
+wait_for_file()
+{
+    local path=$1
+    local pid=$2
+    local secs=$3
+
+    local i
+    for ((i = 0; i < secs * 10; i++)); do
+        test -f "${path}" && return 0
+        kill -0 "${pid}" 2> /dev/null || return 1
+        "${SLEEP}" 0.1
+    done
+    test -f "${path}"
+}
+
+########
+# Speaks to the installed MCP server over its standard input and output as an
+# agent does: initializes the session, lists the tools, shows the program and
+# changes the description of one of its processes. Takes the command of the
+# MCP server, the URL of the backend, the home directory of the program, the
+# name of the process, its description as saved and the new description; the
+# MCP server finds the token file under the XDG_RUNTIME_DIR of the caller.
+# Prints what went wrong and returns non-zero, or returns 0; a server that
+# does not answer within a minute fails.
+talk_to_mcp_server()
+{
+    local mcp=$1
+    local url=$2
+    local home=$3
+    local process=$4
+    local saved_description=$5
+    local description=$6
+
+    "${TIMEOUT}" 60 "${PYTHON}" - "${mcp}" "${url}" "${home}" "${process}" "${saved_description}" "${description}" <<'EOF'
+import json, subprocess, sys
+
+mcp, url, home, process, saved_description, description = sys.argv[1:7]
+server = subprocess.Popen([mcp, "--url", url], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+next_id = 0
+
+def send(method, params, notification=False):
+    global next_id
+    message = {"jsonrpc": "2.0", "method": method, "params": params}
+    if not notification:
+        next_id += 1
+        message["id"] = next_id
+    server.stdin.write(json.dumps(message) + "\n")
+    server.stdin.flush()
+    if notification:
+        return None
+    # The server answers each request on a line of its own
+    while True:
+        line = server.stdout.readline()
+        if not line:
+            sys.exit(f"the MCP server ended before it answered {method}")
+        answer = json.loads(line)
+        if answer.get("id") == next_id:
+            if "error" in answer:
+                sys.exit(f"{method}: {answer['error']}")
+            return answer["result"]
+
+def call(tool, arguments):
+    result = send("tools/call", {"name": tool, "arguments": arguments})
+    text = "\n".join(part.get("text", "") for part in result.get("content", []))
+    if result.get("isError"):
+        sys.exit(f"{tool}: {text}")
+    return text
+
+try:
+    send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                        "clientInfo": {"name": "debasher_check_installation", "version": "1"}})
+    send("notifications/initialized", {}, notification=True)
+    tools = {tool["name"] for tool in send("tools/list", {})["tools"]}
+    for tool in ("get_program", "update_process", "run_program"):
+        if tool not in tools:
+            sys.exit(f"tools/list: no tool {tool}")
+    # The description is on the line of the process alone, not in the name
+    # of the program or of its home directory
+    if saved_description not in call("get_program", {"home_dir": home}):
+        sys.exit(f"get_program: the process {process} is not shown")
+    call("update_process", {"home_dir": home, "process": process, "changes": {"description": description}})
+finally:
+    server.stdin.close()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+EOF
+}
+
+########
+# Runs the installed MCP server against a backend started for the check, on
+# a copy of webui_hello_world: the MCP server, bundled with everything it
+# needs, finds Node.js, reads the token from the token file of the port,
+# shows the program and saves an edit, which the topology file then holds.
+# Takes the temporary directory of the checks; prints the result and returns
+# 0 (passed), 1 (failed) or 2 (skipped: no Node.js, or no Python packages of
+# the web UI). The token file names the start of the backend as ps gives it,
+# so without ps the check fails.
+check_mcp_server()
+{
+    local tmpdir=$1
+    local dir="${tmpdir}/mcp_server"
+    local home="${dir}/webui_hello_world"
+    local log="${dir}/debasher_webui.log"
+    local description="Changed by the MCP server"
+
+    echo -n "## Checking debasher_mcp against debasher_webui ... "
+    "${MKDIR}" -p "${dir}/run"
+    "${CP}" -r "${debasher_datadir}/webui_programs/webui_hello_world" "${home}"
+
+    # The launcher finds no Node.js, or the bundle does not start
+    if ! "${debasher_bindir}/debasher_mcp" --help > "${dir}/debasher_mcp_help.out" 2>&1; then
+        if "${GREP}" -q "debasher_mcp needs Node.js" "${dir}/debasher_mcp_help.out"; then
+            echo "Skipped (Node.js not found)"
+            echo ""
+            return 2
+        fi
+        echo "Failed: debasher_mcp --help failed (see ${dir}/debasher_mcp_help.out)"
+        echo ""
+        return 1
+    fi
+
+    # A free port, which the backend takes right after
+    local port
+    port=$("${PYTHON}" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+
+    # The token file goes under XDG_RUNTIME_DIR, here that of the check, where
+    # debasher_mcp looks for it too
+    XDG_RUNTIME_DIR="${dir}/run" "${debasher_bindir}/debasher_webui" --port "${port}" > "${log}" 2>&1 &
+    local pid=$!
+    if ! wait_for_file "${dir}/run/debasher/webui-${port}.token" "${pid}" 30; then
+        kill "${pid}" 2> /dev/null
+        wait "${pid}" 2> /dev/null
+        if "${GREP}" -q "Python packages required by the web interface are not installed" "${log}"; then
+            echo "Skipped (the Python packages of the web UI are not installed)"
+            echo ""
+            return 2
+        fi
+        echo "Failed: debasher_webui did not start (see ${log})"
+        echo ""
+        return 1
+    fi
+
+    local ret=0
+    local out="${dir}/debasher_mcp.out"
+    if ! XDG_RUNTIME_DIR="${dir}/run" talk_to_mcp_server "${debasher_bindir}/debasher_mcp" \
+         "http://127.0.0.1:${port}" "${home}" "hello_world" "Prints a greeting." "${description}" > "${out}" 2>&1; then
+        echo "Failed: $("${TAIL}" -n 1 "${out}")"
+        ret=1
+    elif ! "${GREP}" -q "${description}" "${home}/program.yaml"; then
+        echo "Failed: the edit is not in ${home}/program.yaml"
+        ret=1
+    else
+        echo "OK"
+    fi
+    kill "${pid}" 2> /dev/null
+    wait "${pid}" 2> /dev/null
+    echo ""
+    return $ret
+}
+
+########
 # Check the DeBasher package
 
 # Create directory for temporary files
@@ -1132,6 +1297,12 @@ if command -v "${SBATCH}" > /dev/null 2>&1; then
     check_program "${tmpdir}" "${progname}" "${progname}_builtin" "${sched}" "${bs_cpus}" "${bs_mem}" "-n 10 -value 0 -threshold 3"
     count_check_status $?
 fi
+
+# The MCP server as installed, against a backend started for the check
+echo "# Check of the MCP server"
+echo ""
+check_mcp_server "${tmpdir}"
+count_check_status $?
 
 # Summary
 echo "# Summary"
