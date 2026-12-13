@@ -6337,9 +6337,12 @@ The MCP tools are grouped by what they do.
     program") is launched only when the call says `resume_changed_program`, as
     the Run menu asks; the answer of the refusal says so, and that
     `reset_program_state` starts afresh instead.
-  - `stop_program`: a stop with `debasher_stop_resident`, or a hard kill;
-    refused when a general program has no run in progress or a resident
-    program is not live, as the Run menu offers no stop in either case.
+  - `stop_program`: stops a resident program with `debasher_stop_resident`,
+    or with a hard kill when the call says `kill` and `confirm`. A general
+    program is always stopped with a hard kill (`debasher_stop`), so `kill` on
+    a general program is refused. The tool is refused when a general program
+    has no run in progress or a resident program is not live, as the Run menu
+    offers no stop in either case.
   - `get_status`: the process statuses; for a resident program, its run phase,
     the notices of its nodes and, once stopped, whether it stopped in order or
     abruptly, with where to read the cause; for a general program, what a

@@ -234,6 +234,18 @@ describe("stopping a run", () => {
     expect(answer).not.toContain("Stopped.");
   });
 
+  it("refuses kill on a general program instead of stopping it as usual", async () => {
+    let stops = 0;
+    const backend = fakeBackend([program()], {
+      ...IN_PROGRESS,
+      stopProgram: async () => { stops += 1; return { output: "", exitCode: 0 }; },
+    });
+
+    await expect(call(backend, "stop_program", { home_dir: HOME, kill: true, confirm: true }))
+      .rejects.toThrow("kill is only for a resident program");
+    expect(stops).toBe(0);
+  });
+
   it("says that a resident program was killed, or that the kill of some node failed", async () => {
     const resident = program({ programType: "resident", processes: [] });
     const killed = fakeBackend([resident], { ...LIVE, killProgram: async () => ({ output: "", exitCode: 0 }) });

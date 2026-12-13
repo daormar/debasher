@@ -751,14 +751,24 @@ const runningTools = [
 
   makeTool(
     "stop_program",
-    "Stops the run of the program: of a general program whose get_status says in-progress, or of a resident program that is live; refused otherwise, as the Run menu offers no stop then. A durable resident program stops in order, every node halting in the same round; a non-durable one stops without a halt, and its next launch starts every node afresh; kill ends it at once instead, which needs confirm.",
-    { home_dir: schemas.homeDir, kill: z.boolean().optional(), confirm },
+    "Stops the run of the program: of a general program whose get_status says in-progress, or of a resident program that is live; refused otherwise, as the Run menu offers no stop then. A durable resident program stops in order, every node halting in the same round; a non-durable one stops without a halt, and its next launch starts every node afresh; kill (a resident program only) ends it at once instead, which needs confirm.",
+    {
+      home_dir: schemas.homeDir,
+      kill: z.boolean().optional()
+        .describe("A resident program only: end it at once with debasher_stop instead of a stop in order; needs confirm. Refused on a general program."),
+      confirm,
+    },
     DELETES,
     async (backend, { home_dir, kill, confirm: confirmed }) => {
       const program = await loadProgramWithOutputDir(backend, home_dir);
       // As in the web UI, which offers to stop only a run in progress, or a
       // resident program that is live
       if (program.programType !== "resident") {
+        // debasher_stop is the only stop of a general program: a kill asked for
+        // would be ignored
+        if (kill) {
+          throw new Refusal("kill is only for a resident program: a general program is always stopped with debasher_stop, which ends its processes at once. Call again without kill.");
+        }
         if ((await backend.fetchProgramStatus(program)).state !== "in-progress") {
           throw new Refusal("No run is in progress in the output directory, so there is nothing to stop. Under Slurm, check with get_status again before taking that for the end of the run; a validation cannot be stopped: wait for it to end.");
         }
