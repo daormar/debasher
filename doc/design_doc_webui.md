@@ -6344,9 +6344,9 @@ The MCP tools are grouped by what they do.
     that the call gives, which follows the same rules. It refuses a file that
     exists, and answers the path and the content of the file it wrote.
 
-  An agent writes and fixes the tests themselves, and the files that the tests
-  read, with the tools for user files, which act on any user file, not only on
-  tests.
+  An agent writes and fixes the tests with the tools for user files, and the
+  files that the tests read as well. Those tools act on any user file, not only
+  on tests.
 - **User files.** These tools manage the user files of the home directory as
   the program files panel does (see "Reserved names and user files"), through
   the endpoints of the backend that the panel uses.
