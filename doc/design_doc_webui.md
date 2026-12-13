@@ -240,6 +240,12 @@ refer to it.
   process in its own language, named by `code` in the topology file: a Bash
   function, the whole script of another language, or the whole class file of
   a node.
+- **Python description**: as defined in the design of the SDK (see
+  `doc/design_doc_sdk.md`). A home directory that holds `<name>.py` beside
+  `<name>.sh`, unless the topology file names that file as a file of a process,
+  holds the Python description of its program, from which `debasher_build`
+  writes the artifact and the generated script: a **program described in
+  Python** (see "A program described in Python, from Claude Code").
 - **script file**: a file the user owns, named by `script` in the topology
   file, that the module runs as it is (the external alias of the engine); the
   editor shows it and never writes it.
@@ -6556,8 +6562,9 @@ service, and holds no key of one.
 Both ways run the same launcher, MCP server, permissions and plugin. This
 section describes the command of the Help menu, which the dialog gives for the
 first way, and what both ways share: the launcher, the permissions of the MCP
-tools, the plugin, the Docker image, and how `debasher_claude` is built and
-tested; "Claude Code in the page" describes what the second way adds.
+tools, the plugin, how Claude Code works on a program described in Python, the
+Docker image, and how `debasher_claude` is built and tested; "Claude Code in
+the page" describes what the second way adds.
 
 ## The command in the Help menu
 
@@ -6631,8 +6638,11 @@ answers. The answer holds:
 A backend that does not answer is taken to offer the command as it is, with the
 origin of the page as the URL, since a command that does not work there harms
 nothing. The tests of the backend check the answer for each value of the
-variables (`test/api/test_webui_info.py`), and those of the Help menu what the
-dialog shows for each answer (`components/HelpMenu.test.tsx`).
+variables (`test/api/test_webui_info.py`), those of the Help menu what the
+dialog shows for each answer (`components/HelpMenu.test.tsx`), and those of
+the model the command itself (`frontend/src/models/claudeCommand.test.ts`):
+the quoting of the home directory and of the URL for a POSIX shell, the
+prefix, and the options that continue or resume a conversation.
 
 ## The launcher
 
@@ -6667,7 +6677,13 @@ Claude Code there with:
 - a line added to the system prompt, which names the home directory (the MCP
   tools take it as `home_dir`) and the backend, and says:
   - that the editor of the web UI may have the program open;
-  - that the MCP tools see the program only as saved;
+  - that the MCP tools see the program only as saved: when the user names
+    something that Claude Code does not find, Claude Code asks the user to
+    save the program, or, for a program described in Python, to build it
+    again with `debasher_build <name>.py`;
+  - that the editor loads what the MCP tools save, unless its tab holds
+    unsaved changes, and then offers to load the save or to save its own
+    changes over it (see "The digest of the artifact");
   - that the session may run in the terminal panel of that editor.
     Reloading or closing the tab of the editor, "Close" in its toolbar, or
     stopping `debasher_webui` ends a session that runs there; the
@@ -6794,7 +6810,70 @@ description, and how to work below it:
   anything); it changes nothing, and runs neither the tests nor the program
   unasked.
 
-A skill leaves to another what is not its own, and says so to the user.
+A skill leaves to another what is not its own, and says so to the user. What
+a skill does and does not do is what the skill asks of Claude Code, in its
+instructions: no skill restricts the tools that Claude Code may use. The
+permissions of the session (see "The permissions of the MCP tools") keep a tool
+from running unasked: an edit, a run or a test still asks until the user allows
+it.
+
+In a program described in Python, the skills change the Python description
+rather than the saved program: the next build overwrites the saved program
+(see "A program described in Python, from Claude Code").
+
+## A program described in Python, from Claude Code
+
+A program described in Python is a home directory that holds `<name>.py` beside
+`<name>.sh`, unless the topology file names that file as a file of a process:
+its Python description, written with the SDK (see `doc/design_doc_sdk.md`), from
+which `debasher_build <name>.py` writes the artifact and the generated script.
+The Python description holds the topology of the program: its processes, their
+options and connections, their specifications, the environments and images given
+as data, the mode of each process and the language of its tasks file or skip
+file, what comes from outside the program, and the values of its options. The
+code of each process lives in its process file, which the Python description and
+the topology file both name.
+
+An agent works on such a program in a cycle:
+
+1. It writes or changes the Python description, with `write_program_file` or
+   with the tools of Claude Code that write files; the user may write it too.
+2. It builds the program with `debasher_build <name>.py`, which writes the
+   artifact and the generated script on disk, without the backend. No MCP
+   tool builds a program: Claude Code runs `debasher_build` as a Bash command,
+   after asking the user, or asks the user to run it. Given the home
+   directory instead, `debasher_build` refuses it, since a build from the
+   artifact would ignore the Python description (see "The doors and the
+   regeneration tool").
+3. It works on the program with the MCP tools: validating, running and
+   testing it. There is no step that loads the program: each MCP tool reads
+   it from disk at each call, so the first call after a build sees the new
+   artifact. The editor, if it holds the program, sees it through the digest
+   (see "The digest of the artifact").
+
+What goes where:
+
+- a change of the topology goes into the Python description, and needs
+  another build;
+- the code of a process is written with `update_process` or into its process
+  file, as in any program, and needs no build, since the Python description
+  names the same file.
+
+The MCP server takes no part in the build. A new program can be made from a
+Python description alone, with no MCP tool, and the MCP server comes in after,
+to validate, run and test it.
+
+Limit: the MCP tools that edit a program do not refuse a change of the
+topology of a program described in Python. The change is saved, and the next
+build loses it. What warns Claude Code is text: the reference of the plugin and
+the skills, the line that the launcher adds to the system prompt, and some
+texts of the MCP tools (the fields of `update_process`, the refusal of
+`get_code_prompt` for a method given as data).
+
+The skills follow the cycle: `design` changes the Python description and has
+the program built again; `implement` writes the code of the processes as
+usual, and goes through the Python description only for what that
+description holds; `help` points to the pages of the SDK.
 
 ## Claude Code in the Docker image
 
