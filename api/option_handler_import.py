@@ -663,22 +663,30 @@ def _is_skipped_line(line: str) -> bool:
     )
 
 
-def _record_local(state: _ParseState, line: str) -> bool:
-    """Takes the state and a line; returns True when the line is a `local
-    NAME=EXPR`, which it records in the state, else False."""
-    # The local is kept for the values of later calls to be chased through;
-    # one that cannot be resolved is still known, so that a reference to it
-    # is refused rather than taken for a global
+def _add_local(locals_table: dict[str, str], known_local_names: set[str], line: str) -> bool:
+    """Takes the locals resolved so far, the names of every local so far and
+    a line; returns True when the line is a `local NAME=EXPR`, which it adds
+    to both, else False."""
     local_match = _LOCAL_ASSIGN_RE.match(line)
     if not local_match:
         return False
     name = local_match.group("name")
     expr = _strip_one_quote_layer(local_match.group("expr"))
-    resolved = _resolve_embedded_refs(expr, state.locals_table, state.known_local_names)
+    # Chased against the locals before it (see _resolve_embedded_refs)
+    resolved = _resolve_embedded_refs(expr, locals_table, known_local_names)
     if resolved is not None:
-        state.locals_table[name] = resolved
-    state.known_local_names.add(name)
+        locals_table[name] = resolved
+    # One that cannot be resolved is still known, so that a reference to it
+    # is refused rather than taken for a global
+    known_local_names.add(name)
     return True
+
+
+def _record_local(state: _ParseState, line: str) -> bool:
+    """Takes the state and a line; returns True when the line is a `local
+    NAME=EXPR`, which it records in the state, else False."""
+    # The local is kept for the values of later calls to be chased through
+    return _add_local(state.locals_table, state.known_local_names, line)
 
 
 def _record_fanout_block(state: _ParseState, fanout_match) -> None:
@@ -1022,20 +1030,11 @@ def _scan_locals(lines: list[str]) -> tuple[dict[str, str], set[str]]:
     names of every local of their `local NAME=EXPR` assignments, without
     validating anything else about `lines`.
     """
-    # Each local is chased against the ones before it, in order (see
-    # _resolve_embedded_refs)
     locals_table: dict[str, str] = {}
     known_local_names: set[str] = set()
+    # In order, so that each local is chased against the ones before it
     for line in lines:
-        local_match = _LOCAL_ASSIGN_RE.match(line)
-        if not local_match:
-            continue
-        name = local_match.group("name")
-        expr = _strip_one_quote_layer(local_match.group("expr"))
-        resolved = _resolve_embedded_refs(expr, locals_table, known_local_names)
-        if resolved is not None:
-            locals_table[name] = resolved
-        known_local_names.add(name)
+        _add_local(locals_table, known_local_names, line)
     return locals_table, known_local_names
 
 
