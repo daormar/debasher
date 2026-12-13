@@ -6009,8 +6009,16 @@ agent needs (read a program, edit the program, run the program, follow the run)
 is an MCP tool, which the agent calls with named parameters and which answers in
 text. To do its work, the MCP server sends the backend the requests that the
 editor sends: the MCP server is a second client of the backend, beside the
-frontend. An assistant inside the web UI, which would help to design and build
-a program, would call the same MCP tools (see "Future work").
+frontend.
+
+The MCP server has two uses:
+
+- an agent outside the editor, started on the program with `debasher_claude`
+  (see "Claude Code on a program");
+- an assistant inside the web UI, which would help to design and build a
+  program, would call the same MCP tools and show their proposals on the
+  canvas; it belongs to future work (see "Assistants, Claude Code and the
+  documentation").
 
 The MCP server relies on what the editor relies on too:
 
@@ -6178,30 +6186,33 @@ no ids.
 
 ## Edits from an agent
 
-Every MCP tool that edits a program applies its edits whole or not at all,
-with the actions that the store takes, and an answer in place of the dialogs
-(`editProgram` in `frontend/mcp/src/editing.ts`):
+An MCP tool that edits a program goes through the steps below, with the
+functions that the store uses (`editProgram` in `frontend/mcp/src/editing.ts`),
+and answers where the store would open a dialog. A step that refuses ends the
+call, and nothing is saved: the edits are applied whole or not at all.
 
 1. Load the program from its home directory, with its digest (see
    "The digest of the artifact"), and normalize it as the store does.
-2. Bring what the library has for each process that the named edits add, as
-   the dialog that names a new process does: in a general program, a process
-   that a module of the preamble defines comes with its description, options
-   and code; in a resident program, a node that a module defines comes with
-   what that module brings, and any other name needs the node kind of the new
-   node, or the call is refused. Then ask the backend whether the engine
-   accepts each name that the named edits give to a process or a sequential
-   process, and refuse the call at the first it does not, with the reason that
-   the backend gives (see "Processes and options").
-3. Resolve the named edits into edits.
-4. Check them with `validateEdits`; a problem ends the call with the list of
-   problems, and nothing is written.
-5. Find the groups that they touch with `findGroupsTouchedBy`. Where the store
+2. Complete the processes that the named edits add with what the library has
+   for them, as the dialog that names a new process does:
+   - in a general program, a process that a module of the preamble defines
+     comes with its description, options and code;
+   - in a resident program, a node that a module defines comes with what that
+     module brings, and a node that no module defines needs its node kind, or
+     the call is refused.
+3. Ask the backend whether the engine accepts each name that the named edits
+   give to a process or a sequential process. The first name that the engine
+   does not accept ends the call, with the reason that the backend gives (see
+   "Processes and options").
+4. Resolve the named edits into edits.
+5. Check them with `validateEdits`; a problem ends the call with the list of
+   problems.
+6. Find the groups that they touch with `findGroupsTouchedBy`. Where the store
    asks the user, the MCP tool refuses, naming the program each group came
    from, unless the call says `detach_groups`, in which case the groups are
    dissolved with the edits, as when the user agrees.
-6. Apply them with `applyEdits`, which normalizes the result.
-7. Save the program, naming the digest it was loaded with. A save refused
+7. Apply them with `applyEdits`, which normalizes the result.
+8. Save the program, naming the digest it was loaded with. A save refused
    for its digest ends the call with the message of the backend's conflict,
    and the agent loads the program again (see "The digest of the
    artifact").
@@ -6216,9 +6227,10 @@ An MCP tool called with `dry_run` stops before the save and answers with a
 - as structured content beside the text, the edits themselves, already
   resolved.
 
-An assistant in the web UI would show a proposal on the canvas and let the
-frontend apply it with `applyEdits` if the user accepts it, which needs no other
-code. A saved edit answers with the digest it wrote and the same lines.
+An assistant inside the web UI (see "Editing a program from an agent: the MCP
+server") would let the frontend apply a proposal with `applyEdits` once the user
+accepts it, which needs no other code. A saved edit
+answers with the digest it wrote and the same lines.
 
 A process added by an agent has no position chosen by hand. The MCP server
 places it with `findNextFreePosition`, each process that a call adds after the
