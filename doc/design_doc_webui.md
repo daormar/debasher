@@ -6711,24 +6711,47 @@ What the image installs for `debasher_claude`:
   server too, and the stage that builds DeBasher takes both in, as a release
   tarball made with `make dist-vendored` carries them, and so needs no npm;
 - the Node.js of the stage that builds the MCP server, the version that the
-  MCP server is built for, which runs the MCP server;
-- not Claude Code itself: each user has an account of their own, Claude Code
-  updates itself, and not every user of the image wants it.
-  `install-claude-code` (`docker-install-claude-code.sh`) runs its official
-  installer once, which puts it under `~/.local` of the `debasher` user, first
-  in the `PATH` of the image; that home directory is a volume, which keeps
-  Claude Code, and the login it asks for on its first start, across restarts
-  and rebuilds of the image.
+  MCP server is built for, which runs the MCP server.
 
-The image sets two variables of the backend (see "The command in the Help
-menu"):
+Claude Code itself is not in the image: each user has an account of their own,
+Claude Code updates itself, and not every user of the image wants it. The user
+installs it once, in the running container, with the command that the
+"Claude Code" dialog shows the first time, from the directory of
+`docker-compose.yml`:
 
-- `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX` to `docker compose exec -it debasher`,
-  which the user runs in a terminal of the computer, in the directory of
-  `docker-compose.yml`; the prefix names the service of `docker-compose.yml`,
-  and without compose, the user runs the command through `docker exec -it` and
-  the name of the container instead;
-- `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL` to the same with `install-claude-code`.
+```
+docker compose exec -it debasher install-claude-code
+```
+
+`install-claude-code` (`docker-install-claude-code.sh`) runs the official
+installer of Claude Code, which puts it under `~/.local` of the `debasher`
+user, first in the `PATH` of the image. Claude Code asks the user to log in on
+its first start. The home directory of `debasher` is a volume, which keeps
+Claude Code and its login across restarts and rebuilds of the image.
+
+The image sets two variables of the backend, which the "Claude Code" dialog
+uses (see "The command in the Help menu"):
+
+| Variable, and its value in the image | What the dialog does with it |
+|----------------------------------------|---------------------------|
+| `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX`: `docker compose exec -it debasher` | puts it before the command of `debasher_claude`, so that the command runs inside the container |
+| `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`: `docker compose exec -it debasher install-claude-code` | shows it as the command that installs Claude Code, to run the first time |
+
+Docker Compose starts containers from a file, `docker-compose.yml`, which
+names each of them as a service and gives its image, its ports and its
+volumes. The file of the image has one service, `debasher`, with the port of
+the web UI and the volume of the home directory of the `debasher` user.
+`docker compose up` starts it, and
+`docker compose exec -it debasher <command>` runs a command inside its
+container, in the terminal of the user.
+
+The user runs both commands in a terminal of the computer, in the directory of
+`docker-compose.yml`, where `docker compose` finds the file. A container
+started without compose, with `docker run --name <container>` (see
+`DOCKER.md`), has no service: the user then replaces
+`docker compose exec -it debasher` in both commands with
+`docker exec -it <container>`, as in
+`docker exec -it debasher-demo install-claude-code`.
 
 The backend listens on every address of the container, so the URL of the
 command names the local machine, from inside the container, with the port of
