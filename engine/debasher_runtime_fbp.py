@@ -554,17 +554,16 @@ class FBPProcess(_PortWorker):
 
     def run(self):
         """
-        Runs the node until it is told to stop. The Python code of the
-        process calls it once, after creating the node. In a durable
-        program it restores the node from its latest checkpoint with
-        restore_node_state(), calls initialize_runtime(), calls
-        process_data() again for every message received since that
-        checkpoint, and then processes what arrives. In a non-durable
-        program it calls initialize_runtime() and processes what arrives:
-        there is no checkpoint and no input log. Raises RuntimeError, which
-        ends the process with an error, once a thread of the node has died,
-        unless a stop signal came with the death (see
-        _is_dead_thread_part_of_stop).
+        Takes nothing; returns once the node is told to stop. Runs the node:
+        the Python code of the process calls it once, after creating the node.
+        In a durable program it restores the node from its latest checkpoint
+        with restore_node_state(), calls initialize_runtime(), calls
+        process_data() again for every message received since that checkpoint,
+        and then processes what arrives. In a non-durable program it calls
+        initialize_runtime() and processes what arrives: there is no checkpoint
+        and no input log. Raises RuntimeError, which ends the process with an
+        error, once a thread of the node has died, unless a stop signal came
+        with the death.
         """
         # Full startup sequence: install the SIGTERM handler -> open every
         # FIFO -> find the most recent checkpoint if any ->
@@ -871,22 +870,22 @@ class FBPProcess(_PortWorker):
         self.log.debug("observation thread stopped")
 
     def observe_now(self):
-        """Makes observe() run now, and not at the end of its interval."""
+        """Takes nothing; returns nothing. Makes observe() run now, and not at
+        the end of its interval."""
         self._observe_wake.set()
 
     def inject(self, payload):
         """
-        Brings `payload`, something that observe() saw, into the node as a
-        message: process_data() receives it with OBSERVE_PORT as its
-        `port_name`. In a durable program the message is recorded like any
-        other, so that a replay after a crash receives it again without
-        looking at the world again, and it returns once the message is
-        recorded; in a non-durable one it returns once the message is
-        queued. It raises
-        when called from process_data(), since an input made by processing
-        would be made again by every replay, or when the class has no
-        OBSERVE_PORT; and ValueError when `payload` holds NaN or an
-        infinity, which JSON does not have.
+        Takes `payload`, something that observe() saw; returns once the message
+        is recorded (in a durable program) or queued (in a non-durable one).
+        Brings `payload` into the node as a message: process_data() receives it
+        with OBSERVE_PORT as its `port_name`. In a durable program the message
+        is recorded like any other, so that a replay after a crash receives it
+        again without looking at the world again. Raises RuntimeError when
+        called from process_data(), since an input made by processing would be
+        made again by every replay, or when the class has no OBSERVE_PORT; and
+        ValueError when `payload` holds NaN or an infinity, which JSON does not
+        have.
         """
         # Writes it to the input log and queues it for the brain thread, as
         # a reader thread does with what it reads from a fifo, in the same
@@ -1190,12 +1189,13 @@ class FBPProcess(_PortWorker):
 
     def sleep(self, seconds):
         """
-        Waits `seconds`, from process_data(), to set the pace of a node that
-        emits on its own through a self-loop. It does not wait while the
-        node replays its input log after a crash, where the pace would only
-        delay the recovery, and it returns early once the node is told to
-        stop. Use it instead of time.sleep(): it changes only when the next
-        step comes, never the node state or what is sent.
+        Takes a number of `seconds`; returns once they have passed. Waits, from
+        process_data(), to set the pace of a node that emits on its own through
+        a self-loop. It does not wait while the node replays its input log
+        after a crash, where the pace would only delay the recovery, and it
+        returns early once the node is told to stop. Use it instead of
+        time.sleep(): it changes only when the next step comes, never the node
+        state or what is sent.
         """
         if self._replaying:
             return
@@ -1205,17 +1205,18 @@ class FBPProcess(_PortWorker):
 
     def set_notice(self, text, level="info"):
         """
-        Leaves a notice for whoever watches the program, such as that the
-        configuration file of the node is missing. A node has at most one
-        notice, and a new one replaces the one it had. `level` is "info" or
-        "warning"; a text longer than NOTICE_MAX_CHARS is cut, with a
-        warning in the log. It may be called from any hook and any thread.
-        The notice is not part of the node state, and each incarnation of
-        the node starts without one, so a notice that follows from the node
-        state is set again in restore_node_state(). A notice that cannot be
-        written leaves a warning in the log and does not stop the node.
-        debasher_inspect_resident shows it, and the web interface marks the
-        node that has one.
+        Takes the `text` of a notice and its `level`; returns nothing. Leaves a
+        notice for whoever watches the program, such as that the configuration
+        file of the node is missing. A node has at most one notice, and a new
+        one replaces the one it had. `level` is "info" or "warning"; a text
+        longer than NOTICE_MAX_CHARS is cut, with a warning in the log. It may
+        be called from any hook and any thread. The notice is not part of the
+        node state, and each incarnation of the node starts without one, so a
+        notice that follows from the node state is set again in
+        restore_node_state(). A notice that cannot be written leaves a warning
+        in the log and does not stop the node. debasher_inspect_resident shows
+        it, and the web interface marks the node that has one. Raises
+        ValueError for a `level` other than "info" or "warning".
         """
         # It goes to the notice file of the node. While the node replays its
         # input log only the last request counts, applied once the replay
@@ -1236,7 +1237,8 @@ class FBPProcess(_PortWorker):
         self._request_notice({"level": level, "text": text})
 
     def clear_notice(self):
-        """Takes away the notice of the node, if it has one (see set_notice)."""
+        """Takes nothing; returns nothing. Takes away the notice of the node,
+        if it has one (see set_notice)."""
         self._request_notice(None)
 
     def _request_notice(self, notice):
@@ -1322,17 +1324,18 @@ class FBPProcess(_PortWorker):
 
     def send_data(self, tag, payload):
         """
-        Sends `payload`, any value that JSON can serialize, on the output
-        port `tag`. It raises ValueError when `payload` holds NaN or an
-        infinity, which JSON does not have (a float result that can be one
-        is sent as None or as a string), and when `tag` is not one of its
-        output ports. A node acts only in reaction to what it receives, so it
-        may be called only from process_data(), and raises RuntimeError
-        anywhere else. It also raises RuntimeError when the message alone is
-        larger than OUT_BACKLOG_FAIL_BYTES, and when what the node has not yet
-        written into its FIFOs would go over that limit; while the node
-        replays its input log, it waits for room instead in that second
-        case. When it raises, nothing is sent.
+        Takes an output port `tag` and a `payload`, any value that JSON can
+        serialize; returns nothing. Sends `payload` on the port `tag`. Raises
+        ValueError when `payload` holds NaN or an infinity, which JSON does not
+        have (a float result that can be one is sent as None or as a string),
+        and when `tag` is not one of its output ports. A node acts only in
+        reaction to what it receives, so it may be called only from
+        process_data(), and raises RuntimeError anywhere else. It also raises
+        RuntimeError when the message alone is larger than
+        OUT_BACKLOG_FAIL_BYTES, and when what the node has not yet written into
+        its FIFOs would go over that limit; while the node replays its input
+        log, it waits for room instead in that second case. When it raises,
+        nothing is sent.
         """
         # The message is numbered with this channel's next sequence number
         # (see _out_seq). "Only from process_data()"
@@ -1988,71 +1991,70 @@ class FBPProcess(_PortWorker):
 
     def process_data(self, port_name, packet):
         """
-        Processes one message, `packet`, received on the input port
-        `port_name` (or under OBSERVE_PORT, from observe()). `packet` is
-        the value that the sender gave to send_data(), already decoded from
-        JSON. It is the only place from which the node sends, with
-        send_data(). In a durable program it must be deterministic: given
-        the same node state and the same messages, it makes the same new
-        state and sends the same messages, since a replay after a crash
-        calls it again for every message received since the latest
-        checkpoint. It must not then depend on the time, on randomness or
-        on reads from outside the program, and whatever it does outside its
-        FIFOs (writing a file, calling a service) may be done more than
-        once. In a non-durable program nothing is replayed, and none of
-        this is required. An exception that it raises ends the node with an
-        error; in a durable program the replay at the relaunch calls it
-        again on the same message: drop, with a warning, a message that the
-        node cannot use, rather than raise.
+        Takes the input port `port_name` (or OBSERVE_PORT, for what observe()
+        brings in) and the message `packet` received on it; returns nothing.
+        Processes the message. `packet` is the value that the sender gave to
+        send_data(), or that observe() gave to inject(), already decoded from
+        JSON. It is the only place from which the node sends, with send_data().
+        In a durable program it must be deterministic: given the same node
+        state and the same messages, it makes the same new state and sends the
+        same messages, since a replay after a crash calls it again for every
+        message received since the latest checkpoint. It must not then depend
+        on the time, on randomness or on reads from outside the program, and
+        whatever it does outside its FIFOs (writing a file, calling a service)
+        may be done more than once. In a non-durable program nothing is
+        replayed, and none of this is required. An exception that it raises
+        ends the node with an error; in a durable program the replay at the
+        relaunch calls it again on the same message: drop, with a warning, a
+        message that the node cannot use, rather than raise.
         """
         raise NotImplementedError
 
     def capture_node_state(self):
         """
-        Returns the node state: everything that process_data() keeps from
-        one message to the next, as a value that JSON can serialize. It is
-        called when a round opens, and what it returns is saved in a
-        checkpoint of the node. The runtime copies it at once, so it may
-        return the objects of the node themselves. Never called in a
-        non-durable program, which a node need not write it for.
+        Takes nothing; returns the node state: everything that process_data()
+        keeps from one message to the next, as a value that JSON can serialize.
+        It is called when a round opens, and what it returns is saved in a
+        checkpoint of the node. The runtime copies it at once, so it may return
+        the objects of the node themselves. Never called in a non-durable
+        program, which a node need not write it for.
         """
         raise NotImplementedError
 
     def restore_node_state(self, node_state):
         """
-        Sets the node state from `node_state`, what capture_node_state()
-        returned, when the node starts from a checkpoint. It must rebuild
-        the state exactly. It is not called when the node starts with no
-        checkpoint, so the constructor sets the initial state, and never in
-        a non-durable program, which a node need not write it for. It
-        cannot send.
+        Takes `node_state`, what capture_node_state() returned; returns
+        nothing. Sets the node state from `node_state` when the node starts
+        from a checkpoint. It must rebuild the state exactly. It is not called
+        when the node starts with no checkpoint, so the constructor sets the
+        initial state, and never in a non-durable program, which a node need
+        not write it for. It cannot send.
         """
         raise NotImplementedError
 
     def initialize_runtime(self):
         """
-        Opens what the node uses and is not part of its state, such as a
-        connection or an open file, before it processes any message. It is
-        called at every start of the node, after restore_node_state(). It
-        cannot send.
+        Takes nothing; returns nothing. Opens what the node uses and is not
+        part of its state, such as a connection or an open file, before it
+        processes any message. It is called at every start of the node, after
+        restore_node_state(). It cannot send.
         """
         raise NotImplementedError
 
     def observe(self):
         """
-        Optional. Looks at the outside world (a directory, a queue, the
-        batch runs of a launcher node) and brings what it sees into the node
-        with inject(). It runs on a thread of its own, every
-        OBSERVE_INTERVAL_SECS or when observe_now() is called, only while
-        the node is running, never while it replays its input log. What it
-        sees is different every time, so it cannot happen in
-        process_data(): it enters as an input, which a replay receives
-        again. After a crash, observe() may bring in again what it had
-        already brought in, so process_data() keeps in the node state what
-        it has acted on, and drops a repetition; in a non-durable program
-        that memory is lost with the crash, and what is still there to
-        observe is brought in again. If observe() raises, the
-        node ends with an error, as a node that crashed does, and a
-        Supervisor relaunches it: raise only for a failure that a relaunch
-        mends, such as a stalled connection.
+        Optional. Takes nothing; returns nothing. Looks at the outside world (a
+        directory, a queue, the batch runs of a launcher node) and brings what
+        it sees into the node with inject(). It runs on a thread of its own,
+        every OBSERVE_INTERVAL_SECS or when observe_now() is called, only while
+        the node is running, never while it replays its input log. What it sees
+        is different every time, so it cannot happen in process_data(): it
+        enters as an input, which a replay receives again. After a crash,
+        observe() may bring in again what it had already brought in, so
+        process_data() keeps in the node state what it has acted on, and drops
+        a repetition; in a non-durable program that memory is lost with the
+        crash, and what is still there to observe is brought in again. If
+        observe() raises, the node ends with an error, as a node that crashed
+        does, and a Supervisor relaunches it: raise only for a failure that a
+        relaunch mends, such as a stalled connection.
         """

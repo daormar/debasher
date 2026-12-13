@@ -585,9 +585,12 @@ class ProgramLauncher(FBPProcess):
     # -- node hooks --
 
     def initialize_runtime(self):
-        """Creates the list of registrations, and reads the identifier of
-        this life of the node, or creates it when the file is missing or
-        empty."""
+        """
+        Takes nothing; returns nothing. Creates the list of registrations,
+        reads the identifier of this life of the node (or creates it when the
+        file is missing or empty) and, in a non-durable program, reads the
+        counter of the request numbers.
+        """
         os.makedirs(_get_registrations_dir_of(self._get_outdir()), exist_ok=True)
         # In a file, not in the node state: a node that crashed before its
         # first checkpoint would otherwise make up another one in its replay
@@ -640,12 +643,19 @@ class ProgramLauncher(FBPProcess):
         return number
 
     def capture_node_state(self):
+        """Takes nothing; returns the node state: the positions of the
+        requests whose run has its end announced."""
         return {"announced": sorted(self._announced)}
 
     def restore_node_state(self, node_state):
+        """Takes the node state; returns nothing. Restores the positions of
+        the requests whose run has its end announced."""
         self._announced = set(node_state["announced"])
 
     def process_data(self, port_name, packet):
+        """Takes a port and a message; returns nothing. Registers the batch run
+        that a request asks for, or sends on DONE_PORT, once per request,
+        the end of a run that observe() brought in."""
         if port_name == self.RUNS_DONE_PORT:
             self._on_run_ended(packet)
         else:
@@ -785,6 +795,9 @@ class ProgramLauncher(FBPProcess):
         return self.RUNS_DONE_PORT if self.DONE_PORT in self.OUTPUT_PORTS else None
 
     def observe(self):
+        """Takes nothing; returns nothing. Launches the registered batch runs
+        that the free slots allow and, when the node has DONE_PORT, brings
+        in the ends of those that ended."""
         self._check_runs()
 
     def _list_registrations(self):

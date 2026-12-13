@@ -150,15 +150,26 @@ class DirectoryWatcher(FBPProcess):
     # -- node hooks --
 
     def initialize_runtime(self):
+        """Takes nothing; returns nothing. Opens nothing: the watcher holds no
+        connection or open file."""
         pass
 
     def capture_node_state(self):
+        """Takes nothing; returns the node state: the files requested."""
         return {"requested": sorted(self._requested)}
 
     def restore_node_state(self, node_state):
+        """Takes the node state; returns nothing. Restores the files
+        requested."""
         self._requested = set(node_state["requested"])
 
     def process_data(self, port_name, packet):
+        """
+        Takes a port and a message; returns nothing. Ignores any port but
+        OBSERVE_PORT; for a complete file that observe() brought in, sends its
+        request_for() on REQUESTS_PORT once per path, until a clean start of
+        the program.
+        """
         if port_name != self.OBSERVE_PORT:
             return
         path = packet.get("file") if isinstance(packet, dict) else None
@@ -174,21 +185,33 @@ class DirectoryWatcher(FBPProcess):
     # -- what a module may redefine --
 
     def request_for(self, path):
-        """The request sent for the complete file at `path`: by default
-        `{"opts": {FILE_OPTION: path}, "run": <name of the file without its
-        extension>}`. A module redefines it to send something else."""
+        """Takes the `path` of a complete file; returns the request sent for
+        it: by default `{"opts": {FILE_OPTION: path}, "run": <name of the
+        file without its extension>}`. A module redefines it to send
+        something else."""
         name = os.path.splitext(os.path.basename(path))[0]
         return {"opts": {self.FILE_OPTION: path}, "run": name}
 
     def is_complete(self, path, stable_observations):
-        """Whether the file at `path` is complete, after its size and
-        modification time have not changed for `stable_observations`
-        observations in a row."""
+        """
+        Takes the `path` of a file and `stable_observations`, the number of
+        observations in a row in which its size and modification time have not
+        changed; returns True when the file is complete, False otherwise. By
+        default a file is complete once `stable_observations` reaches
+        STABLE_OBSERVATIONS; a module redefines it for files complete in
+        another way (a companion file, a rename at the end of a copy).
+        """
         return stable_observations >= self.STABLE_OBSERVATIONS
 
     # -- the observation of the directory --
 
     def observe(self):
+        """
+        Takes nothing; returns nothing. Brings in with inject() each regular
+        file of the directory whose name matches PATTERN and does not start
+        with a dot, once is_complete() says it is complete, and once in each
+        incarnation of the node while the file stays in the directory.
+        """
         try:
             names = sorted(os.listdir(self._watch_dir))
         except FileNotFoundError:

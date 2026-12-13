@@ -67,23 +67,28 @@ _source_cache = {}
 
 def load_node(process, opts=None, inputs=(), outputs=(), durable=None):
     """
-    Builds the node of the process `process` of the program file that
-    DEBASHER_TEST_PFILE names, and returns it as a NodeUnderTest.
+    Takes the name of a `process` of the program file that DEBASHER_TEST_PFILE
+    names, the `opts` of its node, the input and output ports, `inputs` and
+    `outputs`, that the test feeds and reads, and `durable`; returns the node
+    of the process, built, as a NodeUnderTest. Raises RuntimeError when
+    DEBASHER_TEST_PFILE or DEBASHER_LIBEXECDIR is not set or the code of the
+    process cannot be read, and ValueError when that code is not the code of a
+    node that the harness can build. An error that the constructor of the node
+    or its initialize_runtime() raises comes through as it is.
 
-    `durable` says whether the node runs as in a durable program (True) or
-    in a non-durable one (False, where nothing is replayed and restart()
-    and check_replay() do not apply). Left None, it is what the program
-    declares, which debasher_test exports as DEBASHER_PROGRAM_DURABILITY.
+    `durable` says whether the node runs as in a durable program (True) or in a
+    non-durable one (False, where nothing is replayed and restart() and
+    check_replay() do not apply). Left None, it is what the program declares,
+    which debasher_test exports as DEBASHER_PROGRAM_DURABILITY.
 
-    `opts` gives the options of the node, by name with or without the
-    leading dash; a value True is a flag. `inputs` and `outputs` are its
-    ports that the test feeds and reads, named as their options without
-    the dash. A port that the test leaves out is not a port of the node
-    under test. The node gets a placeholder for the option of each port,
-    whose FIFO is never opened, and initialize_runtime() is called, as
-    run() does before any thread starts. The directory of the program file
-    is the directory of the module of the node, against which a relative
-    path, such as the -watchdir of a DirectoryWatcher, is resolved.
+    `opts` gives the options of the node, by name with or without the leading
+    dash; a value True is a flag. `inputs` and `outputs` are named as their
+    options without the dash. A port that the test leaves out is not a port of
+    the node under test. The node gets a placeholder for the option of each
+    port, whose FIFO is never opened, and initialize_runtime() is called, as
+    run() does before any thread starts. The directory of the program file is
+    the directory of the module of the node, against which a relative path,
+    such as the -watchdir of a DirectoryWatcher, is resolved.
     """
     pfile = os.environ.get("DEBASHER_TEST_PFILE")
     if not pfile:
@@ -279,12 +284,13 @@ class NodeUnderTest:
 
     def feed(self, port, packet):
         """
-        Calls process_data(port, packet) on this thread, the one allowed to
-        send while the call lasts, as the brain thread is. The packet first
+        Takes an input `port` and a `packet`; returns nothing. Calls
+        process_data(port, packet) on this thread, the one allowed to send
+        while the call lasts, as the brain thread is. The packet first
         makes a round trip through JSON, so that the node gets what would
         arrive through a FIFO. `port` is an input port of the node under
         test, or its OBSERVE_PORT, for something that observe() would have
-        brought in.
+        brought in; any other port raises ValueError.
         """
         observe_port = self.node._get_observe_port()
         if port not in self._inputs and (observe_port is None or port != observe_port):
@@ -300,11 +306,12 @@ class NodeUnderTest:
 
     def observe(self):
         """
-        Runs observe() once on this thread, as the observation thread would
-        at the end of an interval, and then calls process_data, in order,
-        with what it brought in with inject(), under OBSERVE_PORT, as the
-        brain thread would. Returns what observe() brought in, after the
-        same round trip through JSON as a message.
+        Takes nothing; returns what observe() brought in, after the same
+        round trip through JSON as a message. Runs observe() once on this
+        thread, as the observation thread would at the end of an interval,
+        and then calls process_data, in order, with what it brought in with
+        inject(), under OBSERVE_PORT, as the brain thread would. Raises
+        ValueError when the class does not define observe().
         """
         if not self.node._observes():
             raise ValueError(f"observe: {self._node_class.__name__} does not define observe()")
@@ -333,7 +340,9 @@ class NodeUnderTest:
                 self._sent[port].append(decode_envelope(line).payload)
 
     def sent(self, port):
-        """The payloads that the node has sent on `port` since it was built."""
+        """Takes an output `port`; returns the payloads that the node has sent
+        on `port` since it was built. Raises ValueError when `port` is not
+        an output port of the node under test."""
         if port not in self._sent:
             raise ValueError(
                 f"sent: {port!r} is not an output port of the node under test "
@@ -343,13 +352,13 @@ class NodeUnderTest:
 
     def restart(self):
         """
-        Builds the node again from its node state, as recovery does: the
-        state makes a round trip through JSON, as a checkpoint does, and a
-        new node with the same options and ports restores it and then runs
-        initialize_runtime(). Raises AssertionError when the new node
-        captures a state other than the one it was restored from, and
-        RuntimeError for a node of a non-durable program, which is never
-        restored from its state.
+        Takes nothing; returns the new NodeUnderTest. Builds the node again
+        from its node state, as recovery does: the state makes a round trip
+        through JSON, as a checkpoint does, and a new node with the same
+        options and ports restores it and then runs initialize_runtime().
+        Raises AssertionError when the new node captures a state other than the
+        one it was restored from, and RuntimeError for a node of a non-durable
+        program, which is never restored from its state.
         """
         self._refuse_if_non_durable("restart")
         with self._use_node_env():
@@ -370,15 +379,16 @@ class NodeUnderTest:
 
     def check_replay(self, feeds, capture_after):
         """
-        Checks that the node does what a replay needs of it: fed the
-        (port, packet) pairs of `feeds`, it sends the same and ends in the
-        same node state whether or not it is restarted (see restart) after
-        the first `capture_after` of them. Both runs use new nodes built as
-        this one was, in this process. Raises AssertionError at the first
-        port, or at the node state, that differs, ValueError when
-        `capture_after` is not between 0 and the number of feeds, and
-        RuntimeError for a node of a non-durable program, where nothing is
-        replayed.
+        Takes `feeds`, a list of (port, packet) pairs, and `capture_after`, the
+        number of them after which the node is restarted; returns nothing.
+        Checks that the node does what a replay needs of it: fed `feeds`, it
+        sends the same and ends in the same node state whether or not it is
+        restarted (see restart) after the first `capture_after` of them. Both
+        runs use new nodes built as this one was, in this process. Raises
+        AssertionError at the first port, or at the node state, that differs,
+        ValueError when `capture_after` is not between 0 and the number of
+        feeds, and RuntimeError for a node of a non-durable program, where
+        nothing is replayed.
         """
         self._refuse_if_non_durable("check_replay")
         if not 0 <= capture_after <= len(feeds):

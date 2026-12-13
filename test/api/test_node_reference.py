@@ -24,7 +24,7 @@ def test_a_business_node_gets_the_contract_of_its_hooks():
     reference = node_reference.build_node_reference("FBPProcess")
 
     assert reference.startswith("### FBPProcess\n\nThe base class of every node")
-    assert "`def process_data(self, port_name, packet)`\n\nProcesses one message" in reference
+    assert "`def process_data(self, port_name, packet)`\n\nTakes the input port `port_name`" in reference
     assert "In a durable program it must be deterministic" in reference
     assert "`def send_data(self, tag, payload)`" in reference
     assert "- `OBSERVE_PORT = None`: The name under which what observe() brings in" in reference
