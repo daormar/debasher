@@ -128,15 +128,16 @@ def _parse_opts(argv, flags=()):
     for name in it:
         if not name.startswith("-"):
             raise ValueError(f"expected an option name starting with '-', got {name!r}")
+        key = name.lstrip("-")
         # A flag (define_flag) is given with no value
-        if name.lstrip("-") in flags:
-            opts[name.lstrip("-")] = True
+        if key in flags:
+            opts[key] = True
             continue
         try:
             value = next(it)
         except StopIteration:
             raise ValueError(f"option {name!r} is missing its value") from None
-        opts[name.lstrip("-")] = value
+        opts[key] = value
     return opts
 
 
