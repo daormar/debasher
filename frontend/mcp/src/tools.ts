@@ -93,8 +93,10 @@ function makeTool<Shape extends z.ZodRawShape>(
 // What a tool does, which debasher_claude also turns into the permissions of
 // Claude Code (see claudeSettings.ts). A tool that READS changes nothing and
 // runs no code of the program, so it runs without asking: a tool that saves
-// the program or runs its code (validating, testing) EDITS, even when that is
-// not its purpose. A tool that DELETES loses something or stops something.
+// the program or runs its code (validating, testing, or the preamble, which
+// the tools of the library source) EDITS, even when that is not its purpose.
+// A tool that DELETES loses something or stops something; one that replaces
+// what was there (a file, the code of a process) EDITS.
 const READS = { readOnlyHint: true };
 const EDITS = { readOnlyHint: false, destructiveHint: false };
 const DELETES = { readOnlyHint: false, destructiveHint: true };
@@ -374,7 +376,7 @@ const libraryTools = [
       home_dir: schemas.homeDir,
       query: z.string().optional().describe("Only the names that hold this text, in any case."),
     },
-    READS,
+    EDITS,
     async (backend, { home_dir, query }) => {
       const { programType, preamble, envVars } = await loadProgram(backend, home_dir);
       const names = programType === "resident"
@@ -389,7 +391,7 @@ const libraryTools = [
     "get_library_process",
     "What a process or node of the library brings: its description, its options as add_process makes them and get_process then shows them (direction, data type, channel, command line, mandatory, value...), and its code. Fails with the reason when the preamble cannot be read.",
     { home_dir: schemas.homeDir, name: z.string().min(1) },
-    READS,
+    EDITS,
     async (backend, { home_dir, name }) => {
       const { programType, preamble, envVars } = await loadProgram(backend, home_dir);
       // Each option is shown as add_process will make it, and get_process will

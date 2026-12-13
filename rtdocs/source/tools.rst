@@ -783,8 +783,9 @@ saves. It uses your own installation and account of Claude Code.
 What follows ``--`` is passed to Claude Code as it is, and the
 ``DEBASHER_CLAUDE_CMD`` environment variable names its command
 (``claude`` by default). Tools that only read run without asking; those
-that edit, validate, test or run the program ask until you allow them,
-and those that delete files or program state, or stop or restart
+that edit, validate, test or run the program, or search or describe its
+library (which runs the preamble of the program), ask until you allow
+them, and those that delete files or program state, or stop or restart
 something, always ask. Claude Code may not edit by hand what DeBasher
 keeps in ``.debasher``. For example::
 

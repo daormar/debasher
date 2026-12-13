@@ -14,8 +14,9 @@ describe("buildClaudeSettings", () => {
       TOOLS.filter(tool => tool.annotations.readOnlyHint).map(tool => tool.name).sort()
     );
     expect(named(settings.permissions.allow)).toContain("get_program");
-    // Saving the program or running its code is never only reading.
-    for (const name of ["run_program", "validate_program", "run_tests"]) {
+    // Saving the program or running its code, the preamble included, is never
+    // only reading.
+    for (const name of ["run_program", "validate_program", "run_tests", "search_library", "get_library_process"]) {
       expect(named(settings.permissions.allow)).not.toContain(name);
     }
   });

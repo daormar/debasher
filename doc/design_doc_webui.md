@@ -6662,10 +6662,15 @@ ruled with no other change:
 
 - an MCP tool that only reads, changing nothing and running no code of the
   program, is allowed without asking; validating the program and running its
-  tests save it and run its code, so they are not among them;
+  tests save it and run its code, and searching the library or describing one
+  of its processes runs the preamble, so these tools are not among the tools
+  that only read;
 - an MCP tool that deletes or stops something (resetting the output directory or
   the program state, deleting a user file, stopping a program, restarting a
-  node) asks every time, even once the user chose to always allow it;
+  node) asks every time, even once the user chose to always allow it.
+  Replacing a file or the code of a process, or moving a file, edits, as the
+  tools of Claude Code that write files do: a tool deletes only when it
+  removes something and puts nothing in its place;
 - any other MCP tool, which edits the program or runs it, is left to Claude
   Code, which asks until the user allows it;
 - the tools of Claude Code that edit files are denied the local state
