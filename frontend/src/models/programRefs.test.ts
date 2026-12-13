@@ -154,6 +154,14 @@ describe("resolveNamedEdits", () => {
     });
   });
 
+  it("gives a map, such as the program options, whole", () => {
+    const from = { ...program(), programOptions: { "-a": "1", "-b": "2" } };
+
+    const [edit] = resolved([{ op: "setProgramFields", changes: { programOptions: { "-a": "3" } } }], from);
+
+    expect(applyEdits(from, [edit]).programOptions).toEqual({ "-a": "3" });
+  });
+
   it("changes only the given fields of a field that holds an object", () => {
     const from = program();
     from.processes[0].computationalSpecs = { cpus: 1, mem: 256 };

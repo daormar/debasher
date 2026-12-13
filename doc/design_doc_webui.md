@@ -6473,18 +6473,22 @@ The tests need no backend:
 - that `frontend/src/models/` can be imported without React or the clients of
   the backend is checked by `frontend/src/models/purity.test.ts`;
 - each MCP tool, and the server over the protocol, is tested under Node.js
-  against a fake client of the backend that keeps the programs in memory with
-  the digest check of the backend (`frontend/mcp/src/tools.test.ts`); the
-  digest check itself is tested in the backend's own tests. The MCP server
-  keeps no state and changes nothing but through the backend, so what it
-  decides itself can be tested apart from the backend: the named edits that
-  each tool sends, its own refusals, the wait of `run_program`, how each
-  error becomes an answer and the text of each answer. The fake client also
-  produces at will what a real backend makes hard to reproduce, such as a
-  save by another writer between the load and the save of a call, or a given
-  sequence of readings of the process statuses; and the tests run with the
-  other tests of the frontend, with no Python, engine or disk. What the
-  backend does with each request is tested by the backend's own tests.
+  (`frontend/mcp/src/tools.test.ts`) against a fake client of the backend
+  (`frontend/mcp/src/fakeBackend.ts`) that keeps the programs in memory with the
+  digest check of the backend; the digest check itself is tested in the
+  backend's own tests. The MCP server keeps no state and changes nothing but
+  through the backend, so what it decides itself can be tested apart from the
+  backend: the named edits that each tool sends, its own refusals, the wait of
+  `run_program`, how each error becomes an answer and the text of each answer.
+  The fake client also produces at will what a real backend makes hard to
+  reproduce, such as a save by another writer between the load and the save of a
+  call, or a given sequence of readings of the process statuses; and the tests
+  run with the other tests of the frontend, with no Python, engine or disk. What
+  the backend does with each request is tested by the backend's own tests;
+- the clients of the backend under Node.js are tested in
+  `frontend/mcp/src/backend.test.ts`: a relative path sent to the URL of the
+  backend, and the messages of a backend that cannot be reached and of a
+  refused token.
 
 # Claude Code on a program
 

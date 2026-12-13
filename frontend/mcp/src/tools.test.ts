@@ -202,6 +202,27 @@ describe("the code prompt", () => {
       .rejects.toThrow('not "nope"');
   });
 
+  it("refuses the code prompt of a Supervisor, whose code script generation writes", async () => {
+    const supervisor = { ...process("Sup", []), language: "python" as const, nodeKind: "Supervisor" as const };
+    const backend = fakeBackend([program({ programType: "resident", processes: [supervisor] })]);
+
+    await expect(call(backend, "get_code_prompt", { home_dir: HOME, process: "Sup" }))
+      .rejects.toThrow("Sup is a Supervisor, whose code script generation writes.");
+  });
+
+  it("says in the code prompt of a node what it could not read from the library", async () => {
+    const node = { ...process("Launch", ["-inreq"]), language: "python" as const, nodeKind: "ProgramLauncher" as const };
+    const backend = fakeBackend([program({ programType: "resident", processes: [node] })], {
+      getNodeReference: async () => { throw new Error("no reference"); },
+      getInheritedHooks: async () => { throw new Error("no hooks"); },
+    });
+
+    const prompt = await text(backend, "get_code_prompt", { home_dir: HOME, process: "Launch" });
+
+    expect(prompt).toContain("The reference of the runtime library could not be read (Error: no reference).");
+    expect(prompt).toContain("The code of the hooks that the node inherits from `ProgramLauncher` could not be read (Error: no hooks).");
+  });
+
   it("composes the code prompt of a node with the reference and the inherited hooks of the library", async () => {
     const node = { ...process("Launch", ["-inreq"]), language: "python" as const, nodeKind: "ProgramLauncher" as const };
     const backend = fakeBackend([program({ programType: "resident", processes: [node] })], {
@@ -244,6 +265,22 @@ describe("stopping a run", () => {
     await expect(call(backend, "stop_program", { home_dir: HOME, kill: true, confirm: true }))
       .rejects.toThrow("kill is only for a resident program");
     expect(stops).toBe(0);
+  });
+
+  it("kills nothing and resets nothing without confirm", async () => {
+    let requests = 0;
+    const count = async () => { requests += 1; return { output: "", exitCode: 0 }; };
+    const backend = fakeBackend([program({ programType: "resident", processes: [] })], {
+      ...LIVE,
+      killProgram: count,
+      resetProgramState: count,
+    });
+
+    await expect(call(backend, "stop_program", { home_dir: HOME, kill: true }))
+      .rejects.toThrow("Killing the program needs confirm.");
+    await expect(call(backend, "reset_program_state", { home_dir: HOME }))
+      .rejects.toThrow("call again with confirm");
+    expect(requests).toBe(0);
   });
 
   it("says that a resident program was killed, or that the kill of some node failed", async () => {
@@ -1283,6 +1320,63 @@ describe("the MCP server", () => {
     });
 
     expect(result.isError).toBe(true);
+  });
+
+});
+
+describe("the tools that read the library, the FIFOs and the tasks", () => {
+
+  it("lists the nodes of the library with their node kinds, filtered without case", async () => {
+    const backend = fakeBackend([program({ programType: "resident", processes: [] })], {
+      suggestNodes: async () => [{ name: "Tally", nodeKind: "FBPProcess" }, { name: "Watch", nodeKind: "DirectoryWatcher" }],
+    });
+
+    expect(await text(backend, "search_library", { home_dir: HOME })).toBe("Tally (FBPProcess)\nWatch (DirectoryWatcher)");
+    expect(await text(backend, "search_library", { home_dir: HOME, query: "TAL" })).toBe("Tally (FBPProcess)");
+    expect(await text(backend, "search_library", { home_dir: HOME, query: "none" })).toBe("Nothing found.");
+  });
+
+  it("lists the FIFOs of a resident program to talk to, and refuses a general program", async () => {
+    const node = {
+      ...process("n", []),
+      language: "python" as const,
+      nodeKind: "FBPProcess" as const,
+      options: [
+        createOption("n-in", "-in", { channel: "fifo", fifoTag: "external" }),
+        createOption("n-out", "-outv", { channel: "fifo" }),
+      ],
+    };
+    const resident = fakeBackend([program({ programType: "resident", processes: [node] })]);
+
+    expect(await text(resident, "list_fifos", { home_dir: HOME }))
+      .toBe("Inputs (write_fifo):\n  n -in\nOutputs (read_fifo):\n  n -outv");
+    await expect(call(fakeBackend([program()]), "list_fifos", { home_dir: HOME }))
+      .rejects.toThrow("Talking to FIFOs is only for a resident program.");
+  });
+
+  it("checks the options of the program under the digest that the validation saved", async () => {
+    let checkedDigest: string | undefined;
+    const backend = fakeBackend([program()], {
+      validateProgram: async () => ({ output: "valid", exitCode: 0, digest: "7" }),
+      checkProgramOptions: async checked => {
+        checkedDigest = checked.digest;
+        return { output: "options checked", exitCode: 0, digest: "7" };
+      },
+    });
+
+    const answer = await text(backend, "validate_program", { home_dir: HOME });
+
+    expect(checkedDigest).toBe("7");
+    expect(answer).toContain("valid");
+    expect(answer).toContain("options checked");
+  });
+
+  it("lists the tasks of a process, or says that it runs as one", async () => {
+    const tasks = fakeBackend([program()], { getProcessTasks: async () => [0, 1, 2] });
+    const one = fakeBackend([program()], { getProcessTasks: async () => [] });
+
+    expect(await text(tasks, "get_process_tasks", { home_dir: HOME, process: "a" })).toBe("Tasks: 0, 1, 2");
+    expect(await text(one, "get_process_tasks", { home_dir: HOME, process: "a" })).toBe("The process runs as one task.");
   });
 
 });

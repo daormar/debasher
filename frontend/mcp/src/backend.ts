@@ -53,25 +53,26 @@ export type Backend = typeof httpBackend;
 
 /**
  * Takes the URL of the backend and a function that says where the token came
- * from; returns nothing, and makes every later fetch send a relative URL to the
- * backend at `url`. A request that cannot reach the backend, or that the
- * backend refuses for its token, then fails with an error that says so.
+ * from; replaces the global fetch with one that completes a relative URL with
+ * `url`. That fetch throws an error that says so when no answer comes from
+ * the backend, or when the backend refuses the token of the request.
  */
 export function sendRequestsTo(url: string, tokenHint: () => string = () => ""): void {
-  // The frontend's clients name the backend by a path relative to the page
-  // that serves them ("/api/..."), and under Node.js there is no page. They
-  // add the token themselves (see apiFetch)
   const base = new URL(url);
   const nodeFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     let response: Response;
     try {
+      // The clients of the frontend name the backend by a path relative to
+      // the page ("/api/..."), and under Node.js there is no page to
+      // complete it.
       response = await nodeFetch(typeof input === "string" ? new URL(input, base) : input, init);
     } catch (err) {
       // fetch fails only when no answer came at all.
       throw new Error(`Cannot reach the backend at ${base.origin}: is debasher_webui running there? (${err})`);
     }
-    // tokenHint says where the token came from
+    // The clients add the token themselves (see apiFetch), so a refused
+    // token is the one that the MCP server read: say where it came from.
     if (response.status === 401) {
       throw new Error(`The backend at ${base.origin} refused the request: it carries no valid token. ${tokenHint()}`);
     }
