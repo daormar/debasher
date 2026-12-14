@@ -89,6 +89,9 @@ See "Access to the backend: the token".
 - **DNS rebinding**: an attack in which the name of a page is made to point to
   the user's machine, so that the browser takes the answers of a local server
   for answers of the origin of the page.
+- **middleware**: code that a server runs on every request before the request
+  reaches an endpoint, and that can answer the request itself (see "What the
+  backend checks").
 - **token source**: where `apiFetch` takes the token from: the local storage of
   the browser in the editor, the token file in the MCP server.
 - **token file**: the private file, named after the port of the backend, into
@@ -954,8 +957,11 @@ The requests reach the address of the backend, but their `Host` header still
 names `attacker.example`. A backend that compares the `Host` header with the
 names that it is known by refuses them.
 
-A middleware of the backend (`api/token_auth.py`) checks every request in this
-order:
+A middleware of the backend (see the Glossary), `TokenAuthMiddleware` of
+`api/token_auth.py`, checks every request. Every request goes through the
+middleware before it reaches an endpoint, and the middleware either lets the
+request on or answers it with a refusal, so that no endpoint checks the host or
+the token on its own. The middleware makes two checks, in this order:
 
 1. **The `Host` header**. A backend that listens on a loopback address accepts
    only `localhost`, `127.0.0.1` and `[::1]`, with any port; one that listens on
