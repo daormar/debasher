@@ -7389,7 +7389,9 @@ topology of a program described in Python. The change is saved, and the next
 build loses it. What warns Claude Code is text: the reference of the plugin and
 the skills, the line that the launcher adds to the system prompt, and some
 texts of the MCP tools (the fields of `update_process`, the refusal of
-`get_code_prompt` for a method given as data).
+`get_code_prompt` for a method given as data). The refusal of such a change,
+with a tool that builds the program, is future work (see "Programs described
+in Python through the MCP server" in "Future work").
 
 The skills follow the cycle: `design` changes the Python description and has
 the program built again; `implement` writes the code of the processes as
@@ -8217,3 +8219,49 @@ work they wait for; and the assistants, Claude Code and the documentation.
   the published documentation only when the installed one is absent. Building
   it needs Sphinx and its extensions, which a package built from the
   distributed sources would rather not need.
+- **Programs described in Python through the MCP server.** The MCP server and
+  the plugin know a program described in Python only to leave its topology to
+  the Python description (see "A program described in Python, from Claude
+  Code"): no skill starts a new program from a Python description, no MCP tool
+  builds one, so a client with no shell cannot build it, and the plugin points
+  to the pages of the SDK rather than holding what a Python description needs.
+  Three pieces would let an agent work on such a program through the MCP server
+  alone:
+
+  - A tool `build_program`, backed by an endpoint of the backend, that runs
+    `debasher_build <name>.py` in the home directory and answers with the error
+    lines of the build as `debasher_build` writes them. The build runs as a
+    process of its own, as `debasher_test` does (see "Running the tests"),
+    since the Python description is code of the user, and under the lock of
+    the home directory, as a save is. The tool offers no build from the
+    topology file: every save already writes the generated script again, and
+    the client cannot edit the topology file. A build replaces the artifact,
+    so a tab open on the program meets a conflict at its next save (see "The
+    digest of the artifact"), which the description of the tool says.
+  - The refusal, by the backend, of a change of the topology of a program
+    described in Python, whether it comes from the MCP tools or from the
+    editor: the tools that add, remove or change processes, options,
+    connections, specifications or sequential processes, and the fields of
+    `update_process` that the Python description holds. The refusal names the
+    Python description and `build_program`. The code of the processes, their
+    tasks files and their method files stay editable, since the Python
+    description and the topology file name the same files. The editor shows the
+    topology of such a program as read only, with a note that says why. Whether
+    a home directory holds a Python description is decided by the rule that
+    `debasher_build` applies, shared with it rather than written again. This
+    is the rule of `debasher_build` the other way round: a program with a
+    Python description has its topology changed there and nowhere else, and
+    the limit of "A program described in Python, from Claude Code" goes away.
+    Removing or renaming `<name>.py` turns the program into one that the editor
+    and the tools change as any other.
+  - A variant of the `design` skill for a program described in Python: the
+    same design of the processes and their connections, then `create_program`
+    for the home directory and the name, `write_program_file` for the Python
+    description and the process files, `build_program`, and `get_program` to
+    check what was built. With a Python description the errors come at the
+    build, all at once, rather than at each step as with `connect`, so the
+    skill builds often. The reference of the plugin holds what a Python
+    description needs of the API of the SDK, generated from the SDK or checked
+    against it, so that the two do not drift apart. `implement` and `review`
+    stay as they are, since the code of the processes lives in the same files
+    whichever way the program was built.
