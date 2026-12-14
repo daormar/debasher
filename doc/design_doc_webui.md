@@ -962,6 +962,19 @@ With DNS rebinding the backend is, for the browser, of the same origin as the
 page, so the page reads every answer and adds any header but those that the
 browser writes itself, such as `Host`.
 
+The scripts of the page run in the sandbox of the browser and cannot touch the
+machine themselves, but the backend runs any command that they ask for. Without
+the check of the host and without the token, the scripts of the page could, once
+`attacker.example` stands for `127.0.0.1`:
+
+1. list the directories of the user (`/api/fs/list-dirs`) and read the text
+   files of any of them (`/api/program-files/content`);
+2. run a program (`/api/execution/run`, which saves the program first) whose one
+   process copies the SSH keys and the documents of the user to the server of
+   the attacker, or deletes them;
+3. read what the process printed (`/api/execution/process-stdout`) and send it
+   to the server of the attacker.
+
 The attack needs nothing unusual from the user, nor any knowledge of the user's
 machine:
 
