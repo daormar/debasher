@@ -35,15 +35,15 @@ or is replaced, and nothing in the earlier sections should be read as holding
 for resident programs unless that section says so.
 
 The document is organized as follows. The Glossary defines the terms it uses.
-"Architecture" presents the three layers of the web UI and where its state
-lives. "The program model" describes the data that the frontend edits and the
-backend receives. The two sections that follow describe the translation between
-the model and a module in each direction, and what survives a round trip.
-"The artifact: the topology file and the process files" describes the saved
-form of a program, "Persistence and the program's directories" the program's
-directories, how the web UI saves and loads a program, and the doors that
-write it, and "Execution and observation" how it runs a program and follows
-it. "Frontend state and the canvas" describes the
+"Architecture" presents the parts of the web UI, how they talk to each other,
+and where the state of the web UI lives. "The program model" describes the data
+that the frontend edits and the backend receives. The two sections that follow
+describe the translation between the model and a module in each direction, and
+what survives a round trip. "The artifact: the topology file and the process
+files" describes the saved form of a program, "Persistence and the program's
+directories" the program's directories, how the web UI saves and loads a
+program, and the doors that write it, and "Execution and observation" how it
+runs a program and follows it. "Frontend state and the canvas" describes the
 frontend's own state and the Help menu of the editor, and "Sequential processes
 in the web UI" describes how a program keeps the sequential processes of its
 module. "Resident programs in the web UI" describes the extension to resident
@@ -557,16 +557,42 @@ See "Claude Code in the page".
 
 # Architecture
 
-The web UI has three layers. The **frontend** is a single-page React
-application that runs in the browser; it holds the program being edited in its
-store and draws it on a canvas, where each process is a canvas node and each
-connection an edge between two of them. The **backend** is a FastAPI server
-(`api/`) that the frontend reaches over HTTP under `/api`. The **engine** is
-not a library of the backend: the backend runs its command line tools
-(`debasher_exec`, `debasher_status`, `debasher_stop`, `debasher_doc_mod`, ...)
-as subprocesses and reads what they print and the files they leave. It finds
-them with `paths.py`: in the directories that the installed `debasher_webui`
-launcher exports, else in `engine/` of a build that has not been installed.
+The web UI is made of these parts:
+
+- **The frontend** (`frontend/src`), a single-page React application that runs
+  in the browser. Its build is one self-contained `index.html`, which holds all
+  the scripts and styles, beside two icons. The frontend holds the program being
+  edited in its store, with its unsaved changes, and draws it on a canvas, where
+  each process is a canvas node and each connection an edge between two of them.
+  The frontend also checks the edits and writes the code prompts in the browser,
+  and polls the backend for the state of a run: the backend renders no page.
+- **The backend** (`api/`), a FastAPI server, which does all that touches the
+  disk and the engine: it generates and imports the script of a program, stores
+  the artifact in its home directory, and runs the engine's tools.
+- **The engine**, which is not a library of the backend: the backend runs its
+  command line tools (`debasher_exec`, `debasher_status`, `debasher_stop`,
+  `debasher_doc_mod`, ...) as subprocesses and reads what they print and the
+  files they leave. The backend finds the tools with `paths.py`: in the
+  directories that the installed `debasher_webui` launcher exports, else in
+  `engine/` of a build that has not been installed.
+- **The launcher** `debasher_webui`, a Bash script (`api/debasher_webui.sh`)
+  that reads its options, picks the Python interpreter, checks that the
+  interpreter has the packages of the backend, exports the directories of the
+  installation (the built frontend, the engine's tools, the runtime library of
+  resident programs), and replaces itself with `api/serve.py`. `api/serve.py`
+  takes the token, binds the address, writes the token file, prints the token
+  URL and runs uvicorn, which serves the backend (see "The token file").
+- **The MCP server** (`frontend/mcp/`), a second client of the backend, for AI
+  agents. It runs under Node.js the parts of the frontend that hold no React:
+  the program model and its functions (`src/models/`) and the clients of the
+  backend (`src/api/`, `src/storage/`) (see "Editing a program from an agent:
+  the MCP server").
+
+The frontend talks to the backend in two ways, both under `/api`: requests over
+HTTP, most with JSON bodies, which every client of the backend in the frontend
+(`src/api/`, `src/storage/`) sends through one function, `apiFetch`, with the
+token; and one WebSocket, that of a session of Claude Code in the page, which
+carries a ticket instead (see "Access to the backend: the token").
 
 The backend groups its endpoints in routers, by what they act on:
 
@@ -584,18 +610,17 @@ The backend groups its endpoints in routers, by what they act on:
 - `webui`: what the web UI offers that depends on where the backend runs.
 - `claude`: open a session of Claude Code in the page and carry its terminal.
 
-One server process serves both the API and the built frontend, which is a single
-self-contained `index.html`. It serves the files of the built frontend with
-`Cache-Control: no-cache`, so that a browser keeps its copy of the page but asks
-the backend whether it is still current each time the page is opened. Otherwise
-a browser may take the page from its cache without asking, and show the web UI
-of a version that an installation has replaced, even when the address carries a
-new token after `#`, since the part after `#` is not sent with the request.
-`debasher_webui` starts the server, listening only on `127.0.0.1` unless told
-otherwise. It runs every tool as the user who launched it, so it obeys only the
-requests that carry its token (see "Access to the backend: the token"). During
-development the dev server of Vite serves the frontend and forwards `/api` to a
-backend started by hand.
+One server process serves both the API and the built frontend. It serves the
+files of the built frontend with `Cache-Control: no-cache`, so that a browser
+keeps its copy of the page but asks the backend whether it is still current each
+time the page is opened. Otherwise a browser may take the page from its cache
+without asking, and show the web UI of a version that an installation has
+replaced, even when the address carries a new token after `#`, since the part
+after `#` is not sent with the request. `debasher_webui` starts the server,
+listening only on `127.0.0.1` unless told otherwise. It runs every tool as the
+user who launched it, so it obeys only the requests that carry its token (see
+"Access to the backend: the token"). During development the dev server of Vite
+serves the frontend and forwards `/api` to a backend started by hand.
 
 ## The backend keeps no state
 
