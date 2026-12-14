@@ -36,28 +36,28 @@ for resident programs unless that section says so.
 
 The document is organized as follows. The Glossary defines the terms it uses.
 "Architecture" presents the parts of the web UI, how they talk to each other,
-and where the state of the web UI lives. "The program model" describes the data
-that the frontend edits and the backend receives. The two sections that follow
-describe the translation between the model and a module in each direction, and
-what survives a round trip. "The artifact: the topology file and the process
-files" describes the saved form of a program, "Persistence and the program's
-directories" the program's directories, how the web UI saves and loads a
-program, and the doors that write it, and "Execution and observation" how it
-runs a program and follows it. "Frontend state and the canvas" describes the
-frontend's own state and the Help menu of the editor, and "Sequential processes
-in the web UI" describes how a program keeps the sequential processes of its
-module. "Resident programs in the web UI" describes the extension to resident
-programs. "Business tests in the web UI" describes how the web UI runs the tests
-of a program and writes a first test for a process. "A prompt for the code of a
-process" describes how the code editors help to have an AI tool write the code
-of a process, of its options handler, of its additional methods or of a node.
-"Editing a program from an agent: the MCP server" describes a second client of
-the backend, for AI agents, "Claude Code on a program" how DeBasher starts
-Claude Code with that server, "Access to the backend: the token" how the backend
-obeys only those who hold its token, "Claude Code in the page" describes a
-terminal in the editor where the backend runs Claude Code, "Guarantees and
-non-goals" gathers the guarantees stated along the way, those of resident
-programs included, and "Future work" lists what is known to be missing.
+and where the state of the web UI lives, and "Access to the backend: the token"
+describes how the backend obeys only those who hold its token. "The program
+model" describes the data that the frontend edits and the backend receives. The
+two sections that follow describe the translation between the model and a module
+in each direction, and what survives a round trip. "The artifact: the topology
+file and the process files" describes the saved form of a program, "Persistence
+and the program's directories" the program's directories, how the web UI saves
+and loads a program, and the doors that write it, and "Execution and
+observation" how it runs a program and follows it. "Frontend state and the
+canvas" describes the frontend's own state and the Help menu of the editor, and
+"Sequential processes in the web UI" describes how a program keeps the
+sequential processes of its module. "Resident programs in the web UI" describes
+the extension to resident programs. "Business tests in the web UI" describes how
+the web UI runs the tests of a program and writes a first test for a process. "A
+prompt for the code of a process" describes how the code editors help to have an
+AI tool write the code of a process, of its options handler, of its additional
+methods or of a node. "Editing a program from an agent: the MCP server"
+describes a second client of the backend, for AI agents, "Claude Code on a
+program" how DeBasher starts Claude Code with that server, "Claude Code in the
+page" describes a terminal in the editor where the backend runs Claude Code,
+"Guarantees and non-goals" gathers the guarantees stated along the way, those of
+resident programs included, and "Future work" lists what is known to be missing.
 
 # Glossary
 
@@ -72,6 +72,27 @@ does not list, such as option list, FIFO owner, exec directory or completion
 marker, have the meaning that the design of the engine
 (`doc/design_doc_engine.md`) gives them, and so do the entries below that
 refer to it.
+
+## Access to the backend
+
+See "Access to the backend: the token".
+
+- **token**: the random secret that `debasher_webui` draws, or is given, when
+  it starts, and without which the backend obeys no request to the API.
+- **token URL**: the address of the web UI with the token in its fragment
+  (`/#token=<token>`), which `debasher_webui` prints and the user opens once.
+- **origin**: what a browser keeps the data of a page apart by: the scheme, the
+  host and the port of its address (`http://localhost:8000`). Two ports of one
+  host are two origins.
+- **same-origin policy**: the rule by which a browser lets the scripts of a page
+  read only the answers that come from the origin of the page.
+- **DNS rebinding**: an attack in which the name of a page is made to point to
+  the user's machine, so that the browser takes the answers of a local server
+  for answers of the origin of the page.
+- **token source**: where `apiFetch` takes the token from: the local storage of
+  the browser in the editor, the token file in the MCP server.
+- **token file**: the private file, named after the port of the backend, into
+  which the backend writes its token for the MCP server to read.
 
 ## Program model
 
@@ -504,27 +525,6 @@ See "Claude Code on a program".
 - **session mode**: the skill that a session of `debasher_claude` starts with
   (`--mode`): `help`, `design`, `implement` or `review`, or none.
 
-## Access to the backend
-
-See "Access to the backend: the token".
-
-- **token**: the random secret that `debasher_webui` draws, or is given, when
-  it starts, and without which the backend obeys no request to the API.
-- **token URL**: the address of the web UI with the token in its fragment
-  (`/#token=<token>`), which `debasher_webui` prints and the user opens once.
-- **origin**: what a browser keeps the data of a page apart by: the scheme, the
-  host and the port of its address (`http://localhost:8000`). Two ports of one
-  host are two origins.
-- **same-origin policy**: the rule by which a browser lets the scripts of a page
-  read only the answers that come from the origin of the page.
-- **DNS rebinding**: an attack in which the name of a page is made to point to
-  the user's machine, so that the browser takes the answers of a local server
-  for answers of the origin of the page.
-- **token source**: where `apiFetch` takes the token from: the local storage of
-  the browser in the editor, the token file in the MCP server.
-- **token file**: the private file, named after the port of the backend, into
-  which the backend writes its token for the MCP server to read.
-
 ## Claude Code in the page
 
 See "Claude Code in the page".
@@ -684,6 +684,420 @@ A run lives in its output directory, not in the tab that launched it. Nothing
 that happens to a tab stops it, and a tab follows any run of its output
 directory through the process statuses, whoever launched it (see "A run that
 outlives the tab").
+
+# Access to the backend: the token
+
+The backend runs as the user who started it. The engine's tools that the
+backend runs, and the Bash of the program, run as that user too. So a request
+to the backend can run any command as that user.
+
+Listening only on the local machine does not keep such requests out. Another
+user of the same machine reaches `127.0.0.1` as well. Any page open in the
+user's browser reaches the backend too, since the scripts of the page can send
+requests to the backend.
+
+The backend therefore obeys only the requests that carry its token: a random
+secret that only the user who started the backend knows, as in Jupyter.
+
+This section describes the token and how a request carries it, what the
+backend checks, the token file from which the MCP server reads the token,
+development with the token, the editor without a valid token, and what the
+token does not protect.
+
+## The token
+
+`debasher_webui` gives the backend its token and prints the token URL, the
+address of the web UI with the token in its fragment:
+
+```
+http://127.0.0.1:8000/#token=<token>
+```
+
+The user opens that URL once, and the browser keeps the token from then on (see
+"How a request carries the token").
+
+The token comes from one of three places:
+
+- **Drawn at every start**, the default: 24 random bytes from the secure
+  generator of Python (`secrets.token_hex`). The token dies with its backend,
+  and an open tab needs the new token URL after a restart.
+- **`DEBASHER_WEBUI_TOKEN`**, set by the user: the token stays the same across
+  restarts, so the open tabs keep working.
+- **`--token` of `debasher_webui`**: the same, but visible to every user of the
+  machine in the command line of the process, so the variable is the one to
+  prefer.
+
+A token that stays the same has a cost (see "What the token does not
+protect"). The backend itself takes its token from `DEBASHER_WEBUI_TOKEN`
+alone, which `debasher_webui` sets, and refuses to start when the variable is
+unset or empty: there is no way to run the backend without a token.
+
+The host of the token URL follows the address that the backend listens on,
+given with `--host`:
+
+| The backend listens on (`--host`)          | The token URL names               |
+|--------------------------------------------|-----------------------------------|
+| every address, `0.0.0.0` or `::`           | `localhost`                       |
+| the loopback address `127.0.0.1` (default) | `127.0.0.1`                       |
+| another IPv4 address of the machine        | that address                      |
+| another IPv6 address, such as `::1`        | the address between brackets, `[::1]` |
+
+`0.0.0.0` and `::` are not the address of any machine: they tell the backend to
+accept connections on all the addresses of its machine. A machine has addresses
+on each of its network interfaces: the loopback addresses (`127.0.0.1`, `::1`),
+which only the machine itself reaches, and an address on each network that the
+machine is connected to (a cable, a Wi-Fi network, a VPN, the bridges that
+Docker creates towards its containers). The other machines of a network reach
+the machine by its address on that network. `0.0.0.0` stands for every IPv4
+address of the machine, and `::` for every IPv6 address and, on most systems,
+every IPv4 address as well. A browser cannot connect to `0.0.0.0` or `::`. Nor
+can the backend know by which of its addresses the browser will reach the
+backend, all the more since those addresses change as the machine moves to
+another network. So the token URL names `localhost`, the name of the loopback
+address. Listening on every address includes the loopback address, so
+`localhost` reaches the backend from the machine of the backend. `localhost` is
+also the name by which a person knows the machine and opens the web UI again,
+which matters because the page keeps the token in the local storage of its
+origin:
+
+```
+http://localhost:8000/#token=<token>
+```
+
+The token URL that the user opens depends on where the browser and the backend
+run:
+
+- **The browser and the backend on one machine.** This is the default: the
+  backend listens on the loopback address `127.0.0.1`, which only that machine
+  reaches, and the user opens the token URL as printed.
+- **The backend in a container**, as in the Docker image of DeBasher (see
+  `DOCKER.md`), and the browser on the user's machine, which runs the container.
+  A container behaves like a small machine inside the user's machine, with two
+  interfaces of its own:
+  - a loopback interface, where `127.0.0.1` is the container itself, not the
+    user's machine;
+  - an interface on a bridge that Docker creates between the user's machine and
+    the containers, where the container has an address of its own (such as
+    `172.18.0.2`).
+
+  Docker maps no port by itself: the configuration with which the container is
+  started (`ports:` in `docker-compose.yml`, `-p` of `docker run`) says which
+  port of the user's machine leads to which port of the container. The browser
+  opens `localhost:8000` on the user's machine, whose port 8000
+  `docker-compose.yml` maps to the port 8000 of the container (`8000:8000`), and
+  Docker forwards each connection to that port on to the address of the
+  container on the bridge. So the connection reaches that address, not the
+  loopback address of the container, and a backend that listened on `127.0.0.1`
+  inside the container would see no connection from the browser. The backend
+  therefore has to listen on every address of the container: the Docker image
+  starts the backend with `--host 0.0.0.0`, and the token URL names `localhost`,
+  which on the user's machine reaches the port that Docker maps. The user opens
+  the token URL as printed, or, with another port on the user's machine (`-p
+  9000:8000`), changes the port in the URL (see `DOCKER.md`). `8000:8000`
+  publishes the port on every address of the user's machine, so other machines
+  of its networks reach the backend too; `127.0.0.1:8000:8000` would keep the
+  port to the loopback address of the user's machine.
+- **The browser on another machine.** The safe way is an SSH tunnel to a backend
+  that listens on its loopback address: the tunnel carries a port of the user's
+  machine to the loopback address of the backend, and the user opens the token
+  URL as printed (with the local port of the tunnel, if it is another). A
+  backend that listens on an address of the network can also be reached
+  directly. With that address, the token URL works as printed; with every
+  address, the user replaces `localhost` in the URL by the name or the address
+  of the machine where the backend runs (for a container, the machine that runs
+  the container). A backend that listens on every address does not check the
+  `Host` header, so only the token keeps out a page that uses DNS rebinding (see
+  "What the backend checks"). Over the network, the token travels in clear: HTTP
+  is not encrypted, so whoever can watch the traffic between the browser and the
+  backend (another computer on the same Wi-Fi network, a router on the way)
+  reads the token and every other request and answer (see "What the token does
+  not protect").
+
+## How a request carries the token
+
+Every request to the API carries the token in its `Authorization` header
+(`Bearer <token>`), whoever sends it: the editor and the MCP server alike. The
+backend compares it with its own in constant time (`secrets.compare_digest`).
+
+The editor can show a terminal panel, where the backend runs Claude Code on the
+open program and the user talks to Claude Code as in a terminal of their own
+(see "Claude Code in the page"). The WebSocket of that session in the page is
+the one exception, and the terminal panel is the one use of a WebSocket in the
+backend. A request over HTTP gets one answer and ends. A WebSocket (see the
+Glossary) is a connection that the page opens to the backend and keeps open,
+over which either side sends a message whenever it has a message to send. The
+terminal panel needs such a connection, since what the user types and what
+Claude Code writes flow both ways, at any time, for as long as the session
+lasts. Only the terminal panel talks over the WebSocket: Claude Code itself acts
+on the program through the MCP server, whose requests carry the token of the
+token file, as every other request does. A browser cannot give a WebSocket an
+`Authorization` header, so the WebSocket carries a ticket that a request with
+the token got (see "Opening a session in the page").
+
+When the page of the web UI loads, it:
+
+1. takes the token from the fragment of its address;
+2. keeps the token in the local storage of the browser (`localStorage`), or,
+   in a browser that refuses the local storage (some private windows do), in
+   the memory of the tab, and the tab then works alone: another tab needs the
+   token URL again;
+3. takes the fragment out of the address (`history.replaceState`), so that the
+   token stays neither in the address bar, nor in the history of the browser,
+   nor in a link copied from it.
+
+The browser never sends the fragment of an address to the server, so the token
+is never in a request line either, nor in the access log of the backend.
+
+Every client of the backend in the frontend (`src/api/`, `src/storage/`) sends
+its requests through one function, `apiFetch` (`src/api/apiFetch.ts`), which is
+therefore the one place that adds the token and the one place that marks the
+token refused when the backend answers 401 (see "The editor without a valid
+token"): no client of the backend adds the token or handles its refusal on its
+own. `apiFetch` adds the header with the token of its token source and calls the
+`fetch` of the moment, and it adds the header only to a request for a path of
+the backend itself (a relative URL), never to another site. In the browser the
+token source reads the local storage, or the memory of the tab. The MCP server
+runs the same clients under Node.js, which has no local storage to rely on, and
+gives `apiFetch` a token source of its own, the token file (see "The token
+file").
+
+The token is kept in the local storage, not in a cookie, because the browser
+keeps a cookie per host and sends it to every port of that host. A cookie of a
+backend on `localhost:8000` would reach any server on another port of
+`localhost`, such as one that another user of the machine runs, as soon as the
+browser is made to open it, which any page can do. The local storage belongs to
+one origin: no page on another port reads it, and the browser sends nothing
+from it on its own.
+
+## What the backend checks
+
+The check of the host rests on two things that a browser does. A browser reaches
+a server by a name, such as `localhost` or `example.org`, which the DNS (the
+directory of the names of the Internet) translates into an address. The browser
+writes that name, as the user or the page gave it, in the `Host` header of every
+request, so a server learns by which name it was asked for, whatever address the
+request arrived at. And the browser keeps the pages of different origins apart
+(the same-origin policy): the scripts of a page may send requests to any server,
+but may read only the answers that come from the origin of the page. The browser
+compares origins by the name written in them, never by the address that the name
+stands for.
+
+DNS rebinding is an attack that turns the second point against the user, because
+the browser judges an origin by its name. A page of `attacker.example` reaches a
+backend on the user's machine in four steps:
+
+1. the user opens a page of `attacker.example`, whose DNS server, run by the
+   attacker, answers with the address of the attacker's server, which sends the
+   page, and tells the browser to keep that answer only a few seconds;
+2. the attacker's DNS server now answers `127.0.0.1`, the loopback address of
+   whoever looks the name up;
+3. the scripts of the page send requests to
+   `http://attacker.example:8000/api/...`: the browser, its first answer
+   expired, looks the name up again, gets `127.0.0.1`, and sends the requests to
+   the backend on the user's own machine;
+4. the browser takes the answers for answers of the origin of the page, since
+   the name has not changed, and lets the scripts read them.
+
+The requests reach the address of the backend, but their `Host` header still
+names `attacker.example`. A backend that compares the `Host` header with the
+names that it is known by refuses them.
+
+A middleware of the backend (`api/token_auth.py`) checks every request in this
+order:
+
+1. **The `Host` header**. A backend that listens on a loopback address accepts
+   only `localhost`, `127.0.0.1` and `[::1]`, with any port; one that listens on
+   another address accepts that address as well; and one that listens on every
+   address checks nothing, since its machine can be reached by any of its
+   addresses, and by any name that points to one of those addresses; the backend
+   cannot list those names. A request with another host, or with none, is
+   answered with 400, which stops DNS rebinding. The token stops the page of
+   `attacker.example` as well, since that page holds no token of the backend;
+   the check of the host keeps the page out even of a path that a mistake would
+   leave open.
+2. **The token**, in the `Authorization` header. A request without it, or with
+   another, is answered with 401 and the usual error body of the API
+   (`{"detail": "..."}`).
+
+Two kinds of request are spared the check of the token, and only that check:
+
+- **The page**: a `GET` or `HEAD` of `/` or of a file of the built frontend
+  (`index.html`, with the scripts in it, and its icons), which is the same for
+  every user and holds none of their data. Every other request asks for the
+  token, so a path that is added later is closed until it is opened on purpose.
+  The pages that FastAPI adds on its own to describe the API (`/docs`,
+  `/redoc`, `/openapi.json`) are turned off.
+- **The WebSocket of a session in the page** (`/api/claude/terminal`), whose
+  route checks its ticket instead (see "Opening a session in the page").
+
+Sending a request, which the same-origin policy allows, is not enough either. A
+page of another origin cannot act through the user's browser (cross-site request
+forgery): it has no token to send, the browser adds none on its own, and it
+cannot even add an `Authorization` header to a request to another origin without
+first asking the backend, which grants no such request (it answers no
+cross-origin request with permission). A form, which sends no header of its own,
+is refused for the same reason. No check of the `Origin` header is needed.
+
+The address that the backend listens on reaches the middleware from
+`api/serve.py`, which binds it (see "The token file"). A backend that uvicorn
+starts by hand, as in development, listens on its default, `127.0.0.1`, and the
+middleware takes it as such.
+
+The page of the web UI works only as the backend serves it. Opened from a file,
+it reaches no backend: its requests to `/api` resolve against no server.
+
+## The token file
+
+The MCP server is not a browser, and the user should not have to give it the
+token, which changes at every start. The backend writes it into the token file,
+a file of the user's private runtime directory named after the port, which the
+MCP server (`debasher_mcp`) reads by itself:
+
+```
+$XDG_RUNTIME_DIR/debasher/webui-<port>.token
+~/.debasher/run/webui-<port>.token      (where XDG_RUNTIME_DIR is unset)
+```
+
+The runtime directory of the XDG specification fits the token: it belongs to one
+user, lives in memory and is emptied when the user's login session ends; macOS
+has none, hence the fallback. The token file holds the token and the PID of the
+backend that wrote it, with the time at which that process started, as
+`ps -o lstart=` prints it in the C locale and in UTC, so that the backend and
+`debasher_mcp` read the same text whatever their environment. Where there is no
+`ps` (a slim container image), the backend cannot tell when it started, so it
+writes no token file and says so: the backend works, and only the MCP server
+cannot reach it.
+
+`debasher_webui` starts the backend through `api/serve.py` instead of running
+uvicorn itself, so that the token file follows the backend that owns the port:
+
+1. it binds the address and port, and ends if it cannot, without touching the
+   token file, which may belong to a backend already running on that port; the
+   socket never takes `SO_REUSEPORT`, which would let a second process bind the
+   same port;
+2. it creates the directory of the token file with mode 700 if it is missing,
+   and writes nothing if the directory belongs to another user or anyone else
+   has access to it, saying so;
+3. it writes the token file: into a new temporary file of the same directory,
+   created with mode 600 (`O_CREAT | O_EXCL`), which it then renames, so that
+   the file is never readable by others and a reader never sees half of it;
+4. it hands the bound socket to uvicorn, which serves on it, and keeps a copy of
+   it;
+5. when uvicorn stops, which closes its own copy of the socket, it removes the
+   token file if the file still holds its own token, and only then closes its
+   copy, so that no other backend can bind the port and write its token file
+   in between. It stops so on `SIGINT`, on `SIGTERM` and on `SIGHUP`, which a
+   closed terminal sends.
+
+The token source of `debasher_mcp` (`frontend/mcp/src/tokenFile.ts`) uses the
+token file so:
+
+- it reads the token file of the port of its URL, again for every request,
+  since the backend may restart with another token while the agent works, and
+  `apiFetch` sends the token with the request;
+- it uses the token only if the host of the URL is a loopback address: it
+  never sends the token to another machine;
+- it uses the token only while the backend that wrote the token file is alive:
+  the process of the PID is the user's own (a signal 0 to it does not fail with
+  `EPERM`) and started at the time that the token file records, so that a PID
+  taken again by another process after the backend died does not count; a
+  token file with an empty start time is never used;
+- without a token file that it can use, it sends no token, and the error of the
+  first refused request names the token file that it looked for and asks
+  whether `debasher_webui` runs on this machine with that port.
+
+Further properties of the token file:
+
+- A backend killed with no chance to clean up leaves its token file behind,
+  and the next backend on that port writes over it.
+- Neither the command that the "Claude Code" dialog of the Help menu gives (see
+  "Claude Code on a program") nor a server registered with Claude Code holds the
+  token, so neither changes when the backend restarts with another token.
+- The token file of another user is in that user's private directory, out of
+  reach.
+- The token file is named after the port alone: two backends on the same port
+  of two loopback addresses (`127.0.0.1` and `[::1]`) write the same token
+  file, and the last one to start wins.
+
+## Development with the token
+
+During development the backend is started by hand, with
+`uvicorn api.main:app --reload`, and reads its token from `DEBASHER_WEBUI_TOKEN`
+like any other backend, so the developer sets it in the shell. It stays the same
+while uvicorn reloads the code, since every new process of uvicorn inherits the
+variable. No token file is written, so the MCP server reaches only a backend
+that `debasher_webui` started.
+
+The dev server of Vite serves the frontend and forwards `/api` to the backend.
+It forwards the requests as they come, with their `Authorization` header and
+their `Host`, and adds nothing: a dev server that added the token itself would
+hand it to anyone who reaches its port, another user of the machine included.
+The developer opens `http://localhost:5173/#token=<token>` once; the page keeps
+the token in the local storage of the dev server's origin and sends it with
+every request, which the dev server forwards to the backend.
+
+## The editor without a valid token
+
+The editor needs the token from its first request. A page that has none, opened
+without the token URL in a browser that never kept one, shows a notice that says
+to open the token URL that `debasher_webui` printed, instead of failing request
+after request.
+
+A tab whose token the backend no longer knows, because the backend restarted
+with a new one, gets 401 for every request, and `apiFetch` marks the token
+refused (see "How a request carries the token"). The tab
+(`components/TokenNotice.tsx`):
+
+- shows a notice that stays over every screen, saying that the backend no
+  longer knows this tab, that it restarted with another token, and that the
+  token URL it printed has to be opened;
+- stops its polling (the digest of the program, the list of the user files of
+  the home directory, the process statuses, a FIFO whose content the tab shows;
+  see "Following a run" and "FIFOs"), which would only get 401 again every few
+  seconds;
+- leaves the program in the store as it is, with its unsaved changes, and
+  offers "Retry", which asks the backend again (`/api/webui/info`) with the
+  token that the local storage holds then and, if the backend takes it, takes
+  the notice away and starts the polling again.
+
+The token URL can be opened in the tab itself: it differs from the address of
+the tab in its fragment alone, so the browser loads nothing again and only
+tells the page (`hashchange`), which takes the token, asks the backend as
+"Retry" does, and goes on with its unsaved changes. Opened in another tab, it
+stores the new token, which every tab of the same origin shares, and "Retry"
+then succeeds in the first one.
+
+## What the token does not protect
+
+- **Whoever holds the token can do anything.** The backend has no users and no
+  permissions: the token gives everything that the user who started it can do.
+  It is a secret, to keep like a password.
+- **A script in the page reads the token.** The local storage is open to the
+  scripts of the page, so a script injected into it would read the token; such
+  a script could use the API through the page anyway, so the token adds little
+  to what it already holds.
+- **A token that stays the same outlives its backend.** While no backend
+  listens on the port, another user of the machine can listen there. A tab or a
+  token URL opened then loads that user's page, which reads the token from the
+  local storage of the origin. A token drawn at the start dies with its backend,
+  so stealing it gives nothing; a token given with `--token` or
+  `DEBASHER_WEBUI_TOKEN` stays valid, so it is best kept for a machine that the
+  user does not share. `debasher_mcp` does not send it there, since the backend
+  of the token file is gone. That user's page can also leave a token of its own
+  in the local storage, which harms nothing: once the backend is back, the tab
+  gets 401 and asks for the token URL (see "The editor without a valid
+  token").
+- **The token travels in clear over HTTP.** On the local machine that exposes it
+  to nobody, but a backend that listens on a network sends the token, and
+  everything else, unencrypted. The safe way to reach a remote backend is an SSH
+  tunnel to a backend that listens on its loopback address.
+- **The token URL is printed.** It stays in the terminal that started
+  `debasher_webui`, and in its log where one is kept.
+- **Whoever holds the token can spend the account of Claude Code.** The token
+  opens a session in the page, which runs Claude Code with the account of the
+  user who started the backend. That is no more than the token already gives,
+  since it runs any command as that user, but it spends what the account allows
+  (see "Claude Code in the page").
 
 # The program model
 
@@ -7031,418 +7445,6 @@ The tests:
   names of the skills agree in their `SKILL.md`, in the selector of modes of
   the "Claude Code" dialog (`CLAUDE_SKILLS`) and in the prefix of
   `.claude-plugin/plugin.json`, and that the files the skills read exist.
-
-# Access to the backend: the token
-
-The backend runs as the user who started it. The engine's tools that the
-backend runs, and the Bash of the program, run as that user too. So a request
-to the backend can run any command as that user.
-
-Listening only on the local machine does not keep such requests out. Another
-user of the same machine reaches `127.0.0.1` as well. Any page open in the
-user's browser reaches the backend too, since the scripts of the page can send
-requests to the backend.
-
-The backend therefore obeys only the requests that carry its token: a random
-secret that only the user who started the backend knows, as in Jupyter.
-
-This section describes the token and how a request carries it, what the
-backend checks, the token file from which the MCP server reads the token,
-development with the token, the editor without a valid token, and what the
-token does not protect.
-
-## The token
-
-`debasher_webui` gives the backend its token and prints the token URL, the
-address of the web UI with the token in its fragment:
-
-```
-http://127.0.0.1:8000/#token=<token>
-```
-
-The user opens that URL once, and the browser keeps the token from then on (see
-"How a request carries the token").
-
-The token comes from one of three places:
-
-- **Drawn at every start**, the default: 24 random bytes from the secure
-  generator of Python (`secrets.token_hex`). The token dies with its backend,
-  and an open tab needs the new token URL after a restart.
-- **`DEBASHER_WEBUI_TOKEN`**, set by the user: the token stays the same across
-  restarts, so the open tabs keep working.
-- **`--token` of `debasher_webui`**: the same, but visible to every user of the
-  machine in the command line of the process, so the variable is the one to
-  prefer.
-
-A token that stays the same has a cost (see "What the token does not
-protect"). The backend itself takes its token from `DEBASHER_WEBUI_TOKEN`
-alone, which `debasher_webui` sets, and refuses to start when the variable is
-unset or empty: there is no way to run the backend without a token.
-
-The host of the token URL follows the address that the backend listens on,
-given with `--host`:
-
-| The backend listens on (`--host`)          | The token URL names               |
-|--------------------------------------------|-----------------------------------|
-| every address, `0.0.0.0` or `::`           | `localhost`                       |
-| the loopback address `127.0.0.1` (default) | `127.0.0.1`                       |
-| another IPv4 address of the machine        | that address                      |
-| another IPv6 address, such as `::1`        | the address between brackets, `[::1]` |
-
-`0.0.0.0` and `::` are not the address of any machine: they tell the backend to
-accept connections on all the addresses of its machine. A machine has addresses
-on each of its network interfaces: the loopback addresses (`127.0.0.1`, `::1`),
-which only the machine itself reaches, and an address on each network that the
-machine is connected to (a cable, a Wi-Fi network, a VPN, the bridges that
-Docker creates towards its containers). The other machines of a network reach
-the machine by its address on that network. `0.0.0.0` stands for every IPv4
-address of the machine, and `::` for every IPv6 address and, on most systems,
-every IPv4 address as well. A browser cannot connect to `0.0.0.0` or `::`. Nor
-can the backend know by which of its addresses the browser will reach the
-backend, all the more since those addresses change as the machine moves to
-another network. So the token URL names `localhost`, the name of the loopback
-address. Listening on every address includes the loopback address, so
-`localhost` reaches the backend from the machine of the backend. `localhost` is
-also the name by which a person knows the machine and opens the web UI again,
-which matters because the page keeps the token in the local storage of its
-origin:
-
-```
-http://localhost:8000/#token=<token>
-```
-
-The token URL that the user opens depends on where the browser and the backend
-run:
-
-- **The browser and the backend on one machine.** This is the default: the
-  backend listens on the loopback address `127.0.0.1`, which only that machine
-  reaches, and the user opens the token URL as printed.
-- **The backend in a container**, as in the Docker image, and the browser on the
-  user's machine, which runs the container. A container behaves like a small
-  machine inside the user's machine, with two interfaces of its own:
-  - a loopback interface, where `127.0.0.1` is the container itself, not the
-    user's machine;
-  - an interface on a bridge that Docker creates between the user's machine and
-    the containers, where the container has an address of its own (such as
-    `172.18.0.2`).
-
-  Docker maps no port by itself: the configuration with which the container is
-  started (`ports:` in `docker-compose.yml`, `-p` of `docker run`) says which
-  port of the user's machine leads to which port of the container. The browser
-  opens `localhost:8000` on the user's machine, whose port 8000
-  `docker-compose.yml` maps to the port 8000 of the container (`8000:8000`), and
-  Docker forwards each connection to that port on to the address of the
-  container on the bridge. So the connection reaches that address, not the
-  loopback address of the container, and a backend that listened on `127.0.0.1`
-  inside the container would see no connection from the browser. The backend
-  therefore has to listen on every address of the container: the Docker image
-  starts the backend with `--host 0.0.0.0`, and the token URL names `localhost`,
-  which on the user's machine reaches the port that Docker maps. The user opens
-  the token URL as printed, or, with another port on the user's machine (`-p
-  9000:8000`), changes the port in the URL (see `DOCKER.md`). `8000:8000`
-  publishes the port on every address of the user's machine, so other machines
-  of its networks reach the backend too; `127.0.0.1:8000:8000` would keep the
-  port to the loopback address of the user's machine.
-- **The browser on another machine.** The safe way is an SSH tunnel to a backend
-  that listens on its loopback address: the tunnel carries a port of the user's
-  machine to the loopback address of the backend, and the user opens the token
-  URL as printed (with the local port of the tunnel, if it is another). A
-  backend that listens on an address of the network can also be reached
-  directly. With that address, the token URL works as printed; with every
-  address, the user replaces `localhost` in the URL by the name or the address
-  of the machine where the backend runs (for a container, the machine that runs
-  the container). A backend that listens on every address does not check the
-  `Host` header, so only the token keeps out a page that uses DNS rebinding (see
-  "What the backend checks"). Over the network, the token travels in clear: HTTP
-  is not encrypted, so whoever can watch the traffic between the browser and the
-  backend (another computer on the same Wi-Fi network, a router on the way)
-  reads the token and every other request and answer (see "What the token does
-  not protect").
-
-## How a request carries the token
-
-Every request to the API carries the token in its `Authorization` header
-(`Bearer <token>`), whoever sends it: the editor and the MCP server alike. The
-backend compares it with its own in constant time (`secrets.compare_digest`).
-
-The editor can show a terminal panel, where the backend runs Claude Code on the
-open program and the user talks to Claude Code as in a terminal of their own
-(see "Claude Code in the page"). The WebSocket of that session in the page is
-the one exception, and the terminal panel is the one use of a WebSocket in the
-backend. A request over HTTP gets one answer and ends. A WebSocket (see the
-Glossary) is a connection that the page opens to the backend and keeps open,
-over which either side sends a message whenever it has a message to send. The
-terminal panel needs such a connection, since what the user types and what
-Claude Code writes flow both ways, at any time, for as long as the session
-lasts. Only the terminal panel talks over the WebSocket: Claude Code itself acts
-on the program through the MCP server, whose requests carry the token of the
-token file, as every other request does. A browser cannot give a WebSocket an
-`Authorization` header, so the WebSocket carries a ticket that a request with
-the token got (see "Opening a session in the page").
-
-When the page of the web UI loads, it:
-
-1. takes the token from the fragment of its address;
-2. keeps the token in the local storage of the browser (`localStorage`), or,
-   in a browser that refuses the local storage (some private windows do), in
-   the memory of the tab, and the tab then works alone: another tab needs the
-   token URL again;
-3. takes the fragment out of the address (`history.replaceState`), so that the
-   token stays neither in the address bar, nor in the history of the browser,
-   nor in a link copied from it.
-
-The browser never sends the fragment of an address to the server, so the token
-is never in a request line either, nor in the access log of the backend.
-
-Every client of the backend in the frontend (`src/api/`, `src/storage/`) sends
-its requests through one function, `apiFetch` (`src/api/apiFetch.ts`), which is
-therefore the one place that adds the token and the one place that marks the
-token refused when the backend answers 401 (see "The editor without a valid
-token"): no client of the backend adds the token or handles its refusal on its
-own. `apiFetch` adds the header with the token of its token source and calls the
-`fetch` of the moment, and it adds the header only to a request for a path of
-the backend itself (a relative URL), never to another site. In the browser the
-token source reads the local storage, or the memory of the tab. The MCP server
-runs the same clients under Node.js, which has no local storage to rely on, and
-gives `apiFetch` a token source of its own, the token file (see "The token
-file").
-
-The token is kept in the local storage, not in a cookie, because the browser
-keeps a cookie per host and sends it to every port of that host. A cookie of a
-backend on `localhost:8000` would reach any server on another port of
-`localhost`, such as one that another user of the machine runs, as soon as the
-browser is made to open it, which any page can do. The local storage belongs to
-one origin: no page on another port reads it, and the browser sends nothing
-from it on its own.
-
-## What the backend checks
-
-The check of the host rests on two things that a browser does. A browser reaches
-a server by a name, such as `localhost` or `example.org`, which the DNS (the
-directory of the names of the Internet) translates into an address. The browser
-writes that name, as the user or the page gave it, in the `Host` header of every
-request, so a server learns by which name it was asked for, whatever address the
-request arrived at. And the browser keeps the pages of different origins apart
-(the same-origin policy): the scripts of a page may send requests to any server,
-but may read only the answers that come from the origin of the page. The browser
-compares origins by the name written in them, never by the address that the name
-stands for.
-
-DNS rebinding is an attack that turns the second point against the user, because
-the browser judges an origin by its name. A page of `attacker.example` reaches a
-backend on the user's machine in four steps:
-
-1. the user opens a page of `attacker.example`, whose DNS server, run by the
-   attacker, answers with the address of the attacker's server, which sends the
-   page, and tells the browser to keep that answer only a few seconds;
-2. the attacker's DNS server now answers `127.0.0.1`, the loopback address of
-   whoever looks the name up;
-3. the scripts of the page send requests to
-   `http://attacker.example:8000/api/...`: the browser, its first answer
-   expired, looks the name up again, gets `127.0.0.1`, and sends the requests to
-   the backend on the user's own machine;
-4. the browser takes the answers for answers of the origin of the page, since
-   the name has not changed, and lets the scripts read them.
-
-The requests reach the address of the backend, but their `Host` header still
-names `attacker.example`. A backend that compares the `Host` header with the
-names that it is known by refuses them.
-
-A middleware of the backend (`api/token_auth.py`) checks every request in this
-order:
-
-1. **The `Host` header**. A backend that listens on a loopback address accepts
-   only `localhost`, `127.0.0.1` and `[::1]`, with any port; one that listens on
-   another address accepts that address as well; and one that listens on every
-   address checks nothing, since its machine can be reached by any of its
-   addresses, and by any name that points to one of those addresses; the backend
-   cannot list those names. A request with another host, or with none, is
-   answered with 400, which stops DNS rebinding. The token stops the page of
-   `attacker.example` as well, since that page holds no token of the backend;
-   the check of the host keeps the page out even of a path that a mistake would
-   leave open.
-2. **The token**, in the `Authorization` header. A request without it, or with
-   another, is answered with 401 and the usual error body of the API
-   (`{"detail": "..."}`).
-
-Two kinds of request are spared the check of the token, and only that check:
-
-- **The page**: a `GET` or `HEAD` of `/` or of a file of the built frontend
-  (`index.html`, with the scripts in it, and its icons), which is the same for
-  every user and holds none of their data. Every other request asks for the
-  token, so a path that is added later is closed until it is opened on purpose.
-  The pages that FastAPI adds on its own to describe the API (`/docs`,
-  `/redoc`, `/openapi.json`) are turned off.
-- **The WebSocket of a session in the page** (`/api/claude/terminal`), whose
-  route checks its ticket instead (see "Opening a session in the page").
-
-Sending a request, which the same-origin policy allows, is not enough either. A
-page of another origin cannot act through the user's browser (cross-site request
-forgery): it has no token to send, the browser adds none on its own, and it
-cannot even add an `Authorization` header to a request to another origin without
-first asking the backend, which grants no such request (it answers no
-cross-origin request with permission). A form, which sends no header of its own,
-is refused for the same reason. No check of the `Origin` header is needed.
-
-The address that the backend listens on reaches the middleware from
-`api/serve.py`, which binds it (see "The token file"). A backend that uvicorn
-starts by hand, as in development, listens on its default, `127.0.0.1`, and the
-middleware takes it as such.
-
-The page of the web UI works only as the backend serves it. Opened from a file,
-it reaches no backend: its requests to `/api` resolve against no server.
-
-## The token file
-
-The MCP server is not a browser, and the user should not have to give it the
-token, which changes at every start. The backend writes it into the token file,
-a file of the user's private runtime directory named after the port, which
-`debasher_mcp` reads by itself:
-
-```
-$XDG_RUNTIME_DIR/debasher/webui-<port>.token
-~/.debasher/run/webui-<port>.token      (where XDG_RUNTIME_DIR is unset)
-```
-
-The runtime directory of the XDG specification fits the token: it belongs to one
-user, lives in memory and is emptied when the user's login session ends; macOS
-has none, hence the fallback. The token file holds the token and the PID of the
-backend that wrote it, with the time at which that process started, as
-`ps -o lstart=` prints it in the C locale and in UTC, so that the backend and
-`debasher_mcp` read the same text whatever their environment. Where there is no
-`ps` (a slim container image), the backend cannot tell when it started, so it
-writes no token file and says so: the backend works, and only the MCP server
-cannot reach it.
-
-`debasher_webui` starts the backend through `api/serve.py` instead of running
-uvicorn itself, so that the token file follows the backend that owns the port:
-
-1. it binds the address and port, and ends if it cannot, without touching the
-   token file, which may belong to a backend already running on that port; the
-   socket never takes `SO_REUSEPORT`, which would let a second process bind the
-   same port;
-2. it creates the directory of the token file with mode 700 if it is missing,
-   and writes nothing if the directory belongs to another user or anyone else
-   has access to it, saying so;
-3. it writes the token file: into a new temporary file of the same directory,
-   created with mode 600 (`O_CREAT | O_EXCL`), which it then renames, so that
-   the file is never readable by others and a reader never sees half of it;
-4. it hands the bound socket to uvicorn, which serves on it, and keeps a copy of
-   it;
-5. when uvicorn stops, which closes its own copy of the socket, it removes the
-   token file if the file still holds its own token, and only then closes its
-   copy, so that no other backend can bind the port and write its token file
-   in between. It stops so on `SIGINT`, on `SIGTERM` and on `SIGHUP`, which a
-   closed terminal sends.
-
-The token source of `debasher_mcp` (`frontend/mcp/src/tokenFile.ts`) uses the
-token file so:
-
-- it reads the token file of the port of its URL, again for every request,
-  since the backend may restart with another token while the agent works, and
-  `apiFetch` sends the token with the request;
-- it uses the token only if the host of the URL is a loopback address: it
-  never sends the token to another machine;
-- it uses the token only while the backend that wrote the token file is alive:
-  the process of the PID is the user's own (a signal 0 to it does not fail with
-  `EPERM`) and started at the time that the token file records, so that a PID
-  taken again by another process after the backend died does not count; a
-  token file with an empty start time is never used;
-- without a token file that it can use, it sends no token, and the error of the
-  first refused request names the token file that it looked for and asks
-  whether `debasher_webui` runs on this machine with that port.
-
-Further properties of the token file:
-
-- A backend killed with no chance to clean up leaves its token file behind,
-  and the next backend on that port writes over it.
-- Neither the command of the "Claude Code" dialog nor a server registered with
-  Claude Code holds the token, so neither changes when the backend restarts
-  with another token.
-- The token file of another user is in that user's private directory, out of
-  reach.
-- The token file is named after the port alone: two backends on the same port
-  of two loopback addresses (`127.0.0.1` and `[::1]`) write the same token
-  file, and the last one to start wins.
-
-## Development with the token
-
-During development the backend is started by hand, with
-`uvicorn api.main:app --reload`, and reads its token from `DEBASHER_WEBUI_TOKEN`
-like any other backend, so the developer sets it in the shell. It stays the same
-while uvicorn reloads the code, since every new process of uvicorn inherits the
-variable. No token file is written, so the MCP server reaches only a backend
-that `debasher_webui` started.
-
-The dev server of Vite serves the frontend and forwards `/api` to the backend.
-It forwards the requests as they come, with their `Authorization` header and
-their `Host`, and adds nothing: a dev server that added the token itself would
-hand it to anyone who reaches its port, another user of the machine included.
-The developer opens `http://localhost:5173/#token=<token>` once; the page keeps
-the token in the local storage of the dev server's origin and sends it with
-every request, which the dev server forwards to the backend.
-
-## The editor without a valid token
-
-The editor needs the token from its first request. A page that has none, opened
-without the token URL in a browser that never kept one, shows a notice that says
-to open the token URL that `debasher_webui` printed, instead of failing request
-after request.
-
-A tab whose token the backend no longer knows, because the backend restarted
-with a new one, gets 401 for every request, and `apiFetch` marks the token
-refused (see "How a request carries the token"). The tab
-(`components/TokenNotice.tsx`):
-
-- shows a notice that stays over every screen, saying that the backend no
-  longer knows this tab, that it restarted with another token, and that the
-  token URL it printed has to be opened;
-- stops its polling (the digest of the program, the files of the program
-  files panel, the process statuses, a watched FIFO), which would only get 401
-  again every few seconds;
-- leaves the program in the store as it is, with its unsaved changes, and
-  offers "Retry", which asks the backend again (`/api/webui/info`) with the
-  token that the local storage holds then and, if the backend takes it, takes
-  the notice away and starts the polling again.
-
-The token URL can be opened in the tab itself: it differs from the address of
-the tab in its fragment alone, so the browser loads nothing again and only
-tells the page (`hashchange`), which takes the token, asks the backend as
-"Retry" does, and goes on with its unsaved changes. Opened in another tab, it
-stores the new token, which every tab of the same origin shares, and "Retry"
-then succeeds in the first one.
-
-## What the token does not protect
-
-- **Whoever holds the token can do anything.** The backend has no users and no
-  permissions: the token gives everything that the user who started it can do.
-  It is a secret, to keep like a password.
-- **A script in the page reads the token.** The local storage is open to the
-  scripts of the page, so a script injected into it would read the token; such
-  a script could use the API through the page anyway, so the token adds little
-  to what it already holds.
-- **A token that stays the same outlives its backend.** While no backend
-  listens on the port, another user of the machine can listen there. A tab or a
-  token URL opened then loads that user's page, which reads the token from the
-  local storage of the origin. A token drawn at the start dies with its backend,
-  so stealing it gives nothing; a token given with `--token` or
-  `DEBASHER_WEBUI_TOKEN` stays valid, so it is best kept for a machine that the
-  user does not share. `debasher_mcp` does not send it there, since the backend
-  of the token file is gone. That user's page can also leave a token of its own
-  in the local storage, which harms nothing: once the backend is back, the tab
-  gets 401 and asks for the token URL (see "The editor without a valid
-  token").
-- **The token travels in clear over HTTP.** On the local machine that exposes it
-  to nobody, but a backend that listens on a network sends the token, and
-  everything else, unencrypted. The safe way to reach a remote backend is an SSH
-  tunnel to a backend that listens on its loopback address.
-- **The token URL is printed.** It stays in the terminal that started
-  `debasher_webui`, and in its log where one is kept.
-- **Whoever holds the token can spend the account of Claude Code.** The token
-  opens a session in the page, which runs Claude Code with the account of the
-  user who started the backend. That is no more than the token already gives,
-  since it runs any command as that user, but it spends what the account allows
-  (see "Claude Code in the page").
 
 # Claude Code in the page
 
