@@ -973,7 +973,17 @@ the check of the host and without the token, the scripts of the page could, once
    process copies the SSH keys and the documents of the user to the server of
    the attacker, or deletes them;
 3. read what the process printed (`/api/execution/process-stdout`) and send it
-   to the server of the attacker.
+   to another name of the attacker's (such as `collect.attacker.example`), since
+   `attacker.example` now stands for `127.0.0.1` in the browser.
+
+Sending the data out, in the third step, needs no help from the backend. The
+same-origin policy keeps a page from reading the answers of another origin, not
+from sending requests to another origin: any page can send data to any server in
+a request without headers of its own (a form, `fetch` with `no-cors`,
+`navigator.sendBeacon`), as long as the page does not read the answer. The data
+then leaves through the browser, even where only the browser may reach outside
+(through a proxy, for example); the process of the second step, by contrast,
+sends the files from the machine, without the browser.
 
 The attack needs nothing unusual from the user, nor any knowledge of the user's
 machine:
@@ -1027,7 +1037,10 @@ Two kinds of request are spared the check of the token, and only that check:
   The pages that FastAPI adds on its own to describe the API (`/docs`,
   `/redoc`, `/openapi.json`) are turned off.
 - **The WebSocket of a session in the page** (`/api/claude/terminal`), whose
-  route checks its ticket instead (see "Opening a session in the page").
+  route checks its ticket instead (see "Opening a session in the page"). The
+  exception lets in nothing that the token did not: only a request with the
+  token gets a ticket (see the Glossary), and the check of the host still
+  applies to the WebSocket.
 
 Sending a request, which the same-origin policy allows, is not enough either. A
 page of another origin cannot act through the user's browser (cross-site request
@@ -1198,10 +1211,14 @@ then succeeds in the first one.
   in the local storage, which harms nothing: once the backend is back, the tab
   gets 401 and asks for the token URL (see "The editor without a valid
   token").
-- **The token travels in clear over HTTP.** On the local machine that exposes it
-  to nobody, but a backend that listens on a network sends the token, and
-  everything else, unencrypted. The safe way to reach a remote backend is an SSH
-  tunnel to a backend that listens on its loopback address.
+- **The token travels in clear over HTTP.** On the local machine, travelling in
+  clear exposes the token to nobody. A backend that listens on a network, on one
+  of its addresses or on every address, is reached directly by any machine of
+  that network, which writes whatever `Host` header it likes: the token is then
+  the one barrier of the backend, and the main risk is the network rather than
+  DNS rebinding, since the backend sends the token, and everything else,
+  unencrypted. The safe way to reach a remote backend is an SSH tunnel to a
+  backend that listens on its loopback address.
 - **The token URL is printed.** It stays in the terminal that started
   `debasher_webui`, and in its log where one is kept.
 - **Whoever holds the token can spend the account of Claude Code.** The token
@@ -7635,12 +7652,23 @@ other.
 
 ## Opening a session in the page
 
-A browser cannot give a WebSocket an `Authorization` header, so the WebSocket of
-a session cannot carry the token as every other request does (see "How a
-request carries the token"). Nor does it carry the token in its address, which
-reaches the access log of the backend, or in the header of its subprotocols,
-which a proxy may log. It carries a ticket, which an ordinary request with the
-token gets first:
+The WebSocket of a session needs a credential, as every other request to the
+backend does, but a browser cannot give a WebSocket an `Authorization` header:
+the scripts of a page open a WebSocket with the address of the WebSocket and a
+list of subprotocols, and nothing else (see "How a request carries the token").
+The credential has to travel some other way. A WebSocket allows four, and none
+of them carries the token well:
+
+| Way | Why it is not taken |
+|-----|---------------------|
+| the token in the address (`?token=...`) | the address reaches the access log of the backend, the history of the browser and the log of any proxy on the way, while the token lives as long as the backend, or longer when the user gives it in `DEBASHER_WEBUI_TOKEN` or with `--token` |
+| the token in the header of the subprotocols (`Sec-WebSocket-Protocol`) | a proxy may log that header, which is not meant to carry a secret |
+| a cookie, which the browser sends with a WebSocket on its own | the browser keeps a cookie per host and sends it to every port (see "How a request carries the token"); and the browser would also send the cookie with a WebSocket that a page of another origin opens, since the same-origin policy does not apply to a WebSocket (cross-site WebSocket hijacking), so the backend would have to check the `Origin` header |
+| the token in the first message of the WebSocket | the backend would accept a WebSocket before knowing who opened it, while the middleware refuses whatever carries no credential before the backend accepts it |
+
+So the WebSocket takes the first way with a ticket (see the Glossary) in place
+of the token: a secret of one use, which an ordinary request with the token gets
+first, in two steps:
 
 1. **The request for a session.** `POST /api/claude/session` gives the home
    directory, how the conversation starts, the size of the terminal (columns
@@ -7654,8 +7682,8 @@ token gets first:
    - otherwise a ticket, 32 random bytes from the secure generator of Python
      (`secrets.token_urlsafe`), which the backend keeps in memory for 30
      seconds with what the request asked for. The ticket already holds the
-     place of the program in the registry, so that two tabs that ask at once
-     never both get one, and the place is freed if the ticket expires unused.
+     place of the program in the registry, and the place is freed if the
+     ticket expires unused.
 2. **The WebSocket.** The page opens `/api/claude/terminal?ticket=<ticket>`.
    The middleware lets this path alone through without the token, and still
    checks its `Host` header (see "What the backend checks"). The route takes
@@ -7664,15 +7692,20 @@ token gets first:
    1008), and a valid one opens it and starts the session with what the ticket
    holds, and nothing else.
 
-The answers of the request let the terminal panel say what went wrong, which it
-could not do with the WebSocket alone: a browser that is refused a WebSocket
-tells the page only that it closed. The ticket in the address of the WebSocket
-does reach the access log, but it is used or expired by the time anyone reads
-it. A page of another origin can open a WebSocket to the backend, since the
-browser applies no same-origin policy to a WebSocket, but it has no ticket and
-cannot get one: the request for a session needs the token, which that page
-cannot read (see "How a request carries the token"). No check of the `Origin`
-header is needed here either.
+What the ticket gives:
+
+- **Nothing that matters in the logs.** The ticket in the address of the
+  WebSocket does reach the access log, but the ticket is used or expired by the
+  time anyone reads it.
+- **No ticket for a page of another origin.** Such a page can open a WebSocket
+  to the backend (see the cookie in the table above) but cannot get a ticket,
+  since the request for a session needs the token, which that page cannot read.
+  No check of the `Origin` header is needed.
+- **Refusals in words.** The answers of the request let the terminal panel say
+  what went wrong, which it could not do with the WebSocket alone: a browser
+  that is refused a WebSocket tells the page only that it closed.
+- **One session per program.** Since the ticket holds the place of the program
+  from the request on, two tabs that ask at once never both get a session.
 
 ## The pseudo-terminal
 
