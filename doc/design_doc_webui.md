@@ -551,6 +551,9 @@ See "Claude Code in the page".
 - **mini window**: what a hidden terminal panel leaves in the bottom left
   corner of the canvas: the state of its session, and "Show", which brings the
   panel back.
+- **WebSocket**: a connection that a page opens to a server and keeps open, over
+  which either side sends a message whenever it has one to send, unlike a
+  request over HTTP, which gets one answer and ends.
 - **ticket**: a secret that serves once, within 30 seconds, which the backend
   gives to a request with the token for a session in the page, and which the
   WebSocket of the session carries instead of the token.
@@ -6589,11 +6592,24 @@ service, and holds no key of one.
   a terminal panel at the bottom of the editor, and the browser shows its
   screen and takes its keys (see "Claude Code in the page").
 
-Both ways run the same launcher, MCP server, permissions and plugin. This
-section describes the command of the Help menu, which the dialog gives for the
-first way, and what both ways share: the launcher, the permissions of the MCP
-tools, the plugin, how Claude Code works on a program described in Python, the
-Docker image, and how `debasher_claude` is built and tested; "Claude Code in
+Both ways run the same launcher, MCP server, permissions and plugin, and reach
+the backend in the same way: Claude Code starts the MCP server, `debasher_mcp`,
+which reads the token from the token file of the port of its URL, while the
+backend of that token file is alive, and sends the token with every request (see
+"The token file"). The two ways differ only in where the terminal of Claude Code
+is: in a terminal of the user's own, or in the terminal panel, whose WebSocket
+carries the keys and the screen and nothing else. So Claude Code works, either
+way, only with a backend of the same machine and of the same user, whose token
+file the MCP server can read; for the Docker image, that machine is the
+container of the backend (see "Claude Code in the Docker image"). For a backend
+on another machine, the MCP server sends no token: it sends none to a host that
+is not a loopback one, and through an SSH tunnel it looks for the token file on
+its own machine, while the token file is on the machine of the backend.
+
+This section describes the command of the Help menu, which the dialog gives for
+the first way, and what both ways share: the launcher, the permissions of the
+MCP tools, the plugin, how Claude Code works on a program described in Python,
+the Docker image, and how `debasher_claude` is built and tested; "Claude Code in
 the page" describes what the second way adds.
 
 ## The command in the Help menu
@@ -7148,9 +7164,21 @@ run:
 Every request to the API carries the token in its `Authorization` header
 (`Bearer <token>`), whoever sends it: the editor and the MCP server alike. The
 backend compares it with its own in constant time (`secrets.compare_digest`).
-The WebSocket of a session in the page is the one exception: a browser cannot
-give it the header, so it carries a ticket that a request with the token got
-(see "Opening a session in the page").
+
+The editor can show a terminal panel, where the backend runs Claude Code on the
+open program and the user talks to Claude Code as in a terminal of their own
+(see "Claude Code in the page"). The WebSocket of that session in the page is
+the one exception, and the terminal panel is the one use of a WebSocket in the
+backend. A request over HTTP gets one answer and ends. A WebSocket (see the
+Glossary) is a connection that the page opens to the backend and keeps open,
+over which either side sends a message whenever it has a message to send. The
+terminal panel needs such a connection, since what the user types and what
+Claude Code writes flow both ways, at any time, for as long as the session
+lasts. Only the terminal panel talks over the WebSocket: Claude Code itself acts
+on the program through the MCP server, whose requests carry the token of the
+token file, as every other request does. A browser cannot give a WebSocket an
+`Authorization` header, so the WebSocket carries a ticket that a request with
+the token got (see "Opening a session in the page").
 
 When the page of the web UI loads, it:
 
@@ -7167,14 +7195,17 @@ The browser never sends the fragment of an address to the server, so the token
 is never in a request line either, nor in the access log of the backend.
 
 Every client of the backend in the frontend (`src/api/`, `src/storage/`) sends
-its requests through one function, `apiFetch` (`src/api/apiFetch.ts`), the one
-place that sees them all. It adds the header with the token of its token source
-and calls the `fetch` of the moment, and it adds the header only to a request
-for a path of the backend itself (a relative URL), never to another site. In
-the browser the token source reads the local storage, or the memory of the tab.
-The MCP server runs the same clients under Node.js, which has no local storage
-to rely on, and gives `apiFetch` a token source of its own, the token file (see
-"The token file").
+its requests through one function, `apiFetch` (`src/api/apiFetch.ts`), which is
+therefore the one place that adds the token and the one place that marks the
+token refused when the backend answers 401 (see "The editor without a valid
+token"): no client of the backend adds the token or handles its refusal on its
+own. `apiFetch` adds the header with the token of its token source and calls the
+`fetch` of the moment, and it adds the header only to a request for a path of
+the backend itself (a relative URL), never to another site. In the browser the
+token source reads the local storage, or the memory of the tab. The MCP server
+runs the same clients under Node.js, which has no local storage to rely on, and
+gives `apiFetch` a token source of its own, the token file (see "The token
+file").
 
 The token is kept in the local storage, not in a cookie, because the browser
 keeps a cookie per host and sends it to every port of that host. A cookie of a
@@ -7359,8 +7390,8 @@ to open the token URL that `debasher_webui` printed, instead of failing request
 after request.
 
 A tab whose token the backend no longer knows, because the backend restarted
-with a new one, gets 401 for every request. `apiFetch` sees it in one place,
-and no client of the backend is left to report it on its own. The tab
+with a new one, gets 401 for every request, and `apiFetch` marks the token
+refused (see "How a request carries the token"). The tab
 (`components/TokenNotice.tsx`):
 
 - shows a notice that stays over every screen, saying that the backend no
