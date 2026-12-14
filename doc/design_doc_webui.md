@@ -89,6 +89,10 @@ See "Access to the backend: the token".
 - **DNS rebinding**: an attack in which the name of a page is made to point to
   the user's machine, so that the browser takes the answers of a local server
   for answers of the origin of the page.
+- **ASGI**: the standard interface of Python between a web server, such as
+  uvicorn, and an application, such as one of FastAPI: the server describes each
+  request and hands it to the application, with a function to read the request
+  and one to write the answer.
 - **middleware**: code that a server runs on every request before the request
   reaches an endpoint, and that can answer the request itself (see "What the
   backend checks").
@@ -581,9 +585,10 @@ The web UI is made of these parts:
   each process is a canvas node and each connection an edge between two of them.
   The frontend also checks the edits and writes the code prompts in the browser,
   and polls the backend for the state of a run: the backend renders no page.
-- **The backend** (`api/`), a FastAPI server, which does all that touches the
-  disk and the engine: it generates and imports the script of a program, stores
-  the artifact in its home directory, and runs the engine's tools.
+- **The backend** (`api/`), a FastAPI application served by uvicorn, which does
+  all that touches the disk and the engine: it generates and imports the script
+  of a program, stores the artifact in its home directory, and runs the engine's
+  tools.
 - **The engine**, which is not a library of the backend: the backend runs its
   command line tools (`debasher_exec`, `debasher_status`, `debasher_stop`,
   `debasher_doc_mod`, ...) as subprocesses and reads what they print and the
@@ -602,6 +607,22 @@ The web UI is made of these parts:
   the program model and its functions (`src/models/`) and the clients of the
   backend (`src/api/`, `src/storage/`) (see "Editing a program from an agent:
   the MCP server").
+
+The backend is made of two pieces, which a standard interface of Python (ASGI,
+see the Glossary) joins. uvicorn is the server: it listens on the socket that
+`api/serve.py` binds, reads the bytes of each HTTP request and of each WebSocket
+message, describes the request (its type, method, path and headers) and hands it
+to the application, then turns the answer of the application back into bytes.
+uvicorn runs one process, with an event loop that serves many requests at once,
+and knows nothing of DeBasher. FastAPI is the application (`app` in
+`api/main.py`): it finds the endpoint that the method and the path name, checks
+the body of the request against the model that the endpoint declares (a body
+that does not fit is answered with 422 before the endpoint runs), and turns what
+the endpoint returns, or the `HTTPException` that it raises, into a JSON answer
+(`{"detail": ...}` for an error); the same `app` also serves the files of the
+built frontend (see below). Inside `app`, a middleware sees every request, over
+HTTP or WebSocket, before FastAPI picks its endpoint (see "What the backend
+checks").
 
 The backend groups its endpoints in routers, by what they act on:
 
