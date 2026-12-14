@@ -146,21 +146,31 @@ class TokenAuthMiddleware:
         )
 
     async def __call__(self, scope, receive, send):
-        """Takes the ASGI scope, receive and send of a request; returns
-        nothing. Passes the request on, or refuses it for its host (400) or
-        its token (401)."""
+        """Takes a request as ASGI gives it: `scope`, a dict that describes
+        the request (its type, method, path and headers), and `receive` and
+        `send`, the coroutines that read its body and write the answer;
+        returns nothing. Passes the request on to the backend, or refuses it
+        for its host (400) or its token (401)."""
+        # What is not a request, such as the start and the stop of the
+        # server (lifespan), goes on unchecked
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
 
+        # ASGI gives the headers as pairs of bytes, with lowercase names
         headers = dict(scope["headers"])
 
+        # The host first, for every request, the page and the WebSocket of a
+        # session included: no hosts to check on a backend on every address
         if self.hosts is not None:
             host = headers.get(b"host")
             if host is None or parse_host_name(host.decode("latin-1")) not in self.hosts:
                 await self._refuse(scope, receive, send, 400, "Unknown host")
                 return
 
+        # Then the token, which the page and the WebSocket of a session alone
+        # are spared: the page holds no data, the WebSocket carries a ticket
+        # that its route checks
         is_page = (
             scope["type"] == "http"
             and scope["method"] in ("GET", "HEAD")
@@ -174,9 +184,10 @@ class TokenAuthMiddleware:
         await self._refuse(scope, receive, send, 401, REFUSED_DETAIL)
 
     async def _refuse(self, scope, receive, send, status: int, detail: str):
-        """Takes the ASGI scope, receive and send, a status and a detail;
-        returns nothing. Closes a WebSocket with code 1008, or answers an
-        HTTP request with `status` and `detail`."""
+        """Takes the ASGI `scope`, `receive` and `send` of a request (see
+        __call__), the HTTP status of the refusal and the text of its
+        `detail`; returns nothing. Closes a WebSocket with code 1008, or
+        answers an HTTP request with `status` and `{"detail": detail}`."""
         if scope["type"] == "websocket":
             # Policy violation: a websocket is refused before it is accepted.
             await send({"type": "websocket.close", "code": 1008})
