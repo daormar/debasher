@@ -515,6 +515,11 @@ See "Access to the backend: the token".
 - **origin**: what a browser keeps the data of a page apart by: the scheme, the
   host and the port of its address (`http://localhost:8000`). Two ports of one
   host are two origins.
+- **same-origin policy**: the rule by which a browser lets the scripts of a page
+  read only the answers that come from the origin of the page.
+- **DNS rebinding**: an attack in which the name of a page is made to point to
+  the user's machine, so that the browser takes the answers of a local server
+  for answers of the origin of the page.
 - **token source**: where `apiFetch` takes the token from: the local storage of
   the browser in the editor, the token file in the MCP server.
 - **token file**: the private file, named after the port of the backend, into
@@ -7082,17 +7087,21 @@ run:
   reaches the port that Docker maps. The user opens the token URL as printed,
   or, with another port on that machine (`-p 9000:8000`), changes the port in
   the URL (see `DOCKER.md`).
-- **The browser on another machine.** The safe way is an SSH tunnel to a
-  backend that listens on its loopback address: the tunnel carries a port of
-  the user's machine to the loopback address of the backend, and the user opens
-  the token URL as printed (with the local port of the tunnel, if it is
-  another). A backend that listens on an address of the network can also be
-  reached directly. With that address, the token URL works as printed; with
-  every address, the user replaces `localhost` in the URL by the name or the
-  address of the machine where the backend runs (for a container, the machine
-  that runs the container). A backend that listens on every address does not
-  check the `Host` header (see "What the backend checks"), and the token travels
-  in clear (see "What the token does not protect").
+- **The browser on another machine.** The safe way is an SSH tunnel to a backend
+  that listens on its loopback address: the tunnel carries a port of the user's
+  machine to the loopback address of the backend, and the user opens the token
+  URL as printed (with the local port of the tunnel, if it is another). A
+  backend that listens on an address of the network can also be reached
+  directly. With that address, the token URL works as printed; with every
+  address, the user replaces `localhost` in the URL by the name or the address
+  of the machine where the backend runs (for a container, the machine that runs
+  the container). A backend that listens on every address does not check the
+  `Host` header, so only the token keeps out a page that uses DNS rebinding (see
+  "What the backend checks"). Over the network, the token travels in clear: HTTP
+  is not encrypted, so whoever can watch the traffic between the browser and the
+  backend (another computer on the same Wi-Fi network, a router on the way)
+  reads the token and every other request and answer (see "What the token does
+  not protect").
 
 ## How a request carries the token
 
@@ -7137,19 +7146,50 @@ from it on its own.
 
 ## What the backend checks
 
+The check of the host rests on two things that a browser does. A browser reaches
+a server by a name, such as `localhost` or `example.org`, which the DNS (the
+directory of the names of the Internet) translates into an address. The browser
+writes that name, as the user or the page gave it, in the `Host` header of every
+request, so a server learns by which name it was asked for, whatever address the
+request arrived at. And the browser keeps the pages of different origins apart
+(the same-origin policy): the scripts of a page may send requests to any server,
+but may read only the answers that come from the origin of the page. The browser
+compares origins by the name written in them, never by the address that the name
+stands for.
+
+DNS rebinding is an attack that turns the second point against the user, because
+the browser judges an origin by its name. A page of `attacker.example` reaches a
+backend on the user's machine in four steps:
+
+1. the user opens a page of `attacker.example`, whose DNS server, run by the
+   attacker, answers with the address of the attacker's server, which sends the
+   page, and tells the browser to keep that answer only a few seconds;
+2. the attacker's DNS server now answers `127.0.0.1`, the loopback address of
+   whoever looks the name up;
+3. the scripts of the page send requests to
+   `http://attacker.example:8000/api/...`: the browser, its first answer
+   expired, looks the name up again, gets `127.0.0.1`, and sends the requests to
+   the backend on the user's own machine;
+4. the browser takes the answers for answers of the origin of the page, since
+   the name has not changed, and lets the scripts read them.
+
+The requests reach the address of the backend, but their `Host` header still
+names `attacker.example`. A backend that compares the `Host` header with the
+names that it is known by refuses them.
+
 A middleware of the backend (`api/token_auth.py`) checks every request in this
 order:
 
-1. **The `Host` header**, which names the host that the client asked for. A
-   backend that listens on a loopback address accepts only `localhost`,
-   `127.0.0.1` and `[::1]`, with any port; one that listens on another address
-   accepts that address as well; and one that listens on every address checks
-   nothing, since it cannot know every name that it is reached by. A request
-   with another host, or with none, is answered with 400. This stops a page
-   whose own name has been made to point to the local machine (DNS rebinding):
-   its requests name its own host. The token stops such a page as well, since
-   it holds no token of the backend, and the check of the host keeps it out
-   even of a path that a mistake would leave open.
+1. **The `Host` header**. A backend that listens on a loopback address accepts
+   only `localhost`, `127.0.0.1` and `[::1]`, with any port; one that listens on
+   another address accepts that address as well; and one that listens on every
+   address checks nothing, since its machine can be reached by any of its
+   addresses, and by any name that points to one of those addresses; the backend
+   cannot list those names. A request with another host, or with none, is
+   answered with 400, which stops DNS rebinding. The token stops the page of
+   `attacker.example` as well, since that page holds no token of the backend;
+   the check of the host keeps the page out even of a path that a mistake would
+   leave open.
 2. **The token**, in the `Authorization` header. A request without it, or with
    another, is answered with 401 and the usual error body of the API
    (`{"detail": "..."}`).
@@ -7165,13 +7205,13 @@ Two kinds of request are spared the check of the token, and only that check:
 - **The WebSocket of a session in the page** (`/api/claude/terminal`), whose
   route checks its ticket instead (see "Opening a session in the page").
 
-A page of another origin cannot act through the user's browser
-(cross-site request forgery): it has no token to send, the browser adds none
-on its own, and it cannot even add an `Authorization` header to a request to
-another origin without first asking the backend, which grants no such request
-(it answers no cross-origin request with permission). A form, which sends no
-header of its own, is refused for the same reason. No check of the `Origin`
-header is needed.
+Sending a request, which the same-origin policy allows, is not enough either. A
+page of another origin cannot act through the user's browser (cross-site request
+forgery): it has no token to send, the browser adds none on its own, and it
+cannot even add an `Authorization` header to a request to another origin without
+first asking the backend, which grants no such request (it answers no
+cross-origin request with permission). A form, which sends no header of its own,
+is refused for the same reason. No check of the `Origin` header is needed.
 
 The address that the backend listens on reaches the middleware from
 `api/serve.py`, which binds it (see "The token file"). A backend that uvicorn
