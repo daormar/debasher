@@ -7077,16 +7077,31 @@ run:
   backend listens on the loopback address `127.0.0.1`, which only that machine
   reaches, and the user opens the token URL as printed.
 - **The backend in a container**, as in the Docker image, and the browser on the
-  machine that runs the container. A container has a loopback interface of its
-  own, which the machine that runs the container cannot reach. Docker forwards
-  the port that it maps (`8000:8000` in `docker-compose.yml`) to the address of
-  the container on the network that Docker gives it, not to the loopback
-  address of the container. So the backend has to listen on every address of
-  the container: the Docker image starts the backend with `--host 0.0.0.0`, and
-  the token URL names `localhost`, which on the machine that runs the container
-  reaches the port that Docker maps. The user opens the token URL as printed,
-  or, with another port on that machine (`-p 9000:8000`), changes the port in
-  the URL (see `DOCKER.md`).
+  user's machine, which runs the container. A container behaves like a small
+  machine inside the user's machine, with two interfaces of its own:
+  - a loopback interface, where `127.0.0.1` is the container itself, not the
+    user's machine;
+  - an interface on a bridge that Docker creates between the user's machine and
+    the containers, where the container has an address of its own (such as
+    `172.18.0.2`).
+
+  Docker maps no port by itself: the configuration with which the container is
+  started (`ports:` in `docker-compose.yml`, `-p` of `docker run`) says which
+  port of the user's machine leads to which port of the container. The browser
+  opens `localhost:8000` on the user's machine, whose port 8000
+  `docker-compose.yml` maps to the port 8000 of the container (`8000:8000`), and
+  Docker forwards each connection to that port on to the address of the
+  container on the bridge. So the connection reaches that address, not the
+  loopback address of the container, and a backend that listened on `127.0.0.1`
+  inside the container would see no connection from the browser. The backend
+  therefore has to listen on every address of the container: the Docker image
+  starts the backend with `--host 0.0.0.0`, and the token URL names `localhost`,
+  which on the user's machine reaches the port that Docker maps. The user opens
+  the token URL as printed, or, with another port on the user's machine (`-p
+  9000:8000`), changes the port in the URL (see `DOCKER.md`). `8000:8000`
+  publishes the port on every address of the user's machine, so other machines
+  of its networks reach the backend too; `127.0.0.1:8000:8000` would keep the
+  port to the loopback address of the user's machine.
 - **The browser on another machine.** The safe way is an SSH tunnel to a backend
   that listens on its loopback address: the tunnel carries a port of the user's
   machine to the loopback address of the backend, and the user opens the token
