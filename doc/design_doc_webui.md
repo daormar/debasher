@@ -591,12 +591,6 @@ The web UI is made of these parts:
   backend (`src/api/`, `src/storage/`) (see "Editing a program from an agent:
   the MCP server").
 
-The frontend talks to the backend in two ways, both under `/api`: requests over
-HTTP, most with JSON bodies, which every client of the backend in the frontend
-(`src/api/`, `src/storage/`) sends through one function, `apiFetch`, with the
-token; and one WebSocket, that of a session of Claude Code in the page, which
-carries a ticket instead (see "Access to the backend: the token").
-
 The backend groups its endpoints in routers, by what they act on:
 
 - `programs`: save, load and import a program, give the digest of its
@@ -624,6 +618,63 @@ listening only on `127.0.0.1` unless told otherwise. It runs every tool as the
 user who launched it, so it obeys only the requests that carry its token (see
 "Access to the backend: the token"). During development the dev server of Vite
 serves the frontend and forwards `/api` to a backend started by hand.
+
+## The channels to the backend
+
+Two clients talk to the backend, the editor and the MCP server, over three
+channels, all under `/api`:
+
+- **The requests of the editor**, from the page in the browser: requests over
+  HTTP, most with JSON bodies, which every module of the frontend that talks to
+  the backend (`src/api/`, `src/storage/`) sends through one function,
+  `apiFetch`.
+- **The WebSocket** (see the Glossary) **of the terminal panel** of the editor,
+  where the backend runs Claude Code on the open program (see "Claude Code in
+  the page"): the one connection that does not go through `apiFetch`.
+- **The requests of the MCP server** (`debasher_mcp`): requests over HTTP,
+  through the same `apiFetch`, which the MCP server runs under Node.js. Claude
+  Code reaches the backend only through the MCP server, whichever way Claude
+  Code runs: in a terminal of the user's own, or in the terminal panel of the
+  editor (see "Claude Code on a program").
+
+The requests carry the token of the backend, and the WebSocket a ticket, which
+the editor first gets with a request that carries the token (see "How a request
+carries the token").
+
+The terminal panel is the one use of a WebSocket in the backend, and the reason
+for it lies in what a page can do. The scripts of a page run in the sandbox of
+the browser, with no access to the processes, terminals or files of the machine,
+so a page cannot run Claude Code. Claude Code needs a terminal of the operating
+system to draw its screen and read the keys. Claude Code runs on the machine of
+the backend, in a pseudo-terminal that the backend opens (see "The
+pseudo-terminal"). The terminal panel runs no program: it is a terminal emulator
+(xterm.js), which draws the bytes that it receives and captures the keys that
+the user types. Claude Code in the backend and the terminal panel in the page
+need a channel between them.
+
+A request over HTTP does not fit that channel: the page asks and the backend
+answers once, while Claude Code writes whenever it has something to show, and
+the backend has to send it at once, unasked. Over HTTP the page would have to
+poll many times a second for the screen not to lag, and every key would be a
+request of its own. A WebSocket is a connection that the page opens to the
+backend and keeps open, over which either side sends a message whenever it has a
+message to send: the screen of Claude Code reaches the terminal panel as soon as
+Claude Code writes it, and each key reaches Claude Code as soon as the user
+types it. The WebSocket lasts as long as the session in the page (see the
+Glossary): when the page closes the WebSocket, the backend hangs up Claude Code,
+and when Claude Code ends, the backend closes the WebSocket (see "The
+pseudo-terminal"). A stream from the server for the screen and a request for
+each key would also work, but as two channels to keep in step, where the
+WebSocket is one that already goes both ways. The rest of the editor, which
+follows a run or a FIFO, polls every few seconds and needs no WebSocket.
+
+The WebSocket carries only the terminal of the session (its bytes, and the
+messages that resize it or report its end), never what Claude Code does to the
+program.
+
+While a session in the page runs, the editor and the MCP server of the session
+are two clients of the backend at once, and meet only on disk, through the
+digest of the artifact (see "The digest of the artifact").
 
 ## The backend keeps no state
 
@@ -815,62 +866,20 @@ run:
 
 ## How a request carries the token
 
-Two clients talk to the backend, the editor and the MCP server, over three
-channels:
+Each channel to the backend (see "The channels to the backend") carries the
+token in its own way:
 
-- **The requests of the editor**, from the page in the browser: each carries the
-  token in its `Authorization` header (`Bearer <token>`), through `apiFetch`
-  (see below), which takes the token from the local storage of the browser, or
-  from the memory of the tab.
-- **The WebSocket of the terminal panel** of the editor, where the backend runs
-  Claude Code on the open program (see "Claude Code in the page"): the editor
-  asks for a ticket with a request that carries the token, as any other, and
-  then opens a WebSocket, the one connection that does not go through
-  `apiFetch`, which carries the ticket instead of the token.
-- **The requests of the MCP server** (`debasher_mcp`): the same header, through
-  the same `apiFetch`, with the token of the token file (see "The token file").
-  Claude Code reaches the backend only through the MCP server, whichever way
-  Claude Code runs: in a terminal of the user's own, or in the terminal panel of
-  the editor (see "Claude Code on a program").
+- **The requests of the editor** carry the token in their `Authorization` header
+  (`Bearer <token>`), through `apiFetch` (see below), which takes the token from
+  the local storage of the browser, or from the memory of the tab.
+- **The requests of the MCP server** carry the same header, through the same
+  `apiFetch`, with the token of the token file (see "The token file").
+- **The WebSocket of the terminal panel** carries a ticket instead, which the
+  editor first gets with a request that carries the token (see "Opening a
+  session in the page").
 
 The backend compares the token of a request with its own in constant time
 (`secrets.compare_digest`).
-
-The terminal panel is the one use of a WebSocket in the backend, and the reason
-for it lies in what a page can do. The scripts of a page run in the sandbox of
-the browser, with no access to the processes, terminals or files of the machine,
-so a page cannot run Claude Code. Claude Code needs a terminal of the operating
-system to draw its screen and read the keys. Claude Code runs on the machine of
-the backend, in a pseudo-terminal that the backend opens (see "The
-pseudo-terminal"). The terminal panel runs no program: it is a terminal emulator
-(xterm.js), which draws the bytes that it receives and captures the keys that
-the user types. Claude Code in the backend and the terminal panel in the page
-need a channel between them.
-
-A request over HTTP does not fit that channel: the page asks and the backend
-answers once, while Claude Code writes whenever it has something to show, and
-the backend has to send it at once, unasked. Over HTTP the page would have to
-poll many times a second for the screen not to lag, and every key would be a
-request of its own. A WebSocket (see the Glossary) is a connection that the page
-opens to the backend and keeps open, over which either side sends a message
-whenever it has a message to send: the screen of Claude Code reaches the
-terminal panel as soon as Claude Code writes it, and each key reaches Claude
-Code as soon as the user types it. The WebSocket lasts as long as the session in
-the page: when the page closes it, the backend hangs up Claude Code, and when
-Claude Code ends, the backend closes it (see "The pseudo-terminal"). A stream
-from the server for the screen and a request for each key would also work, but
-as two channels to keep in step, where the WebSocket is one that already goes
-both ways. The rest of the editor, which follows a run or a FIFO, polls every
-few seconds and needs no WebSocket.
-
-The WebSocket carries only the terminal of the session (its bytes, and the
-messages that resize it or report its end), with the ticket that it carries
-instead of the token (see "Opening a session in the page"): what Claude Code
-does to the program goes through the MCP server.
-
-While a session in the page runs, the editor and the MCP server of the session
-are two clients of the backend at once, and meet only on disk, through the
-digest of the artifact (see "The digest of the artifact").
 
 When the page of the web UI loads, it:
 
@@ -886,16 +895,14 @@ When the page of the web UI loads, it:
 The browser never sends the fragment of an address to the server, so the token
 is never in a request line either, nor in the access log of the backend.
 
-Every module of the frontend that talks to the backend (`src/api/`,
-`src/storage/`) sends its requests through one function, `apiFetch`
-(`src/api/apiFetch.ts`), which is therefore the one place that adds the token
-and the one place that marks the token refused when the backend answers 401 (see
-"The editor without a valid token"): no module adds the token or handles its
-refusal on its own. `apiFetch` adds the header with the token of its token
-source and calls the `fetch` of the moment, and it adds the header only to a
-request for a path of the backend itself (a relative URL), never to another
-site. The MCP server runs the same modules under Node.js, with the token file
-for token source.
+Every request of the editor and of the MCP server goes through `apiFetch`
+(`src/api/apiFetch.ts`; see "The channels to the backend"), which is therefore
+the one place that adds the token and the one place that marks the token refused
+when the backend answers 401 (see "The editor without a valid token"): no module
+adds the token or handles its refusal on its own. `apiFetch` adds the header
+with the token of its token source and calls the `fetch` of the moment, and it
+adds the header only to a request for a path of the backend itself (a relative
+URL), never to another site.
 
 The token is kept in the local storage, not in a cookie, because the browser
 keeps a cookie per host and sends it to every port of that host. A cookie of a
