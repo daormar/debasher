@@ -1084,19 +1084,23 @@ it reaches no backend: its requests to `/api` resolve against no server.
 The MCP server is not a browser, and the user should not have to give it the
 token, which changes at every start. The backend writes the token into the token
 file, named after the port, which the MCP server (`debasher_mcp`) reads by
-itself. The token file lies in the first of these two directories that the
-environment gives:
+itself.
+
+The token file is kept, where the system offers one, in the runtime directory of
+the user. The XDG Base Directory Specification names, in environment variables,
+the directories where programs keep their files, and most Linux systems follow
+it: systemd sets the variables at every login, by SSH too. `XDG_RUNTIME_DIR`
+names the directory for the files of the current session, such as sockets and
+secrets (`/run/user/<uid>` on Linux). The system creates the runtime directory
+when the user logs in, for that user alone (mode 700), on a filesystem in memory
+under systemd, and removes it when the last session of the user ends: a secret
+kept there never reaches the disk and does not outlive the session.
+
+The token file lies in the first of these two directories that the environment
+gives:
 
 - **`$XDG_RUNTIME_DIR/debasher/webui-<port>.token`**, in the runtime directory
-  of the user. The XDG Base Directory Specification names, in environment
-  variables, the directories where programs keep their files, and most Linux
-  systems follow it: systemd sets the variables at every login, by SSH too.
-  `XDG_RUNTIME_DIR` names the directory for the files of the current session,
-  such as sockets and secrets (`/run/user/<uid>` on Linux). The system creates
-  the runtime directory when the user logs in, for that user alone (mode 700),
-  on a filesystem in memory under systemd, and removes it when the last session
-  of the user ends: a secret kept there never reaches the disk and does not
-  outlive the session.
+  of the user;
 - **`~/.debasher/run/webui-<port>.token`**, when `XDG_RUNTIME_DIR` is unset: on
   macOS, which does not follow the specification, and on Linux where no login
   set the variable (a job of `cron`, some containers). This directory is on
