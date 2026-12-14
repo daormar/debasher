@@ -1082,24 +1082,32 @@ it reaches no backend: its requests to `/api` resolve against no server.
 ## The token file
 
 The MCP server is not a browser, and the user should not have to give it the
-token, which changes at every start. The backend writes it into the token file,
-a file of the user's private runtime directory named after the port, which the
-MCP server (`debasher_mcp`) reads by itself:
+token, which changes at every start. The backend writes the token into the token
+file, named after the port, which the MCP server (`debasher_mcp`) reads by
+itself. The token file lies in the first of these two directories that the
+environment gives:
 
-```
-$XDG_RUNTIME_DIR/debasher/webui-<port>.token
-~/.debasher/run/webui-<port>.token      (where XDG_RUNTIME_DIR is unset)
-```
+- **`$XDG_RUNTIME_DIR/debasher/webui-<port>.token`**, in the runtime directory
+  of the user. The XDG Base Directory Specification names, in environment
+  variables, the directories where programs keep their files, and most Linux
+  systems follow it: systemd sets the variables at every login, by SSH too.
+  `XDG_RUNTIME_DIR` names the directory for the files of the current session,
+  such as sockets and secrets (`/run/user/<uid>` on Linux). The system creates
+  the runtime directory when the user logs in, for that user alone (mode 700),
+  on a filesystem in memory under systemd, and removes it when the last session
+  of the user ends: a secret kept there never reaches the disk and does not
+  outlive the session.
+- **`~/.debasher/run/webui-<port>.token`**, when `XDG_RUNTIME_DIR` is unset: on
+  macOS, which does not follow the specification, and on Linux where no login
+  set the variable (a job of `cron`, some containers). This directory is on
+  disk.
 
-The runtime directory of the XDG specification fits the token: it belongs to one
-user, lives in memory and is emptied when the user's login session ends; macOS
-has none, hence the fallback. The token file holds the token and the PID of the
-backend that wrote it, with the time at which that process started, as
-`ps -o lstart=` prints it in the C locale and in UTC, so that the backend and
-`debasher_mcp` read the same text whatever their environment. Where there is no
-`ps` (a slim container image), the backend cannot tell when it started, so it
-writes no token file and says so: the backend works, and only the MCP server
-cannot reach it.
+The token file holds the token and the PID of the backend that wrote it, with
+the time at which that process started, as `ps -o lstart=` prints it in the C
+locale and in UTC, so that the backend and `debasher_mcp` read the same text
+whatever their environment. Where there is no `ps` (a slim container image), the
+backend cannot tell when it started, so it writes no token file and says so: the
+backend works, and only the MCP server cannot reach it.
 
 `debasher_webui` starts the backend through `api/serve.py` instead of running
 uvicorn itself, so that the token file follows the backend that owns the port:
@@ -1110,7 +1118,8 @@ uvicorn itself, so that the token file follows the backend that owns the port:
    same port;
 2. it creates the directory of the token file with mode 700 if it is missing,
    and writes nothing if the directory belongs to another user or anyone else
-   has access to it, saying so;
+   has access to it, saying so, as for a backend started from a shell of `su`,
+   which keeps the `XDG_RUNTIME_DIR` of the user who called `su`;
 3. it writes the token file: into a new temporary file of the same directory,
    created with mode 600 (`O_CREAT | O_EXCL`), which it then renames, so that
    the file is never readable by others and a reader never sees half of it;
