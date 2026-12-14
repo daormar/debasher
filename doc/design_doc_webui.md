@@ -560,6 +560,15 @@ See "Claude Code in the page".
 
 # Architecture
 
+The web UI is made of parts that run apart from each other, in the browser and
+on the machine of the backend. The editor and the MCP server talk to the backend
+over three channels, and the state of the web UI lies on disk and in the page,
+not in the backend, with one exception: the sessions in the page. This section
+describes the parts of the web UI, the channels to the backend, why the backend
+keeps no state, and where the state lives.
+
+## The parts of the web UI
+
 The web UI is made of these parts:
 
 - **The frontend** (`frontend/src`), a single-page React application that runs
