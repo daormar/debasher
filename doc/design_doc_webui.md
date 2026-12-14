@@ -6939,9 +6939,9 @@ container, runs `debasher_claude` there itself. It needs Claude Code installed
 all the same, with the command of `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`, which
 the dialog shows whichever way is chosen (see "Where the session runs").
 
-The backend listens on every address of the container, so the URL of the
-command names the local machine, from inside the container, with the port of
-the container, whatever port the host maps to it.
+The backend listens on every address of the container (see "The token"), so the
+URL of the command names the local machine, from inside the container, with the
+port of the container, whatever port the host maps to it.
 
 A workflow of the continuous integration (`.github/workflows/docker.yml`)
 builds the image when a file that the image is made of changes (the
@@ -7044,13 +7044,22 @@ given with `--host`:
 | another IPv6 address, such as `::1`        | the address between brackets, `[::1]` |
 
 `0.0.0.0` and `::` are not the address of any machine: they tell the backend to
-accept connections on all the addresses of its machine. A browser cannot connect
-to `0.0.0.0` or `::`, and the backend cannot know by which of its addresses the
-browser will reach the backend. So the token URL names `localhost`, the name of
-the loopback address. Every address includes a loopback address, and `localhost`
-reaches the backend from the machine of the backend. `localhost` is also the
-name by which a person knows the machine and opens the web UI again, which
-matters because the page keeps the token in the local storage of its origin:
+accept connections on all the addresses of its machine. A machine has addresses
+on each of its network interfaces: the loopback addresses (`127.0.0.1`, `::1`),
+which only the machine itself reaches, and an address on each network that the
+machine is connected to (a cable, a Wi-Fi network, a VPN, the bridges that
+Docker creates towards its containers). The other machines of a network reach
+the machine by its address on that network. `0.0.0.0` stands for every IPv4
+address of the machine, and `::` for every IPv6 address and, on most systems,
+every IPv4 address as well. A browser cannot connect to `0.0.0.0` or `::`. Nor
+can the backend know by which of its addresses the browser will reach the
+backend, all the more since those addresses change as the machine moves to
+another network. So the token URL names `localhost`, the name of the loopback
+address. Listening on every address includes the loopback address, so
+`localhost` reaches the backend from the machine of the backend. `localhost` is
+also the name by which a person knows the machine and opens the web UI again,
+which matters because the page keeps the token in the local storage of its
+origin:
 
 ```
 http://localhost:8000/#token=<token>
