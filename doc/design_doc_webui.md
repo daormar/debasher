@@ -953,9 +953,37 @@ backend on the user's machine in four steps:
 4. the browser takes the answers for answers of the origin of the page, since
    the name has not changed, and lets the scripts read them.
 
+The attacker cannot reach the backend from outside: `127.0.0.1` is, on each
+machine, the machine itself. The user's browser runs on that machine, and so
+does the page. Without DNS rebinding, a page of `attacker.example` can send a
+request to `http://127.0.0.1:8000/`, but that address is another origin: the
+page cannot read the answer, nor send the token, which the page does not know.
+With DNS rebinding the backend is, for the browser, of the same origin as the
+page, so the page reads every answer and adds any header but those that the
+browser writes itself, such as `Host`.
+
+The attack needs nothing unusual from the user, nor any knowledge of the user's
+machine:
+
+- **How the page of the attacker gets there.** The user only has to open a page
+  that loads something of `attacker.example`: a page that a link in a message
+  leads to, an advertisement that a legitimate site shows, a legitimate site
+  whose pages someone has changed, or an invisible frame in any such page. The
+  tab has to stay open for a few seconds or minutes, while the DNS answer
+  changes and the scripts try ports and paths.
+- **How the attacker finds the backend.** The attacker does not have to know
+  that the user runs DeBasher. The port of `debasher_webui` (8000 by default)
+  and the paths of its API are public, a page can often tell which ports of
+  `127.0.0.1` answer, and the scripts of the page can try every likely port and
+  path in turn. Such attacks are aimed at whoever opens the page, not at one
+  user.
+
 The requests reach the address of the backend, but their `Host` header still
 names `attacker.example`. A backend that compares the `Host` header with the
 names that it is known by refuses them.
+
+The backend thus relies on no secret of its port or of its paths: the check of
+the host and the token each keep the page out, whatever the attacker knows.
 
 A middleware of the backend (see the Glossary), `TokenAuthMiddleware` of
 `api/token_auth.py`, checks every request. Every request goes through the
