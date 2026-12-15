@@ -4,7 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
-import { useClaudeTerminal, type TerminalPhase } from "../store/ClaudeTerminalContext";
+import { useClaudeTerminal, type ClaudeTerminal, type TerminalPhase } from "../store/ClaudeTerminalContext";
 
 // The terminal panel: at the bottom of the editor, across its whole width,
 // the terminal of the session of Claude Code in the page (see "The terminal
@@ -137,52 +137,16 @@ function TerminalView() {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
 
+  // xterm.js draws into an element of the page, so the terminal opens once the
+  // element is there, and closes with the panel.
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) {
+    if (!containerRef.current) {
       return;
     }
-    const term = new Terminal({
-      cursorBlink: true,
-      // Named fonts before the generic one: the terminal measures its
-      // characters in this font, and draws nothing where the browser maps
-      // the generic `monospace` to no font.
-      fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace',
-      fontSize: 13,
-      theme: TERMINAL_THEME,
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(container);
+    const { term, close } = openTerminal(containerRef.current, { attach, type, resize });
     termRef.current = term;
-
-    // A hidden panel has no size to fit.
-    const fitIfShown = () => {
-      if (container.offsetWidth > 0 && container.offsetHeight > 0) {
-        fit.fit();
-      }
-    };
-    fitIfShown();
-
-    const detach = attach({
-      write: data => term.write(data),
-      size: () => ({ cols: term.cols, rows: term.rows }),
-      reset: () => term.reset(),
-    });
-    const typed = term.onData(data => type(encoder.encode(data)));
-    // Mouse reports come as a string of bytes.
-    const binary = term.onBinary(data => type(Uint8Array.from(data, ch => ch.charCodeAt(0))));
-    const resized = term.onResize(({ cols, rows }) => resize(cols, rows));
-    const observer = new ResizeObserver(fitIfShown);
-    observer.observe(container);
-
     return () => {
-      observer.disconnect();
-      resized.dispose();
-      binary.dispose();
-      typed.dispose();
-      detach();
-      term.dispose();
+      close();
       termRef.current = null;
     };
   }, [attach, type, resize]);
@@ -200,6 +164,66 @@ function TerminalView() {
       style={{ flex: 1, minHeight: 0, padding: "2px 4px" }}
     />
   );
+
+}
+
+// Takes the element to draw into and the functions of the session; returns a
+// terminal joined to the session, and the function that closes it.
+function openTerminal(
+  container: HTMLDivElement,
+  { attach, type, resize }: Pick<ClaudeTerminal, "attach" | "type" | "resize">,
+): { term: Terminal; close: () => void } {
+
+  const term = new Terminal({
+    cursorBlink: true,
+    // Named fonts before the generic one: the terminal measures its
+    // characters in this font, and draws nothing where the browser maps
+    // the generic `monospace` to no font.
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace',
+    fontSize: 13,
+    theme: TERMINAL_THEME,
+  });
+
+  // The add-on that gives the terminal the columns and rows that fit in the
+  // element. A hidden panel has no size to fit.
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open(container);
+  const fitIfShown = () => {
+    if (container.offsetWidth > 0 && container.offsetHeight > 0) {
+      fit.fit();
+    }
+  };
+  fitIfShown();
+
+  // From the session to the terminal: what the session may ask of it
+  const detach = attach({
+    write: data => term.write(data),
+    size: () => ({ cols: term.cols, rows: term.rows }),
+    reset: () => term.reset(),
+  });
+
+  // From the terminal to the session: the keys, the reports of the mouse,
+  // which come as a string of bytes, and the size
+  const typed = term.onData(data => type(encoder.encode(data)));
+  const binary = term.onBinary(data => type(Uint8Array.from(data, ch => ch.charCodeAt(0))));
+  const resized = term.onResize(({ cols, rows }) => resize(cols, rows));
+
+  // A change of size of the element (the panel dragged or shown again, the
+  // window of the browser) fits the terminal, which calls onResize above
+  const observer = new ResizeObserver(fitIfShown);
+  observer.observe(container);
+
+  function close() {
+    observer.disconnect();
+    resized.dispose();
+    binary.dispose();
+    typed.dispose();
+    detach();
+    term.dispose();
+  }
+
+  return { term, close };
 
 }
 
