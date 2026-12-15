@@ -27,7 +27,7 @@ from api.claude_sessions import (  # noqa: E402
 from api.persistence import METADATA_DIRNAME, PROGRAM_FILENAME  # noqa: E402
 from api.routers import claude  # noqa: E402
 from api.topology import TOPOLOGY_FILENAME  # noqa: E402
-from api.routers.claude import SessionRequest, request_session, carry_terminal  # noqa: E402
+from api.routers.claude import SessionRequest, request_session, relay_terminal  # noqa: E402
 from api.routers.webui import (  # noqa: E402
     CLAUDE_CODE_ENV_VAR,
     CLAUDE_CODE_TERMINAL_ENV_VAR,
@@ -185,7 +185,7 @@ async def _open(home_dir, **request):
     once the launcher is ready."""
     answer = await request_session(SessionRequest(homeDir=str(home_dir), **request))
     peer = Peer()
-    task = asyncio.create_task(carry_terminal(peer.websocket(answer.ticket), answer.ticket))
+    task = asyncio.create_task(relay_terminal(peer.websocket(answer.ticket), answer.ticket))
     await peer.read_until(b"READY")
     return peer, task
 
@@ -306,11 +306,11 @@ def test_a_ticket_serves_once(fake):
     async def scenario():
         answer = await request_session(SessionRequest(homeDir=str(fake.home)))
         peer = Peer()
-        task = asyncio.create_task(carry_terminal(peer.websocket(answer.ticket), answer.ticket))
+        task = asyncio.create_task(relay_terminal(peer.websocket(answer.ticket), answer.ticket))
         await peer.read_until(b"READY")
 
         again = Peer()
-        await carry_terminal(again.websocket(answer.ticket), answer.ticket)
+        await relay_terminal(again.websocket(answer.ticket), answer.ticket)
         assert await again.next() == {"type": "websocket.close", "code": CLOSE_BAD_TICKET, "reason": ""}
 
         peer.type("exit 0\n")
@@ -323,7 +323,7 @@ def test_a_ticket_serves_once(fake):
 def test_an_unknown_ticket_is_refused_before_the_websocket_opens(fake):
     async def scenario():
         peer = Peer()
-        await carry_terminal(peer.websocket("forged"), "forged")
+        await relay_terminal(peer.websocket("forged"), "forged")
         message = await peer.next()
         assert message["type"] == "websocket.close"
         assert message["code"] == CLOSE_BAD_TICKET

@@ -83,10 +83,10 @@ async def request_session(request: SessionRequest) -> SessionTicket:
 
 
 @router.websocket("/terminal")
-async def carry_terminal(websocket: WebSocket, ticket: str = "") -> None:
+async def relay_terminal(websocket: WebSocket, ticket: str = "") -> None:
     """
     Takes the WebSocket and a ticket of /session, which serves once; returns
-    nothing, once the session ends. Carries the terminal of a session in the
+    nothing, once the session ends. Relays the terminal of a session in the
     page: the bytes of the terminal both ways, and the control messages in
     JSON (see "The pseudo-terminal" in doc/design_doc_webui.md). Closes the
     WebSocket with CLOSE_BAD_TICKET for a ticket that is unknown or expired.

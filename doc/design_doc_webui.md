@@ -7914,7 +7914,7 @@ terminal panel opens and the page starts a session (`start` in
 as a takeover (see "The session in the page"). "The ticket and the pending
 session" introduces the two steps that follow: the page asks for the session and
 gets a ticket, and then opens the WebSocket with the ticket. This section gives
-the detail of the two steps (`request_session` and `carry_terminal` in
+the detail of the two steps (`request_session` and `relay_terminal` in
 `api/routers/claude.py`), with what the page sends and what the backend checks
 and answers in each:
 
