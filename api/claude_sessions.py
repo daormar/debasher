@@ -152,6 +152,9 @@ class TerminalSession:
         tasks: list[asyncio.Task] = []
         try:
             await websocket.accept()
+
+            # The process gets the slave end as its terminal, and the backend
+            # keeps the master end, through which it reads and writes
             master, slave = pty.openpty()
             set_terminal_size(master, pending.cols, pending.rows)
             try:
@@ -161,19 +164,29 @@ class TerminalSession:
                     env=env, start_new_session=True,
                 )
             finally:
+                # With the copy of the backend closed, only the process and
+                # its children hold the slave end, so the output ends with them
                 os.close(slave)
+            # A read with nothing to read must not stop the whole backend
             os.set_blocking(master, False)
 
+            # Four things go on at once: what the process writes, what the
+            # user types, the end of the process and a takeover
             output = asyncio.create_task(_pump_output(master, websocket))
             typed = asyncio.create_task(_pump_input(master, websocket))
             exited = asyncio.create_task(process.wait())
             stopped = asyncio.create_task(self._stop.wait())
             tasks = [output, typed, exited, stopped]
+            # The first of three ends the session: `typed` ends when the
+            # WebSocket closes. `output` is left out: it can end just before
+            # the process does, whose exit status the page still has to get
             done, _ = await asyncio.wait(
                 {typed, exited, stopped}, return_when=asyncio.FIRST_COMPLETED
             )
 
+            # A WebSocket that closed needs no word to the page
             if exited in done:
+                # The last output still has to reach the page
                 await asyncio.wait({output}, timeout=DRAIN_SECONDS)
                 typed.cancel()
                 await _close(websocket, json.dumps({"exit": process.returncode}), 1000)
@@ -181,6 +194,8 @@ class TerminalSession:
                 typed.cancel()
                 await _close(websocket, None, CLOSE_TAKEN_OVER)
         finally:
+            # However the session ended, also by an error: the place of the
+            # program is freed only once the process is gone
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
