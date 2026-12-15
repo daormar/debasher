@@ -172,8 +172,8 @@ class TerminalSession:
 
             # Four things go on at once: what the process writes, what the
             # user types, the end of the process and a takeover
-            output = asyncio.create_task(_pump_output(master, websocket))
-            typed = asyncio.create_task(_pump_input(master, websocket))
+            output = asyncio.create_task(_send_output_to_page(master, websocket))
+            typed = asyncio.create_task(_handle_page_messages(master, websocket))
             exited = asyncio.create_task(process.wait())
             stopped = asyncio.create_task(self._stop.wait())
             tasks = [output, typed, exited, stopped]
@@ -326,7 +326,7 @@ async def _wait_ready(fd: int, writing: bool) -> None:
             loop.remove_reader(fd)
 
 
-async def _pump_output(master: int, websocket: WebSocket) -> None:
+async def _send_output_to_page(master: int, websocket: WebSocket) -> None:
     """Takes the master end of the pseudo-terminal and the WebSocket;
     returns nothing, once no process holds the pseudo-terminal. Sends what
     the process writes to the page."""
@@ -346,7 +346,7 @@ async def _pump_output(master: int, websocket: WebSocket) -> None:
         await websocket.send_bytes(data)
 
 
-async def _pump_input(master: int, websocket: WebSocket) -> None:
+async def _handle_page_messages(master: int, websocket: WebSocket) -> None:
     """Takes the master end of the pseudo-terminal and the WebSocket;
     returns nothing, once the WebSocket closes. Writes what the user types to
     the process and applies the control messages of the page."""
