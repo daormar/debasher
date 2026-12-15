@@ -8174,15 +8174,19 @@ A backend offers no session in the page when:
 - `DEBASHER_WEBUI_CLAUDE_CODE` is set to `no` in its environment, which also
   turns off the command that the dialog shows (see "The command in the Help
   menu");
-- it knows no URL of its own, as a backend that uvicorn started by hand, in
-  development: such a backend also writes no token file (see "Running the web UI
-  from the source tree"), so the MCP server of a session would not reach it;
+- the backend does not know its own URL, which the command of the session has to
+  give, for the MCP server to reach the backend. This is the case of a backend
+  that a developer starts with uvicorn by hand: only `api/serve.py`, which
+  `debasher_webui` runs, tells the backend its port. Such a backend also writes
+  no token file (see "Running the web UI from the source tree");
 - `paths.py` finds no `debasher_claude`.
 
-`GET /api/webui/info` says whether the backend offers a session in the page
-(`claudeCodeInPage`), so that the dialog shows no "Open in the page" where it
-does not. `python3 -m api.serve` starts a backend as `debasher_webui` does, with
-a URL of its own and a token file.
+The user opens a session in the page from the "Claude Code" dialog of the Help
+menu (see "The command in the Help menu"). When the dialog opens, it asks the
+backend whether the backend offers such a session (`claudeCodeInPage` in the
+answer of `GET /api/webui/info`), and shows no "Open in the page" where the
+backend offers none. A request for a session that reaches such a backend anyway
+is refused with 503 and the reason (see "Opening a session in the page").
 
 ## Testing the session in the page
 
