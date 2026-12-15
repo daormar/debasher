@@ -8086,22 +8086,21 @@ a URL of its own and a token file.
 
 ## Testing the session in the page
 
-| Tests                                        | What they check |
-|----------------------------------------------|-----------------|
-| `test/api/test_claude_sessions.py`           | the routes, with a launcher that stands in for `debasher_claude`: the session has the pseudo-terminal for its controlling terminal; the command is built from the request alone; a ticket serves once and expires; a second session on a program is refused or takes the first one over; a closed WebSocket ends the process and frees the program; a resize reaches the pseudo-terminal; the end of the process is reported; the token is not in the environment of the session |
-| `test/api/test_token_auth.py`                | the exception of the middleware: its own path, a WebSocket alone, the `Host` still checked |
-| `test/api/test_webui_info.py`                | what `GET /api/webui/info` says of the session in the page, for each reason to refuse it |
-| `store/ClaudeTerminalContext.test.tsx`       | what the panel shows and offers for each answer of the request and each end of the WebSocket, against a WebSocket that stands in for the one of the backend |
-| `components/ClaudeTerminalPanel.test.tsx`    | the same in the editor, with a terminal that stands in for xterm.js, which draws nothing under jsdom |
-| `models/claudeTerminal.test.ts`              | the messages of the panel and the question of "Close" |
-| `api/claudeTerminalApi.test.ts`              | the address of the WebSocket and the answers of the request |
+| Tests                                          | What they check                                         |
+|------------------------------------------------|---------------------------------------------------------|
+| `test/api/test_claude_sessions.py`             | the routes, with a launcher that stands in for `debasher_claude`: the session has the pseudo-terminal for its controlling terminal; the command is built from the request alone; a ticket serves once and expires; a second session on a program is refused or takes the first one over; a closed WebSocket ends the process and frees the program; a resize reaches the pseudo-terminal; the end of the process is reported; the token is not in the environment of the session |
+| `test/api/test_token_auth.py`                  | the exception of the middleware: its own path, a WebSocket alone, the `Host` still checked |
+| `test/api/test_webui_info.py`                  | what `GET /api/webui/info` says of the session in the page, for each reason to refuse it |
+| `store/ClaudeTerminalContext.test.tsx`         | what the panel shows and offers for each answer of the request and each end of the WebSocket, against a WebSocket that stands in for the one of the backend |
+| `components/ClaudeTerminalPanel.test.tsx`      | the same in the editor, with a terminal that stands in for xterm.js, which draws nothing under jsdom |
+| `models/claudeTerminal.test.ts`                | the messages of the panel and the question of "Close" |
+| `api/claudeTerminalApi.test.ts`                | the address of the WebSocket and the answers of the request |
 
 The launcher of `test_claude_sessions.py` that stands in for `debasher_claude`
-writes down its arguments,
-its environment and whether it has a controlling terminal, and answers what it
-reads. It is written in Python, not in Bash, since Bash takes a terminal on its
-standard input for its controlling one by itself, which would hide a session
-without one.
+writes down its arguments, its environment and whether it has a controlling
+terminal, and answers what it reads. It is written in Python, not in Bash, since
+Bash takes a terminal on its standard input for its controlling one by itself,
+which would hide a session without one.
 
 # Guarantees and non-goals
 
