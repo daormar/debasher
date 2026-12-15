@@ -7911,12 +7911,22 @@ other.
 When the user presses "Open in the page" in the "Claude Code" dialog, the
 terminal panel opens and the page starts a session (`start` in
 `store/ClaudeTerminalContext.tsx`). "Bring it here" in the panel does the same
-as a takeover (see "The session in the page"). "The ticket and the pending
-session" introduces the two steps that follow: the page asks for the session and
-gets a ticket, and then opens the WebSocket with the ticket. This section gives
-the detail of the two steps (`request_session` and `relay_terminal` in
-`api/routers/claude.py`), with what the page sends and what the backend checks
-and answers in each:
+as a takeover (see "The session in the page"). The page then takes the two
+steps of "The ticket and the pending session":
+
+```
+page                                             backend
+ |                                                  |
+ |--- POST /api/claude/session, with the token ---->|  pending session
+ |<------------------ the ticket -------------------|
+ |                                                  |
+ |--- WebSocket, with the ticket ------------------>|  running session
+ |<============ bytes of the terminal =============>|
+```
+
+The diagram leaves out the refusals. This section gives the detail of the two
+steps (`request_session` and `relay_terminal` in `api/routers/claude.py`), with
+what the page sends and what the backend checks and answers in each:
 
 1. **The request for a session.** `POST /api/claude/session` gives the home
    directory, how the conversation starts, the size of the terminal (columns
