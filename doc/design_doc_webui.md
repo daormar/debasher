@@ -8206,7 +8206,8 @@ is refused with 503 and the reason (see "Opening a session in the page").
 
 The tests run neither Claude Code, which needs an account and a user to talk to,
 nor a browser. The backend and the frontend are tested apart, each with
-stand-ins for what is around it:
+stand-ins (simple pieces of code that take the place of the real ones during a
+test, and answer as the test needs) for what is around it:
 
 - The tests of the backend (`test/api/test_claude_sessions.py`) put an object in
   the place of the page, at the other end of the WebSocket, and a launcher in
