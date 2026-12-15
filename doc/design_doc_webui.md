@@ -7977,10 +7977,11 @@ Two things follow from asking first and opening afterwards:
 
 ## The pseudo-terminal
 
-The backend runs the command of a session in a pseudo-terminal of its own
-(Python's `pty`, the same on Linux and macOS), with the size that the request
-gave. The pseudo-terminal does for Claude Code what the window of a terminal
-does for a shell.
+The backend runs the command of a session and gives it a pseudo-terminal of its
+own as its terminal: the command reads the keys from the pseudo-terminal, and
+writes there what the screen has to show, as a program does with the window of a
+terminal. The backend creates the pseudo-terminal with Python's `pty`, the same
+on Linux and macOS, with the size that the request gave.
 
 The pseudo-terminal is not a program, and no process runs it. The kernel, the
 core of the operating system of the machine where the backend runs, keeps the
@@ -8047,12 +8048,12 @@ in a wider panel, and lines broken in the wrong place in a narrower one.
 The operating system groups the processes of the window of a terminal in a
 session, a session of the operating system, not to be confused with a session in
 the page. The leader of that session is the process that starts it, with
-`setsid`: in a window, the shell. The leader takes the terminal of the window as
-the controlling terminal of the session, and gets `SIGHUP` from the kernel when
-that terminal goes away. The backend starts Claude Code in the same way, as the
-leader of a new session of the operating system, with the pseudo-terminal as its
-controlling terminal. That is why the `SIGHUP` of the kernel reaches Claude
-Code, and ends it.
+`setsid`: in the window of a terminal, the shell that the window starts. The
+leader takes the terminal of the window as the controlling terminal of the
+session, and gets `SIGHUP` from the kernel when that terminal goes away. The
+backend starts Claude Code in the same way, as the leader of a new session of
+the operating system, with the pseudo-terminal as its controlling terminal. That
+is why the `SIGHUP` of the kernel reaches Claude Code, and ends it.
 
 The process of the session inherits the environment of the backend with two
 changes: `TERM` names the terminal that the terminal panel emulates
@@ -8209,13 +8210,16 @@ nor a browser. The backend and the frontend are tested apart, each with
 stand-ins (simple pieces of code that take the place of the real ones during a
 test, and answer as the test needs) for what is around it:
 
-- The tests of the backend (`test/api/test_claude_sessions.py`) put an object in
-  the place of the page, at the other end of the WebSocket, and a launcher in
-  the place of `debasher_claude`. That launcher runs in a real pseudo-terminal,
-  writes down its arguments, its environment and whether it has a controlling
-  terminal, and answers what it reads. It is written in Python, not in Bash,
-  since Bash takes a terminal on its standard input for its controlling one by
-  itself, which would hide a session without one.
+- The tests of the backend (`test/api/test_claude_sessions.py`) have two
+  stand-ins: an object in the place of the page, at the other end of the
+  WebSocket, and a small program in the place of `debasher_claude`, which the
+  backend starts as it would start the real one. The pseudo-terminal between the
+  backend and that program is a real one, so the tests check that the keys, the
+  size and the output do pass through it. The program writes down its arguments,
+  its environment and whether it has a controlling terminal, and answers what it
+  reads. The program is in Python, not in Bash, since Bash takes a terminal on
+  its standard input for its controlling one by itself, which would hide a
+  session without one.
 - The tests of the frontend (`store/ClaudeTerminalContext.test.tsx` and
   `components/ClaudeTerminalPanel.test.tsx`) make up the answers of the backend
   to the request for a session, and use a WebSocket of their own. The second
