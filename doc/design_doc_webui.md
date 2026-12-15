@@ -1381,10 +1381,14 @@ The token may reach someone else:
   the other users, not to the programs of its owner (see "The token file"). Such
   a program already runs as the user, so the token gives it nothing new on that
   machine.
-- **A script in the page reads the token.** The local storage is open to the
-  scripts of the page, so a script injected into it would read the token; such
-  a script could use the API through the page anyway, so the token adds little
-  to what it already holds.
+- **A script in the page reads the token.** The local storage is open to every
+  script of the page, so a malicious script that got into the page would read
+  the token. Keeping the token elsewhere would not stop such a script: the
+  script runs where the editor runs, and can send requests to the backend as the
+  editor does. What the script gains by reading the token is to send it out, and
+  so to let someone use the token once the tab is closed. The page loads no
+  script from another site: its scripts are all in the `index.html` that the
+  backend serves.
 - **A token that stays the same outlives its backend.** While no backend
   listens on the port, another user of the machine can listen there. A tab or a
   token URL opened then loads that user's page, which reads the token from the
