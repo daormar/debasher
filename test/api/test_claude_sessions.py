@@ -283,7 +283,7 @@ def test_the_end_of_the_process_is_reported_and_frees_the_program(fake):
         assert await peer.closing() == {"exit": 3, "code": 1000}
         await task
 
-        assert not claude.registry.holds(os.path.realpath(fake.home))
+        assert not claude.registry.is_place_held(os.path.realpath(fake.home))
 
     asyncio.run(scenario())
 
@@ -297,7 +297,7 @@ def test_a_closed_websocket_ends_the_process_and_frees_the_program(fake):
         await asyncio.wait_for(task, WAIT)
 
         assert await _gone(pid)
-        assert not claude.registry.holds(os.path.realpath(fake.home))
+        assert not claude.registry.is_place_held(os.path.realpath(fake.home))
 
     asyncio.run(scenario())
 
@@ -337,11 +337,11 @@ def test_a_ticket_expires_and_frees_the_program():
 
     async def scenario():
         ticket = await registry.issue_ticket("/p", ["cmd"], 80, 24, take_over=False)
-        assert registry.holds("/p")
+        assert registry.is_place_held("/p")
 
         now[0] += claude_sessions.TICKET_SECONDS
         assert registry.redeem_ticket(ticket, TerminalSession()) is None
-        assert not registry.holds("/p")
+        assert not registry.is_place_held("/p")
 
     asyncio.run(scenario())
 

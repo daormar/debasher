@@ -289,13 +289,13 @@ class Registry:
         self._places[pending.home_dir] = session
         return pending
 
-    def release(self, home_dir: str, session: TerminalSession) -> None:
+    def release_place(self, home_dir: str, session: TerminalSession) -> None:
         """Takes a home directory and a session that ended; returns nothing.
         Frees the place of the session, unless another holds it."""
         if self._places.get(home_dir) is session:
             del self._places[home_dir]
 
-    def holds(self, home_dir: str) -> bool:
+    def is_place_held(self, home_dir: str) -> bool:
         """Takes a home directory; returns True when a session, pending or
         running, holds its place."""
         self._drop_expired()

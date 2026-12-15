@@ -100,5 +100,5 @@ async def carry_terminal(websocket: WebSocket, ticket: str = "") -> None:
         websocket,
         pending,
         make_session_env(dict(os.environ)),
-        on_end=lambda: registry.release(pending.home_dir, session),
+        on_end=lambda: registry.release_place(pending.home_dir, session),
     )
