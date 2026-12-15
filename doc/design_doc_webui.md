@@ -7775,14 +7775,15 @@ command of a session itself (see "The session in the page"). The session runs
 the same launcher, MCP server, permissions and plugin as the command that the
 user copies, with the installation and account of Claude Code of the user who
 started the backend (see "Where the session runs"). The section starts with the
-ticket that opens a session, and then covers the session in the page, how the
-page opens a session, the pseudo-terminal that carries it, the terminal panel
-that shows it, where the session runs, and how it is tested.
+ticket that opens a session and why a ticket is used, and then covers the
+session in the page, how the page opens a session, the pseudo-terminal that
+carries it, the terminal panel that shows it, where the session runs, and how it
+is tested.
 
 ## The ticket and the pending session
 
 A session starts in two steps, since a browser cannot give the token to a
-WebSocket (see "Opening a session in the page"):
+WebSocket (see the end of this section):
 
 1. The page asks for a session with an ordinary request, which carries the
    token, and gets a **ticket**: a secret random text, such as `kX3v...Q9c`,
@@ -7807,6 +7808,42 @@ running. The registry of sessions keeps them by home directory:
 In `api/claude_sessions.py`, the registry is the class `Registry`, a pending
 session a `PendingSession`, and a running session a `TerminalSession`.
 
+**Why a ticket and not the token.** The WebSocket of a session needs a
+credential, as every other request to the backend does, but a browser cannot
+give a WebSocket an `Authorization` header: the scripts of a page open a
+WebSocket with the address of the WebSocket and a list of subprotocols, and
+nothing else (see "How a request carries the token"). The credential has to
+travel some other way. A WebSocket allows four, and none of them carries the
+token well:
+
+| Way | Why it is not taken |
+|-----|---------------------|
+| the token in the address (`?token=...`) | the address reaches the access log of the backend and the log of any proxy on the way, while the token lives as long as the backend, or longer when the user gives it in `DEBASHER_WEBUI_TOKEN` or with `--token` |
+| the token in the header of the subprotocols (`Sec-WebSocket-Protocol`) | a proxy may log that header, which is not meant to carry a secret |
+| a cookie, which the browser sends with a WebSocket on its own | the browser keeps a cookie per host and sends it to every port (see "How a request carries the token"); and the browser would also send the cookie with a WebSocket that a page of another origin opens, since the same-origin policy does not apply to a WebSocket (cross-site WebSocket hijacking), so the backend would have to check the `Origin` header |
+| the token in the first message of the WebSocket | the backend would accept a WebSocket before knowing who opened it, while the middleware refuses whatever carries no credential before the backend accepts it |
+
+The first way, the address, is the simplest of the four: a page always chooses
+the address of its WebSocket, the backend reads the address before it accepts
+the WebSocket, and the browser sends nothing on its own. Its one problem is the
+logs, where the address stays written, and the problem comes from the token, not
+from the address: the token serves for every request, as long as the backend
+lives or longer, so whoever reads the token in a log can do everything that the
+user can.
+
+The design therefore keeps the address and changes the secret that the address
+carries. The ticket opens one session, once, within 30 seconds: the ticket still
+reaches the access log, but by the time anyone reads the log, the ticket is used
+or expired. The token goes on deciding who gets a session, since only a request
+that carries the token, in its header, gets a ticket. The price is one more
+request, and the pending session that the backend keeps in memory between the
+two steps.
+
+The ticket also keeps out a page of another origin. Such a page can open a
+WebSocket to the backend (see the cookie in the table above) but cannot get a
+ticket, since that page cannot read the token. No check of the `Origin` header
+is needed.
+
 ## The session in the page
 
 A session in the page runs `debasher_claude` and nothing else. The page asks for
@@ -7827,8 +7864,8 @@ command, an option or a variable of the session: the page chooses the program,
 and one of the three ways of starting the conversation. A shell, where the user
 would type any command, is not offered.
 
-A session lives as long as the WebSocket that carries its terminal (see "Opening
-a session in the page"). Each of these ends a session:
+A session lives as long as the WebSocket that carries its terminal (see "The
+pseudo-terminal"). Each of these ends a session:
 
 - a tab that is reloaded or closed, or a program closed in the editor;
 - "End" in the terminal panel;
@@ -7871,22 +7908,15 @@ other.
 
 ## Opening a session in the page
 
-The WebSocket of a session needs a credential, as every other request to the
-backend does, but a browser cannot give a WebSocket an `Authorization` header:
-the scripts of a page open a WebSocket with the address of the WebSocket and a
-list of subprotocols, and nothing else (see "How a request carries the token").
-The credential has to travel some other way. A WebSocket allows four, and none
-of them carries the token well:
-
-| Way | Why it is not taken |
-|-----|---------------------|
-| the token in the address (`?token=...`) | the address reaches the access log of the backend, the history of the browser and the log of any proxy on the way, while the token lives as long as the backend, or longer when the user gives it in `DEBASHER_WEBUI_TOKEN` or with `--token` |
-| the token in the header of the subprotocols (`Sec-WebSocket-Protocol`) | a proxy may log that header, which is not meant to carry a secret |
-| a cookie, which the browser sends with a WebSocket on its own | the browser keeps a cookie per host and sends it to every port (see "How a request carries the token"); and the browser would also send the cookie with a WebSocket that a page of another origin opens, since the same-origin policy does not apply to a WebSocket (cross-site WebSocket hijacking), so the backend would have to check the `Origin` header |
-| the token in the first message of the WebSocket | the backend would accept a WebSocket before knowing who opened it, while the middleware refuses whatever carries no credential before the backend accepts it |
-
-So the WebSocket takes the first way with a ticket in place of the token (see
-"The ticket and the pending session"). The two steps, in detail:
+When the user presses "Open in the page" in the "Claude Code" dialog, the
+terminal panel opens and the page starts a session (`start` in
+`store/ClaudeTerminalContext.tsx`). "Bring it here" in the panel does the same
+as a takeover (see "The session in the page"). "The ticket and the pending
+session" introduces the two steps that follow: the page asks for the session and
+gets a ticket, and then opens the WebSocket with the ticket. This section gives
+the detail of the two steps (`request_session` and `carry_terminal` in
+`api/routers/claude.py`), with what the page sends and what the backend checks
+and answers in each:
 
 1. **The request for a session.** `POST /api/claude/session` gives the home
    directory, how the conversation starts, the size of the terminal (columns
@@ -7910,15 +7940,8 @@ So the WebSocket takes the first way with a ticket in place of the token (see
    before it is accepted (code 1008). With a valid ticket, the route accepts
    the WebSocket and starts the pending session, and nothing else.
 
-What the ticket gives:
+Two things follow from asking first and opening afterwards:
 
-- **Nothing that matters in the logs.** The ticket in the address of the
-  WebSocket does reach the access log, but the ticket is used or expired by the
-  time anyone reads it.
-- **No ticket for a page of another origin.** Such a page can open a WebSocket
-  to the backend (see the cookie in the table above) but cannot get a ticket,
-  since the request for a session needs the token, which that page cannot read.
-  No check of the `Origin` header is needed.
 - **Refusals in words.** The answers of the request let the terminal panel say
   what went wrong, which it could not do with the WebSocket alone: a browser
   that is refused a WebSocket tells the page only that it closed.

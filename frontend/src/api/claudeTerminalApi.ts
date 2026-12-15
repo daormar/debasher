@@ -1,9 +1,9 @@
 import { postJson } from "./backendRequests";
 import type { ClaudeConversation } from "../models/claudeCommand";
 
-// A session of Claude Code in the page (see "Opening a session in the page"
-// in doc/design_doc_webui.md): an ordinary request with the token gets a
-// ticket, which the WebSocket of the terminal carries instead of the token,
+// A session of Claude Code in the page (see "The ticket and the pending
+// session" in doc/design_doc_webui.md): an ordinary request with the token gets
+// a ticket, which the WebSocket of the terminal carries instead of the token,
 // since a browser cannot give a WebSocket the header of the token.
 
 export interface SessionRequest {
