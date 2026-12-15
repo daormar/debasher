@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clearTokenRefused, isTokenRefused, markTokenRefused, setTokenSource } from "../api/apiFetch";
+import { unmarkTokenRefused, isTokenRefused, markTokenRefused, setTokenSource } from "../api/apiFetch";
 import TokenNotice from "./TokenNotice";
 
 describe("TokenNotice", () => {
@@ -10,7 +10,7 @@ describe("TokenNotice", () => {
     cleanup();
     vi.unstubAllGlobals();
     setTokenSource(() => null);
-    clearTokenRefused();
+    unmarkTokenRefused();
   });
 
   it("shows nothing while the backend takes the token", () => {

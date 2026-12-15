@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   apiFetch,
-  clearTokenRefused,
+  unmarkTokenRefused,
   isTokenRefused,
   setTokenSource,
   takeTokenFromAddress,
@@ -11,13 +11,13 @@ import {
 describe("apiFetch", () => {
 
   beforeEach(() => {
-    clearTokenRefused();
+    unmarkTokenRefused();
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     setTokenSource(() => null);
-    clearTokenRefused();
+    unmarkTokenRefused();
   });
 
   function stubFetch(status = 200) {

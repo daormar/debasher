@@ -1,4 +1,4 @@
-import { apiFetch, clearTokenRefused } from "./apiFetch";
+import { apiFetch, unmarkTokenRefused } from "./apiFetch";
 import { throwIfFailed } from "./backendRequests";
 
 // What the web UI offers that depends on where the backend runs.
@@ -40,11 +40,18 @@ export async function getWebuiInfo(): Promise<WebuiInfo> {
   return response.json();
 }
 
-// Asks the backend again whether it takes the token of the tab, once the tab
-// has a new one: a refused request marks the token refused again.
+// Takes nothing; returns nothing, once the backend has answered. Asks the
+// backend whether it takes the token of the tab, and leaves the token marked as
+// refused only when it does not.
 export async function checkToken(): Promise<void> {
-  clearTokenRefused();
+  // Removes the mark, not the token, which the request below still carries:
+  // the token is assumed valid until the backend answers otherwise.
+  unmarkTokenRefused();
   try {
+    // Any request would do, since they all go through apiFetch, which marks the
+    // token refused again on a 401, and never removes the mark on a good
+    // answer: hence the call above. This request is cheap, changes nothing and
+    // needs the token; its answer is not used.
     await getWebuiInfo();
   } catch {
     // Not refused for its token: left to the requests of the editor.

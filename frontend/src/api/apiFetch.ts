@@ -93,8 +93,9 @@ export function markTokenRefused(): void {
   setTokenRefused(true);
 }
 
-// Takes nothing; returns nothing. Records the token of the tab as taken.
-export function clearTokenRefused(): void {
+// Takes nothing; returns nothing. Removes the mark that the token of the tab
+// is refused; the token itself stays as it is.
+export function unmarkTokenRefused(): void {
   setTokenRefused(false);
 }
 
