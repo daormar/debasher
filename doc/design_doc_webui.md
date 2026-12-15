@@ -1109,12 +1109,25 @@ gives:
 The token file holds the token and the PID of the backend that wrote it, with
 the time at which that process started, as `ps -o lstart=` prints it in the C
 locale and in UTC, so that the backend and `debasher_mcp` read the same text
-whatever their environment. Where there is no `ps` (a slim container image), the
-backend cannot tell when it started, so it writes no token file and says so: the
-backend works, and only the MCP server cannot reach it.
+whatever their environment.
+
+Without `ps` the backend cannot tell when it started, so it writes no token
+file, on purpose. Without the start time, the MCP server could take a process
+that reused the PID of a dead backend for that backend, and send the token to
+whatever listens on the port. The backend still runs with its token, prints the
+token URL and serves the editor; only the MCP server, and so Claude Code, cannot
+reach the backend. The backend says so when it starts ("cannot tell when this
+process started (is ps installed?)"), and the error of the MCP server names the
+token file in which it found no token. The MCP server needs `ps` as well, to
+compare the start time. `ps` comes with the system on Linux (the package
+`procps`) and on macOS. So the case arises in a slim container image without
+`procps`, and installing `procps` is the remedy. The Docker image of DeBasher
+installs it; the conda package of DeBasher uses the `ps` of the system and does
+not depend on one of its own.
 
 `debasher_webui` starts the backend through `api/serve.py` instead of running
-uvicorn itself, so that the token file follows the backend that owns the port:
+uvicorn itself, so that the token file always belongs to the backend that holds
+the port:
 
 1. it binds the address and port, and ends if it cannot, without touching the
    token file, which may belong to a backend already running on that port; the
@@ -1143,14 +1156,27 @@ token file so:
   `apiFetch` sends the token with the request;
 - it uses the token only if the host of the URL is a loopback address: it
   never sends the token to another machine;
-- it uses the token only while the backend that wrote the token file is alive:
-  the process of the PID is the user's own (a signal 0 to it does not fail with
-  `EPERM`) and started at the time that the token file records, so that a PID
-  taken again by another process after the backend died does not count; a
-  token file with an empty start time is never used;
-- without a token file that it can use, it sends no token, and the error of the
-  first refused request names the token file that it looked for and asks
-  whether `debasher_webui` runs on this machine with that port.
+- it uses the token only while the backend that wrote the token file is alive,
+  since a backend killed with no chance to clean up leaves its token file
+  behind, and the token would then go to whatever listens on the port. Two
+  checks tell whether the process of the PID is still that backend:
+  - the process exists and is the user's own. The MCP server sends the process a
+    signal 0, which does nothing to the process: the system only answers whether
+    a signal could be sent. The signal fails if no process has that PID, or if
+    the process is of another user, who cannot have started this backend;
+  - the process started at the time that the token file records, so that a PID
+    taken again by another process of the user after the backend died does not
+    count; a token file with an empty start time is never used;
+- without a token file that it can use, it sends the request with no token, and
+  the backend refuses the request with 401. The MCP server turns each such
+  refusal into an error for the agent that says where the token was looked for
+  and what to check:
+
+  ```
+  debasher_mcp found no token of a live backend in <token file>, which
+  debasher_webui writes when it starts on this machine with port <port>:
+  is it running there?
+  ```
 
 Further properties of the token file:
 
