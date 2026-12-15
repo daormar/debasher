@@ -283,7 +283,7 @@ def test_the_end_of_the_process_is_reported_and_frees_the_program(fake):
         assert await peer.closing() == {"exit": 3, "code": 1000}
         await task
 
-        assert not claude.registry.is_place_held(os.path.realpath(fake.home))
+        assert not claude.registry.has_session(os.path.realpath(fake.home))
 
     asyncio.run(scenario())
 
@@ -297,7 +297,7 @@ def test_a_closed_websocket_ends_the_process_and_frees_the_program(fake):
         await asyncio.wait_for(task, WAIT)
 
         assert await _gone(pid)
-        assert not claude.registry.is_place_held(os.path.realpath(fake.home))
+        assert not claude.registry.has_session(os.path.realpath(fake.home))
 
     asyncio.run(scenario())
 
@@ -337,11 +337,11 @@ def test_a_ticket_expires_and_frees_the_program():
 
     async def scenario():
         ticket = await registry.issue_ticket("/p", ["cmd"], 80, 24, take_over=False)
-        assert registry.is_place_held("/p")
+        assert registry.has_session("/p")
 
         now[0] += claude_sessions.TICKET_SECONDS
         assert registry.redeem_ticket(ticket, TerminalSession()) is None
-        assert not registry.is_place_held("/p")
+        assert not registry.has_session("/p")
 
     asyncio.run(scenario())
 
@@ -353,7 +353,7 @@ def test_a_second_session_on_a_program_is_refused(fake):
             await request_session(SessionRequest(homeDir=str(fake.home)))
         assert refused.value.status_code == 409
 
-        # The first ticket is still pending: take its place over.
+        # The first session is still pending: take it over.
         peer, task = await _open(fake.home, takeOver=True)
         with pytest.raises(HTTPException) as refused:
             await request_session(SessionRequest(homeDir=str(fake.home)))
@@ -385,7 +385,7 @@ def test_a_take_over_ends_the_other_session_and_continues_its_conversation(fake)
     asyncio.run(scenario())
 
 
-def test_reserving_a_held_place_without_taking_it_over_raises():
+def test_a_ticket_for_a_program_with_a_session_without_taking_it_over_raises():
     registry = Registry()
 
     async def scenario():

@@ -43,11 +43,11 @@ async def request_session(request: SessionRequest) -> SessionTicket:
     Takes the request of a session; returns a ticket that opens a session of
     Claude Code in the page on the program saved in `homeDir`: a secret
     random text that serves once, within TICKET_SECONDS, under which the
-    registry keeps the pending session (see "Opening a session in the page" in
-    doc/design_doc_webui.md). Raises HTTPException 503 when this backend
-    offers no session in the page, 400 for an empty `homeDir`, 404 when no
-    program is saved there and 409 when another tab holds the session and the
-    request does not take it over.
+    registry keeps the pending session (see "The ticket and the pending
+    session" and "Opening a session in the page" in doc/design_doc_webui.md).
+    Raises HTTPException 503 when this backend offers no session in the page,
+    400 for an empty `homeDir`, 404 when no program is saved there and 409
+    when another tab holds the session and the request does not take it over.
     """
     refusal = find_claude_terminal_refusal()
     # The address and the launcher are asked again for the command; with no
@@ -100,5 +100,5 @@ async def carry_terminal(websocket: WebSocket, ticket: str = "") -> None:
         websocket,
         pending,
         make_session_env(dict(os.environ)),
-        on_end=lambda: registry.release_place(pending.home_dir, session),
+        on_end=lambda: registry.remove_session(pending.home_dir, session),
     )

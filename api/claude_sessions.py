@@ -97,8 +97,8 @@ def set_terminal_size(fd: int, cols: int, rows: int) -> None:
 @dataclass
 class PendingSession:
     """A session asked for whose WebSocket has not come yet: the ticket that
-    opens it, the home directory whose place it holds, its command, the size
-    of its terminal, and when it expires."""
+    opens it, the home directory of its program, its command, the size of its
+    terminal, and when it expires."""
 
     ticket: str
     home_dir: str
@@ -145,7 +145,7 @@ class TerminalSession:
         returns nothing. Accepts `websocket`, runs the command of `pending` in
         a pseudo-terminal and carries it over the WebSocket until the process
         ends, the WebSocket closes or another tab takes the session over,
-        then calls `on_end`, which frees the place of the program.
+        then calls `on_end`, which takes the session out of the registry.
         """
         master = None
         process = None
@@ -194,8 +194,8 @@ class TerminalSession:
                 typed.cancel()
                 await _close(websocket, None, CLOSE_TAKEN_OVER)
         finally:
-            # However the session ended, also by an error: the place of the
-            # program is freed only once the process is gone
+            # However the session ended, also by an error: the program can
+            # have another session only once the process is gone
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -209,16 +209,16 @@ class TerminalSession:
 
 class Registry:
     """
-    The registry of sessions: the place of each home directory, held by a
-    pending session until its ticket is used or expires, then by the session
-    until it ends.
+    The registry of sessions: the one session of each home directory, pending
+    until its ticket is used or expires, then running until it ends.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
-        # The pending sessions by ticket, and what holds each home directory
+        # The pending sessions by ticket, and the session, pending or running,
+        # of each home directory
         self._pending: dict[str, PendingSession] = {}
-        self._places: dict[str, PendingSession | TerminalSession] = {}
+        self._sessions: dict[str, PendingSession | TerminalSession] = {}
 
     def _drop_expired(self) -> None:
         """Takes nothing; returns nothing. Forgets the pending sessions
@@ -230,42 +230,42 @@ class Registry:
 
     def _forget(self, pending: PendingSession) -> None:
         """Takes a pending session; returns nothing. Drops it, so that its
-        ticket opens nothing, and the place of its home directory when the
-        pending session still holds it."""
+        ticket opens nothing and its program has no session, unless the
+        program already has another."""
         self._pending.pop(pending.ticket, None)
-        if self._places.get(pending.home_dir) is pending:
-            del self._places[pending.home_dir]
+        if self._sessions.get(pending.home_dir) is pending:
+            del self._sessions[pending.home_dir]
 
     async def issue_ticket(
         self, home_dir: str, command: list[str], cols: int, rows: int, take_over: bool
     ) -> str:
         """
         Takes the home directory of the program, the command of the session,
-        the size of its terminal and whether the request takes over a place
-        already held; returns the ticket of a new pending session, which holds
-        the place of the program. Raises SessionInUse when the place is held
-        and `take_over` is false. With `take_over`, the pending session that
-        holds the place is dropped, or the session that holds it ended, before
-        the new ticket is given.
+        the size of its terminal and whether the request takes over the
+        session that the program has; returns the ticket of a new pending
+        session. Raises SessionInUse when the program has a session, pending or
+        running, and `take_over` is false. With `take_over`, that session is
+        dropped if pending, or ended if running, before the new ticket is
+        given.
         """
-        # First the place of the program has to be free. A loop, since another
-        # tab may take the place while this request waits: look again
+        # First the program must have no session. A loop, since another tab may
+        # get one while this request waits: look again
         while True:
             self._drop_expired()
-            place = self._places.get(home_dir)
-            if place is None:
+            current = self._sessions.get(home_dir)
+            if current is None:
                 break
             if not take_over:
                 raise SessionInUse(home_dir)
-            if isinstance(place, PendingSession):
+            if isinstance(current, PendingSession):
                 # Not started yet: dropping it is enough
-                self._forget(place)
+                self._forget(current)
             else:
                 # Returns once the process of the session is gone
-                await place.take_over()
+                await current.take_over()
 
-        # Nothing is awaited from the check of the place to here, so no other
-        # request can take the place in between
+        # Nothing is awaited from the check above to the end, so no other
+        # request can give the program a session in between
         pending = PendingSession(
             ticket=secrets.token_urlsafe(32),
             home_dir=home_dir,
@@ -275,31 +275,31 @@ class Registry:
             expires=self._clock() + TICKET_SECONDS,
         )
         self._pending[pending.ticket] = pending
-        self._places[home_dir] = pending
+        self._sessions[home_dir] = pending
         return pending.ticket
 
     def redeem_ticket(self, ticket: str, session: TerminalSession) -> PendingSession | None:
         """Takes a ticket and the session that redeems it; returns the pending
-        session that the ticket opens, with its place given to `session`, or
-        None for a ticket that is unknown or expired. A ticket serves once."""
+        session that the ticket opens, now replaced by `session`, or None
+        for a ticket that is unknown or expired. A ticket serves once."""
         self._drop_expired()
         pending = self._pending.pop(ticket, None)
         if pending is None:
             return None
-        self._places[pending.home_dir] = session
+        self._sessions[pending.home_dir] = session
         return pending
 
-    def release_place(self, home_dir: str, session: TerminalSession) -> None:
+    def remove_session(self, home_dir: str, session: TerminalSession) -> None:
         """Takes a home directory and a session that ended; returns nothing.
-        Frees the place of the session, unless another holds it."""
-        if self._places.get(home_dir) is session:
-            del self._places[home_dir]
+        Removes the session, unless the program already has another."""
+        if self._sessions.get(home_dir) is session:
+            del self._sessions[home_dir]
 
-    def is_place_held(self, home_dir: str) -> bool:
-        """Takes a home directory; returns True when a session, pending or
-        running, holds its place."""
+    def has_session(self, home_dir: str) -> bool:
+        """Takes a home directory; returns True when its program has a
+        session, pending or running."""
         self._drop_expired()
-        return home_dir in self._places
+        return home_dir in self._sessions
 
 
 async def _wait_ready(fd: int, writing: bool) -> None:

@@ -550,9 +550,8 @@ See "Claude Code in the page".
   what is typed. In a session in the page, Claude Code holds the first end, the
   side of the terminal that it sees.
 - **registry of sessions**: what the backend keeps in memory of the sessions in
-  the page, one place per home directory. A pending session holds the place
-  until its ticket expires or is used; once the ticket is used, the running
-  session holds the place until it ends.
+  the page: at most one per home directory, pending or running (see "The ticket
+  and the pending session").
 - **takeover**: a request for a session in the page on a program that has one,
   which ends the session of the other tab, waits for its process to end, and
   starts with the last conversation.
@@ -947,8 +946,8 @@ token in its own way:
 - **The requests of the MCP server** carry the same header, through the same
   `apiFetch`, with the token of the token file (see "The token file").
 - **The WebSocket of the terminal panel** carries a ticket instead, which the
-  editor first gets with a request that carries the token (see "Opening a
-  session in the page").
+  editor first gets with a request that carries the token (see "The ticket
+  and the pending session").
 
 The backend compares the token of a request with its own in constant time
 (`secrets.compare_digest`).
@@ -7775,9 +7774,38 @@ the backend, `store/ClaudeTerminalContext.tsx` and
 command of a session itself (see "The session in the page"). The session runs
 the same launcher, MCP server, permissions and plugin as the command that the
 user copies, with the installation and account of Claude Code of the user who
-started the backend (see "Where the session runs"). It covers the session in
-the page, how the page opens one, the pseudo-terminal that carries it, the
-terminal panel that shows it, where the session runs, and how it is tested.
+started the backend (see "Where the session runs"). The section starts with the
+ticket that opens a session, and then covers the session in the page, how the
+page opens a session, the pseudo-terminal that carries it, the terminal panel
+that shows it, where the session runs, and how it is tested.
+
+## The ticket and the pending session
+
+A session starts in two steps, since a browser cannot give the token to a
+WebSocket (see "Opening a session in the page"):
+
+1. The page asks for a session with an ordinary request, which carries the
+   token, and gets a **ticket**: a secret random text, such as `kX3v...Q9c`,
+   that serves once, within 30 seconds.
+2. The page opens the WebSocket of the session with the ticket in the address,
+   and the backend starts Claude Code.
+
+Between the two steps the session is a **pending session**: the backend keeps in
+memory, under the ticket, the home directory of the program, the command of the
+session, the size of the terminal and when the ticket expires. The ticket itself
+says nothing of the session.
+
+A backend keeps one session in the page at most for each program, pending or
+running. The registry of sessions keeps them by home directory:
+
+| What happens                                       | The session of the program |
+|----------------------------------------------------|----------------------------|
+| the page asks for a session, and gets a ticket     | pending                    |
+| the page opens the WebSocket with the ticket       | running                    |
+| the ticket expires unused, or the session ends     | none                       |
+
+In `api/claude_sessions.py`, the registry is the class `Registry`, a pending
+session a `PendingSession`, and a running session a `TerminalSession`.
 
 ## The session in the page
 
@@ -7816,10 +7844,8 @@ program whole, under its digest (see "The digest of the artifact"). A session
 started again with the last conversation takes the conversation up where it
 was.
 
-A backend runs at most one session in the page per program, whatever tab asked
-for it, and keeps the sessions in the registry of sessions, by home directory. A
-tab that asks for a session on a program that has one, in another tab or another
-browser, is told so, and can take the session over (a takeover):
+A tab that asks for a session on a program that already has one, in another tab
+or another browser, is told so, and can take the session over (a takeover):
 
 1. the backend ends the other session, whose WebSocket it closes with code
    4001, and the other tab says that the session was opened in another page;
@@ -7827,15 +7853,13 @@ browser, is told so, and can take the session over (a takeover):
    conversation on disk is complete;
 3. the backend opens the new session with the last conversation.
 
-A tab that asked for a session and has not opened its WebSocket yet holds a
-ticket (see the Glossary), the secret random text that opens the session. When
-another tab takes the session over in the meantime, that ticket is refused (code
-1008).
+A pending session is taken over too: the backend drops the pending session, so
+the ticket of the other tab is refused when that tab uses it (code 1008).
 
-The registry of sessions, with its pending sessions (see "Opening a session in
-the page"), is the only state that the backend keeps between two requests (see
-"The backend keeps no state"): restarting the backend ends every session in the
-page, and their conversations stay on disk.
+The registry of sessions, with its pending sessions, is the only state that the
+backend keeps between two requests (see "The backend keeps no state"):
+restarting the backend ends every session in the page, and their conversations
+stay on disk.
 
 A session of `debasher_claude` that the user started in a terminal of their own,
 with the command to copy, is not in the registry: the backend does not
@@ -7861,19 +7885,8 @@ of them carries the token well:
 | a cookie, which the browser sends with a WebSocket on its own | the browser keeps a cookie per host and sends it to every port (see "How a request carries the token"); and the browser would also send the cookie with a WebSocket that a page of another origin opens, since the same-origin policy does not apply to a WebSocket (cross-site WebSocket hijacking), so the backend would have to check the `Origin` header |
 | the token in the first message of the WebSocket | the backend would accept a WebSocket before knowing who opened it, while the middleware refuses whatever carries no credential before the backend accepts it |
 
-So the WebSocket takes the first way with a ticket (see the Glossary) in place
-of the token. The page holds the ticket, and the backend what the ticket opens:
-
-- **The page gets the ticket**: 32 random bytes from the secure generator of
-  Python (`secrets.token_urlsafe`), written as 43 characters that an address can
-  hold, such as `kX3v...Q9c`. The ticket says nothing of the session.
-- **The backend keeps the pending session** (`PendingSession` in
-  `api/claude_sessions.py`) in memory, under the ticket: the home directory of
-  the program, the command of the session, already built, the size of the
-  terminal, and when the ticket expires, 30 seconds after its creation.
-
-A session opens in two steps: an ordinary request with the token gets the
-ticket, and the WebSocket then carries the ticket:
+So the WebSocket takes the first way with a ticket in place of the token (see
+"The ticket and the pending session"). The two steps, in detail:
 
 1. **The request for a session.** `POST /api/claude/session` gives the home
    directory, how the conversation starts, the size of the terminal (columns
@@ -7883,10 +7896,12 @@ ticket, and the WebSocket then carries the ticket:
    - 503 when it offers no session in the page (see "Where the session runs");
    - 400 for an empty home directory, and 422 for a size out of range;
    - 404 when no program is saved in the home directory;
-   - 409 when the program has a session and the request does not take it over;
-   - otherwise a new ticket (`{"ticket": "kX3v...Q9c"}`). Its pending session
-     already holds the place of the program in the registry, and the place is
-     freed if the ticket expires unused.
+   - 409 when the program already has a session, pending or running, and the
+     request does not take it over;
+   - otherwise a new ticket (`{"ticket": "kX3v...Q9c"}`): 32 random bytes from
+     the secure generator of Python (`secrets.token_urlsafe`), written as 43
+     characters that an address can hold. The ticket expires 30 seconds after
+     its creation, and the command of its pending session is already built.
 2. **The WebSocket.** The page opens `/api/claude/terminal?ticket=<ticket>`.
    The middleware lets this path alone through without the token, and still
    checks its `Host` header (see "What the backend checks"). The route takes
@@ -7907,8 +7922,8 @@ What the ticket gives:
 - **Refusals in words.** The answers of the request let the terminal panel say
   what went wrong, which it could not do with the WebSocket alone: a browser
   that is refused a WebSocket tells the page only that it closed.
-- **One session per program.** Since the pending session holds the place of the
-  program from the request on, two tabs that ask at once never both get a
+- **One session per program.** Since the pending session counts as the session
+  of the program from the request on, two tabs that ask at once never both get a
   session.
 
 ## The pseudo-terminal
@@ -7944,13 +7959,13 @@ How the process of a session ends:
 - **The process ends by itself**: the backend sends its exit status and closes
   the WebSocket, and the group still gets `SIGHUP`, for whatever the process
   left behind.
-- **The backend dies** with no chance to hang up the process or free its place
-  in the registry of sessions: the pseudo-terminal closes
-  as the backend dies, and the kernel sends `SIGHUP` to the session of the
-  operating system of Claude Code. No Claude Code outlives its backend.
+- **The backend dies** with no chance to hang up the process: the
+  pseudo-terminal closes as the backend dies, and the kernel sends `SIGHUP` to
+  the session of the operating system of Claude Code. No Claude Code outlives
+  its backend.
 
-In the first two cases, the backend then frees the place of the program in the
-registry of sessions.
+In the first two cases, the backend then takes the session out of the registry
+of sessions, and the program can have another one.
 
 ## The terminal panel
 
@@ -8169,7 +8184,7 @@ resident program".
   the API that does not carry its token (see "What the backend checks"), and it
   cannot be started without one (see "The token"). The WebSocket of a session in
   the page carries a ticket instead, which only a request with the token gets,
-  and which serves once (see "Opening a session in the page").
+  and which serves once (see "The ticket and the pending session").
 - **The browser hands the token to nobody.** It keeps the token for the origin
   of the backend alone and sends it only where the page puts it, and the token
   is never in an address that reaches a server or a log (see "How a request
