@@ -41,11 +41,13 @@ class SessionTicket(BaseModel):
 async def request_session(request: SessionRequest) -> SessionTicket:
     """
     Takes the request of a session; returns a ticket that opens a session of
-    Claude Code in the page on the program saved in `homeDir` (see "Opening a
-    session in the page" in doc/design_doc_webui.md). Raises HTTPException
-    503 when this backend offers no session in the page, 400 for an empty
-    `homeDir`, 404 when no program is saved there and 409 when another tab
-    holds the session and the request does not take it over.
+    Claude Code in the page on the program saved in `homeDir`: a secret
+    random text that serves once, within TICKET_SECONDS, under which the
+    registry keeps the pending session (see "Opening a session in the page" in
+    doc/design_doc_webui.md). Raises HTTPException 503 when this backend
+    offers no session in the page, 400 for an empty `homeDir`, 404 when no
+    program is saved there and 409 when another tab holds the session and the
+    request does not take it over.
     """
     refusal = find_claude_terminal_refusal()
     # The address and the launcher are asked again for the command; with no
@@ -90,13 +92,13 @@ async def carry_terminal(websocket: WebSocket, ticket: str = "") -> None:
     WebSocket with CLOSE_BAD_TICKET for a ticket that is unknown or expired.
     """
     session = TerminalSession()
-    granted = registry.redeem(ticket, session)
-    if granted is None:
+    pending = registry.redeem(ticket, session)
+    if pending is None:
         await websocket.close(code=CLOSE_BAD_TICKET)
         return
     await session.run(
         websocket,
-        granted,
+        pending,
         make_session_env(dict(os.environ)),
-        on_end=lambda: registry.release(granted.home_dir, session),
+        on_end=lambda: registry.release(pending.home_dir, session),
     )

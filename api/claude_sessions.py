@@ -95,12 +95,12 @@ def set_terminal_size(fd: int, cols: int, rows: int) -> None:
 
 
 @dataclass
-class Ticket:
-    """A ticket that opens one session: its value, the home directory whose
-    place it holds, the command and the size of the terminal of the session,
-    and when it expires."""
+class PendingSession:
+    """A session asked for whose WebSocket has not come yet: the ticket that
+    opens it, the home directory whose place it holds, its command, the size
+    of its terminal, and when it expires."""
 
-    value: str
+    ticket: str
     home_dir: str
     command: list[str]
     cols: int
@@ -135,15 +135,15 @@ class TerminalSession:
     async def run(
         self,
         websocket: WebSocket,
-        ticket: Ticket,
+        pending: PendingSession,
         env: dict[str, str],
         on_end: Callable[[], None],
     ) -> None:
         """
-        Takes the WebSocket of a tab, the ticket of the session, the
-        environment of its process and a callback `on_end`; returns nothing.
-        Accepts `websocket`, runs the command of the ticket in a
-        pseudo-terminal and carries it over the WebSocket until the process
+        Takes the WebSocket of a tab, the pending session that its ticket
+        opened, the environment of the process and a callback `on_end`;
+        returns nothing. Accepts `websocket`, runs the command of `pending` in
+        a pseudo-terminal and carries it over the WebSocket until the process
         ends, the WebSocket closes or another tab takes the session over,
         then calls `on_end`, which frees the place of the program.
         """
@@ -153,10 +153,10 @@ class TerminalSession:
         try:
             await websocket.accept()
             master, slave = pty.openpty()
-            set_terminal_size(master, ticket.cols, ticket.rows)
+            set_terminal_size(master, pending.cols, pending.rows)
             try:
                 process = await asyncio.create_subprocess_exec(
-                    sys.executable, "-c", _ACQUIRE_TERMINAL, *ticket.command,
+                    sys.executable, "-c", _ACQUIRE_TERMINAL, *pending.command,
                     stdin=slave, stdout=slave, stderr=slave,
                     env=env, start_new_session=True,
                 )
@@ -195,27 +195,31 @@ class TerminalSession:
 class Registry:
     """
     The registry of sessions: the place of each home directory, held by a
-    ticket until it is used or expires, then by its session until it ends.
+    pending session until its ticket is used or expires, then by the session
+    until it ends.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
-        self._tickets: dict[str, Ticket] = {}
-        self._places: dict[str, Ticket | TerminalSession] = {}
+        # The pending sessions by ticket, and what holds each home directory
+        self._pending: dict[str, PendingSession] = {}
+        self._places: dict[str, PendingSession | TerminalSession] = {}
 
     def _drop_expired(self) -> None:
-        """Takes nothing; returns nothing. Forgets every ticket that expired."""
+        """Takes nothing; returns nothing. Forgets the pending sessions
+        that expired."""
         now = self._clock()
-        for ticket in list(self._tickets.values()):
-            if ticket.expires <= now:
-                self._forget(ticket)
+        for pending in list(self._pending.values()):
+            if pending.expires <= now:
+                self._forget(pending)
 
-    def _forget(self, ticket: Ticket) -> None:
-        """Takes a ticket; returns nothing. Drops the ticket, and the place of
-        its home directory when the ticket still holds it."""
-        self._tickets.pop(ticket.value, None)
-        if self._places.get(ticket.home_dir) is ticket:
-            del self._places[ticket.home_dir]
+    def _forget(self, pending: PendingSession) -> None:
+        """Takes a pending session; returns nothing. Drops it, so that its
+        ticket opens nothing, and the place of its home directory when the
+        pending session still holds it."""
+        self._pending.pop(pending.ticket, None)
+        if self._places.get(pending.home_dir) is pending:
+            del self._places[pending.home_dir]
 
     async def reserve(
         self, home_dir: str, command: list[str], cols: int, rows: int, take_over: bool
@@ -223,11 +227,11 @@ class Registry:
         """
         Takes the home directory of the program, the command of the session,
         the size of its terminal and whether the request takes over a place
-        already held; returns the value of a new ticket, which holds the place
-        of the program. Raises SessionInUse when the place is held and
-        `take_over` is false. With `take_over`, the ticket that holds the
-        place is dropped, or the session that holds it ended, before the new
-        ticket is given.
+        already held; returns the ticket of a new pending session, which holds
+        the place of the program. Raises SessionInUse when the place is held
+        and `take_over` is false. With `take_over`, the pending session that
+        holds the place is dropped, or the session that holds it ended, before
+        the new ticket is given.
         """
         while True:
             self._drop_expired()
@@ -236,34 +240,34 @@ class Registry:
                 break
             if not take_over:
                 raise SessionInUse(home_dir)
-            if isinstance(place, Ticket):
+            if isinstance(place, PendingSession):
                 self._forget(place)
             else:
                 # Another tab may ask while this one waits: look again.
                 await place.take_over()
 
-        ticket = Ticket(
-            value=secrets.token_urlsafe(32),
+        pending = PendingSession(
+            ticket=secrets.token_urlsafe(32),
             home_dir=home_dir,
             command=command,
             cols=cols,
             rows=rows,
             expires=self._clock() + TICKET_SECONDS,
         )
-        self._tickets[ticket.value] = ticket
-        self._places[home_dir] = ticket
-        return ticket.value
+        self._pending[pending.ticket] = pending
+        self._places[home_dir] = pending
+        return pending.ticket
 
-    def redeem(self, value: str, session: TerminalSession) -> Ticket | None:
-        """Takes the value of a ticket and the session that redeems it;
-        returns the ticket, with its place given to `session`, or None for a
-        ticket that is unknown or expired. A ticket serves once."""
+    def redeem(self, ticket: str, session: TerminalSession) -> PendingSession | None:
+        """Takes a ticket and the session that redeems it; returns the pending
+        session that the ticket opens, with its place given to `session`, or
+        None for a ticket that is unknown or expired. A ticket serves once."""
         self._drop_expired()
-        ticket = self._tickets.pop(value, None)
-        if ticket is None:
+        pending = self._pending.pop(ticket, None)
+        if pending is None:
             return None
-        self._places[ticket.home_dir] = session
-        return ticket
+        self._places[pending.home_dir] = session
+        return pending
 
     def release(self, home_dir: str, session: TerminalSession) -> None:
         """Takes a home directory and a session that ended; returns nothing.
@@ -272,8 +276,8 @@ class Registry:
             del self._places[home_dir]
 
     def holds(self, home_dir: str) -> bool:
-        """Takes a home directory; returns True when a ticket or a session
-        holds its place."""
+        """Takes a home directory; returns True when a session, pending or
+        running, holds its place."""
         self._drop_expired()
         return home_dir in self._places
 

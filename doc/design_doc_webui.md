@@ -550,8 +550,9 @@ See "Claude Code in the page".
   what is typed. In a session in the page, Claude Code holds the first end, the
   side of the terminal that it sees.
 - **registry of sessions**: what the backend keeps in memory of the sessions in
-  the page, one place per home directory, which a ticket holds until it is used
-  or expires, and then its session until it ends.
+  the page, one place per home directory. A pending session holds the place
+  until its ticket expires or is used; once the ticket is used, the running
+  session holds the place until it ends.
 - **takeover**: a request for a session in the page on a program that has one,
   which ends the session of the other tab, waits for its process to end, and
   starts with the last conversation.
@@ -561,9 +562,14 @@ See "Claude Code in the page".
 - **WebSocket**: a connection that a page opens to a server and keeps open, over
   which either side sends a message whenever it has one to send, unlike a
   request over HTTP, which gets one answer and ends.
-- **ticket**: a secret that serves once, within 30 seconds, which the backend
-  gives to a request with the token for a session in the page, and which the
-  WebSocket of the session carries instead of the token.
+- **ticket**: a secret random text that serves once, within 30 seconds, which
+  the backend gives to a request with the token for a session in the page, and
+  which the WebSocket of the session carries instead of the token. A ticket
+  opens the pending session that the backend keeps under it.
+- **pending session**: a session in the page that was asked for and whose
+  WebSocket has not come yet: its program, its command and the size of its
+  terminal, which the backend keeps in memory under the ticket that opens the
+  session, until the ticket is used or expires.
 
 # Architecture
 
@@ -779,11 +785,11 @@ The sessions in the page (see the Glossary and "Claude Code in the page") are
 the one exception. Unlike the processes of a run, the process of a session is a
 child of the backend, and its terminal goes through the backend (one side of the
 pseudo-terminal, and the WebSocket of the session), so the backend keeps in
-memory the process of each session, and the tickets that open them, and gives a
-program one session at most, whatever tab asks for it. Restarting the backend
-ends them and loses the answer that Claude Code was writing in each, while the
-conversations of Claude Code, which it keeps on disk, stay (see "The session in
-the page").
+memory the process of each session and the pending sessions (see the Glossary),
+and gives a program one session at most, whatever tab asks for it. Restarting
+the backend ends the sessions and loses the answer that Claude Code was writing
+in each, while the conversations of Claude Code, which it keeps on disk, stay
+(see "The session in the page").
 
 ## Where the state lives
 
@@ -7822,10 +7828,11 @@ browser, is told so, and can take the session over (a takeover):
 3. the backend opens the new session with the last conversation.
 
 A tab whose ticket was not yet used when another tab took the session over finds
-the ticket refused (code 1008). The registry of sessions and the tickets (see
-"Opening a session in the page") are the only state that the backend keeps
-between two requests (see "The backend keeps no state"): restarting the backend
-ends every session in the page, and their conversations stay on disk.
+the ticket refused (code 1008). The registry of sessions, with its pending
+sessions (see "Opening a session in the page"), is the only state that the
+backend keeps between two requests (see "The backend keeps no state"):
+restarting the backend ends every session in the page, and their conversations
+stay on disk.
 
 A session of `debasher_claude` that the user started in a terminal of their own,
 with the command to copy, is not in the registry: the backend does not
@@ -7852,8 +7859,18 @@ of them carries the token well:
 | the token in the first message of the WebSocket | the backend would accept a WebSocket before knowing who opened it, while the middleware refuses whatever carries no credential before the backend accepts it |
 
 So the WebSocket takes the first way with a ticket (see the Glossary) in place
-of the token: a secret of one use, which an ordinary request with the token gets
-first, in two steps:
+of the token. The page holds the ticket, and the backend what the ticket opens:
+
+- **The page gets the ticket**: 32 random bytes from the secure generator of
+  Python (`secrets.token_urlsafe`), written as 43 characters that an address can
+  hold, such as `kX3v...Q9c`. The ticket says nothing of the session.
+- **The backend keeps the pending session** (`PendingSession` in
+  `api/claude_sessions.py`) in memory, under the ticket: the home directory of
+  the program, the command of the session, already built, the size of the
+  terminal, and when the ticket expires, 30 seconds after its creation.
+
+A session opens in two steps: an ordinary request with the token gets the
+ticket, and the WebSocket then carries the ticket:
 
 1. **The request for a session.** `POST /api/claude/session` gives the home
    directory, how the conversation starts, the size of the terminal (columns
@@ -7864,18 +7881,16 @@ first, in two steps:
    - 400 for an empty home directory, and 422 for a size out of range;
    - 404 when no program is saved in the home directory;
    - 409 when the program has a session and the request does not take it over;
-   - otherwise a ticket, 32 random bytes from the secure generator of Python
-     (`secrets.token_urlsafe`), which the backend keeps in memory for 30
-     seconds with what the request asked for. The ticket already holds the
-     place of the program in the registry, and the place is freed if the
-     ticket expires unused.
+   - otherwise a new ticket (`{"ticket": "kX3v...Q9c"}`). Its pending session
+     already holds the place of the program in the registry, and the place is
+     freed if the ticket expires unused.
 2. **The WebSocket.** The page opens `/api/claude/terminal?ticket=<ticket>`.
    The middleware lets this path alone through without the token, and still
    checks its `Host` header (see "What the backend checks"). The route takes
-   the ticket out of the memory of the backend, so that it serves once: an
-   unknown or expired ticket closes the WebSocket before it is accepted (code
-   1008), and a valid one opens it and starts the session with what the ticket
-   holds, and nothing else.
+   the pending session of the ticket out of the memory of the backend, so that
+   the ticket serves once. An unknown or expired ticket closes the WebSocket
+   before it is accepted (code 1008). With a valid ticket, the route accepts
+   the WebSocket and starts the pending session, and nothing else.
 
 What the ticket gives:
 
@@ -7889,8 +7904,9 @@ What the ticket gives:
 - **Refusals in words.** The answers of the request let the terminal panel say
   what went wrong, which it could not do with the WebSocket alone: a browser
   that is refused a WebSocket tells the page only that it closed.
-- **One session per program.** Since the ticket holds the place of the program
-  from the request on, two tabs that ask at once never both get a session.
+- **One session per program.** Since the pending session holds the place of the
+  program from the request on, two tabs that ask at once never both get a
+  session.
 
 ## The pseudo-terminal
 
