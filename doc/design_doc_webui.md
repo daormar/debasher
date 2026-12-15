@@ -8155,20 +8155,19 @@ has the `PATH` that the backend got when the backend started, whatever the
 `PATH` of the user's shell holds now.
 
 When the launcher does not find Claude Code, the launcher says so in the
-terminal panel, and the session ends. There are three cases, each with its
-remedy:
+terminal panel, and the session ends. There are two cases, each with its remedy:
 
-- **A service of the system started the backend**, without the configuration of
-  the user's shell, which adds the directory of `claude` to the `PATH`. The
-  variable `DEBASHER_CLAUDE_CMD`, set in the environment of the service, gives
-  the launcher the path of Claude Code.
-- **The backend started before Claude Code was installed**, and the installation
-  added the directory of `claude` to the `PATH`. The user starts the backend
-  again, from a shell that finds `claude`.
-- **The backend runs in the Docker image**, and Claude Code is not installed in
-  the container yet. `install-claude-code` installs it there, and the "Claude
-  Code" dialog gives the command that runs `install-claude-code` (see "Claude
-  Code in the Docker image").
+- **Claude Code is not installed** on the machine of the backend. The message of
+  the launcher says where to get it. In the Docker image, `install-claude-code`
+  installs Claude Code in the container, and the "Claude Code" dialog gives the
+  command that runs `install-claude-code` (see "Claude Code in the Docker
+  image").
+- **The `PATH` of the backend lacks the directory of `claude`**, most often
+  because the backend started before Claude Code was installed. The user starts
+  the backend again, from a shell that finds `claude`. Where the backend does
+  not start from a shell of the user (a service of the operating system, for
+  example), the variable `DEBASHER_CLAUDE_CMD` in the environment of the backend
+  gives the launcher the path of Claude Code.
 
 A backend offers no session in the page when:
 
