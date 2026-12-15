@@ -7995,6 +7995,39 @@ and when the terminal is gone (`SIGHUP`). The terminal is gone for Claude Code
 once the backend closes its end, or dies, as when a window is closed. Since the
 kernel does not depend on the backend, the signal comes in both cases.
 
+So three things pass between the kernel and Claude Code, each in its own way:
+
+| What passes               | Who starts                 | What it carries                             |
+|---------------------------|----------------------------|---------------------------------------------|
+| the bytes                 | the backend or Claude Code | the keys, or what Claude Code writes        |
+| a signal                  | the kernel                 | only a number, which says what happened     |
+| a question and its answer | Claude Code                | what the program asks for, such as the size |
+
+A change of size needs the last two. Claude Code draws its screen for a given
+number of columns and rows: where each line is cut, and where the box for the
+text goes. As programs that draw a whole screen usually do, Claude Code asks for
+the size of the terminal at the start, and again when `SIGWINCH` says that the
+size changed. So, when the terminal panel changes size, the page sends the new
+size to the backend, and then:
+
+```
+backend                      kernel                      Claude Code
+   |                            |                             |
+   |--- set the size: 120x30 -->|  keeps 120x30               |
+   |                            |--- SIGWINCH --------------->|
+   |                            |<-- what is the size? -------|
+   |                            |--- 120x30 ----------------->|  draws again
+```
+
+The backend sets the size with the system call `ioctl` (its request
+`TIOCSWINSZ`, in `set_terminal_size`), and a program asks for the size with the
+same call (its request `TIOCGWINSZ`). Since a signal is only a number,
+`SIGWINCH` cannot carry the size. Asking has an advantage too: when the size
+changes many times in a row, as while the user drags the edge of the panel, the
+answer is always the last size. Without the signal, Claude Code would not know
+when to ask, and would go on drawing for the old size: with lines cut too early
+in a wider panel, and lines broken in the wrong place in a narrower one.
+
 The operating system groups the processes of the window of a terminal in a
 session, a session of the operating system, not to be confused with a session in
 the page. The leader of that session is the process that starts it, with
@@ -8021,9 +8054,9 @@ The WebSocket carries two kinds of message:
   filling the memory of the backend.
 - **Text messages**, in JSON, that control the session:
   `{"resize": [<columns>, <rows>]}` from the page, when the terminal panel
-  changes size, which the backend gives to the pseudo-terminal, and the kernel
-  to Claude Code as `SIGWINCH`; and `{"exit": <status>}` from the backend, when
-  the process ends, before the backend closes the WebSocket (code 1000).
+  changes size (see the diagram of the change of size above); and
+  `{"exit": <status>}` from the backend, when the process ends, before the
+  backend closes the WebSocket (code 1000).
 
 How the process of a session ends:
 
