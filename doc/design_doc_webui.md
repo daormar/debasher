@@ -629,6 +629,20 @@ built frontend (see below). Inside `app`, a middleware sees every request, over
 HTTP or WebSocket, before FastAPI picks its endpoint (see "What the backend
 checks").
 
+uvicorn is the one that listens, so nothing tells the application its port when
+the application starts. The application does not need the port to answer:
+uvicorn brings each request to the application and takes the answer back. The
+application needs the port only to tell someone else how to reach the backend,
+as when the backend starts Claude Code, whose MCP server has to call the
+backend. `api/serve.py`, which gets the address and the port as options,
+therefore puts both in the environment of the backend (`DEBASHER_WEBUI_HOST` and
+`DEBASHER_WEBUI_PORT`) before it runs uvicorn. The middleware also uses the
+address, to check the `Host` header (see "What the backend checks").
+
+When a developer runs uvicorn by hand, `api/serve.py` takes no part, and the
+application never learns its port: that backend serves the web UI as any other,
+but cannot give its own URL (see "Running the web UI from the source tree").
+
 The backend groups its endpoints in routers, by what they act on:
 
 - `programs`: save, load and import a program, give the digest of its
@@ -8176,9 +8190,9 @@ A backend offers no session in the page when:
   menu");
 - the backend does not know its own URL, which the command of the session has to
   give, for the MCP server to reach the backend. This is the case of a backend
-  that a developer starts with uvicorn by hand: only `api/serve.py`, which
-  `debasher_webui` runs, tells the backend its port. Such a backend also writes
-  no token file (see "Running the web UI from the source tree");
+  that a developer starts with uvicorn by hand (see "The parts of the web UI").
+  Such a backend also writes no token file (see "Running the web UI from the
+  source tree");
 - `paths.py` finds no `debasher_claude`.
 
 The user opens a session in the page from the "Claude Code" dialog of the Help
