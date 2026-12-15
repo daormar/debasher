@@ -336,11 +336,11 @@ def test_a_ticket_expires_and_frees_the_program():
     registry = Registry(clock=lambda: now[0])
 
     async def scenario():
-        ticket = await registry.reserve("/p", ["cmd"], 80, 24, take_over=False)
+        ticket = await registry.issue_ticket("/p", ["cmd"], 80, 24, take_over=False)
         assert registry.holds("/p")
 
         now[0] += claude_sessions.TICKET_SECONDS
-        assert registry.redeem(ticket, TerminalSession()) is None
+        assert registry.redeem_ticket(ticket, TerminalSession()) is None
         assert not registry.holds("/p")
 
     asyncio.run(scenario())
@@ -389,10 +389,10 @@ def test_reserving_a_held_place_without_taking_it_over_raises():
     registry = Registry()
 
     async def scenario():
-        await registry.reserve("/p", ["cmd"], 80, 24, take_over=False)
+        await registry.issue_ticket("/p", ["cmd"], 80, 24, take_over=False)
         with pytest.raises(SessionInUse):
-            await registry.reserve("/p", ["cmd"], 80, 24, take_over=False)
-        await registry.reserve("/q", ["cmd"], 80, 24, take_over=False)
+            await registry.issue_ticket("/p", ["cmd"], 80, 24, take_over=False)
+        await registry.issue_ticket("/q", ["cmd"], 80, 24, take_over=False)
 
     asyncio.run(scenario())
 

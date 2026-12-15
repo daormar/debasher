@@ -71,7 +71,7 @@ async def request_session(request: SessionRequest) -> SessionTicket:
     start = "continue" if request.takeOver else request.start
     command = build_claude_command(str(launcher), home_dir, url, start)
     try:
-        ticket = await registry.reserve(
+        ticket = await registry.issue_ticket(
             home_dir, command, request.cols, request.rows, request.takeOver
         )
     except SessionInUse:
@@ -92,7 +92,7 @@ async def carry_terminal(websocket: WebSocket, ticket: str = "") -> None:
     WebSocket with CLOSE_BAD_TICKET for a ticket that is unknown or expired.
     """
     session = TerminalSession()
-    pending = registry.redeem(ticket, session)
+    pending = registry.redeem_ticket(ticket, session)
     if pending is None:
         await websocket.close(code=CLOSE_BAD_TICKET)
         return

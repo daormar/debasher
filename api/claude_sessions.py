@@ -236,7 +236,7 @@ class Registry:
         if self._places.get(pending.home_dir) is pending:
             del self._places[pending.home_dir]
 
-    async def reserve(
+    async def issue_ticket(
         self, home_dir: str, command: list[str], cols: int, rows: int, take_over: bool
     ) -> str:
         """
@@ -248,6 +248,8 @@ class Registry:
         holds the place is dropped, or the session that holds it ended, before
         the new ticket is given.
         """
+        # First the place of the program has to be free. A loop, since another
+        # tab may take the place while this request waits: look again
         while True:
             self._drop_expired()
             place = self._places.get(home_dir)
@@ -256,11 +258,14 @@ class Registry:
             if not take_over:
                 raise SessionInUse(home_dir)
             if isinstance(place, PendingSession):
+                # Not started yet: dropping it is enough
                 self._forget(place)
             else:
-                # Another tab may ask while this one waits: look again.
+                # Returns once the process of the session is gone
                 await place.take_over()
 
+        # Nothing is awaited from the check of the place to here, so no other
+        # request can take the place in between
         pending = PendingSession(
             ticket=secrets.token_urlsafe(32),
             home_dir=home_dir,
@@ -273,7 +278,7 @@ class Registry:
         self._places[home_dir] = pending
         return pending.ticket
 
-    def redeem(self, ticket: str, session: TerminalSession) -> PendingSession | None:
+    def redeem_ticket(self, ticket: str, session: TerminalSession) -> PendingSession | None:
         """Takes a ticket and the session that redeems it; returns the pending
         session that the ticket opens, with its place given to `session`, or
         None for a ticket that is unknown or expired. A ticket serves once."""
