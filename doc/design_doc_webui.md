@@ -7963,13 +7963,54 @@ Two things follow from asking first and opening afterwards:
 
 The backend runs the command of a session in a pseudo-terminal of its own
 (Python's `pty`, the same on Linux and macOS), with the size that the request
-gave, as the leader of a new session of the operating system (`setsid`), whose
-controlling terminal is the pseudo-terminal. The process inherits the
-environment of the backend with two changes: `TERM` names the terminal that the
-terminal panel emulates (`xterm-256color`), and `DEBASHER_WEBUI_TOKEN` is taken
-out, so that the token is not in the environment of Claude Code or of the
-commands that it runs. The MCP server reads the token from the token file (see
-"The token file"), which any process of the user can read, as the user can.
+gave. The pseudo-terminal does for Claude Code what the window of a terminal
+does for a shell.
+
+The pseudo-terminal is not a program, and no process runs it. The kernel, the
+core of the operating system of the machine where the backend runs, keeps the
+pseudo-terminal in memory, as the kernel does with the bytes of a FIFO. A
+pseudo-terminal has two ends: the backend holds one, and Claude Code and the
+commands that it runs hold the other. The browser has no pseudo-terminal: the
+terminal panel only draws the bytes that reach the page, and sends the keys that
+the user types:
+
+```
+browser                       machine of the backend
++----------------+            +-----------------------------------------------+
+| terminal panel |<---------->| backend <--> pseudo-terminal <--> Claude Code |
+| (xterm.js)     | WebSocket  |              (in the kernel)                  |
++----------------+            +-----------------------------------------------+
+```
+
+The backend and Claude Code never talk to each other directly: each one asks the
+kernel to write into its own end or to read from it, and the kernel passes the
+bytes from one end to the other. When the user types `h`, for example, the
+backend writes `h` into its end, the kernel keeps the `h`, and Claude Code reads
+the `h` from the other end, as it would read a key from any terminal. What
+Claude Code writes goes the opposite way.
+
+The kernel also does what belongs to a terminal: it keeps the size of the
+terminal, and tells Claude Code with a signal when the size changes (`SIGWINCH`)
+and when the terminal is gone (`SIGHUP`). The terminal is gone for Claude Code
+once the backend closes its end, or dies, as when a window is closed. Since the
+kernel does not depend on the backend, the signal comes in both cases.
+
+The operating system groups the processes of the window of a terminal in a
+session, a session of the operating system, not to be confused with a session in
+the page. The leader of that session is the process that starts it, with
+`setsid`: in a window, the shell. The leader takes the terminal of the window as
+the controlling terminal of the session, and gets `SIGHUP` from the kernel when
+that terminal goes away. The backend starts Claude Code in the same way, as the
+leader of a new session of the operating system, with the pseudo-terminal as its
+controlling terminal. That is why the `SIGHUP` of the kernel reaches Claude
+Code, and ends it.
+
+The process of the session inherits the environment of the backend with two
+changes: `TERM` names the terminal that the terminal panel emulates
+(`xterm-256color`), and `DEBASHER_WEBUI_TOKEN` is taken out, so that the token
+is not in the environment of Claude Code or of the commands that it runs. The
+MCP server reads the token from the token file (see "The token file"), which any
+process of the user can read, as the user can.
 
 The WebSocket carries two kinds of message:
 
@@ -7994,8 +8035,8 @@ How the process of a session ends:
   left behind.
 - **The backend dies** with no chance to hang up the process: the
   pseudo-terminal closes as the backend dies, and the kernel sends `SIGHUP` to
-  the session of the operating system of Claude Code. No Claude Code outlives
-  its backend.
+  Claude Code, the leader of its session of the operating system. No Claude Code
+  outlives its backend.
 
 In the first two cases, the backend then takes the session out of the registry
 of sessions, and the program can have another one.
