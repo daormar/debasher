@@ -1112,18 +1112,17 @@ locale and in UTC, so that the backend and `debasher_mcp` read the same text
 whatever their environment.
 
 Without `ps` the backend cannot tell when it started, so it writes no token
-file, on purpose. Without the start time, the MCP server could take a process
-that reused the PID of a dead backend for that backend, and send the token to
-whatever listens on the port. The backend still runs with its token, prints the
-token URL and serves the editor; only the MCP server, and so Claude Code, cannot
-reach the backend. The backend says so when it starts ("cannot tell when this
-process started (is ps installed?)"), and the error of the MCP server names the
-token file in which it found no token. The MCP server needs `ps` as well, to
-compare the start time. `ps` comes with the system on Linux (the package
-`procps`) and on macOS. So the case arises in a slim container image without
-`procps`, and installing `procps` is the remedy. The Docker image of DeBasher
-installs it; the conda package of DeBasher uses the `ps` of the system and does
-not depend on one of its own.
+file, on purpose. Without the start time, the MCP server could not tell the
+backend from a later process with the same PID (see the example below). The
+backend still runs with its token, prints the token URL and serves the editor;
+only the MCP server, and so Claude Code, cannot reach the backend. The backend
+says so when it starts ("cannot tell when this process started (is ps
+installed?)"), and the error of the MCP server names the token file in which it
+found no token. The MCP server needs `ps` as well, to compare the start time.
+`ps` comes with the system on Linux (the package `procps`) and on macOS. So the
+case arises in a slim container image without `procps`, and installing `procps`
+is the remedy. The Docker image of DeBasher installs it; the conda package of
+DeBasher uses the `ps` of the system and does not depend on one of its own.
 
 `debasher_webui` starts the backend through `api/serve.py` instead of running
 uvicorn itself, so that the token file always belongs to the backend that holds
@@ -1164,13 +1163,12 @@ token file so:
     signal 0, which does nothing to the process: the system only answers whether
     a signal could be sent. The signal fails if no process has that PID, or if
     the process is of another user, who cannot have started this backend;
-  - the process started at the time that the token file records, so that a PID
-    taken again by another process of the user after the backend died does not
-    count; a token file with an empty start time is never used;
+  - the process started at the time that the token file records (see the example
+    below); a token file with an empty start time is never used;
 - without a token file that it can use, it sends the request with no token, and
   the backend refuses the request with 401. The MCP server turns each such
-  refusal into an error for the agent that says where the token was looked for
-  and what to check:
+  refusal into an error for the agent, which says that the backend refused the
+  request and, for a loopback address, ends so:
 
   ```
   debasher_mcp found no token of a live backend in <token file>, which
@@ -1178,10 +1176,24 @@ token file so:
   is it running there?
   ```
 
+The start time is compared because a PID does not identify a process for good:
+once a process dies, the system may give its PID to another. Suppose that a
+backend with the PID 4321, started at 10:00, is killed and leaves its token file
+behind, and that an editor that the user opens at 12:30 gets the PID 4321. The
+signal 0 succeeds, since the process 4321 exists and is the user's own, but the
+token file says 10:00 and the process started at 12:30, so the process is not
+the backend.
+
+The mistake would matter because the port of a dead backend is free, and another
+user of the machine may listen there and receive the token. A token drawn at the
+start dies with its backend, but a token given with `--token` or
+`DEBASHER_WEBUI_TOKEN` is valid again when the user starts the next backend with
+it (see "What the token does not protect").
+
 Further properties of the token file:
 
-- A backend killed with no chance to clean up leaves its token file behind,
-  and the next backend on that port writes over it.
+- The next backend on a port writes over a token file that a killed backend left
+  there.
 - Neither the command that the "Claude Code" dialog of the Help menu gives (see
   "Claude Code on a program") nor a server registered with Claude Code holds the
   token, so neither changes when the backend restarts with another token.
