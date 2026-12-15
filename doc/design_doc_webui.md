@@ -7827,12 +7827,15 @@ browser, is told so, and can take the session over (a takeover):
    conversation on disk is complete;
 3. the backend opens the new session with the last conversation.
 
-A tab whose ticket was not yet used when another tab took the session over finds
-the ticket refused (code 1008). The registry of sessions, with its pending
-sessions (see "Opening a session in the page"), is the only state that the
-backend keeps between two requests (see "The backend keeps no state"):
-restarting the backend ends every session in the page, and their conversations
-stay on disk.
+A tab that asked for a session and has not opened its WebSocket yet holds a
+ticket (see the Glossary), the secret random text that opens the session. When
+another tab takes the session over in the meantime, that ticket is refused (code
+1008).
+
+The registry of sessions, with its pending sessions (see "Opening a session in
+the page"), is the only state that the backend keeps between two requests (see
+"The backend keeps no state"): restarting the backend ends every session in the
+page, and their conversations stay on disk.
 
 A session of `debasher_claude` that the user started in a terminal of their own,
 with the command to copy, is not in the registry: the backend does not
