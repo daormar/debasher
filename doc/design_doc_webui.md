@@ -7379,12 +7379,14 @@ it with `models/claudeCommand.ts`).
   the MCP tools work on the program as saved, and one with unsaved changes gets
   a note that says so.
 
-When the backend runs Claude Code in the page, the dialog also asks where
-Claude Code runs, with two radio buttons below the selector of the
-conversation, "Where": "In this editor", chosen when the dialog opens, or "In a
-terminal of your own". The selector of the conversation applies to both. With
-"In this editor", the dialog offers "Open in the page" (see "The terminal
-panel"); with "In a terminal of your own", it gives the command described here.
+When the backend runs Claude Code in the page, the dialog also asks where Claude
+Code runs, with two radio buttons below the selector of the conversation,
+"Where": "In this editor", chosen when the dialog opens, or "In a terminal of
+your own". The selector of the conversation applies to both. With "In this
+editor", the dialog offers "Open in the page" (see "The terminal panel"); with
+"In a terminal of your own", it gives the command described here. Except in a
+container, that command runs with the `PATH` of the user's shell, so the command
+may find Claude Code where the backend does not (see "Where the session runs").
 When the backend does not run Claude Code in the page, the dialog asks nothing
 and gives the command. The command that installs Claude Code, where the backend
 gives one, is shown whichever way is chosen. The dialog keeps one size whichever
