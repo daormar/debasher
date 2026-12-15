@@ -86,10 +86,12 @@ export interface TokenFromFile {
   describe: () => string;
 }
 
-// Takes the URL of the backend and the environment; returns the token source
-// of the MCP server: the token of the token file of that port, only towards a
-// loopback host and while its backend is alive, and what to say of it when
-// the backend refuses a request.
+// Takes the URL of the backend and the environment; returns an object with two
+// functions, not the token itself: `token`, the token source of the MCP server,
+// which reads the token file of that port at each call and gives its token, or
+// null (towards a host that is not a loopback one, or when its backend is not
+// alive), and `describe`, which says where the token comes from, for the error
+// of a refused request.
 export function makeTokenFileSource(url: URL, env: NodeJS.ProcessEnv = process.env): TokenFromFile {
   const port = getUrlPort(url);
   const path = getTokenFilePath(port, env);
