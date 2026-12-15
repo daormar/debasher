@@ -8204,21 +8204,25 @@ is refused with 503 and the reason (see "Opening a session in the page").
 
 ## Testing the session in the page
 
-| Tests                                          | What they check                                         |
-|------------------------------------------------|---------------------------------------------------------|
-| `test/api/test_claude_sessions.py`             | the routes, with a launcher that stands in for `debasher_claude`: the session has the pseudo-terminal for its controlling terminal; the command is built from the request alone; a ticket serves once and expires; a second session on a program is refused or takes the first one over; a closed WebSocket ends the process and frees the program; a resize reaches the pseudo-terminal; the end of the process is reported; the token is not in the environment of the session |
-| `test/api/test_token_auth.py`                  | the exception of the middleware: its own path, a WebSocket alone, the `Host` still checked |
-| `test/api/test_webui_info.py`                  | what `GET /api/webui/info` says of the session in the page, for each reason to refuse it |
-| `store/ClaudeTerminalContext.test.tsx`         | what the panel shows and offers for each answer of the request and each end of the WebSocket, against a WebSocket that stands in for the one of the backend |
-| `components/ClaudeTerminalPanel.test.tsx`      | the same in the editor, with a terminal that stands in for xterm.js, which draws nothing under jsdom |
-| `models/claudeTerminal.test.ts`                | the messages of the panel and the question of "Close" |
-| `api/claudeTerminalApi.test.ts`                | the address of the WebSocket and the answers of the request |
+The tests run neither Claude Code, which needs an account and a user to talk to,
+nor a browser. The backend and the frontend are tested apart, each with
+stand-ins for what is around it:
 
-The launcher of `test_claude_sessions.py` that stands in for `debasher_claude`
-writes down its arguments, its environment and whether it has a controlling
-terminal, and answers what it reads. It is written in Python, not in Bash, since
-Bash takes a terminal on its standard input for its controlling one by itself,
-which would hide a session without one.
+- The tests of the backend (`test/api/test_claude_sessions.py`) put an object in
+  the place of the page, at the other end of the WebSocket, and a launcher in
+  the place of `debasher_claude`. That launcher runs in a real pseudo-terminal,
+  writes down its arguments, its environment and whether it has a controlling
+  terminal, and answers what it reads. It is written in Python, not in Bash,
+  since Bash takes a terminal on its standard input for its controlling one by
+  itself, which would hide a session without one.
+- The tests of the frontend (`store/ClaudeTerminalContext.test.tsx` and
+  `components/ClaudeTerminalPanel.test.tsx`) make up the answers of the backend
+  to the request for a session, and use a WebSocket of their own. The second
+  also puts a terminal of its own in the place of xterm.js, which draws nothing
+  without a browser.
+
+No test joins the two sides, so nothing checks that they agree on what they say
+to each other, such as a closing code or the form of a message.
 
 # Guarantees and non-goals
 
