@@ -7899,12 +7899,12 @@ restarting the backend ends every session in the page, and their conversations
 stay on disk.
 
 A session of `debasher_claude` that the user started in a terminal of their own,
-with the command to copy, is not in the registry: the backend does not
-know of it, and a session in the page can work on the same program at the same
-time. Neither breaks the program, since the backend refuses a write made on a
-stale digest, but each sees the program change under it. Both keep their
-conversations in the home directory, so either can take up a conversation of the
-other.
+with the command that the "Claude Code" dialog shows, is not in the registry:
+the backend does not know of it, and a session in the page can work on the same
+program at the same time. Neither breaks the program, since the backend refuses
+a write made on a stale digest, but each sees the program change under it. Both
+keep their conversations in the home directory, so either can take up a
+conversation of the other.
 
 ## Opening a session in the page
 
@@ -8139,29 +8139,42 @@ and so does "Close", which says that it also ends the session of Claude Code.
 
 ## Where the session runs
 
-A session in the page runs where the backend runs, as the user who started the
-backend, and with its environment, not that of the user's own shell. Where the
-two differ, the command to copy, which the user's shell runs, still works. A
-backend that a service of the system started, or that a shell started before
-Claude Code was installed and its directory added to the `PATH`, may have no
-`claude` in its `PATH`: the launcher says so in the terminal, and
-`DEBASHER_CLAUDE_CMD`, set in the environment of the backend, names the command
-of Claude Code.
+A session in the page runs where the backend runs: on the same machine, as the
+user who started the backend, and with the environment variables of the backend,
+except `TERM`, which changes, and `DEBASHER_WEBUI_TOKEN`, which is taken out
+(see "The pseudo-terminal"). In the Docker image, the backend runs inside the
+container, and so does the session.
 
-In the Docker image the backend runs inside the container, where
-`install-claude-code` installs Claude Code, so the session runs
-`debasher_claude` there directly, without the `docker compose exec` that the
-copied command is run through (see "Claude Code in the Docker image"). Until
-Claude Code is installed, the launcher says in the terminal that it does not
-find it, and the dialog gives the command that installs it.
+To start the session, the launcher has to find the program of Claude Code,
+`claude`. The launcher looks for `claude` in a list of directories, which the
+variable `PATH` holds. Every process gets its own copy of the `PATH` from the
+process that starts it. The session is started by the backend, so the session
+has the `PATH` that the backend got when the backend started, whatever the
+`PATH` of the user's shell holds now.
+
+When the launcher does not find Claude Code, the launcher says so in the
+terminal panel, and the session ends. There are three cases, each with its
+remedy:
+
+- **A service of the system started the backend**, without the configuration of
+  the user's shell, which adds the directory of `claude` to the `PATH`. The
+  variable `DEBASHER_CLAUDE_CMD`, set in the environment of the service, gives
+  the launcher the path of Claude Code.
+- **The backend started before Claude Code was installed**, and the installation
+  added the directory of `claude` to the `PATH`. The user starts the backend
+  again, from a shell that finds `claude`.
+- **The backend runs in the Docker image**, and Claude Code is not installed in
+  the container yet. `install-claude-code` installs it there, and the "Claude
+  Code" dialog gives the command that runs `install-claude-code` (see "Claude
+  Code in the Docker image").
 
 A backend offers no session in the page when:
 
 - `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` is set to `no` in its environment, which
-  leaves the command to copy, for a backend whose terminal panel should not run
-  Claude Code;
-- `DEBASHER_WEBUI_CLAUDE_CODE` is set to `no`, which turns off the command to
-  copy as well (see "Claude Code on a program");
+  leaves only the command that the dialog shows, for a backend whose terminal
+  panel should not run Claude Code;
+- `DEBASHER_WEBUI_CLAUDE_CODE` is set to `no`, which turns off that command as
+  well (see "Claude Code on a program");
 - it knows no URL of its own, as a backend that uvicorn started by hand, in
   development: such a backend also writes no token file (see "Running the web UI
   from the source tree"), so the MCP server of a session would not reach it;
