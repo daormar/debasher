@@ -23,10 +23,6 @@ CLAUDE_CODE_PREFIX_ENV_VAR = "DEBASHER_WEBUI_CLAUDE_CODE_PREFIX"
 # the rest: the Docker image gives the one of its install-claude-code.
 CLAUDE_CODE_INSTALL_ENV_VAR = "DEBASHER_WEBUI_CLAUDE_CODE_INSTALL"
 
-# Set to "no" to keep the command to copy and offer no session in the page,
-# where the backend should not run Claude Code itself.
-CLAUDE_CODE_IN_PAGE_ENV_VAR = "DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE"
-
 
 class WebuiInfoResponse(BaseModel):
     claudeCode: bool
@@ -63,11 +59,6 @@ def find_claude_in_page_refusal() -> str | None:
     """
     if os.environ.get(CLAUDE_CODE_ENV_VAR) == "no":
         return f"This web UI does not offer Claude Code ({CLAUDE_CODE_ENV_VAR} is no)"
-    if os.environ.get(CLAUDE_CODE_IN_PAGE_ENV_VAR) == "no":
-        return (
-            "This web UI does not run Claude Code in the page "
-            f"({CLAUDE_CODE_IN_PAGE_ENV_VAR} is no)"
-        )
     # A backend that uvicorn started by hand knows no URL of its own and
     # writes no token file, so the MCP server of a session would not reach it
     if get_backend_url() is None:

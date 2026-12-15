@@ -7410,7 +7410,7 @@ answers. The answer holds:
 | the command that `debasher_claude` is run through, to run it where the backend runs: `DEBASHER_WEBUI_CLAUDE_CODE_PREFIX`, which the Docker image sets (see "Claude Code in the Docker image") | puts it before the command, and says that Claude Code runs in the container of the web UI |
 | the command that installs Claude Code where `debasher_claude` runs: `DEBASHER_WEBUI_CLAUDE_CODE_INSTALL`, which the Docker image sets too | says to run it the first time |
 | the URL of the backend from its own machine: the address and the port that `api/serve.py` puts in the environment of the backend (see the URL above) | fills the field "Backend URL" with it, or with the origin of the page |
-| whether it runs Claude Code in the page: not when `DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE` is `no`, among other cases (see "Where the session runs") | offers the radio buttons "Where" |
+| whether it runs Claude Code in the page (see "Where the session runs" for the cases when it does not) | offers the radio buttons "Where" |
 
 A backend that does not answer is taken to offer the command as it is, with the
 origin of the page as the URL, since a command that does not work there harms
@@ -8171,20 +8171,13 @@ terminal panel, and the session ends. There are two cases, each with its remedy:
 
 A backend offers no session in the page when:
 
-- `DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE` is set to `no` in its environment, which
-  leaves only the command that the dialog shows;
-- `DEBASHER_WEBUI_CLAUDE_CODE` is set to `no`, which turns off that command as
-  well (see "Claude Code on a program");
+- `DEBASHER_WEBUI_CLAUDE_CODE` is set to `no` in its environment, which also
+  turns off the command that the dialog shows (see "The command in the Help
+  menu");
 - it knows no URL of its own, as a backend that uvicorn started by hand, in
   development: such a backend also writes no token file (see "Running the web UI
   from the source tree"), so the MCP server of a session would not reach it;
 - `paths.py` finds no `debasher_claude`.
-
-Few users need `DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE`. The variable suits a user
-who gives the token to someone else, and does not want that person to spend the
-user's account of Claude Code by oversight, with a session in the page. The
-variable does not stop the holder of the token from running `claude` in another
-way (see "What the token does not protect").
 
 `GET /api/webui/info` says whether the backend offers a session in the page
 (`claudeCodeInPage`), so that the dialog shows no "Open in the page" where it

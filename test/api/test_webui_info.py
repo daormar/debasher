@@ -9,7 +9,6 @@ from api.routers.webui import (  # noqa: E402
     CLAUDE_CODE_ENV_VAR,
     CLAUDE_CODE_INSTALL_ENV_VAR,
     CLAUDE_CODE_PREFIX_ENV_VAR,
-    CLAUDE_CODE_IN_PAGE_ENV_VAR,
     get_webui_info,
 )
 from api.token_auth import HOST_ENV_VAR, PORT_ENV_VAR  # noqa: E402
@@ -70,19 +69,11 @@ def in_page_offered(monkeypatch):
     monkeypatch.setenv(PORT_ENV_VAR, "8000")
     monkeypatch.setenv(HOST_ENV_VAR, "127.0.0.1")
     monkeypatch.delenv(CLAUDE_CODE_ENV_VAR, raising=False)
-    monkeypatch.delenv(CLAUDE_CODE_IN_PAGE_ENV_VAR, raising=False)
     monkeypatch.setattr(webui, "find_bin_tool", lambda name: "/usr/bin/" + name)
 
 
 def test_claude_code_runs_in_the_page_by_default(in_page_offered):
     assert get_webui_info().claudeCodeInPage is True
-
-
-def test_claude_code_in_the_page_can_be_turned_off_alone(in_page_offered, monkeypatch):
-    monkeypatch.setenv(CLAUDE_CODE_IN_PAGE_ENV_VAR, "no")
-
-    assert get_webui_info().claudeCodeInPage is False
-    assert get_webui_info().claudeCode is True
 
 
 def test_claude_code_turned_off_does_not_run_in_the_page(in_page_offered, monkeypatch):
@@ -97,6 +88,8 @@ def test_a_backend_started_by_hand_does_not_run_claude_code_in_the_page(
     monkeypatch.delenv(PORT_ENV_VAR)
 
     assert get_webui_info().claudeCodeInPage is False
+    # The command for a terminal of the user's own is still offered
+    assert get_webui_info().claudeCode is True
 
 
 def test_without_debasher_claude_claude_code_does_not_run_in_the_page(

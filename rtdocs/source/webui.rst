@@ -855,10 +855,8 @@ changes is where it runs:
   account, as they can already run any command as that user.
 * The choice of "Where", and with it the button, is there only when
   the server was started with ``debasher_webui`` and finds
-  ``debasher_claude``; without it, the dialog gives the command
-  alone. The ``DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE`` environment
-  variable turns it off (see the :ref:`tools` Section,
-  ``debasher_webui``).
+  ``debasher_claude``; otherwise, the dialog gives the command
+  alone.
 * The session lasts as long as the page and the server: reloading or
   closing the tab, closing the program, or stopping the server ends it,
   and the browser or the **Close** of the toolbar asks first. Claude
