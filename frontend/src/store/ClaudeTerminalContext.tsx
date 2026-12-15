@@ -104,6 +104,44 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     }
   }, []);
 
+  // Takes a ticket; returns nothing. Opens the WebSocket of the session that
+  // the ticket opens, and follows the session until the WebSocket closes.
+  const openSocket = useCallback((ticket: string) => {
+    const socket = new WebSocket(buildTerminalUrl(ticket));
+    // The bytes of the terminal come as an ArrayBuffer, read at once, and not
+    // as a Blob, which is read later
+    socket.binaryType = "arraybuffer";
+    socketRef.current = socket;
+    // The exit status comes in a message of its own, before the close
+    let exitStatus: number | null = null;
+
+    socket.onopen = () => {
+      setPhase("running");
+      // The panel may have changed size while the session started
+      const measured = sinkRef.current?.size();
+      if (measured) {
+        socket.send(buildResizeMessage(measured.cols, measured.rows));
+      }
+    };
+    socket.onmessage = event => {
+      // A text controls the session; anything else is output of the terminal
+      if (typeof event.data === "string") {
+        exitStatus = readExitStatus(event.data) ?? exitStatus;
+      } else {
+        write(new Uint8Array(event.data));
+      }
+    };
+    socket.onclose = event => {
+      // The user ended this session, and maybe started another, meanwhile
+      if (socketRef.current !== socket) {
+        return;
+      }
+      socketRef.current = null;
+      setPhase("ended");
+      setNotice(describeEnding(event.code, exitStatus));
+    };
+  }, [write]);
+
   // Takes how the conversation starts and whether to take the session over;
   // returns nothing. Asks for a ticket and opens the WebSocket of the session,
   // or records why the request was refused. Does nothing without a saved
@@ -113,6 +151,8 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
       return;
     }
     const attempt = ++attemptRef.current;
+
+    // Show the panel, with nothing left of the session before
     setVisible(true);
     setPhase("starting");
     setNotice(null);
@@ -120,6 +160,7 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     pendingRef.current = [];
     sinkRef.current?.reset();
 
+    // Ask for the ticket
     const size = sinkRef.current?.size() ?? DEFAULT_SIZE;
     let answer;
     requestingRef.current = true;
@@ -134,45 +175,23 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
     } finally {
       requestingRef.current = false;
     }
+
+    // The user pressed "End", or left the editor, while the request waited
     if (attempt !== attemptRef.current) {
       return;
     }
-    if (!("ticket" in answer)) {
+
+    // With the ticket, open the WebSocket of the session; without it, say why
+    // the backend refused
+    if ("ticket" in answer) {
+      openSocket(answer.ticket);
+    } else {
       setPhase("ended");
       setNotice(describeRefusal(answer.status, answer.detail));
+      // 409: the program has a session in another page
       setTakeOverOffered(answer.status === 409);
-      return;
     }
-
-    const socket = new WebSocket(buildTerminalUrl(answer.ticket));
-    socket.binaryType = "arraybuffer";
-    socketRef.current = socket;
-    let exitStatus: number | null = null;
-
-    socket.onopen = () => {
-      setPhase("running");
-      // The panel may have changed size while the session started.
-      const measured = sinkRef.current?.size();
-      if (measured) {
-        socket.send(buildResizeMessage(measured.cols, measured.rows));
-      }
-    };
-    socket.onmessage = event => {
-      if (typeof event.data === "string") {
-        exitStatus = readExitStatus(event.data) ?? exitStatus;
-      } else {
-        write(new Uint8Array(event.data));
-      }
-    };
-    socket.onclose = event => {
-      if (socketRef.current !== socket) {
-        return;
-      }
-      socketRef.current = null;
-      setPhase("ended");
-      setNotice(describeEnding(event.code, exitStatus));
-    };
-  }, [homeDir, write]);
+  }, [homeDir, openSocket]);
 
   // Takes nothing; returns nothing. Ends the session, if any, and takes the
   // panel away.
