@@ -838,8 +838,10 @@ The token comes from one of three places:
   and an open tab needs the new token URL after a restart.
 - **`DEBASHER_WEBUI_TOKEN`**, set by the user: the token stays the same across
   restarts, so the open tabs keep working.
-- **`--token` of `debasher_webui`**: the same, but visible to every user of the
-  machine in the command line of the process, so the variable is the one to
+- **`--token` of `debasher_webui`**: the same, but the token shows to every user
+  of the machine in the command line of `debasher_webui`, until the launcher
+  gives way to `api/serve.py`, and stays in the history of the shell, so the
+  variable, set without typing the token (from a file, say), is the one to
   prefer.
 
 A token that stays the same has a cost (see "What the token does not
@@ -1353,9 +1355,32 @@ then succeeds in the first one.
 
 ## What the token does not protect
 
+The token answers one question: whether the sender of a request knows the secret
+of the backend. The backend takes such a sender for the user who started it, or
+for a program of that user. The sections above say how the token keeps out
+whoever does not hold it: the other users of the machine, the pages of other
+origins, and the other machines. This section gathers what is left out of that
+protection, for the user to know what to take care of. It is of two kinds: what
+the holder of a token can do, which the token does not limit, and the ways in
+which the token may reach someone else.
+
+The token does not limit its holder:
+
 - **Whoever holds the token can do anything.** The backend has no users and no
   permissions: the token gives everything that the user who started it can do.
   It is a secret, to keep like a password.
+- **Whoever holds the token can spend the account of Claude Code.** The token
+  opens a session in the page, which runs Claude Code with the account of the
+  user who started the backend. The token already lets its holder run any
+  command as that user; the session also spends what the account allows (see
+  "Claude Code in the page").
+
+The token may reach someone else:
+
+- **Any program of the user can take the token.** The token file is closed to
+  the other users, not to the programs of its owner (see "The token file"). Such
+  a program already runs as the user, so the token gives it nothing new on that
+  machine.
 - **A script in the page reads the token.** The local storage is open to the
   scripts of the page, so a script injected into it would read the token; such
   a script could use the API through the page anyway, so the token adds little
@@ -1375,17 +1400,13 @@ then succeeds in the first one.
   clear exposes the token to nobody. A backend that listens on a network, on one
   of its addresses or on every address, is reached directly by any machine of
   that network, which writes whatever `Host` header it likes: the token is then
-  the one barrier of the backend, and the main risk is the network rather than
-  DNS rebinding, since the backend sends the token, and everything else,
-  unencrypted. The safe way to reach a remote backend is an SSH tunnel to a
+  the one barrier of the backend. The main risk is then the network rather than
+  DNS rebinding: every request carries the token unencrypted, like the rest of
+  its content. The safe way to reach a remote backend is an SSH tunnel to a
   backend that listens on its loopback address.
 - **The token URL is printed.** It stays in the terminal that started
-  `debasher_webui`, and in its log where one is kept.
-- **Whoever holds the token can spend the account of Claude Code.** The token
-  opens a session in the page, which runs Claude Code with the account of the
-  user who started the backend. That is no more than the token already gives,
-  since it runs any command as that user, but it spends what the account allows
-  (see "Claude Code in the page").
+  `debasher_webui`, and in its log where one is kept. A token given with
+  `--token` also stays in the history of the shell (see "The token").
 
 # The program model
 
