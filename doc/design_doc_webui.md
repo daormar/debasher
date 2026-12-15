@@ -8076,22 +8076,36 @@ of sessions, and the program can have another one.
 
 ## The terminal panel
 
-The terminal panel (`components/ClaudeTerminalPanel.tsx`) shows the terminal
-of the session:
+The pseudo-terminal passes the bytes as they are and draws nothing: what Claude
+Code writes is text mixed with the codes that move the cursor, set the colors or
+clear the screen. Something has to read those codes and draw the screen that the
+user sees. In a terminal of the user's own, that is the work of the window; in
+the editor, of the terminal panel (`components/ClaudeTerminalPanel.tsx`), which
+uses xterm.js, a library that emulates a terminal in a page.
+
+The panel draws the terminal, takes the keys and shows the buttons, but the
+session itself is managed in `store/ClaudeTerminalContext.tsx`, which holds the
+WebSocket, gives the panel the bytes that arrive, and tells the panel whether
+the session is starting, runs or ended. This section describes how the panel
+looks and behaves, how the user opens the panel, what the panel says of the
+session, and what the editor asks before a session is lost.
+
+The panel looks and behaves as follows:
 
 - **Place.** At the bottom of the editor, across its whole width, below the
   canvas and the inspector, so that Claude Code has the columns it needs and
   the canvas stays in sight while Claude Code changes the program.
-- **Look.** The terminal is drawn by xterm.js, light like the canvas above it
-  (a white background and dark text), in a font named before the generic
-  `monospace`: xterm.js measures its characters in that font, and draws nothing
-  where the browser maps the generic family to no font.
+- **Look.** The terminal is light, like the canvas above it (a white background
+  and dark text), in a font named before the generic `monospace`: xterm.js
+  measures its characters in that font, and draws nothing where the browser maps
+  the generic family to no font.
 - **Height.** The user drags the upper edge of the panel to change its height,
   which the tab keeps in its memory only.
-- **Hide.** "Hide" folds the panel away while the session goes on. A hidden
-  panel leaves a mini window in the bottom left corner of the canvas
-  (`components/ClaudeTerminalMini.tsx`), beside its controls, with the state of
-  the session and "Show", which brings the panel back.
+- **Hide.** The button "Hide", at the right of the head of the panel, folds the
+  panel away while the session goes on. A hidden panel leaves a mini window in
+  the bottom left corner of the canvas (`components/ClaudeTerminalMini.tsx`),
+  beside the controls of the canvas, with the state of the session and the
+  button "Show", which brings the panel back.
 - **Keys.** The keys typed in the terminal go to the terminal alone, never to
   the shortcuts of the canvas.
 
@@ -8105,12 +8119,12 @@ shows the panel instead.
 The panel says what the session is doing, and the mini window says the same
 while the panel is hidden, except while the session runs:
 
-| The session            | The panel says                                                    | Its buttons beside "Hide" |
-|------------------------|-------------------------------------------------------------------|---------------------------|
-| starting               | "Starting..."                                                     | "End"                     |
-| running                | nothing (the mini window says "Running")                          | "End"                     |
-| refused                | why, in words: the program is not saved, the session in the page is not offered here and why, the program has a session in another page | "Close", and "Bring it here" for a session in another page (see "The session in the page") |
-| ended                  | why: Claude Code ended, with its exit status; the session was opened in another page; the backend stopped. The panel keeps what the terminal last showed | "Close" |
+| The session | The panel says                                               | Its buttons beside "Hide"          |
+|-------------|--------------------------------------------------------------|------------------------------------|
+| starting    | "Starting..."                                                | "End"                              |
+| running     | nothing (the mini window says "Running")                     | "End"                              |
+| refused     | why, in words: the program is not saved, the session in the page is not offered here and why, the program has a session in another page | "Close", and "Bring it here" for a session in another page (see "The session in the page") |
+| ended       | why: Claude Code ended, with its exit status; the session was opened in another page; the backend stopped. The panel keeps what the terminal last showed | "Close"                            |
 
 "End" ends a session that is starting or running and takes the panel and its
 mini window away, and so does "Close" once the session ended or the request for
