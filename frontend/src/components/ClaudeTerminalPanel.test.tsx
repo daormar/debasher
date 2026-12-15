@@ -70,7 +70,7 @@ function stubBackend(sessionAnswers: Array<{ status: number; body: unknown }>, t
   const answers = [...sessionAnswers];
   const fetchMock = vi.fn(async (url: string) => {
     if (url === "/api/webui/info") {
-      return new Response(JSON.stringify({ ...DEFAULT_WEBUI_INFO, claudeCodeTerminal: terminal }));
+      return new Response(JSON.stringify({ ...DEFAULT_WEBUI_INFO, claudeCodeInPage: terminal }));
     }
     if (url === "/api/claude/session") {
       const { status, body } = answers.shift()!;

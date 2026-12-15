@@ -53,7 +53,7 @@ the web UI shows them.
   one); and "Bring it here" takes over a session that another tab holds on the
   program. "Open in the page" is missing when the backend was not started with
   `debasher_webui`, does not find `debasher_claude`, or has
-  `DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL` set to `no`. The rest is in "A Session
+  `DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE` set to `no`. The rest is in "A Session
   in the Editor" of https://debasher.readthedocs.io/en/latest/webui.html.
 - When the question is about what the code of a process or a node can call
   (the functions of the engine, the methods and class attributes of the

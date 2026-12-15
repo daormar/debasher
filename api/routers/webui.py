@@ -25,7 +25,7 @@ CLAUDE_CODE_INSTALL_ENV_VAR = "DEBASHER_WEBUI_CLAUDE_CODE_INSTALL"
 
 # Set to "no" to keep the command to copy and offer no session in the page,
 # where the backend should not run Claude Code itself.
-CLAUDE_CODE_TERMINAL_ENV_VAR = "DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL"
+CLAUDE_CODE_IN_PAGE_ENV_VAR = "DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE"
 
 
 class WebuiInfoResponse(BaseModel):
@@ -33,7 +33,7 @@ class WebuiInfoResponse(BaseModel):
     claudeCodePrefix: str | None
     claudeCodeInstall: str | None
     backendUrl: str | None
-    claudeCodeTerminal: bool
+    claudeCodeInPage: bool
 
 
 def get_backend_url() -> str | None:
@@ -56,17 +56,17 @@ def get_backend_url() -> str | None:
     return f"http://{'127.0.0.1' if is_every_address(host) else format_url_host(host)}:{port}"
 
 
-def find_claude_terminal_refusal() -> str | None:
+def find_claude_in_page_refusal() -> str | None:
     """
     Takes nothing; returns why this backend offers no session of Claude Code
     in the page, or None when it does.
     """
     if os.environ.get(CLAUDE_CODE_ENV_VAR) == "no":
         return f"This web UI does not offer Claude Code ({CLAUDE_CODE_ENV_VAR} is no)"
-    if os.environ.get(CLAUDE_CODE_TERMINAL_ENV_VAR) == "no":
+    if os.environ.get(CLAUDE_CODE_IN_PAGE_ENV_VAR) == "no":
         return (
             "This web UI does not run Claude Code in the page "
-            f"({CLAUDE_CODE_TERMINAL_ENV_VAR} is no)"
+            f"({CLAUDE_CODE_IN_PAGE_ENV_VAR} is no)"
         )
     # A backend that uvicorn started by hand knows no URL of its own and
     # writes no token file, so the MCP server of a session would not reach it
@@ -94,5 +94,5 @@ def get_webui_info() -> WebuiInfoResponse:
         claudeCodePrefix=os.environ.get(CLAUDE_CODE_PREFIX_ENV_VAR) or None,
         claudeCodeInstall=os.environ.get(CLAUDE_CODE_INSTALL_ENV_VAR) or None,
         backendUrl=get_backend_url(),
-        claudeCodeTerminal=find_claude_terminal_refusal() is None,
+        claudeCodeInPage=find_claude_in_page_refusal() is None,
     )

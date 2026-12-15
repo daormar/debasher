@@ -15,7 +15,7 @@ from ..claude_sessions import (
     make_session_env,
 )
 from ..paths import find_bin_tool
-from .webui import get_backend_url, find_claude_terminal_refusal
+from .webui import get_backend_url, find_claude_in_page_refusal
 
 router = APIRouter(prefix="/api/claude", tags=["claude"])
 
@@ -49,7 +49,7 @@ async def request_session(request: SessionRequest) -> SessionTicket:
     400 for an empty `homeDir`, 404 when no program is saved there and 409
     when another tab holds the session and the request does not take it over.
     """
-    refusal = find_claude_terminal_refusal()
+    refusal = find_claude_in_page_refusal()
     # The address and the launcher are asked again for the command; with no
     # refusal both exist, and the check only tells the type checker so
     url = get_backend_url()

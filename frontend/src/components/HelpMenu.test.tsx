@@ -140,7 +140,7 @@ describe("HelpMenu", () => {
   });
 
   it("shows only what the way chosen to run Claude Code needs, where the backend offers both", async () => {
-    stubWebuiInfo(true, { claudeCodeTerminal: true });
+    stubWebuiInfo(true, { claudeCodeInPage: true });
     render(<HelpMenu homeDir="/home/me/wc" unsavedChanges={false} />);
     openClaudeCodeDialog();
 
@@ -166,7 +166,7 @@ describe("HelpMenu", () => {
   });
 
   it("keeps its size whichever way of running Claude Code is chosen", async () => {
-    stubWebuiInfo(true, { claudeCodeTerminal: true });
+    stubWebuiInfo(true, { claudeCodeInPage: true });
     render(<HelpMenu homeDir="/home/me/wc" unsavedChanges={false} />);
     openClaudeCodeDialog();
 
@@ -193,7 +193,7 @@ describe("HelpMenu", () => {
 
   it("says how to install Claude Code whichever way is chosen", async () => {
     stubWebuiInfo(true, {
-      claudeCodeTerminal: true,
+      claudeCodeInPage: true,
       claudeCodeInstall: "docker compose exec -it debasher install-claude-code",
     });
     render(<HelpMenu homeDir="/home/me/wc" unsavedChanges={false} />);

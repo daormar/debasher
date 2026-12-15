@@ -856,7 +856,7 @@ changes is where it runs:
 * The choice of "Where", and with it the button, is there only when
   the server was started with ``debasher_webui`` and finds
   ``debasher_claude``; without it, the dialog gives the command
-  alone. The ``DEBASHER_WEBUI_CLAUDE_CODE_TERMINAL`` environment
+  alone. The ``DEBASHER_WEBUI_CLAUDE_CODE_IN_PAGE`` environment
   variable turns it off (see the :ref:`tools` Section,
   ``debasher_webui``).
 * The session lasts as long as the page and the server: reloading or

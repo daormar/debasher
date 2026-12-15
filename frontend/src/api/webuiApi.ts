@@ -20,7 +20,7 @@ export interface WebuiInfo {
   // Whether the backend runs Claude Code in the page, in the terminal panel
   // of the editor: not where it is turned off, nor for a backend that does not
   // know its own URL, nor without debasher_claude.
-  claudeCodeTerminal: boolean;
+  claudeCodeInPage: boolean;
 }
 
 // What a backend that cannot answer is taken to offer: the command as it is,
@@ -31,7 +31,7 @@ export const DEFAULT_WEBUI_INFO: WebuiInfo = {
   claudeCodePrefix: null,
   claudeCodeInstall: null,
   backendUrl: null,
-  claudeCodeTerminal: false,
+  claudeCodeInPage: false,
 };
 
 export async function getWebuiInfo(): Promise<WebuiInfo> {

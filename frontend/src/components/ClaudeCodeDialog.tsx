@@ -172,9 +172,9 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
 
           <>
 
-            {info.claudeCodeTerminal && conversationField}
+            {info.claudeCodeInPage && conversationField}
 
-            {info.claudeCodeTerminal && (
+            {info.claudeCodeInPage && (
               <div
                 role="radiogroup"
                 aria-label="Where"
@@ -196,7 +196,7 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
               </div>
             )}
 
-            {info.claudeCodeTerminal && installNote}
+            {info.claudeCodeInPage && installNote}
 
             {unsavedChanges && (
               <p style={{ margin: 0, color: "#8a5300" }}>
@@ -205,7 +205,7 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
               </p>
             )}
 
-            {info.claudeCodeTerminal && where === "editor" ? (
+            {info.claudeCodeInPage && where === "editor" ? (
 
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ flex: 1 }}>
@@ -244,7 +244,7 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
                   />
                 </label>
 
-                {!info.claudeCodeTerminal && conversationField}
+                {!info.claudeCodeInPage && conversationField}
 
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
                   <textarea
@@ -267,7 +267,7 @@ export default function ClaudeCodeDialog({ homeDir, unsavedChanges, onClose }: P
 
                 {copyNote && <span style={{ fontSize: 13, color: "#555" }}>{copyNote}</span>}
 
-                {!info.claudeCodeTerminal && installNote}
+                {!info.claudeCodeInPage && installNote}
 
               </>
 

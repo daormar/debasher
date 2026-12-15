@@ -30,7 +30,7 @@ from api.topology import TOPOLOGY_FILENAME  # noqa: E402
 from api.routers.claude import SessionRequest, request_session, relay_terminal  # noqa: E402
 from api.routers.webui import (  # noqa: E402
     CLAUDE_CODE_ENV_VAR,
-    CLAUDE_CODE_TERMINAL_ENV_VAR,
+    CLAUDE_CODE_IN_PAGE_ENV_VAR,
 )
 from api.token_auth import HOST_ENV_VAR, PORT_ENV_VAR, TOKEN_ENV_VAR  # noqa: E402
 
@@ -107,7 +107,7 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setenv(TOKEN_ENV_VAR, "s3cret")
     monkeypatch.setenv("FAKE_DIR", str(fake_dir))
     monkeypatch.delenv(CLAUDE_CODE_ENV_VAR, raising=False)
-    monkeypatch.delenv(CLAUDE_CODE_TERMINAL_ENV_VAR, raising=False)
+    monkeypatch.delenv(CLAUDE_CODE_IN_PAGE_ENV_VAR, raising=False)
     monkeypatch.setattr(claude, "registry", Registry())
 
     class Fake:
@@ -422,7 +422,7 @@ def test_a_program_that_is_not_saved_gets_no_session(fake, tmp_path):
     "setting",
     [
         (CLAUDE_CODE_ENV_VAR, "no"),
-        (CLAUDE_CODE_TERMINAL_ENV_VAR, "no"),
+        (CLAUDE_CODE_IN_PAGE_ENV_VAR, "no"),
         (PORT_ENV_VAR, None),
         ("DEBASHER_WEBUI_BIN_DIR", "/nonexistent"),
     ],
