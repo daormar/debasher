@@ -783,9 +783,9 @@ requests to the backend.
 The backend therefore obeys only the requests that carry its token: a random
 secret that only the user who started the backend knows, as in Jupyter.
 
-This section describes the token and how a request carries it, what the
-backend checks, the token file from which the MCP server reads the token,
-development with the token, the editor without a valid token, and what the
+This section describes the token and how a request carries it, what the backend
+checks, the token file from which the MCP server reads the token, how to run the
+web UI from the source tree, the editor without a valid token, and what the
 token does not protect.
 
 ## The token
@@ -1215,22 +1215,80 @@ Further properties of the token file:
   of two loopback addresses (`127.0.0.1` and `[::1]`) write the same token
   file, and the last one to start wins.
 
-## Development with the token
+## Running the web UI from the source tree
 
-During development the backend is started by hand, with
-`uvicorn api.main:app --reload`, and reads its token from `DEBASHER_WEBUI_TOKEN`
-like any other backend, so the developer sets it in the shell. It stays the same
-while uvicorn reloads the code, since every new process of uvicorn inherits the
-variable. No token file is written, so the MCP server reaches only a backend
-that `debasher_webui` started.
+A developer of the web UI wants to see a change of the code at once. The
+installed web UI does not allow it: `debasher_webui` serves an installed copy of
+the built frontend and runs an installed copy of the backend, so each change has
+to be built and installed again (`make install`). Development therefore runs the
+code of the source tree, in up to two servers:
 
-The dev server of Vite serves the frontend and forwards `/api` to the backend.
-It forwards the requests as they come, with their `Authorization` header and
-their `Host`, and adds nothing: a dev server that added the token itself would
-hand it to anyone who reaches its port, another user of the machine included.
-The developer opens `http://localhost:5173/#token=<token>` once; the page keeps
-the token in the local storage of the dev server's origin and sends it with
-every request, which the dev server forwards to the backend.
+- **The dev server of Vite** (`npm run dev`, on the port 5173) serves the
+  frontend from its sources, with no build, and updates the page in the browser
+  when a source changes.
+- **The backend** (on the port 8000) serves the API. Started by uvicorn with
+  `--reload`, it restarts when a source of `api/` changes.
+
+The browser opens the page of the dev server. The page names the backend by a
+path (`/api/...`), so the requests of the page go to the dev server too. The dev
+server forwards `/api` to the backend, the WebSocket of a session in the page
+included. The browser therefore sees a single origin, and the backend needs no
+header that lets a page of another origin read its answers (CORS).
+
+There are three ways to run the code of the source tree. Each suits a kind of
+work, and each gets its token in its own way:
+
+1. **`npm run dev` and `uvicorn api.main:app --reload`**, to work on the editor
+   or on the endpoints of the backend:
+   - it gives: a change of the frontend or of the backend is seen at once;
+   - it costs: no token file is written, so the MCP server does not reach the
+     backend. `api/serve.py` is what writes the token file, and this way does
+     not run `api/serve.py`, which has no `--reload`: uvicorn, a server that
+     knows nothing of DeBasher, loads `api.main` directly. `api.main` only reads
+     the token, and could not name the token file, since it does not know the
+     port that uvicorn listens on. For the same reason, the backend does not
+     know its own address, and offers no session in the page;
+   - the token: uvicorn draws none, so the developer sets `DEBASHER_WEBUI_TOKEN`
+     in the shell, and opens `http://localhost:5173/#token=<token>` once. The
+     token stays the same while uvicorn reloads the code, since every new
+     process of uvicorn inherits the variable.
+2. **`npm run dev` and `python3 -m api.serve`**, to work on the terminal panel,
+   or on the editor while an agent changes the program:
+   - it gives: a change of the frontend is seen at once; the token file is
+     written, so the MCP server reaches the backend; and the backend offers the
+     session in the page, if `bin/` of the source tree holds `debasher_claude`
+     (an installation with the source tree as its prefix);
+   - it costs: the backend has to be started again after a change of its code;
+   - the token: `api/serve.py` draws one at every start and prints it in the
+     token URL. That URL names the port 8000, so the developer copies the token
+     and opens `http://localhost:5173/#token=<token>` instead. With
+     `DEBASHER_WEBUI_TOKEN` set in the shell, the token is the same at every
+     start, and the open tabs keep working.
+3. **`npm run build` and `python3 -m api.serve`**, to try the web UI as it will
+   be installed, with no dev server:
+   - it gives: one server, on the port 8000, which serves the built frontend and
+     the API; the token file is written; and the backend offers the session in
+     the page, if `bin/` holds `debasher_claude`, as in the second way;
+   - it costs: a build after each change of the frontend, the first one before
+     the backend starts, and a new start after each change of the backend;
+   - the token: as under `debasher_webui`, the developer opens the token URL
+     that `api/serve.py` prints.
+
+In every way the backend obeys no request without the token. In the first two,
+the dev server forwards each request as it comes, with the `Authorization`
+header that the page gave the request and with its `Host`, so the backend makes
+the same checks as without a dev server (see "What the backend checks").
+
+The dev server could add the token to the requests itself. That would be more
+convenient: the developer would give the token to the dev server once, and the
+page would work at `http://localhost:5173/`, with no token in its address. But
+the token would then protect nothing. Every user of the machine reaches the port
+5173, as any other port of `localhost`. A request that another user sends to the
+dev server, with no token, would reach the backend with the token that the dev
+server added, and the backend would obey the request as one of the developer.
+The token has to come from whoever makes the request, so the dev server adds
+nothing: the request of the other user reaches the backend without a token, and
+is refused with 401.
 
 ## The editor without a valid token
 
@@ -7895,8 +7953,8 @@ A backend offers no session in the page when:
 - `DEBASHER_WEBUI_CLAUDE_CODE` is set to `no`, which turns off the command to
   copy as well (see "Claude Code on a program");
 - it knows no URL of its own, as a backend that uvicorn started by hand, in
-  development: such a backend also writes no token file (see "Development with
-  the token"), so the MCP server of a session would not reach it;
+  development: such a backend also writes no token file (see "Running the web UI
+  from the source tree"), so the MCP server of a session would not reach it;
 - `paths.py` finds no `debasher_claude`.
 
 `GET /api/webui/info` says whether the backend offers a session in the page
