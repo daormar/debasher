@@ -654,6 +654,38 @@ serves the frontend and forwards `/api` to a backend started by hand.
 
 ## The channels to the backend
 
+The diagram shows who talks to the backend, over what, and what the backend runs
+and reads:
+
+```
+ browser                               terminal of the user
++------------------------------+      +------------------------+
+| the page (frontend)          |      | debasher_claude        |
+|   editor     terminal panel  |      |   Claude Code          |
++-----|---------------|--------+      |     MCP server         |
+      |               |               +---------|--------------+
+      | HTTP          | WebSocket               | HTTP
+      | (token)       | (ticket)                | (token)
+      v               v                         v
++--------------------------------------------------------------+
+| backend: uvicorn, middleware, FastAPI                        |
++-----|---------------|--------------------^----|--------------+
+      |               |                    |    |
+      | subprocess    | pseudo-terminal    |    | reads, writes
+      v               v                    |    v
+  tools of the    debasher_claude          |  home directory,
+  engine            Claude Code            |  output directory
+                      MCP server ----------+
+                                 HTTP (token)
+```
+
+The MCP server appears twice, since Claude Code runs either in a terminal of the
+user or in a session in the page. In a session in the page, the backend runs
+Claude Code in a pseudo-terminal, and the MCP server that Claude Code starts
+calls the backend over HTTP, through the same channel as from a terminal of the
+user. The tools of the engine also read and write both directories, which the
+diagram leaves out.
+
 Two clients talk to the backend, the editor and the MCP server, over three
 channels, all under `/api`:
 
@@ -666,9 +698,8 @@ channels, all under `/api`:
   the page"): the one connection that does not go through `apiFetch`.
 - **The requests of the MCP server** (`debasher_mcp`): requests over HTTP,
   through the same `apiFetch`, which the MCP server runs under Node.js. Claude
-  Code reaches the backend only through the MCP server, whichever way Claude
-  Code runs: in a terminal of the user's own, or in the terminal panel of the
-  editor (see "Claude Code on a program").
+  Code reaches the backend only through the MCP server (see "Claude Code on a
+  program").
 
 The requests carry the token of the backend, and the WebSocket a ticket, which
 the editor first gets with a request that carries the token (see "How a request
@@ -1242,12 +1273,11 @@ work, and each gets its token in its own way:
    or on the endpoints of the backend:
    - it gives: a change of the frontend or of the backend is seen at once;
    - it costs: no token file is written, so the MCP server does not reach the
-     backend. `api/serve.py` is what writes the token file, and this way does
-     not run `api/serve.py`, which has no `--reload`: uvicorn, a server that
-     knows nothing of DeBasher, loads `api.main` directly. `api.main` only reads
-     the token, and could not name the token file, since it does not know the
-     port that uvicorn listens on. For the same reason, the backend does not
-     know its own address, and offers no session in the page;
+     backend. Only `api/serve.py` writes the token file, and `api/serve.py` has
+     no `--reload`, so this way runs uvicorn directly on `api.main`. `api.main`
+     does not know the port that uvicorn listens on, so `api.main` could not
+     name the token file. For the same reason, the backend does not know its own
+     address, and offers no session in the page;
    - the token: uvicorn draws none, so the developer sets `DEBASHER_WEBUI_TOKEN`
      in the shell, and opens `http://localhost:5173/#token=<token>` once. The
      token stays the same while uvicorn reloads the code, since every new
