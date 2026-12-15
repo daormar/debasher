@@ -8220,11 +8220,16 @@ test, and answer as the test needs) for what is around it:
   reads. The program is in Python, not in Bash, since Bash takes a terminal on
   its standard input for its controlling one by itself, which would hide a
   session without one.
-- The tests of the frontend (`store/ClaudeTerminalContext.test.tsx` and
-  `components/ClaudeTerminalPanel.test.tsx`) make up the answers of the backend
-  to the request for a session, and use a WebSocket of their own. The second
-  also puts a terminal of its own in the place of xterm.js, which draws nothing
-  without a browser.
+- The tests of the frontend have a stand-in for the backend: they make up its
+  answers to the request for a session, and put a WebSocket of their own in the
+  place of the one of the browser. `store/ClaudeTerminalContext.test.tsx` tests
+  the part that manages the session, with nothing drawn: it calls the functions
+  of that part (`start`, which opens a session, `end`, which ends it, or `type`,
+  which sends what the user types) and checks the state of the session.
+  `components/ClaudeTerminalPanel.test.tsx` tests the panel in the whole editor,
+  through what the user presses and sees. The tests of the panel also have a
+  stand-in for xterm.js, which draws nothing without a browser: an object that
+  keeps what it is given to draw.
 
 No test joins the two sides, so nothing checks that they agree on what they say
 to each other, such as a closing code or the form of a message.
