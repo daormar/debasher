@@ -1327,3 +1327,74 @@ def test_the_frontend_gives_the_header_of_an_options_handler_as_generated():
     frontend = re.findall(r'"([^"]*)"', match.group(1))
     generated = [line.strip() for line in _write_define_opts_func_header() if re.match(r"\s*local \w+=\$\d+$", line)]
     assert frontend == generated
+
+
+# --- Code that a loaded module already provides ----------------------------
+
+_WORK = 'work()\n{\n    echo "${LIMIT}"\n}\n'
+_WORK_WITH_TRAP = 'work()\n{\n    trap "cleanup" EXIT\n}\n'
+_CLEANUP = "cleanup()\n{\n    echo a\n}\n"
+
+
+def _is_provided(tmp_path, module_code, own_code):
+    """Takes a directory, the code of a module and that of the process "work";
+    returns whether the module, loaded by a preamble, provides the process."""
+    (tmp_path / "lib_mod.sh").write_text(module_code)
+    preamble = 'debasher::load_debasher_module "lib_mod"\n'
+    return script_generation.is_provided_by_preamble("work", "bash", own_code, preamble, str(tmp_path))
+
+
+@pytest.mark.parametrize("module_code, own_code", [
+    (_WORK, "# a comment\n\nwork() {\n  # another\n  echo \"${LIMIT}\"\n}\n"),
+    (_CLEANUP + _WORK_WITH_TRAP, _CLEANUP + _WORK_WITH_TRAP),
+])
+def test_code_identical_to_that_of_a_loaded_module_is_provided(tmp_path, module_code, own_code):
+    assert _is_provided(tmp_path, module_code, own_code)
+
+
+@pytest.mark.parametrize("module_code, own_code", [
+    (_WORK, _WORK.replace("echo", "printf")),
+    # A statement out of every function, before or after them
+    (_WORK, "LIMIT=5\n" + _WORK),
+    (_WORK, _WORK + "LIMIT=5\n"),
+    # A helper that the engine does not see called
+    (_CLEANUP + _WORK_WITH_TRAP, _CLEANUP.replace("echo a", "echo b") + _WORK_WITH_TRAP),
+    (_WORK_WITH_TRAP, _CLEANUP + _WORK_WITH_TRAP),
+])
+def test_code_with_anything_that_the_loaded_module_lacks_is_not_provided(tmp_path, module_code, own_code):
+    assert not _is_provided(tmp_path, module_code, own_code)
+
+
+def test_code_that_is_not_provided_is_written_in_the_module(tmp_path):
+    (tmp_path / "lib_mod.sh").write_text(_WORK)
+    process = _bash_process().model_copy(update={"name": "work", "code": "LIMIT=5\n" + _WORK})
+    program = _seq_program([], [process]).model_copy(update={
+        "preamble": 'debasher::load_debasher_module "lib_mod"\n', "envVars": {"DEBASHER_MOD_DIR": str(tmp_path)},
+    })
+
+    assert "LIMIT=5\nwork()" in generate_script(program)
+
+
+@pytest.mark.parametrize("code, names", [
+    (_CLEANUP + "\n# a comment\n" + _WORK, ["cleanup", "work"]),
+    ("function f { echo; }\ng() ( echo )\na.b() { :; }", ["f", "g", "a.b"]),
+    ("f()\n{\n    cat <<EOF\n}\n  x\nEOF\n}\n", ["f"]),
+    ("f() { :; }\nf\n", None),
+    ("f() { :; }; X=1", None),
+    # More than a function on the line of its closing brace
+    ("f() { :; } && X=1", None),
+    ("f() { :; } | cat", None),
+    ("f() { :; } &", None),
+    # A brace that closes nothing
+    ("f() { :; }\n}\nX=1\n{\n:", None),
+    ("f() {", None),
+])
+def test_the_functions_of_a_code_are_listed_only_when_it_holds_nothing_else(code, names):
+    assert script_generation._list_functions_if_alone(code) == names
+
+
+@pytest.mark.parametrize("code", ["touch {ran}\n" + _WORK.replace("{", "{{").replace("}", "}}"), ":\n}}\ntouch {ran}\n{{\n:"])
+def test_listing_the_functions_of_a_code_does_not_run_it(tmp_path, code):
+    script_generation._list_functions_if_alone(code.format(ran=tmp_path / "ran"))
+
+    assert not (tmp_path / "ran").exists()

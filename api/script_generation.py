@@ -1,4 +1,5 @@
 import re
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from .debasher_constants import (
     PROCESS_METHOD_DOCKER_IMGS_SUFFIX,
 )
 from .doc_mod import parse_all_envvars_markdown, run_doc_mod, run_doc_mod_all_shared_dirs, run_get_proc_info
-from .markdown_parsing import parse_proc_info_markdown
+from .markdown_parsing import get_function_header_name, parse_proc_info_markdown, split_function_blocks
 from .bash_text import INDENT, indent_block, quote_func_file_path, quote_text, quote_word
 from .models import (
     AdditionalSpecs,
@@ -854,13 +855,69 @@ def get_reachable_shared_dirs(program: Program) -> list[str]:
         return run_doc_mod_all_shared_dirs(script_path, program.envVars.get("DEBASHER_MOD_DIR", ""))
 
 
+# How long Bash may take to parse the code of a process.
+_BASH_PARSE_TIMEOUT_SECS = 10
+
+# How `declare -f` prints, inside the body of another function, the two ends
+# of a function defined there: its header line, and the brace that closes it.
+_NESTED_FUNC_HEADER_RE = re.compile(r"^    (?:function )?(?P<name>\S+) \(\) ?$")
+_NESTED_FUNC_FOOT_RE = re.compile(r"^    \};?$")
+
+
+def _run_bash_on(text: str, *options: str) -> str | None:
+    """Takes a Bash text and options of Bash; returns what Bash prints with
+    the text as its script, or None when it fails or takes too long."""
+    try:
+        result = subprocess.run(
+            ["bash", "--norc", *options], input=text, capture_output=True, text=True, timeout=_BASH_PARSE_TIMEOUT_SECS
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def _list_functions_if_alone(code: str) -> list[str] | None:
+    """Takes Bash code; returns the names of the functions that it defines
+    when it holds nothing else but comments and blanks, and None when it
+    holds something else or Bash cannot read it. The code is not run."""
+    # Valid on its own: a brace too many would close the function below, and
+    # what follows it would run
+    if _run_bash_on(code, "-n") is None:
+        return None
+    # Bash parses the code as the body of a function that nobody calls, and
+    # prints it without its comments and with one layout
+    printed = _run_bash_on(f"__debasher_probe()\n{{\n{code}\n}}\ndeclare -f __debasher_probe\n")
+    if printed is None:
+        return None
+
+    names = []
+    inside = False
+    # Without the two lines that open the body and the one that closes it
+    for line in printed.splitlines()[2:-1]:
+        if inside:
+            # Something after the brace ("} && X=1", "} | cat") is more than a
+            # function. A line of a heredoc may look like it: None is then only
+            # a duplicate that could be spared
+            if line.startswith("    }") and not _NESTED_FUNC_FOOT_RE.match(line):
+                return None
+            inside = not _NESTED_FUNC_FOOT_RE.match(line)
+            continue
+        header = _NESTED_FUNC_HEADER_RE.match(line)
+        if header is None:
+            return None
+        names.append(header.group("name"))
+        inside = True
+    return names
+
+
 def is_provided_by_preamble(name: str, language: str, code: str, preamble: str, debasher_mod_dir: str) -> bool:
     """
     Takes the name, the language and the code of a function, a preamble
     and the DEBASHER_MOD_DIR; returns whether a module that the preamble
-    loads, or the preamble itself, already defines that function
-    identically. A check that fails counts as not provided, so that the
-    caller keeps the code: it can only keep a duplicate, never lose code.
+    loads, or the preamble itself, already defines identically that
+    function and every other one of the code, which holds nothing else. A
+    check that fails counts as not provided, so that the caller keeps the
+    code: it can only keep a duplicate, never lose code.
     """
     # debasher_get_proc_info, unlike debasher_doc_mod, never runs the "_program"
     # function of the script nor registers anything through
@@ -869,11 +926,27 @@ def is_provided_by_preamble(name: str, language: str, code: str, preamble: str, 
     # run_get_proc_info)
     try:
         provided = _get_module_provided_code(name, preamble, debasher_mod_dir)
-        if not provided:
-            return False
         # Both in the printed form of debasher_get_proc_info, so that the
         # comments and the layout of the code do not count
-        return provided == _canonicalize_own_code(name, language, code, debasher_mod_dir)
+        if not provided or provided != _canonicalize_own_code(name, language, code, debasher_mod_dir):
+            return False
+        # The code in another language is compared whole, as a text
+        if language != "bash":
+            return True
+
+        # What is printed is the function and the helpers that the engine sees
+        # it call: not a statement out of every function, nor a helper named in
+        # a text, as in a trap
+        defined = _list_functions_if_alone(code)
+        if defined is None:
+            return False
+        compared = {get_function_header_name(block) for block in split_function_blocks(provided)}
+        return all(
+            _get_module_provided_code(helper, preamble, debasher_mod_dir)
+            == _canonicalize_own_code(helper, language, code, debasher_mod_dir)
+            for helper in defined
+            if helper not in compared
+        )
     except RuntimeError:
         return False
 

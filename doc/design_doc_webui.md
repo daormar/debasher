@@ -2282,14 +2282,34 @@ preamble loads already defines. Before writing the Bash code of each process or
 sequential process of a general program, script generation asks
 `debasher_get_proc_info` for the canonical form of the process's code as the
 preamble alone defines it, and for the canonical form of the process's own code.
-If both exist and are equal, the generated module leaves the code out and relies
-on the loaded module. If either query fails, it writes the code: the check can
-only save a duplicate, never lose code. With an empty preamble, which provides
-nothing, no query is made. Otherwise the check costs one or two runs of
-`debasher_get_proc_info` for each process or sequential process with Bash code,
-one after another, on every save, including the one that
-comes before a run, a validation, a check of the program options and a run of
-the business tests: a limit, since one query for all the names would take a
+The generated module leaves the code out, and relies on the loaded module, only
+when three things hold:
+
+- the two canonical forms exist and are equal;
+- the code of the process holds nothing but functions, comments and blanks. A
+  statement out of every function, such as `LIMIT=5` above the function that
+  reads it, is in no canonical form, and leaving the code out would lose the
+  statement;
+- each of its functions is equal to that of the loaded module. The canonical
+  form holds the helper functions that the engine sees the process call, and
+  not one that is named only in a text, as `cleanup` in `trap "cleanup" EXIT`:
+  such a function is asked about on its own.
+
+If a check fails or cannot be made, script generation writes the code: the check
+can only save a duplicate, never lose code. One duplicate is known: a function
+with a line of four blanks and a closing brace inside a here-document or a
+string, as in an indented JSON text, is written even when the loaded module
+defines it identically. Bash itself lists the functions of the code, and this
+step does not run the code (`_list_functions_if_alone` of
+`api/script_generation.py`), while the query of the canonical form loads the
+code, and so runs its statements out of every function.
+
+With an empty preamble, which provides nothing, no query is made. Otherwise the
+check costs one or two runs of `debasher_get_proc_info` for each process or
+sequential process with Bash code, and up to two more for each function that the
+engine does not see called, one after another, on every save, including the one
+that comes before a run, a validation, a check of the program options and a run
+of the business tests: a limit, since one query for all the names would take a
 change of the tool. The query of the environment variables of a program skips
 the check (see "Environment variables of a program"). A process with an `alias`
 or an `ext_alias` gets no code of its own, since the engine builds its function
@@ -2598,7 +2618,7 @@ says:
 | the preamble | the same, up to its first function definition; a function of the preamble that an alias runs comes back, and the rest of the preamble after a function is lost (see "Code that a loaded module already provides") |
 | the processes, their options with their values, subpaths, option channels and flags, the connections and the modes | the same, in an order of the processes and of their options that follows the module documentation |
 | a function in `manual` mode | the same, or `standard` mode when it fits its grammar, which defines the same options |
-| the code in Bash | the same, but for an alias, which comes back with no code of its own, or with that of its target when the target is a process of the program |
+| the code in Bash | the same, but for a statement out of every function and a helper function that the engine does not see called, which are lost, and for an alias, which comes back with no code of its own, or with that of its target when the target is a process of the program |
 | the code in another language | an external alias of its process file, which runs the same, unless the process has an alias of its own or is a node of a resident program, which keeps its code |
 | the additional methods, the languages of the tasks and of the skip method, the Conda environments and Docker images given as data, the specifications, the descriptions (but for the three cases below) and the sequential processes | the same |
 | a newline in the description of an option | one blank for the newline, the blanks around it and the blank lines after it: the engine prints the lines of the description inside the item of the option, and import joins them to it |
