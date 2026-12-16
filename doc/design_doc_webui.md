@@ -3634,6 +3634,10 @@ what the engine prints:
 | "Validate program" | `debasher_exec --validate` | everything that a run does before it launches its processes; with the built-in scheduler, also the CPUs and memory of each process against the budget of the scheduler |
 | "Check program options" | `debasher_exec --check-proc-opts` | the options of each process |
 
+Both run in the session of the server and write into a pipe, so they end with
+the backend, unlike what launches or stops a run (see "A run that outlives the
+tab").
+
 ## Following a run
 
 The frontend reads `debasher_status` on the output directory whenever the
@@ -3838,10 +3842,12 @@ the tasks that started later.
 
 - **What is offered.** The dialog is offered only while there is a run in
   progress, and only for unconnected FIFOs that are not part of a fanout family,
-  since reading a FIFO that another process also reads would steal its data. It
-  is the frontend that keeps these rules: the backend opens the FIFO it is asked
-  for, and refuses a path that is not a FIFO (for a resident program the backend
-  keeps them too, see "The FIFOs of a live program").
+  since reading a FIFO that another process also reads would steal its data. A
+  second reader from outside the program, such as another tab, is not kept
+  apart: the two readers compete for the lines. It is the frontend that keeps
+  these rules: the backend opens the FIFO it is asked for, and refuses a path
+  that is not a FIFO (for a resident program the backend keeps them too, see
+  "The FIFOs of a live program").
 - **Finding the FIFO.** "Watch FIFO" and "Talk to FIFOs" name a FIFO by its
   process, the label of its option and the task; the dialog that talks to a
   resident program, and the MCP tools that do, name it by its process and the
@@ -8457,11 +8463,11 @@ on what they say to each other, such as a closing code or the form of a message.
 
 This section gathers the guarantees that the web UI gives today, stated in the
 other sections of this document, and what it deliberately does not try to do.
-Where a guarantee has a known gap, "Future work" lists it. "Guarantees" and
-"Non-goals" are those of general programs and of what serves both types of
-program, such as the code prompt, the access to the backend and Claude Code in
-the page. Those of resident programs follow, in "Guarantees and non-goals of a
-resident program".
+Each guarantee names the section that states it, and what it does not cover
+follows it as an exception. "Guarantees" and "Non-goals" are those of general
+programs and of what serves both types of program, such as the code prompt, the
+access to the backend and Claude Code in the page. Those of resident programs
+follow, in "Guarantees and non-goals of a resident program".
 
 ## Guarantees
 
@@ -8492,7 +8498,7 @@ resident program".
 
 - **Two directories apart.** The backend never saves a program into its output
   directory, nor into a directory inside it, however the paths are written (see
-  "Saving a program"). `debasher_build` and the SDK do not check it.
+  "Saving a program"). Exception: `debasher_build` and the SDK do not check it.
 - **No save over another's without knowing.** A save into a program's own home
   directory never overwrites what another tab or client saved there since the
   program was loaded, unless the user, told so, chooses to (see "The digest of
@@ -8525,32 +8531,33 @@ resident program".
 
 **Execution and observation**
 
-- **One run per output directory.** A run is not launched on an output
-  directory with a run in progress.
+- **One run per output directory.** A run is not launched on an output directory
+  with a run in progress (see "Launching a run").
 - **Nothing that happens to a tab or to the backend stops a run, or cuts in the
   middle a tool that launches or stops one.** A run is stopped only with "Stop
   program" or "Stop process", and every tool that launches or stops a run runs
   in a session of its own and writes into a file (see "A run that outlives the
-  tab"). A validation asked for with "Validate program", or a check of the
-  program options, is not covered: it runs in the session of the server and
-  writes into a pipe, so it ends with the backend.
+  tab"). Exception: a validation asked for with "Validate program", or a check
+  of the program options, runs in the session of the server and writes into a
+  pipe, so it ends with the backend.
 - **A program that the engine refuses is reported at once.** With Slurm, `/run`
   waits for `debasher_exec`, which ends once the jobs are submitted, and with
   the built-in scheduler it validates the program first; either way it shows
-  what the engine printed. The one exception is a first round of the built-in
-  scheduler that can choose no task, which shows as `unfinished` (see "Launching
-  a run").
+  what the engine printed (see "Launching a run"). Exception: a first round of
+  the built-in scheduler that can choose no task shows as `unfinished`.
 - **Any run is observed.** The process statuses, and the guards that depend on
-  them, cover a run launched from another tab or from the command line.
+  them, cover a run launched from another tab or from the command line (see
+  "Following a run").
 - **Watching a FIFO takes nothing from it.** "Watch FIFO" reads the mirror log
-  of the FIFO, never the FIFO.
-- **Talking to a FIFO competes with no process of the program.** "Talk to
-  FIFOs" only opens unconnected FIFOs that are not part of a fanout family, and
-  never blocks a request for more than a few seconds. A second reader from
-  outside the program, such as another tab, does compete for the lines.
-- **Nothing is lost when the backend restarts**, since it keeps no state (see
-  "The backend keeps no state"); the sessions in the page are the one
-  exception.
+  of the FIFO, never the FIFO (see "FIFOs").
+- **Talking to a FIFO competes with no process of the program.** "Talk to FIFOs"
+  only opens unconnected FIFOs that are not part of a fanout family, and never
+  blocks a request for more than a few seconds (see "FIFOs"). Exception: a
+  second reader from outside the program, such as another tab, does compete for
+  the lines.
+- **Nothing is lost when the backend restarts.** The backend keeps no state (see
+  "The backend keeps no state"). Exception: the sessions in the page end with
+  the backend.
 
 **The code prompt**
 
@@ -8573,8 +8580,8 @@ resident program".
 - **The browser hands the token to nobody.** It keeps the token for the origin
   of the backend alone and sends it only where the page puts it, and the token
   is never in an address that reaches a server or a log (see "How a request
-  carries the token"). A token given to outlive its backend is the exception
-  (see "What the token does not protect").
+  carries the token"). Exception: a token given to outlive its backend (see
+  "What the token does not protect").
 - **No page of another origin acts through the browser.** Its requests carry
   no token, and one that names a host that is not the backend's is refused
   when the backend listens on a single address. Nor can such a page show the
@@ -8623,9 +8630,9 @@ resident program".
   progress) see the other tab. A tab learns of a digest that another wrote,
   and loads it or asks, but nothing merges the changes of two tabs.
 - **Keeping unsaved work.** There is no autosave and no undo: unsaved changes
-  live only in the tab.
+  live only in the tab (see "Screens and the store").
 - **Live updates.** The web UI learns what happens in a run by polling, every
-  few seconds, not by being told.
+  few seconds, not by being told (see "Following a run").
 - **Being told that a run ended, or a list of the runs in progress.** A run is
   found, and its end seen, by opening its program (see "A run that outlives the
   tab").
@@ -8672,8 +8679,9 @@ programs too.
   compares the program with the launch record and its program options with the
   command line that the engine saved, and asks when they differ, when there is
   no record, or when a launch since the record did not end well or came from
-  outside the web UI; when in doubt it asks. A change in a module that the
-  preamble loads goes unseen (see "The directories of a resident program").
+  outside the web UI; when in doubt it asks (see "The directories of a resident
+  program"). Exception: a change in a module that the preamble loads goes unseen
+  (see "The launch record and the modules of the preamble" in "Future work").
 - **A reset loses no checkpoint unless asked to.** "Reset program state" sets
   the program state aside by default, and the backend refuses to empty the
   output directory of a resident program (see "The directories of a resident
@@ -8687,8 +8695,8 @@ programs too.
 
 - **A failed launch is reported at once.** `/run` waits for `debasher_exec`
   and shows what it printed (see "Launching a resident program").
-- **One live program per output directory.** A launch is refused while there
-  is a run in progress.
+- **One live program per output directory.** A launch is refused while there is
+  a run in progress (see "Launching a resident program").
 - **A hard kill is never taken for a stop in order.** The exit code with which
   `debasher_stop_resident` reports that it fell back to `debasher_stop` is
   shown as such (see "Stopping a resident program").
@@ -8717,34 +8725,38 @@ programs too.
 - **Nothing that happens to a tab or to the backend stops the program, or cuts
   in the middle a tool that acts on it.** No event of a tab stops a resident
   program, and every tool that acts on it runs in a session of its own and
-  writes into a file (see "A program that outlives the tab"). A validation asked
-  for with "Validate program", or a check of the program options, is not
-  covered, as for a general program. What a request that the backend does not
-  finish leaves behind besides its answer (a launch without its launch record, a
-  round of "Take snapshot", a "Restart node" without a `Supervisor` that leaves
-  the node down until "Relaunch node" brings it back) is in "A program that
-  outlives the tab".
-- **Nothing is lost when the backend restarts**, as for a general program.
+  writes into a file (see "A program that outlives the tab"). Exception: a
+  validation asked for with "Validate program", or a check of the program
+  options, ends with the backend, as for a general program. A request that the
+  backend does not finish can still leave its work half done: a launch without
+  its launch record or its periodic snapshots, a round of "Take snapshot" whose
+  result the tab never learns, or a "Restart node" without a `Supervisor` that
+  leaves the node down until "Relaunch node" brings it back.
+- **Nothing is lost when the backend restarts**, as for a general program, with
+  the same exception (see "The backend keeps no state").
 
 **Non-goals**
 
-- **Coordinating two tabs.** Two stops of the same program at the same time,
-  or a stop and "Restart node", are not coordinated by the web UI; a single
-  ordered shutdown at a time is left to the engine.
+- **Coordinating two tabs.** Two stops of the same program at the same time, or
+  a stop and "Restart node", are not coordinated by the web UI; a single ordered
+  shutdown at a time is left to the engine (see "A program that outlives the
+  tab").
 - **Surviving a restart of the machine.** Nothing launches a resident program
-  again when the machine starts.
+  again when the machine starts (see "A program that outlives the tab").
 - **Telling anyone that a program stopped by itself.** The next tab that opens
   it sees it.
 - **A list of the live programs.** A live program is found by loading it.
 - **Supervising the `Supervisor`.** A `Supervisor` that dies is shown, not
-  relaunched.
+  relaunched (see "A program that outlives the tab").
 - **Holding any resident module.** A module whose `Supervisor` has code of its
   own, or whose nodes do not fit the parts of a node, is refused, not
-  approximated.
-- **A status for each task on the canvas.** The canvas shows one status for
-  each process, and "Show node state" the state of each task.
+  approximated (see "Generating and importing the code of a node" and
+  "Generating and importing the Supervisor wiring").
+- **A status for each task on the canvas.** The canvas shows one status for each
+  process, and "Show node state" the state of each task (see "Observing a live
+  program").
 - **Changing the period of the snapshots of a live program.** A new period
-  applies from the next launch.
+  applies from the next launch (see "Snapshots of a resident program").
 
 # Future work
 
@@ -8816,7 +8828,7 @@ work they wait for; and the assistants, Claude Code and the documentation.
 - **Closing an external input.** An action of "Talk to FIFOs" that writes a
   `CLOSE` into an external input, to tell a node that its source has
   finished, once the engine has a hook that lets the code of a node learn that
-  a port closed.
+  a port closed (see "Future work" in `doc/design_doc_resident.md`).
 - **A batch run opened as a program.** Loading the general program of a
   launcher node with a run directory as its output directory, to follow the
   batch run on the canvas, colored by the statuses of its processes. The
@@ -8825,15 +8837,13 @@ work they wait for; and the assistants, Claude Code and the documentation.
 - **Restarting one task of a node.** "Restart node" on a single task of an
   `array` or `generator` process, which needs `debasher_stop` to stop one
   task.
-- **What the web UI waits for from the engine.** Several parts of the design
-  of resident programs rely on engine work listed in the Future work of
+- **What the web UI waits for from the engine.** Several parts of the design of
+  resident programs rely on engine work listed in the Future work of
   `doc/design_doc_resident.md`: what the `Supervisor` knows of each node,
   written to disk; a single ordered shutdown at a time; a single periodic
-  `debasher_snapshot_resident`, which leaves its PID in the output directory;
-  the execution options of the batch runs of a `ProgramLauncher`; a hook for
-  the code of a node to learn that a port closed; a command to start again a
-  batch run that failed; and an alias of a node. Restarting one task of a node
-  needs, besides, `debasher_stop` to stop a single task.
+  `debasher_snapshot_resident`; the execution options of the batch runs of a
+  `ProgramLauncher`; and a command to start again a batch run that failed. Other
+  items of this list wait for the engine too, and each one says for what.
 - **The consistent cut of an epoch.** A view of the whole program at a round
   that closed: the node state and the channel state that every node keeps in
   its checkpoint of that epoch, together, which is the state that the program
@@ -8842,7 +8852,7 @@ work they wait for; and the assistants, Claude Code and the documentation.
 - **Changing the period of the snapshots of a live program.** Stopping the
   periodic `debasher_snapshot_resident` of a live program and starting it
   again with another period, which needs the tool to leave its PID in the
-  output directory.
+  output directory (see "Future work" in `doc/design_doc_resident.md`).
 - **The launch record and the modules of the preamble.** Widening the check
   made at launch time to the modules that the preamble loads, whose changes
   it does not see today (see "The directories of a resident program"), for
