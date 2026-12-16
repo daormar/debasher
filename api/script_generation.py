@@ -1,6 +1,7 @@
 import re
 import subprocess
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 from .debasher_constants import (
@@ -64,15 +65,25 @@ def _fill_default_specs(specs: ComputationalSpecs) -> ComputationalSpecs:
     )
 
 
+def _format_number(value: int | float) -> str:
+    """Takes a number; returns it as digits, with a decimal point only when it
+    has decimals."""
+    # The engine takes no exponent, as that of 1e+06, and a rounded number would
+    # be another limit
+    if value == int(value):
+        return str(int(value))
+    return format(Decimal(repr(value)), "f")
+
+
 def _format_computational_specs(specs: ComputationalSpecs | SeqComputationalSpecs) -> str:
     """Takes the computational specifications of a process or a sequential
     process; returns them as the engine reads them: "name=value" pairs
     separated by spaces, for the specifications that are set."""
     parts = []
     if specs.cpus is not None:
-        parts.append(f"cpus={specs.cpus:g}")
+        parts.append(f"cpus={_format_number(specs.cpus)}")
     if specs.mem is not None:
-        parts.append(f"mem={specs.mem:g}")
+        parts.append(f"mem={_format_number(specs.mem)}")
     if specs.time is not None:
         parts.append(f"time={specs.time}")
     # The specifications that the nodes of a resident program read, under
@@ -87,7 +98,7 @@ def _format_computational_specs(specs: ComputationalSpecs | SeqComputationalSpec
             # The engine reads yes or no (see debasher::_check_resident_comp_spec_values)
             parts.append(f"{name}={'yes' if value else 'no'}")
         else:
-            parts.append(f"{name}={value:g}" if isinstance(value, (int, float)) else f"{name}={value}")
+            parts.append(f"{name}={_format_number(value)}" if isinstance(value, (int, float)) else f"{name}={value}")
     return " ".join(parts)
 
 

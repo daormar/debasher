@@ -238,6 +238,31 @@ describe("validateEdits", () => {
     ]);
   });
 
+  it("refuses an option map with an entry of one label", () => {
+    const additionalSpecs = { force: false, alias: "b", aliasOptMap: [{ fromLabel: "-in", toLabel: "" }] };
+    const problem = (name: string) =>
+      `Entry 1 of the aliasOptMap of process "${name}" has only one of fromLabel and toLabel: give both.`;
+
+    expect(validateEdits(program(), [{ op: "updateProcess", processId: "id-a", changes: { additionalSpecs } }]))
+      .toEqual([problem("a")]);
+    expect(validateEdits(program(), [{ op: "addProcess", process: { ...process("c", []), additionalSpecs } }]))
+      .toEqual([problem("c")]);
+  });
+
+  it("refuses a limit of a node that the engine would refuse", () => {
+    const problemsOf = (computationalSpecs: object) =>
+      validateEdits({ ...program(), programType: "resident", seqProcesses: [] }, [
+        { op: "updateProcess", processId: "id-a", changes: { computationalSpecs } },
+      ]);
+
+    expect(problemsOf({ startup_timeout_s: -3 }))
+      .toEqual(['Process "a" is given startup_timeout_s=-3, which is not a positive number.']);
+    expect(problemsOf({ max_concurrent_runs: 1.5 }))
+      .toEqual(['Process "a" is given max_concurrent_runs=1.5, which is not a positive whole number.']);
+    expect(problemsOf({ startup_timeout_s: 0.5, max_concurrent_runs: 2, batch_sched: "SLURM", batch_conda_support: true }))
+      .toEqual([]);
+  });
+
   it("refuses CPUs or memory that is not a positive whole number, of a process or a sequential process", () => {
     expect(validateEdits(program(), [{ op: "addProcess", process: { ...process("c", []), computationalSpecs: { cpus: 0.5 } } }]))
       .toEqual(['Process "c" is given cpus=0.5, which is not a positive whole number: give a whole number of CPUs and of MB of memory, 1 or more.']);

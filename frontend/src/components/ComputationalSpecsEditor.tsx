@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
 import type { ComputationalSpecs, ProgramProcess } from "../models/process";
-import { DEFAULT_COMPUTATIONAL_SPECS } from "../models/process";
+import { DEFAULT_COMPUTATIONAL_SPECS, findSpecNumberRule } from "../models/process";
 import { RESIDENT_SPEC_FIELDS, RESIDENT_SPEC_LABELS, YES_OR_NO_SPEC_FIELDS } from "../models/node";
 import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
@@ -15,9 +15,10 @@ interface Props {
 }
 
 // The text of a specification in the editor: a yes or no one shows as such,
-// an unset one as empty, which leaves the default of the class.
-function specText(value: number | string | boolean | undefined): string {
-  if (value === undefined) {
+// an unset one as empty, which leaves the default of the class. The backend
+// gives null for a specification unset in a program loaded or imported.
+function specText(value: number | string | boolean | null | undefined): string {
+  if (value === undefined || value === null) {
     return "";
   }
   if (typeof value === "boolean") {
@@ -58,8 +59,8 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
   const [error, setError] =
     useState<string | null>(null);
 
-  // Checks the CPUs and the memory typed and, when they are positive whole
-  // numbers or blank, sets the specifications on the process and closes the
+  // Checks the numbers typed and, when the engine takes them all or they are
+  // blank, sets the specifications on the process and closes the
   // dialog; otherwise shows why, and keeps the dialog open
   function handleSave() {
 
@@ -88,6 +89,11 @@ export default function ComputationalSpecsEditor({ process, onClose }: Props) {
       } else if (field === "batch_conda_support" || field === "batch_docker_support") {
         specs[field] = text === "yes";
       } else {
+        const rule = findSpecNumberRule(field, Number(text));
+        if (rule !== null) {
+          setError(`${RESIDENT_SPEC_LABELS[field]}: "${text}" is not ${rule}.`);
+          return;
+        }
         specs[field] = Number(text);
       }
     }

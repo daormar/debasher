@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { useProgram } from "../store/ProgramContext";
 import type { AliasOptMapping, ProgramProcess } from "../models/process";
-import Dialog, { DialogButtons } from "./Dialog";
+import { findIncompleteMapping } from "../models/process";
+import Dialog, { DialogButtons, DialogError } from "./Dialog";
 
 interface Props {
   process: ProgramProcess;
@@ -27,6 +28,9 @@ export default function AdditionalSpecsEditor({ process, onClose }: Props) {
 
   const [externalAlias, setExternalAlias] =
     useState(process.additionalSpecs.externalAlias ?? "");
+
+  const [error, setError] =
+    useState<string | null>(null);
 
   // Candidates for the "from" side of a mapping: this process's own
   // command-line options: the only ones that can actually appear in
@@ -70,14 +74,22 @@ export default function AdditionalSpecsEditor({ process, onClose }: Props) {
     setAliasOptMap(current => current.filter((_, i) => i !== index));
   }
 
+  // Checks the option map and, when each row has its two labels or none, sets
+  // the specifications on the process and closes the dialog; otherwise says
+  // which row is incomplete, and keeps the dialog open
   function handleSave() {
 
     const trimmedAlias = alias.trim();
     const trimmedExternalAlias = externalAlias.trim();
 
-    const validAliasOptMap = (trimmedAlias || trimmedExternalAlias)
-      ? aliasOptMap.filter(mapping => mapping.fromLabel.trim() && mapping.toLabel.trim())
-      : [];
+    const usedMappings = trimmedAlias || trimmedExternalAlias ? aliasOptMap : [];
+    const incomplete = findIncompleteMapping(usedMappings);
+    if (incomplete !== null) {
+      setError(`Option rename map: row ${incomplete} has only one of its two options. Give the other one, or remove the row.`);
+      return;
+    }
+    // A row with neither says nothing
+    const validAliasOptMap = usedMappings.filter(mapping => mapping.fromLabel.trim());
 
     setAdditionalSpecs(process.id, {
       force,
@@ -271,6 +283,8 @@ export default function AdditionalSpecsEditor({ process, onClose }: Props) {
         </div>
 
       )}
+
+      <DialogError message={error} />
 
       <DialogButtons>
 

@@ -4191,7 +4191,7 @@ It refuses:
 | a `manual` options handler in Python, Conda environments or Docker images given both as data and as a body, a durability mode on a general program, sequential processes in a resident program | functions of `validateEdits` alone, ahead of script generation, which refuses them too |
 | given to the `Supervisor`: an option, an options handler mode other than `standard`, or code of its own | functions of `validateEdits` alone; script generation refuses the options and the mode too, and ignores the code |
 | an id that an edit refers to and does not exist, or that it adds and is taken | functions of `validateEdits` alone, since the dialogs make the ids themselves |
-| `cpus` or `mem` of a process or a sequential process that is not a positive whole number | `findSpecsNumberProblem` (`models/process.ts`), which `findSeqProcessesProblem` (`models/seqProcess.ts`) calls too; the dialog of the specifications of a process checks the text typed |
+| `cpus` or `mem` of a process or a sequential process, or `max_concurrent_runs` of a node, that is not a positive whole number; a limit or a timeout of a node that is not a positive number | `findSpecsNumberProblem` (`models/process.ts`), which `findSeqProcessesProblem` (`models/seqProcess.ts`) calls too; the dialog of the specifications of a process checks the text typed |
 
 Whether the engine accepts the name of a process is left to the backend, and
 what "Add program" brings is checked before its edit is built
@@ -4606,7 +4606,10 @@ left blank is unset. The check refuses:
 - CPUs or memory that is not a positive whole number (see "Processes and
   options"): a value such as `0.5` is refused, never rounded;
 - an entry of the option map of the alias without a colon, or with a blank
-  label on either side of the first one.
+  label on either side of the first one. The dialog of the additional
+  specifications of a process, which shows each entry as a row with its two
+  labels, refuses a row with only one of them too, and so do the edits of an
+  agent.
 
 These checks of the text apply to the fields that the user changed: the value of
 a field left as it was is already valid in the model.
@@ -4776,7 +4779,10 @@ the node kinds that read them: the limits of a node (`input_log_max_mb`,
 `max_concurrent_runs`, `batch_sched`, `batch_conda_support` and
 `batch_docker_support` for a `ProgramLauncher`, and `heartbeat_timeout_s` and
 `startup_timeout_s` for the `Supervisor`. The engine checks their values when it
-loads the program; the editor offers `batch_conda_support` and
+loads the program, and the dialog of the specifications and the edits of an
+agent refuse the same ones before (`findSpecNumberRule` of `models/process.ts`):
+`max_concurrent_runs` has to be a positive whole number, and each limit and
+timeout a positive number. The editor offers `batch_conda_support` and
 `batch_docker_support` as yes or no. They are the support of the batch runs that
 the launcher node starts, while `condaSupport` and `dockerSupport` of the
 execution options are that of the runs the web UI starts: setting one does not

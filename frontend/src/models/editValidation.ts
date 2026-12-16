@@ -4,8 +4,8 @@ import { findConnectedChannelProblem, findDataTypeProblem } from "./dataTypes";
 import { hasSupervisor, listOptionsReadByName } from "./node";
 import type { ProgramOption } from "./option";
 import { DIRECTORY_CHANNELS } from "./option";
-import type { ProgramProcess } from "./process";
-import { findOptionLabelProblem, findProcessNameProblem, findSpecsNumberProblem } from "./process";
+import type { AdditionalSpecs, ProgramProcess } from "./process";
+import { findIncompleteMapping, findOptionLabelProblem, findProcessNameProblem, findSpecsNumberProblem } from "./process";
 import type { Program, ProgramType } from "./program";
 import type { EditOp, ProcessChanges } from "./programEdits";
 import { applyEdit } from "./programEdits";
@@ -136,8 +136,8 @@ function findMissingOptionProblem(process: ProgramProcess, id: string): string |
 // Takes a program and an "addProcess" edit; returns why it cannot be
 // applied, or null: an id already taken, a second Supervisor, a name that
 // the editor refuses, an option label that the editor refuses (one with
-// blanks around it, or that another option of the new process has), or CPUs
-// or memory that is not a positive whole number.
+// blanks around it, or that another option of the new process has), or a
+// number of the specifications or an option map that the engine refuses.
 function findAddProcessProblem(program: Program, edit: EditOf<"addProcess">): string | null {
   if (findProcess(program, edit.process.id)) {
     return `A process with id "${edit.process.id}" already exists.`;
@@ -153,8 +153,19 @@ function findAddProcessProblem(program: Program, edit: EditOf<"addProcess">): st
     findProcessNameProblem(listTakenNames(program), edit.process.name, program.programType) ??
     findNewOptionLabelProblem(edit.process, program.programType) ??
     findSpecsNumberProblem(`Process "${edit.process.name}"`, edit.process.computationalSpecs) ??
+    findOptionMapProblem(edit.process.name, edit.process.additionalSpecs) ??
     findSupervisorProblem(edit.process)
   );
+}
+
+// Takes the name of a process and its additional specifications, undefined
+// when an edit leaves them; returns why their option map is refused, or null:
+// an entry with only one of its two labels.
+function findOptionMapProblem(processName: string, specs: AdditionalSpecs | undefined): string | null {
+  const incomplete = findIncompleteMapping(specs?.aliasOptMap ?? []);
+  return incomplete === null
+    ? null
+    : `Entry ${incomplete} of the aliasOptMap of process "${processName}" has only one of fromLabel and toLabel: give both.`;
 }
 
 // Takes a new process and the type of its program; returns why the label of
@@ -173,10 +184,10 @@ function findNewOptionLabelProblem(process: ProgramProcess, programType: Program
 }
 
 // Takes a program and an "updateProcess" edit; returns why it cannot be
-// applied, or null: a missing process, a name that the editor refuses, CPUs
-// or memory that is not a positive whole number, an options handler or
-// methods that script generation refuses, or a Supervisor given options, a
-// shape or code.
+// applied, or null: a missing process, a name that the editor refuses, a
+// number of the specifications or an option map that the engine refuses, an
+// options handler or methods that script generation refuses, or a Supervisor
+// given options, a shape or code.
 function findUpdateProcessProblem(program: Program, edit: EditOf<"updateProcess">): string | null {
   const process = findProcess(program, edit.processId);
   if (!process) {
@@ -187,6 +198,7 @@ function findUpdateProcessProblem(program: Program, edit: EditOf<"updateProcess"
       ? null
       : findProcessNameProblem(listTakenNames(program, edit.processId), edit.changes.name, program.programType)) ??
     findSpecsNumberProblem(`Process "${process.name}"`, edit.changes.computationalSpecs ?? {}) ??
+    findOptionMapProblem(process.name, edit.changes.additionalSpecs) ??
     findHandlerAndMethodsProblem(process, edit.changes) ??
     findSupervisorProblem({ ...process, ...edit.changes })
   );

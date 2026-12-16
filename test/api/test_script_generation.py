@@ -1426,3 +1426,21 @@ def test_listing_the_functions_of_a_code_does_not_run_it(tmp_path, code):
     script_generation._list_functions_if_alone(code.format(ran=tmp_path / "ran"))
 
     assert not (tmp_path / "ran").exists()
+
+
+# --- The numbers of the specifications -------------------------------------
+
+
+@pytest.mark.parametrize("field, value, written", [
+    ("cpus", 4, "4"),
+    ("mem", 1048576, "1048576"),
+    ("max_concurrent_runs", 1000000, "1000000"),
+    ("startup_timeout_s", 30.0, "30"),
+    ("startup_timeout_s", 0.5, "0.5"),
+    ("startup_timeout_s", 0.00001, "0.00001"),
+    ("input_log_max_mb", 123456.7, "123456.7"),
+])
+def test_a_number_of_the_specifications_is_written_whole_and_in_digits(field, value, written):
+    # The engine takes no exponent
+    specs = script_generation.ComputationalSpecs(**{field: value})
+    assert script_generation._format_computational_specs(specs) == f"{field}={written}"

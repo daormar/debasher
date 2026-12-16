@@ -73,7 +73,7 @@ const computationalSpecs = z.object({
   inbound_queue_max_mb: z.number().optional().describe("Non-durable programs only: the bound, in MiB, of what a node has read and not yet processed, over which its readers wait (100 by default)."),
   startup_timeout_s: z.number().optional(),
   max_concurrent_runs: z.number().int().positive().optional(),
-  batch_sched: z.string().optional(),
+  batch_sched: z.enum(["BUILTIN", "SLURM"]).optional(),
   batch_conda_support: z.boolean().optional().describe("ProgramLauncher only: whether its batch runs are prepared with conda support (debasher_exec --conda-support), so that the conda environments that the processes of the general program declare are created; false by default (written yes or no in the generated script)."),
   batch_docker_support: z.boolean().optional().describe("ProgramLauncher only: the same for docker support (--docker-support): the images that the processes declare are pulled; false by default (written yes or no in the generated script)."),
   heartbeat_timeout_s: z.number().optional(),

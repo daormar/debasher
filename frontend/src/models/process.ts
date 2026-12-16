@@ -445,17 +445,37 @@ export function listRepeatedOptionLabels(process: ProgramProcess): string[] {
   return [...repeated];
 }
 
+// Takes the name of a computational specification and its value; returns what
+// a number given to it has to be, when the value is another one, or null. The
+// rule of the engine (debasher::_check_resident_comp_spec_values).
+export function findSpecNumberRule(field: string, value: unknown): string | null {
+  // Slurm takes whole CPUs and memory, and the built-in scheduler compares them
+  // with the integer arithmetic of Bash; half a batch run is none
+  const isWhole = field === "cpus" || field === "mem" || field === "max_concurrent_runs";
+  if (typeof value !== "number" || (value > 0 && (Number.isInteger(value) || !isWhole))) {
+    return null;
+  }
+  return isWhole ? "a positive whole number" : "a positive number";
+}
+
 // Takes what names the owner of some specifications (`Process "count"`) and
-// the specifications; returns why their CPUs or memory are refused, or null:
-// each, when given, is a positive whole number.
-export function findSpecsNumberProblem(owner: string, specs: { cpus?: number | null; mem?: number | null }): string | null {
-  for (const field of ["cpus", "mem"] as const) {
-    const value = specs[field];
-    // Slurm takes whole numbers, and the built-in scheduler compares them
-    // with the integer arithmetic of Bash
-    if (value !== undefined && value !== null && !(Number.isInteger(value) && value > 0)) {
-      return `${owner} is given ${field}=${value}, which is not a positive whole number: give a whole number of CPUs and of MB of memory, 1 or more.`;
+// the specifications; returns why one of their numbers is refused, or null (see
+// findSpecNumberRule).
+export function findSpecsNumberProblem(owner: string, specs: object): string | null {
+  for (const [field, value] of Object.entries(specs)) {
+    const rule = findSpecNumberRule(field, value);
+    if (rule === null) {
+      continue;
     }
+    const hint = field === "cpus" || field === "mem" ? ": give a whole number of CPUs and of MB of memory, 1 or more" : "";
+    return `${owner} is given ${field}=${value}, which is not ${rule}${hint}.`;
   }
   return null;
+}
+
+// Takes the rows of an alias option map as a dialog holds them; returns the
+// position of the first one, from 1, with only one of its two labels, or null.
+export function findIncompleteMapping(mappings: AliasOptMapping[]): number | null {
+  const index = mappings.findIndex(mapping => (mapping.fromLabel.trim() === "") !== (mapping.toLabel.trim() === ""));
+  return index === -1 ? null : index + 1;
 }
