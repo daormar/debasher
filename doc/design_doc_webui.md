@@ -3125,11 +3125,12 @@ user keeps there the files the program needs. The output directory belongs to
 the engine: a run writes its results and the engine's own files there, and the
 web UI mostly reads it. The two are to be kept apart: a home directory must not
 be the output directory of its program, nor a directory inside it. Otherwise a
-run would mix the engine's files with the program, and resetting the output
-directory would delete the program. The backend refuses every request to save
-that breaks the rule (see "Saving a program"), comparing the directories as
-resolved, links followed. Loading a program does not check the rule, and neither
-do `debasher_build` and the SDK. The dialog of "Set output directory" in the Run
+run would mix the engine's files with the program, and the output directory
+could not be reset, since a reset refuses a directory that holds the program
+(see "The output directory"). The backend refuses every request to save that
+breaks the rule (see "Saving a program"), comparing the directories as resolved,
+links followed. Loading a program does not check the rule, and neither do
+`debasher_build` and the SDK. The dialog of "Set output directory" in the Run
 menu, which saves nothing, only compares the text of the two paths, and refuses
 the home directory when they are equal. An output directory inside the home
 directory is allowed: resetting it deletes that subdirectory alone, which should
@@ -4079,6 +4080,11 @@ process statuses shows the run as it is.
 - **A restart of the machine.** Every process of a run of the built-in scheduler
   dies with it, `debasher_exec` included, and nothing launches the run again
   when the machine starts. A run in Slurm follows the rules of Slurm.
+- **Stopping the container or the service of the backend.** A container, such as
+  that of the Docker image, ends every process inside it when it is stopped, and
+  so does a service of the operating system in which the backend runs. The runs
+  of the built-in scheduler, and the resident programs, live there, so they end
+  too, as in a restart of the machine.
 - **Being told that a run ended.** A run that ends while no tab follows it is
   reported to no one; the next tab that opens its program sees it in the process
   statuses.
@@ -6271,12 +6277,19 @@ directory, in five steps, the last four in the backend (`/run-tests`):
    run would (see "The test runner: `debasher_test`" in
    `doc/design_doc_engine.md`).
 5. **Wait, within a bound.** The tests of a program are meant to be quick, so
-   the backend waits for them within the request, as it does for a
-   validation, rather than starting them in the background and following
-   them. After `RUN_TESTS_TIMEOUT_SECS` (ten minutes) the backend kills the
-   process group of `debasher_test`, which runs in a session of its own and
-   leads that group, so that no test is left running. Preparing a Conda
+   the backend waits for them within the request, as it does for a validation,
+   rather than starting them in the background and following them. After
+   `RUN_TESTS_TIMEOUT_SECS` (ten minutes) the backend kills `debasher_test` and
+   the tests that it runs, all in one process group. Preparing a Conda
    environment or a Docker image for the first time counts in that wait.
+
+   **Limit: a test that runs the whole program.** A test usually runs one
+   process, which is killed with it. A test may also run the whole program with
+   `debasher_exec`, which starts each process in a process group of its own.
+   When the time runs out, the test is killed, but the processes of that run go
+   on, and the web UI does not show them. What to do: stop them by hand with
+   `debasher_stop -d <output directory>`, giving the output directory that the
+   test used.
 
 The answer gives an outcome, from the exit status of `debasher_test`, and its
 output, the reports of bats and pytest, cut like the output of any other tool to
@@ -6397,9 +6410,10 @@ and gives what the program model knows of the process or the node, for the user
 to copy into an AI tool of their choice. The code comes back the way any code
 reaches the editor: the user copies it from the answer of the AI tool and pastes
 it into the code editor. The web UI calls no AI service and keeps no key:
-nothing leaves the machine through it, and the user sees the whole code prompt
-before sending it anywhere. The MCP server offers the same code prompt to an
-agent (see "The code prompt from the MCP server").
+nothing leaves the machine through the web UI, and the user sees the whole code
+prompt before sending it anywhere. The MCP server offers the same code prompt to
+an agent, which sends it to its own model, and may not show it to the user first
+(see "The code prompt from the MCP server").
 
 The code prompt is offered for:
 
@@ -8667,148 +8681,199 @@ follow, in "Guarantees and non-goals of a resident program".
 
 **The program model**
 
-- **Connections are consistent.** After every change, the value of each
-  connected input names the output its edge comes from, its option channel is
-  the one that its connection gives it, with the directory of the output for a
-  `shared_dir` input, and script generation applies the same rule, so that a
-  channel never hides a connection; the canvas accepts only connections that
-  the engine can resolve (see "Connections" and "Data type and option
-  channel").
-- **No wrong module.** Script generation refuses a program whose module would
-  be wrong, rather than writing it (see "What script generation refuses").
-- **Import is a fixed point.** Importing a generated module gives back the
-  model it was generated from, apart from what lives only in the program
-  metadata, and generating and importing an imported module changes nothing;
-  both are tested (see "What the round trip preserves").
-- **No lost code.** Leaving out the code that a loaded module already provides
-  can only remove a duplicate; when the check cannot be made, the code is
-  written (see "Code that a loaded module already provides").
-- **What import does not understand, it keeps.** An option definition function
-  outside the grammar of import is kept as its verbatim source, in `manual`
-  mode, so it runs as it did; a connection recovered from it only affects the
-  canvas (see "Recovering the options handler").
+- **A connected input follows its connection.** The editor fills in the value
+  and the option channel of a connected input from its connection, and does so
+  again after every change: when a process is renamed, the inputs that read it
+  name it anew. The canvas refuses a connection that the engine could not
+  resolve (see "Connections" and "Data type and option channel").
+- **A mistake that the web UI recognizes never reaches a module.** Script
+  generation refuses the program and says why (see "What script generation
+  refuses"). Exception: some mistakes are found only by the engine, such as Bash
+  that is not valid, or a cycle of connections left with no FIFO when an option
+  changes its channel.
+- **A program survives being written as a module and imported again.** It comes
+  back the same, but for what "What the round trip preserves" lists, such as the
+  positions on the canvas. Doing it once more loses nothing else.
+- **Code is left out of a module only when a loaded module already defines all
+  of it.** If the web UI cannot check it, it writes the code (see "Code that a
+  loaded module already provides").
+- **Options defined by hand are kept as written.** When import does not
+  recognize the function that defines the options of a process, it keeps its
+  source, in `manual` mode (see "Recovering the options handler"). Exception: in
+  a resident program, import refuses the module and says why (see "Generating
+  and importing the code of a node").
 
 **The program's directories**
 
-- **Two directories apart.** The backend never saves a program into its output
-  directory, nor into a directory inside it, however the paths are written (see
-  "Saving a program"). Exception: `debasher_build` and the SDK do not check it.
-- **No save over another's without knowing.** A save into a program's own home
-  directory never overwrites what another tab or client saved there since the
-  program was loaded, unless the user, told so, chooses to (see "The digest of
-  the artifact").
-- **No write over another's file.** The editor of the program files panel never
-  overwrites a file that someone else wrote since it read it, unless the user
-  chooses to (see "Reserved names and user files").
-- **Unsaved changes are lost only when the user lets them go.** A program
-  written elsewhere is loaded on its own only into a tab with no unsaved
-  changes, and leaving the editor or closing its tab with unsaved changes asks
-  first (see "The digest of the artifact" and "Screens and the store").
-- **A program lives where it is loaded from.** Its home directory is the
-  directory it was loaded from, even if it was copied or moved there (see
-  "Loading a program").
-- **User files are the user's.** The program files panel, and the MCP server
-  through the same endpoints, never touches a reserved name, never leaves the
-  home directory, never deletes or moves anything but the entry that a path
-  names and its contents (a link and not what it points to, never the home
-  directory itself), and never changes the generated script (see "Reserved names
-  and user files").
-- **A reset stays in the output directory.** The reset deletes only what is
-  inside the output directory, and does nothing when the output directory is
-  blank or missing, or is or holds the home of the user or the home directory of
-  the program (see "The output directory").
-- **No change under a running program.** While there is a run in progress, the
-  web UI refuses to save, to run, validate or check the options of the program,
-  to run its tests, to reset the output directory and to change it. The backend
-  refuses them too, whoever sends the request, and also while a `debasher_exec`
-  only validates the program on the output directory (see "Saving a program").
+- **A program is never saved inside its output directory**, where the files of a
+  run would mix with its own (see "Saving a program"). Exception:
+  `debasher_build` and the SDK do not check it.
+- **A save never overwrites unseen what someone else saved.** If another tab or
+  an agent saved the program, or chose another output directory for it, since
+  this tab loaded it, the save is refused and the user chooses which version to
+  keep (see "The digest of the artifact"). Exception: a save into another
+  directory replaces the program that the directory holds, with no warning.
+- **A file edited in the program files panel never overwrites unseen what
+  someone else wrote.** The user chooses which version to keep, as for a program
+  (see "Reserved names and user files").
+- **Unsaved changes are never lost without asking.** The editor asks before it
+  loads another version over them, and before the user closes the program or the
+  tab (see "The digest of the artifact" and "Screens and the store").
+- **A copied or moved program works in its new directory.** Its home directory
+  is always the one it was loaded from (see "Loading a program").
+- **The program files panel acts only on the files of the user.** It shows the
+  generated script and the topology file but does not change them, hides the
+  files of the engine, and never leaves the home directory. Deleting a link
+  deletes the link, not what it points to. The MCP server keeps the same rules
+  (see "Reserved names and user files").
+- **The program files panel never saves a file with less than it held.** When
+  the panel cannot show all that a file holds, as with a very long one, it shows
+  the file read-only and says why (see "Reserved names and user files").
+  Exception: the MCP server only tells an agent not to write such a file back.
+- **A reset deletes only what is inside the output directory**, and refuses a
+  directory that holds the program or the home of the user (see "The output
+  directory").
+- **A program does not change while it runs.** The web UI and the backend refuse
+  to save it, to launch, validate or test it, to reset its output directory, and
+  to change the files that it names, such as the code of a process (see "Saving
+  a program" and "Reserved names and user files"). Exceptions: a change made
+  with `debasher_build`, with the SDK or with an editor outside the web UI, and
+  one of a file that the code uses and the program does not name, such as a
+  Python module that the code imports.
 
 **Execution and observation**
 
-- **One run per output directory.** A run is not launched on an output directory
-  with a run in progress (see "Launching a run").
-- **Nothing that happens to a tab or to the backend stops a run, or cuts in the
-  middle a tool that launches or stops one.** A run is stopped only with "Stop
-  program" or "Stop process", and every tool that launches or stops a run runs
-  in a session of its own and writes into a file (see "A run that outlives the
-  tab"). Exception: a validation asked for with "Validate program", or a check
-  of the program options, runs in the session of the server and writes into a
-  pipe, so it ends with the backend.
-- **A program that the engine refuses is reported at once.** With Slurm, `/run`
-  waits for `debasher_exec`, which ends once the jobs are submitted, and with
-  the built-in scheduler it validates the program first; either way it shows
-  what the engine printed (see "Launching a run"). Exception: a first round of
-  the built-in scheduler that can choose no task shows as `unfinished`.
-- **Any run is observed.** The process statuses, and the guards that depend on
-  them, cover a run launched from another tab or from the command line (see
-  "Following a run").
-- **Watching a FIFO takes nothing from it.** "Watch FIFO" reads the mirror log
-  of the FIFO, never the FIFO (see "FIFOs").
-- **Talking to a FIFO competes with no process of the program.** "Talk to FIFOs"
-  only opens unconnected FIFOs that are not part of a fanout family, and never
-  blocks a request for more than a few seconds (see "FIFOs"). Exception: a
-  second reader from outside the program, such as another tab, does compete for
-  the lines.
-- **Nothing is lost when the backend restarts.** The backend keeps no state (see
-  "The backend keeps no state"). Exception: the sessions in the page end with
-  the backend.
+- **Two runs never share an output directory at the same time.** A launch is
+  refused while a run is in progress there (see "Launching a run").
+- **A run goes on without the tab and without the backend.** Closing the tab, or
+  stopping the backend, does not stop a run: only "Stop program" and "Stop
+  process" do. A launch with Slurm, or a stop, that was under way is completed
+  all the same (see "A run that outlives the tab"). Exceptions: a validation, or
+  a check of the program options, ends with the backend; and stopping the
+  container, or the service, in which the backend runs ends the runs of the
+  built-in scheduler too.
+- **A program that the engine refuses is reported at the launch**, with what the
+  engine printed (see "Launching a run"). Exception: when the built-in scheduler
+  can choose no process to start, the run shows as `unfinished`.
+- **Any run in the output directory is followed**, also one launched from
+  another tab or from the command line (see "Following a run").
+- **The actions on a run use the program as it was launched.** During a run the
+  user can go on editing the program, but not save it. Those edits do not count
+  for the actions on the run, such as talking to its FIFOs (see "FIFOs").
+  Exceptions: a program never saved has only the version of the tab, and a
+  topology file edited by hand during the run is taken for what runs.
+- **Watching a FIFO takes nothing from it.** "Watch FIFO" reads a copy of what
+  went through the FIFO, its mirror log (see "FIFOs").
+- **Talking to a FIFO takes nothing from the program.** "Talk to FIFOs" offers
+  only the FIFOs that no process of the program uses at the other end (see
+  "FIFOs"). Exception: two people who read the same FIFO, from two tabs for
+  example, share its lines.
+- **The backend can be restarted at any moment.** It keeps nothing of its own:
+  the program and its runs are on disk (see "The backend keeps no state").
+  Exceptions: the sessions in the page end with it, the answer of a request
+  under way is lost, and a run still being validated is not launched.
+
+**Business tests**
+
+- **A test skeleton fails until the user completes it.** "Add test" writes tests
+  that end with a line that makes them fail, so "Run tests" never shows an
+  unfinished one as passed (see "Adding a test").
+- **"Add test" does not write over a file that it finds.** It offers to open the
+  file instead (see "Adding a test"). Exception: a file that another client
+  writes between that check and the write is replaced.
 
 **The code prompt**
 
-- **Nothing leaves the machine through the code prompt.** The web UI calls no
-  AI service: the user copies the code prompt, and sees all of it first (see
-  "A prompt for the code of a process").
-- **Code from an AI tool is code like any other.** It reaches the program
-  only by being pasted into the code editor and saved, and "Cancel" drops it
-  (see "The prompt panel").
+- **The web UI sends nothing to an AI service.** In the editor, the user reads
+  the code prompt, copies it, and pastes the answer back (see "A prompt for the
+  code of a process"). Exception: an agent such as Claude Code gets the code
+  prompt through the MCP server and sends it to its own model.
+- **Code written by an AI gets no special treatment.** It is saved and checked
+  as code written by hand, whether the user pastes it or an agent writes it (see
+  "The prompt panel" and "Edits from an agent").
+
+**The MCP server**
+
+- **The edits of a call are applied all or none.** When one of them is refused,
+  the program stays as it was (see "Edits from an agent").
+- **An agent has to confirm the actions that lose the most**: deleting a file,
+  emptying the output directory, resetting the program state, killing a resident
+  program and restarting a node. A call that does not confirm is refused, and
+  says what would be lost (see "The MCP tools"). Stopping a general program and
+  replacing a file need no confirmation.
 
 **Access to the backend**
 
-- **No call to the API without the token.** The backend answers no request to
-  the API that does not carry its token (see "What the backend checks"), and it
-  cannot be started without one (see "The token"). The WebSocket of a session in
-  the page carries a ticket instead, which only a request with the token gets,
-  and which serves once (see "The ticket and the pending session"). The backend
-  closes a WebSocket without a valid ticket as soon as it opens: such a
-  WebSocket starts no session, and the backend reads nothing from it.
-- **The browser hands the token to nobody.** It keeps the token for the origin
-  of the backend alone and sends it only where the page puts it, and the token
-  is never in an address that reaches a server or a log (see "How a request
-  carries the token"). Exception: a token given to outlive its backend (see
-  "What the token does not protect").
-- **No page of another origin acts through the browser.** Its requests carry
-  no token, and one that names a host that is not the backend's is refused
-  when the backend listens on a single address. Nor can such a page show the
-  editor in a frame, to have the user press a button of the editor without
-  knowing (see "What the backend checks").
-- **The token file belongs to the backend that owns the port.** It is written
-  only once the port is bound, readable only by the user, removed before the
-  port is released when the backend stops in order, and used by `debasher_mcp`
-  only while its backend is alive and only towards a loopback address (see "The
-  token file").
-- **A refused token loses no unsaved change.** The editor stops and says how to
-  get a new token, and keeps the program as it is (see "The editor without a
-  valid token").
+- **The API answers only to whoever holds the token** (see "What the backend
+  checks"). The WebSocket of a session in the page, which cannot carry the
+  token, needs a ticket that serves once (see "The ticket and the pending
+  session").
+- **The browser gives the token only to the backend**, and never in the address
+  of a request (see "How a request carries the token"). Exceptions: over a
+  network the token travels unencrypted, and a token kept from one start to the
+  next can be taken by another user of the machine (see "What the token does not
+  protect").
+- **No other web page can use the backend through the browser of the user**, nor
+  show the editor inside itself to trick the user into a click (see "What the
+  backend checks").
+- **Each backend that `debasher_webui` starts leaves its token in a file, for
+  the programs of its user.** The file is named after the port of the backend,
+  and `debasher_mcp` reads the token there. Only the user who started the
+  backend can read the file, and the backend removes it when it stops in order.
+  If the backend was killed and the file stayed, `debasher_mcp` does not use it
+  (see "The token file"). Exceptions: two backends on the same port of two
+  addresses share one file, which holds the token of the last one to start; and
+  a backend writes no file when it cannot tell when it started, as without `ps`,
+  or when other users can open the directory of the file.
+- **Restarting the backend loses no unsaved change of an open tab.** A restarted
+  backend usually has a new token, so it refuses the one that the tab holds. The
+  tab then keeps the program as it is, with its unsaved changes, and shows a
+  message that asks the user to open the new token URL, which `debasher_webui`
+  printed when it started. Once the user opens the URL in that tab, or opens it
+  in another one and presses "Retry" in the first, editing goes on where it was
+  (see "The editor without a valid token").
+
+**Claude Code on a program**
+
+- **Claude Code asks every time before a tool that deletes a file, resets, stops
+  or restarts**, also when the user chose to always allow that tool (see "The
+  permissions of the MCP tools"). Removing a part of the program, such as a
+  process, counts as an edit, which the user can allow for good.
+- **`debasher_claude` does not touch the configuration of Claude Code.** Claude
+  Code keeps the configuration of the user in files of its own, such as
+  `~/.claude/settings.json`: the permissions of its tools, the color theme, the
+  MCP servers and the plugins. That configuration applies to every project of
+  the user. To work on a program, Claude Code also needs the MCP server of
+  DeBasher, the permissions of its tools and the plugin of DeBasher.
+  `debasher_claude` gives them to the session that it starts, as options of the
+  command, and writes nothing in those files. So they are not there when the
+  user starts Claude Code on another project (see "The launcher" and "The
+  permissions of the MCP tools"). Exception: a choice that the user makes during
+  the session, such as to always allow a tool, is saved by Claude Code, as in
+  any other session.
 
 **Claude Code in the page**
 
-- **The command of a session holds nothing that the page sends but the program
-  and how the conversation starts.** The backend builds it itself, and runs
-  nothing but `debasher_claude` (see "The session in the page").
-- **One session per program.** A backend runs at most one session in the page
-  on a program, whatever tab asks for it. While a page has the session, another
-  tab gets the program only by taking it over, and a request made while the
-  session is ending waits until it has ended (see "The session in the page").
-- **No session outlives its WebSocket or its backend.** A closed WebSocket
-  hangs the session up, and a backend that dies closes the pseudo-terminal,
-  the controlling terminal of its process, which hangs it up too (see "The
-  pseudo-terminal").
-- **Leaving the editor asks before it ends a session.** Closing or reloading
-  the tab, and "Close" in the toolbar, ask first while a session is starting or
-  running (see "The terminal panel").
-- **No session is offered whose MCP server would get no token.** The backend
-  offers a session in the page only when its URL names a loopback address and
-  the token file of its port holds its token (see "Where the session runs").
+- **The page cannot choose the command of a session.** It names the program and
+  how the conversation starts; the backend builds the command, always
+  `debasher_claude` (see "The session in the page").
+- **A backend keeps one session in the page at most for each program.** Another
+  tab gets it only by taking it over (see "The session in the page").
+- **A session ends with its tab and with its backend.** Claude Code does not go
+  on alone (see "The pseudo-terminal"). A run that Claude Code launched does go
+  on, as any run.
+- **The editor warns the user before an action that would end the session.**
+  Closing or reloading the tab, or pressing "Close" in the toolbar, also ends
+  the session in the page. So the editor asks first, while the session is
+  starting as well as while it runs (see "The terminal panel"). "End", in the
+  terminal panel, does not ask, since ending the session is all it does.
+- **The editor offers a session only when its MCP tools can work.** Those tools
+  need to reach the backend and to find its token, so the backend checks both
+  before it offers a session (see "Where the session runs"). Exception: a
+  backend started with `--host ::`, which listens on every IPv6 address of the
+  machine. Some systems do not include the IPv4 addresses in them, and the MCP
+  server looks for the backend at `127.0.0.1`, an IPv4 address. On such a
+  system, the session opens but its MCP tools fail.
 
 ## Non-goals
 
@@ -8817,12 +8882,15 @@ follow, in "Guarantees and non-goals of a resident program".
   as the user who started it. It speaks plain HTTP, so it listens only on the
   local machine unless told otherwise (see "What the token does not
   protect").
-- **Several people on one program.** Two tabs on the same program or the same
-  directories are not coordinated beyond two guards: a save over what another
-  wrote since the program was loaded is refused (see "The digest of the
-  artifact"), and the guards based on the engine's own files (a run in
-  progress) see the other tab. A tab learns of a digest that another wrote,
-  and loads it or asks, but nothing merges the changes of two tabs.
+- **Several people editing one program at the same time.** The web UI does not
+  merge the changes of two people, or of a person and an agent. It only keeps
+  one from overwriting the other without knowing: when both changed the program,
+  the second one to save has to choose which version to keep, and loses the
+  other (see "The digest of the artifact"). A file edited in the program files
+  panel is protected too: if someone else changed the file since the user opened
+  it, the save is refused, and the user chooses between loading the file again,
+  losing their own changes, and saving over it (see "Reserved names and user
+  files").
 - **Keeping unsaved work.** There is no autosave and no undo: unsaved changes
   live only in the tab (see "Screens and the store").
 - **Live updates.** The web UI learns what happens in a run by polling, every
@@ -8830,13 +8898,31 @@ follow, in "Guarantees and non-goals of a resident program".
 - **Being told that a run ended, or a list of the runs in progress.** A run is
   found, and its end seen, by opening its program (see "A run that outlives the
   tab").
-- **Importing any module faithfully.** Import recognizes a closed grammar, and
-  keeps the rest as it is rather than trying to understand it (see "What the
-  round trip preserves").
-- **An output directory that follows a moved program.** The output directory
-  is local state, which a program cloned without `.debasher/` does not carry
-  (see "The home directory"), and which a program copied with it keeps, the
-  output directory of the original included (see "Loading a program").
+- **Importing every module without loss.** A module written by hand can say
+  things that the web UI has no place for. Import does one of three things with
+  each of them:
+
+  1. Import keeps that part as it is, such as the function that defines the
+     options of a process, when it does not recognize the function.
+  2. Import drops that part, such as the limit of how many tasks of a process
+     run at the same time (`throttle`).
+  3. Import refuses the whole module, when the program would come out wrong,
+     such as a module that gives the memory of a process as `4G`, and says what
+     to change.
+
+  "What the round trip preserves" lists each case.
+- **Choosing the output directory of a copied or moved program.** The home
+  directory of a program holds its output directory as a path, in the hidden
+  directory `.debasher/`. What happens to a copy depends on whether it takes
+  `.debasher/` with it:
+
+  - With `.debasher/`, as when the whole directory is copied, the copy keeps the
+    output directory of the original, and the web UI does not warn about it. The
+    user has to choose another one with "Set output directory". Otherwise, a run
+    of the copy writes over the results of the original (see "Loading a
+    program").
+  - Without `.debasher/`, as when the program is cloned with git, the copy has
+    no output directory until the user chooses one (see "The home directory").
 - **Checking the code that an AI tool writes.** The web UI treats it as code
   written by hand; validating the program and running its tests check it
   (see "The prompt panel").

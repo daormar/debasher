@@ -118,8 +118,8 @@ A program built with the web interface uses two directories:
 
 The home directory must be neither the output directory nor a directory
 inside it, also when a symbolic link leads there: a run would write
-among the files of the program, and emptying the output directory would
-delete them. The output directory may lie inside the home directory.
+among the files of the program, and the output directory could not be
+emptied without them. The output directory may lie inside the home directory.
 "Save" refuses a program that breaks this rule, and so does everything
 in the "Run" menu that saves the program first, such as "Run program"
 and "Run tests".

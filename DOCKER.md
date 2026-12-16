@@ -66,6 +66,9 @@ compose (plain `docker run`), add `-v debasher-home:/home/debasher` yourself
 to get the same persistence, or accept that data disappears when the
 container is removed.
 
+Stopping the container stops the programs that run in it, resident programs
+included: outside a container they go on without the web UI.
+
 ## Example programs shipped in the image
 
 `data/programs/*.sh` (`debasher_hello_world.sh`, `debasher_conda_example.sh`,

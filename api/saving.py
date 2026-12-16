@@ -31,8 +31,8 @@ def save_or_refuse(home_dir: str, program: Program) -> persistence.SavedProgram:
             status_code=400,
             detail=(
                 f"The program cannot be saved in {home_dir}: it is the output directory of the "
-                f"program, {program.outputDir}, or lies inside it, where a run writes its files and "
-                '"Reset output directory" deletes everything. Change its output directory ("Set output '
+                f"program, {program.outputDir}, or lies inside it, where a run writes its files among "
+                'those of the program, and which "Reset output directory" refuses to empty. Change its output directory ("Set output '
                 'directory" in the Run menu, the MCP tool set_program_settings with outputDir), or save '
                 "the program into another directory."
             ),
