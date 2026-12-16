@@ -41,8 +41,9 @@ WAIT = 10.0
 # controlling terminal and its PID, and answers what it reads, a line at a
 # time, until it is told to end or reads nothing for a while. Some lines make it
 # behave as a process that is hard to end: "deaf" reads nothing more, "flood"
-# writes without end, "stubborn" takes a moment to end at a SIGHUP, and "child"
-# starts another process.
+# writes without end, "stubborn" takes a moment to end at a SIGHUP, "immune"
+# ignores it, "goodbye" writes more than the terminal holds at a SIGHUP before it
+# ends, and "child" starts another process.
 FAKE_LAUNCHER = r"""
 import fcntl, os, select, signal, struct, subprocess, sys, termios, time, tty
 
@@ -69,6 +70,11 @@ def say(text):
 def end_late(signum, frame):
     note("hangup", "SIGHUP")
     time.sleep(0.5)
+    os._exit(0)
+
+def end_with_a_goodbye(signum, frame):
+    os.write(1, b"x" * 200_000)
+    note("goodbye", "written")
     os._exit(0)
 
 say("READY")
@@ -100,6 +106,12 @@ while select.select([0], [], [], 20)[0]:
         elif text == "stubborn":
             signal.signal(signal.SIGHUP, end_late)
             say("stubborn")
+        elif text == "immune":
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            say("immune")
+        elif text == "goodbye":
+            signal.signal(signal.SIGHUP, end_with_a_goodbye)
+            say("goodbye")
         elif text == "child":
             note("child", str(subprocess.Popen(["sleep", "60"]).pid))
             say("child")
@@ -527,6 +539,59 @@ def test_a_page_that_reads_nothing_holds_up_the_process_but_not_a_take_over(fake
         assert answer.ticket
         assert not is_alive(pid)
         await task
+
+    asyncio.run(scenario())
+
+
+def test_a_process_may_write_while_it_ends(fake):
+    async def scenario():
+        peer, task = await _open(fake.home)
+        peer.type("goodbye\n")
+        await peer.read_until(b"goodbye")
+
+        peer.disconnect()
+        await asyncio.wait_for(task, WAIT)
+
+        # It ended on its own, and not at the SIGKILL, waiting for a page that
+        # reads nothing any more
+        assert (fake.dir / "goodbye").exists()
+
+    asyncio.run(scenario())
+
+
+def test_a_process_that_ignores_the_hangup_and_writes_without_end_is_killed(fake, monkeypatch):
+    monkeypatch.setattr(claude_sessions, "HANG_UP_SECONDS", 0.3)
+
+    async def scenario():
+        peer, task = await _open(fake.home)
+        pid = fake.pid()
+        peer.type("immune\n")
+        await peer.read_until(b"immune")
+        peer.type("flood\n")
+        await peer.read_until(b"xxx")
+
+        peer.disconnect()
+        await asyncio.wait_for(task, WAIT)
+        assert not is_alive(pid)
+
+    asyncio.run(scenario())
+
+
+def test_reading_for_nobody_lets_the_backend_do_its_other_work(monkeypatch):
+    # A process that always has output to read, for a while
+    left = iter([b"x"] * 1000)
+
+    async def read_output(master):
+        return next(left, b"")
+
+    monkeypatch.setattr(claude_sessions, "_read_output", read_output)
+
+    async def scenario():
+        discard = asyncio.create_task(claude_sessions._discard_output(0))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert not discard.done()
+        await discard
 
     asyncio.run(scenario())
 

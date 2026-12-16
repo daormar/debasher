@@ -8245,7 +8245,11 @@ How the process of a session ends:
   When the process has stopped reading what the user types, the pseudo-terminal
   fills, and the backend has to wait to write more. The backend still notices
   that the WebSocket closed, since it reads the messages of the page apart from
-  that writing, and neither waits for the other.
+  that writing, and neither waits for the other. While the process ends, the
+  backend goes on reading what the process writes, for nobody: Claude Code may
+  write to the terminal before it ends, and would otherwise wait for room in a
+  full pseudo-terminal until the `SIGKILL`. On macOS not even `SIGKILL` ends a
+  process whose terminal still holds output to read.
 - **The process ends by itself**: the backend sends its exit status and closes
   the WebSocket, and the group still gets `SIGHUP`, for whatever the process
   left behind.

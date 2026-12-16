@@ -212,7 +212,14 @@ class TerminalSession:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             if process is not None:
+                # The process may still write while it ends. With nobody to
+                # read it, it would wait for room in a full terminal, and on
+                # macOS not even a SIGKILL ends a process whose terminal holds
+                # output to read
+                discard = asyncio.create_task(_discard_output(master))
                 await _hang_up(process)
+                discard.cancel()
+                await asyncio.gather(discard, return_exceptions=True)
             if master is not None:
                 os.close(master)
             on_end()
@@ -342,24 +349,38 @@ async def _wait_ready(fd: int, writing: bool) -> None:
             loop.remove_reader(fd)
 
 
+async def _read_output(master: int) -> bytes:
+    """Takes the master end of the pseudo-terminal; returns the next bytes
+    that the process writes, or none once no process holds the
+    pseudo-terminal."""
+    while True:
+        try:
+            return os.read(master, 65536)
+        except BlockingIOError:
+            await _wait_ready(master, writing=False)
+        except OSError:
+            # EIO: no process holds the pseudo-terminal any longer.
+            return b""
+
+
 async def _send_output_to_page(master: int, websocket: WebSocket) -> None:
     """Takes the master end of the pseudo-terminal and the WebSocket;
     returns nothing, once no process holds the pseudo-terminal. Sends what
     the process writes to the page."""
-    while True:
-        try:
-            data = os.read(master, 65536)
-        except BlockingIOError:
-            await _wait_ready(master, writing=False)
-            continue
-        except OSError:
-            # EIO: no process holds the pseudo-terminal any longer.
-            return
-        if not data:
-            return
+    while data := await _read_output(master):
         # The next read waits for the send, so a slow page slows the process
         # down
         await websocket.send_bytes(data)
+
+
+async def _discard_output(master: int) -> None:
+    """Takes the master end of the pseudo-terminal; returns nothing, once no
+    process holds the pseudo-terminal. Reads what the process writes, for
+    nobody."""
+    while await _read_output(master):
+        # A process that writes without end always has output to read: let the
+        # backend do its other work, the SIGKILL of that process included
+        await asyncio.sleep(0)
 
 
 async def _handle_page_messages(
