@@ -140,6 +140,44 @@ describe("isValidEdge", () => {
     expect(isValidEdge(program, edgeOf("a", "a-outf", "b", "b-in"))).toBe(true);
   });
 
+  it("gives an output on a fifo a single reader, whatever the modes, and any other output several", () => {
+    const readers = (mode: "standard" | "array") => [
+      processIn(mode, "b", [option("b-in", "-in")]),
+      processIn(mode, "c", [option("c-in", "-in")]),
+    ];
+    const writerOn = (channel: "fifo" | "none", label: string, mode: "standard" | "array") =>
+      processIn(mode, "a", [option("a-out", label, { channel, value: "x" })]);
+    const read = { id: "e1", ...edgeOf("a", "a-out", "b", "b-in") };
+    const isAccepted = (processes: ProgramProcess[], edges: ProgramEdge[]) =>
+      isValidEdge({ ...createEmptyProgram("p"), processes, edges }, edgeOf("a", "a-out", "c", "c-in"));
+
+    for (const [label, mode, readerMode] of [
+      ["-outf", "standard", "standard"], ["-outf", "array", "array"], ["-outf-ith", "standard", "array"],
+    ] as const) {
+      const processes = [writerOn("fifo", label, mode), ...readers(readerMode)];
+      expect(isAccepted(processes, [])).toBe(true);
+      expect(isAccepted(processes, [read])).toBe(false);
+      expect(isAccepted([writerOn("none", label, mode), ...readers(readerMode)], [read])).toBe(true);
+    }
+  });
+
+  it("leaves to the engine the writer and the readers of a fifo that are in manual mode", () => {
+    const writer = process("a", [option("a-out", "-outf", { channel: "fifo", value: "x" })]);
+    const manualWriter = { ...writer, optionsHandler: { mode: "manual" as const } };
+    const manual = (name: string) => ({ ...process(name, [option(`${name}-in`, "-in")]), optionsHandler: { mode: "manual" as const } });
+    const plain = (name: string) => process(name, [option(`${name}-in`, "-in")]);
+    const isSecondAccepted = (processes: ProgramProcess[]) =>
+      isValidEdge(
+        { ...createEmptyProgram("p"), processes, edges: [{ id: "e1", ...edgeOf("a", "a-out", "b", "b-in") }] },
+        edgeOf("a", "a-out", "c", "c-in")
+      );
+
+    expect(isSecondAccepted([writer, manual("b"), plain("c")])).toBe(true);
+    expect(isSecondAccepted([writer, plain("b"), manual("c")])).toBe(true);
+    expect(isSecondAccepted([manualWriter, plain("b"), plain("c")])).toBe(true);
+    expect(isSecondAccepted([writer, plain("b"), plain("c")])).toBe(false);
+  });
+
   it("pairs a fanout family only with a process of several tasks, and never with another family", () => {
     const program: Program = {
       ...createEmptyProgram("p"),

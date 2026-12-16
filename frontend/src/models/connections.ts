@@ -119,7 +119,7 @@ function reachesWithoutFifo(program: Program, from: string, to: string): boolean
 }
 
 // One end of a connection, its process and its option resolved.
-interface ConnectionEnd {
+export interface ConnectionEnd {
   process: ProgramProcess;
   option: ProgramOption;
 }
@@ -221,11 +221,36 @@ function closesCycleWithoutFifo(program: Program, source: ConnectionEnd, target:
 }
 
 /**
+ * Takes a program, an output and the input that would read it; returns the
+ * edge to the input that reads the output already, when the output is a fifo,
+ * and undefined otherwise. A process in "manual" mode counts neither as the
+ * writer nor as a reader.
+ */
+export function findFifoReader(program: Program, source: ConnectionEnd, target: ConnectionEnd): ProgramEdge | undefined {
+  // Each line of a fifo reaches one of its readers only, so the engine refuses
+  // a second one (debasher::_register_fifos_read_by_process). One edge stands
+  // for every fifo of a fanout family or of the tasks of an array, and two
+  // readers always meet at that of the first task. The code of a "manual"
+  // process may write a file in place of the fifo, or read the fifo of one
+  // task or another, which only the engine can tell
+  const isAsDrawn = (process: ProgramProcess | undefined) => process?.optionsHandler.mode !== "manual";
+  if (source.option.channel !== "fifo" || !isAsDrawn(source.process) || !isAsDrawn(target.process)) {
+    return undefined;
+  }
+  return program.edges.find(
+    edge =>
+      edge.sourceProcessId === source.process.id &&
+      edge.sourceOptionId === source.option.id &&
+      isAsDrawn(program.processes.find(process => process.id === edge.targetProcessId))
+  );
+}
+
+/**
  * Takes a program and the two ends of a new connection; returns whether
  * the connection may be added: from an output that is not a flag, which
  * carries no data, to an input, of another process or of the same one (a
  * self-loop), with none of the rules below broken. An output may feed
- * several inputs.
+ * several inputs, unless it is a fifo.
  */
 export function isValidEdge(
   program: Program,
@@ -246,6 +271,7 @@ export function isValidEdge(
     !breaksResidentPairing(program, source, target) &&
     !breaksFanoutPairing(source, target) &&
     !isRefusedFanIn(program, source, target) &&
+    !findFifoReader(program, source, target) &&
     !breaksSharedDirectory(program, source, target) &&
     !closesCycleWithoutFifo(program, source, target)
   );

@@ -72,7 +72,9 @@ or change it before you edit anything:
   infers none from a whole shared directory;
 - each connection, and why it is a file or a FIFO: a file when the next
   process needs all of it, or the result has to stay; a FIFO to stream from
-  one process to the next while both run, or for a cycle; a process never
+  one process to the next while both run, or for a cycle; a FIFO feeds a
+  single reader, so data that several processes read goes through one FIFO
+  output for each reader or, in a general program, a file; a process never
   reads a file of a process linked to it by FIFOs (the other end of one of
   its FIFOs, or another process of the same chain of FIFOs), since they run
   together and it cannot wait for that file: stream it, or move the file

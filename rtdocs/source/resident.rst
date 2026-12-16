@@ -382,7 +382,8 @@ the class declares none. The rule is that the process that writes a
 FIFO defines it:
 
 * An **output port** is an option named ``-out...`` that the node
-  defines with ``define_fifo_opt``. The node writes it.
+  defines with ``define_fifo_opt``. The node writes it. It feeds a single
+  input port, so a node that sends to two nodes has two output ports.
 * An **input port** is an option connected, with
   ``define_opt_from_proc_out``, to the output port of another node (or
   of the node itself). If no node reads an output port, its other end

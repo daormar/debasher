@@ -420,6 +420,11 @@ only when the engine would:
   (those have a hollow handle, tagged ``cmdline``, ``shaping``,
   ``spec`` or ``flag``), and a flag, which carries no data, feeds no
   input either;
+* an output may feed several inputs, but one on a FIFO feeds only one:
+  each line of a FIFO reaches a single reader, so give the process one
+  FIFO output for each reader or, in a general program, use a file (a
+  process in ``manual`` mode is not checked here, but when the program
+  runs);
 * a connection that is not from a FIFO makes the input wait for the
   output's process to finish, so a cycle made only of such connections
   is refused; a cycle through a FIFO is allowed, since both ends of a

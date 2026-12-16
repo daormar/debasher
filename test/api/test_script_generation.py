@@ -1172,6 +1172,34 @@ def test_an_input_with_several_connections_is_refused(first_channel, second_chan
         generate_script(program, skip_redundant_check=True)
 
 
+def _read_twice_program(channel):
+    """counter writes -outf, on the channel given; reader and other read it,
+    each through -in."""
+    program = _connected_program("none", channel)
+    reader = next(process for process in program.processes if process.id == "r")
+    other = reader.model_copy(deep=True, update={"id": "o", "name": "other"})
+    edge = ProgramEdge(id="e2", sourceProcessId="c", sourceOptionId="out", targetProcessId="o", targetOptionId="in")
+    return program.model_copy(update={"processes": [*program.processes, other], "edges": [*program.edges, edge]})
+
+
+def test_a_fifo_with_two_readers_is_refused():
+    with pytest.raises(ValueError, match='"-outf" of "counter" is a FIFO connected to 2 inputs .*"reader".*"other"'):
+        generate_script(_read_twice_program("fifo"), skip_redundant_check=True)
+
+
+def test_a_file_with_two_readers_is_written():
+    script = generate_script(_read_twice_program("none"), skip_redundant_check=True)
+    assert script.count('debasher::define_opt_from_proc_out "-in" "counter" "-outf"') == 2
+
+
+@pytest.mark.parametrize("name", ["counter", "other"])
+def test_an_end_of_a_fifo_in_manual_mode_is_left_to_the_engine(name):
+    program = _read_twice_program("fifo")
+    manual = next(process for process in program.processes if process.name == name)
+    manual.optionsHandler = OptionsHandler(mode="manual", manualCode=":")
+    generate_script(program, skip_redundant_check=True)
+
+
 def test_an_input_fed_by_writers_of_the_same_shared_directory_reads_it():
     script = generate_script(_fed_program("shared_dir", "shared_dir"), skip_redundant_check=True)
     assert 'debasher::define_opt_from_shared_dir "-in" "nums" optlist || return 1' in script

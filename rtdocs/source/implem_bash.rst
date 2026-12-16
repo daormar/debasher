@@ -860,7 +860,9 @@ The ``define_*`` functions work the same in ``define_opts`` and in
 ``generate_opts``: the engine knows the task whose options are being
 defined, so a generator declares a FIFO with ``define_fifo_opt`` and a
 value descriptor with ``define_value_desc_opt``, as ``define_opts``
-does, and each task gets its own. ``define_value_desc_opt`` only
+does, and each task gets its own. A FIFO has a single reader: the run is
+refused when two processes read the same one, so a process defines one
+FIFO for each reader. ``define_value_desc_opt`` only
 accepts an output option (``-out*`` or ``--out*``), since the task
 writes the value. The older
 ``define_fifo_opt_generator``, which takes the task index as an

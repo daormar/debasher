@@ -112,7 +112,9 @@ How a connection runs depends on the channel of the output:
   the reading process wait until the writing process has finished;
 * a connection through a FIFO runs both processes at the same time,
   the reader blocking until the writer sends and the writer blocking
-  until the reader takes. DeBasher creates the FIFO under the output
+  until the reader takes. A FIFO has a single reader, since each line
+  reaches only one, while an output through a file may feed several
+  processes. DeBasher creates the FIFO under the output
   directory before the processes start, and a **mirror** tap of a FIFO
   shows what passes through it while a program runs.
 

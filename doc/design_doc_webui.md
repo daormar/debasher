@@ -1827,13 +1827,14 @@ the engine:
   without a word. An input on an option channel of its own takes the
   connection, which gives it its channel (see "Data type and option
   channel").
-- An output may feed any number of inputs, but an input accepts only one
-  connection, since the engine could not tell which value it should take. The
-  exception is fan-in between `shared_dir` options that name the same directory,
-  whose edges only document how the processes share it (see "Directory channels
-  and subpaths"). Script generation refuses any other input with several
-  connections, such as one whose writers no longer name the same directory, or
-  one in a topology file edited by hand.
+- An output may feed any number of inputs, but for one on the option channel
+  `fifo`, which feeds a single one (see "One reader for a FIFO" below).
+- An input accepts only one connection, since the engine could not tell which
+  value it should take. The exception is fan-in between `shared_dir` options
+  that name the same directory, whose edges only document how the processes
+  share it (see "Directory channels and subpaths"). Script generation refuses
+  any other input with several connections, such as one whose writers no longer
+  name the same directory, or one in a topology file edited by hand.
 - An input that a `shared_dir` output already feeds takes another writer only
   of the same directory, whatever their subpaths; an input not connected yet
   takes the directory of the output it reads. A `shared_dir` output that names
@@ -1843,14 +1844,33 @@ the engine:
 - It closes no cycle, a self-loop included, made only of edges that do not
   come from a FIFO.
 
-The last rule follows the engine. A connection that does not come from a FIFO
-makes its target wait for its source to finish, while one from a FIFO makes no
-dependency at all, so that both ends run at the same time. The engine refuses a
-cycle of dependencies when it loads the program, and so accepts a cycle only
-when at least one of its edges comes from a FIFO. It does not refuse a
-self-loop that does not come from a FIFO, since it drops the dependency of a
-process on itself, but such a process would only read the file it writes, and
-the canvas refuses it with the rest.
+**One reader for a FIFO.** A file can be read by several processes, and each one
+sees all of it. Each line written into a FIFO reaches only one of the processes
+that read it, so the engine refuses a FIFO with two readers when it prepares the
+run. The canvas and the MCP tools refuse the second connection from an output on
+the option channel `fifo`, and script generation refuses a program that has two,
+such as one edited by hand, or one where an output with two readers was put on
+`fifo`. The user gives the process one FIFO output for each reader or, in a
+general program, uses a file. Two cases are left to the engine:
+
+- a writer or a reader in `manual` mode, whose options only its own code
+  defines: the writer may give a file in place of the FIFO, and the reader may
+  read the FIFO of one task or of another;
+- a process of several tasks that reads the FIFO of a process of one: a single
+  edge, whose tasks would all read the same FIFO, and whose number of tasks may
+  not be known until the run.
+
+A single edge is enough for a fanout family on `fifo`, whose members are read by
+one task each, and for two processes of several tasks, read task by task.
+
+The last rule of the list follows the engine too. A connection that does not
+come from a FIFO makes its target wait for its source to finish, while one from
+a FIFO makes no dependency at all, so that both ends run at the same time. The
+engine refuses a cycle of dependencies when it loads the program, and so accepts
+a cycle only when at least one of its edges comes from a FIFO. It does not
+refuse a self-loop that does not come from a FIFO, since it drops the dependency
+of a process on itself, but such a process would only read the file it writes,
+and the canvas refuses it with the rest.
 
 Every cycle has at least one edge whose target sits at or above its source on
 the canvas, a self-loop included. The canvas routes such an edge around the
@@ -2353,7 +2373,7 @@ Script generation refuses what this table lists, by subject:
 | The label of an option (any mode) | a label that the engine refuses; a label that another option of the same process has (see "Processes and options") |
 | The source of a value (a process not in `manual` mode) | an option both `fromProcessSpec` and a command line option; an output taken from the process specifications; a command line option with an option channel other than `none` |
 | The option channel and the subpath (a process not in `manual` mode) | an input on `process_outdir`; an option on `value_desc` whose label does not start with `-out` or `--out`, the label by which the engine tells an output; a subpath on an option channel other than `shared_dir` and `process_outdir`, a fanout family included |
-| Connections | more than one into an input of a process not in `manual` mode, unless every one comes from an output that names the same shared directory (never into a fanout family, see the kind of a fanout family below); one from a fanout family into an input of a process in `standard` mode (a process in `manual` mode is written as it is); one into an input of a process not in `manual` mode that takes its value from elsewhere: a flag, a command line option (a task shaping option included) or an option taken from the process specifications |
+| Connections | more than one into an input of a process not in `manual` mode, unless every one comes from an output that names the same shared directory (never into a fanout family, see the kind of a fanout family below); one from a fanout family into an input of a process in `standard` mode (a process in `manual` mode is written as it is); one into an input of a process not in `manual` mode that takes its value from elsewhere: a flag, a command line option (a task shaping option included) or an option taken from the process specifications; more than one from an output on `fifo`, unless the process at either end is in `manual` mode (see "Connections") |
 | A task shaping option (any mode) | one that is not a mandatory command line input with a value taken from the command line alone (no option channel, not from the process specifications); one that is a fanout family |
 | The kind of a fanout family | a flag, a command line option or one taken from the process specifications; an output that is the target of a connection, mirrored, or on an option channel other than `none` or `fifo`; an input on an option channel other than `none`, not connected to a process in `array` or `generator` mode, or connected to more than one output, since a family reads one output of the tasks of one process |
 | The count of a fanout family | a `countSourceOptionId` that names no option of the process, or one that is not a command line option or is a task shaping option; without a count source option, a family not connected to exactly one process, in `array` or `generator` mode, at the other end of its connections |
@@ -2365,8 +2385,8 @@ Script generation refuses what this table lists, by subject:
 Three of the rules need a reason:
 
 - A process in `manual` mode is left out of the checks of the source of a
-  value, of the option channel and the subpath, and of the connections into
-  one input, since its function is written as it is.
+  value, of the option channel and the subpath, of the connections into one
+  input, and of the readers of a FIFO, since its function is written as it is.
 - Several connections into one input are refused because the engine could not
   tell which value the input takes.
 - A process named as its program would have, as its `_document` method,
@@ -2558,16 +2578,17 @@ With the processes read, import assembles the program:
 - **Connections.** Each recovered connection becomes an edge, and a connection
   to a process outside the program is dropped, since the engine refuses such a
   module anyway: the value of the input cannot be determined. A connection by
-  task index whose source is outside the program, or does not run in `array`
-  or `generator` mode, cannot be written again as it was, so its target falls
-  back to `manual` mode, with its functions verbatim. Neither can a fanout
-  family whose loop asks for the number of tasks of a process that is not the
-  one at the other end of its connections, or that is not in `array` or
-  `generator` mode, so its process falls back to `manual` mode too. An input of
-  a process in another mode that a module reads from several outputs, other
-  than writers of the same shared directory, is refused when the program is
-  saved, until all its connections but one are removed (see "What script
-  generation refuses").
+  task index whose source is outside the program, or does not run in `array` or
+  `generator` mode, cannot be written again as it was, so its target falls back
+  to `manual` mode, with its functions verbatim. Neither can a fanout family
+  whose loop asks for the number of tasks of a process that is not the one at
+  the other end of its connections, or that is not in `array` or `generator`
+  mode, so its process falls back to `manual` mode too. An input of a process in
+  another mode that a module reads from several outputs, other than writers of
+  the same shared directory, is refused when the program is saved, until all its
+  connections but one are removed (see "What script generation refuses"). So is
+  a FIFO output that two processes read, with none of the three in `manual`
+  mode, until one of the two connections is removed.
 - **Shared directories.** An option whose value names a shared directory,
   literally or through a variable that the engine resolves, becomes a
   `shared_dir` option with that directory, and import adds an edge from each
@@ -4670,13 +4691,15 @@ resets the process output directory of a node, which holds what the node has
 done so far, so a task subdirectory would give a node nothing that its process
 output directory does not.
 
-**Connections.** The canvas accepts a connection in a resident program only
-from a business output to a business input, of another node or of the same
-node. An external input takes none, nor does a flag, which takes no value,
-nor an input that the class of its node reads by name, and the Supervisor
-wiring is never drawn by hand. `validateEdits` and script generation refuse
-such a connection too, both with the message that it would give the class the
-path of a FIFO in place of the value of the input.
+**Connections.** The canvas accepts a connection in a resident program only from
+a business output to a business input, of another node or of the same node. Each
+business output feeds a single business input (see "One reader for a FIFO" in
+"Connections"), so a node that sends the same data to two nodes has two business
+outputs. An external input takes none, nor does a flag, which takes no value,
+nor an input that the class of its node reads by name, and the Supervisor wiring
+is never drawn by hand. `validateEdits` and script generation refuse such a
+connection too, both with the message that it would give the class the path of a
+FIFO in place of the value of the input.
 
 **Options handler modes.** `standard`, `array` and `generator` apply as in a
 general program, and each task of an `array` or `generator` process is a node

@@ -424,14 +424,17 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   tasks). Use it for batch steps, results that have to stay, steps that may be
   skipped or run again, and Slurm.
 - **A FIFO connection** adds no wait: both processes run at once and the reader
-  streams until the writer closes. Use it to stream, to run steps
-  concurrently, or for a cycle, which needs at least one FIFO edge. A FIFO has
-  one reader, both ends on the same machine, and no Slurm. Processes linked
-  by FIFOs (the two ends of a FIFO, or two processes of a chain of FIFOs,
-  which run together too) depend on each other only with `after` or not at
-  all, or the preparation of the run stops: a process never reads a file of a
-  process linked to it by FIFOs (that file gives `afterok`), so stream it
-  through a FIFO too, or let another process read the file.
+  streams until the writer closes. Use it to stream, to run steps concurrently,
+  or for a cycle, which needs at least one FIFO edge. A FIFO has one reader: a
+  second connection from the same output is refused (unless one of the two
+  readers is in `manual` mode, which the engine checks when it prepares the
+  run), so give the process one FIFO output for each reader or, in a general
+  program, use a file. Both ends run on the same machine, and not under Slurm.
+  Processes linked by FIFOs (the two ends of a FIFO, or two processes of a
+  chain of FIFOs, which run together too) depend on each other only with
+  `after` or not at all, or the preparation of the run stops: a process never
+  reads a file of a process linked to it by FIFOs (that file gives `afterok`),
+  so stream it through a FIFO too, or let another process read the file.
 - **FIFOs between processes of several tasks.** The FIFOs that the tasks of a
   process declare through one option are read inside the program for every task
   or for none: a reader with fewer tasks than the writer would leave the extra

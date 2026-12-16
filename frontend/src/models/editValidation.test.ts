@@ -110,6 +110,23 @@ describe("validateEdits", () => {
       .toEqual(['The Supervisor "sup" takes no options of its own: script generation writes all of them.']);
   });
 
+  it("tells an agent that a fifo has a single reader", () => {
+    const before = program();
+    Object.assign(before.processes[0].options[0], { channel: "fifo", value: "nums" });
+    before.processes.push(process("c", [createOption("ci", "-in")]));
+
+    expect(validateEdits(before, [
+      { op: "connect", edge: edge("e1", ["a", "ao"], ["b", "bi"]) },
+      { op: "connect", edge: edge("e2", ["a", "ao"], ["c", "ci"]) },
+      { op: "connect", edge: edge("e3", ["a", "ao"], ["b", "bi"]) },
+    ])).toEqual([
+      expect.stringMatching(
+        /^Option "-outf" of process "a" is a FIFO that b -in already reads.*one FIFO output for each reader/
+      ),
+      '"a" -outf and "b" -in are already connected.',
+    ]);
+  });
+
   it("tells an agent that an input that the class of its node reads by name takes no connection", () => {
     const resident: Program = {
       ...program(),

@@ -137,8 +137,9 @@ describe("the channel of a connected input", () => {
 
   // reader has an input on a FIFO of its own, and another that names the
   // shared directory "sums"
+  // With no connection yet: a fifo has a single reader
   function withReader(): Program {
-    const p = program();
+    const p = { ...program(), edges: [] };
     return {
       ...p,
       processes: [
@@ -159,14 +160,11 @@ describe("the channel of a connected input", () => {
     const p = withReader();
     expect(isValidEdge(p, edge("id-counter", "outf", "in"))).toBe(true);
     expect(isValidEdge(p, edge("id-counter", "outf", "sums"))).toBe(true);
-    const edits = [
-      { op: "connect" as const, edge: { id: "e2", ...edge("id-counter", "outf", "in") } },
-      { op: "connect" as const, edge: { id: "e3", ...edge("id-counter", "outf", "sums") } },
-    ];
-    // An agent is not refused either
-    expect(validateEdits(p, edits)).toEqual([]);
-    const connected = applyEdits(p, edits);
     for (const id of ["in", "sums"]) {
+      const edits = [{ op: "connect" as const, edge: { id: "e2", ...edge("id-counter", "outf", id) } }];
+      // An agent is not refused either
+      expect(validateEdits(p, edits)).toEqual([]);
+      const connected = applyEdits(p, edits);
       expect(optionOf(connected, "reader", id).channel).toBe("none");
       expect(optionOf(connected, "reader", id).value).toBe("[counter;-outf]");
     }

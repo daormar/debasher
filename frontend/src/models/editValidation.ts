@@ -1,4 +1,5 @@
-import { isValidEdge } from "./connections";
+import { findFifoReader, isValidEdge } from "./connections";
+import { edgeEndText } from "./edge";
 import { findConnectedChannelProblem, findDataTypeProblem } from "./dataTypes";
 import { hasSupervisor, listOptionsReadByName } from "./node";
 import type { ProgramOption } from "./option";
@@ -302,6 +303,21 @@ function findConnectProblem(program: Program, edit: EditOf<"connect">): string |
       `Option "${targetOption.label}" of process "${target.name}" is one that the class of a ${target.nodeKind} ` +
       "reads by name, and takes no connection: a connection would give the class the path of a FIFO in place of its value. " +
       "Remove the connection, and give the option a value or make it a command line option."
+    );
+  }
+  // Script generation refuses it too
+  const read = findFifoReader(program, { process: source, option: sourceOption }, { process: target, option: targetOption });
+  if (read && read.targetProcessId === target.id && read.targetOptionId === targetOption.id) {
+    return `"${source.name}" ${sourceOption.label} and "${target.name}" ${targetOption.label} are already connected.`;
+  }
+  if (read) {
+    const reader = findProcess(program, read.targetProcessId);
+    const readerOption = reader?.options.find(option => option.id === read.targetOptionId);
+    return (
+      `Option "${sourceOption.label}" of process "${source.name}" is a FIFO that ` +
+      `${edgeEndText(reader?.name ?? "?", readerOption?.label ?? "?")} already reads, and a FIFO ` +
+      "has a single reader: each line written into it reaches only one. Give the process one FIFO output for each reader, " +
+      "or, in a general program, connect both to an output that is a file."
     );
   }
   if (!isValidEdge(program, edge)) {

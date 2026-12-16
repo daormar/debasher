@@ -42,6 +42,7 @@ from .option_handler_generation import (
     map_readers_by_option,
     normalize_connected_inputs,
     refuse_connected_inputs_with_value_elsewhere,
+    refuse_fifos_with_several_readers,
     refuse_inputs_with_several_connections,
 )
 from .process_names import find_option_label_problem
@@ -690,6 +691,7 @@ def _build_script(
     # The checks that need every connection, before any line is written
     process_modes = {p.name: p.optionsHandler.mode for p in program.processes}
     refuse_inputs_with_several_connections(program)
+    refuse_fifos_with_several_readers(program)
     refuse_connected_inputs_with_value_elsewhere(program)
     program = normalize_connected_inputs(program)
     connections_by_option = map_connections_by_option(program)

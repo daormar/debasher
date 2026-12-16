@@ -131,6 +131,35 @@ def refuse_inputs_with_several_connections(program: Program) -> None:
         )
 
 
+def refuse_fifos_with_several_readers(program: Program) -> None:
+    """Takes a program; returns nothing. Raises ValueError for an output on
+    the option channel "fifo" connected to more than one input, the processes
+    in "manual" mode aside, at either end."""
+    # Each line of a fifo reaches one of its readers only, so the engine
+    # refuses a second one (debasher::_register_fifos_read_by_process). Two
+    # connections always meet at the fifo of the first task, whatever the modes
+    # (see _write_connection_lines). What a manual process reads, and whether
+    # it writes a fifo or a file, only its own code says
+    manual = {process.id for process in program.processes if process.optionsHandler.mode == "manual"}
+    options = _map_options_by_key(program)
+    inputs_by_output: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for target, sources in _group_sources_by_input(program).items():
+        for source in sources:
+            if options[source].channel == "fifo" and source[0] not in manual:
+                inputs_by_output.setdefault(source, []).append(target)
+
+    processes = {process.id: process.name for process in program.processes}
+    for source, targets in inputs_by_output.items():
+        if len(targets) < 2:
+            continue
+        listed = ", ".join(f'"{options[target].label}" of "{processes[target[0]]}"' for target in targets)
+        raise ValueError(
+            f'Option "{options[source].label}" of "{processes[source[0]]}" is a FIFO connected to {len(targets)} '
+            f"inputs ({listed}), and a FIFO has a single reader: each line written into it reaches only one. Give "
+            "the process one FIFO output for each reader, or, in a general program, use a file."
+        )
+
+
 def refuse_connected_inputs_with_value_elsewhere(program: Program) -> None:
     """
     Takes a program; returns nothing. Raises ValueError for a connection

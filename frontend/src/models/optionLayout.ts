@@ -8,18 +8,11 @@ import { isFanoutEndpoint } from "./connections";
 // canvas and the reordering of the options share.
 
 /**
- * Option ids whose handle should render on the opposite side from its
- * direction's default (Position.Top for input, Position.Bottom for
- * output). This applies only to the two options carrying the "return"
- * edge of a direct, mutual FIFO cycle between two vertically stacked
- * processes: e.g. process A above sends A.output(fifo) to
- * B.input(fifo), and B replies via B.output(fifo) to A.input(fifo).
- * Flipping just that return pair turns it into a short direct edge
- * instead of routing all the way around via isBackEdge/BackEdge. A
- * FIFO option is point-to-point by construction (one writer, one
- * reader, see isValidEdge's shared_dir-only fan-out/
- * fan-in allowance), so each flipped option id unambiguously refers
- * back to the one edge that earned it.
+ * Takes a program; returns the ids of the options whose handle goes on the
+ * side opposite to the usual one (top for an input, bottom for an output), so
+ * that the edge between them is short: for two processes that answer each
+ * other through fifos, one above the other, the two options of the edge that
+ * goes back up.
  */
 export function computeFlippedOptionIds(program: Program): Set<string> {
 
