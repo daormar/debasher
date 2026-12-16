@@ -3,7 +3,7 @@
 # Build:
 #   docker build -t debasher-demo .
 # Run:
-#   docker run --rm --name debasher-demo -p 8000:8000 debasher-demo
+#   docker run --rm --name debasher-demo -p 127.0.0.1:8000:8000 debasher-demo
 # then open the address with the token that it prints (or that
 # `docker exec debasher-demo webui-url` gives).
 #

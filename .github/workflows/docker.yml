@@ -2,7 +2,8 @@
 # checks inside it what the design document states of it: the MCP server
 # and debasher_claude are installed and start, the plugin of DeBasher is in
 # the package data, and ~/.local/bin, where install-claude-code puts Claude
-# Code, comes first in the PATH. Conda is left out of the image
+# Code, comes first in the PATH. Then it starts a container and reaches the
+# web UI from outside it, as a user does. Conda is left out of the image
 # (WITH_CONDA=no), which none of these needs.
 #
 # It runs when a file that the image is made of changes, and by hand.
@@ -16,6 +17,9 @@ on:
       - .dockerignore
       - docker-*.sh
       - docker-compose.yml
+      - api/debasher_webui.sh
+      - api/serve.py
+      - api/token_auth.py
       - frontend/mcp/**
       - frontend/claude/**
       - .github/workflows/docker.yml
@@ -25,6 +29,9 @@ on:
       - .dockerignore
       - docker-*.sh
       - docker-compose.yml
+      - api/debasher_webui.sh
+      - api/serve.py
+      - api/token_auth.py
       - frontend/mcp/**
       - frontend/claude/**
       - .github/workflows/docker.yml
@@ -61,3 +68,21 @@ jobs:
             test "${PATH%%:*}" = /home/debasher/.local/bin
             echo "The image holds what the MCP server and Claude Code need."
           '
+
+      - name: Check that the web UI is reached from outside the container
+        run: |
+          # As DOCKER.md says to start it and to ask for its address
+          docker run -d --name debasher-ci -p 127.0.0.1:8000:8000 debasher:ci
+          for _ in $(seq 30); do
+            url=$(docker exec debasher-ci webui-url 2> /dev/null) && break
+            sleep 1
+          done
+          docker logs debasher-ci
+          case "${url}" in
+            "http://localhost:8000/#token="?*) ;;
+            *) echo "Not the address of the web UI: ${url}"; exit 1 ;;
+          esac
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
+            --header "Authorization: Bearer ${url#*#token=}" \
+            http://localhost:8000/api/webui/info
+          docker rm -f debasher-ci

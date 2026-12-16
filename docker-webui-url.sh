@@ -8,7 +8,7 @@
 # a container started in the background keep among the rest; this reads it
 # again, at any time, from the token file that debasher_webui leaves for each
 # port it listens on. The port is that of the container: with another port
-# on the host (-p 9000:8000), change it in the address.
+# on the host (-p 127.0.0.1:9000:8000), change it in the address.
 
 set -euo pipefail
 

@@ -32,7 +32,7 @@ Without compose:
 
 ```bash
 docker build -t debasher-demo .
-docker run --rm --name debasher-demo -p 8000:8000 debasher-demo
+docker run --rm --name debasher-demo -p 127.0.0.1:8000:8000 debasher-demo
 ```
 
 which prints the address in the terminal (`docker exec debasher-demo
@@ -41,9 +41,24 @@ webui-url` gives it as well).
 The token is new at every start of the container; to keep the same one,
 set `DEBASHER_WEBUI_TOKEN` (`-e DEBASHER_WEBUI_TOKEN=...`, or under
 `environment:` in `docker-compose.yml`). The address names the port inside
-the container: with another port on the host (`-p 9000:8000`), change it in
-the address. Only one container can take a port of the host: stop the one
-of compose (`docker compose down`) before `docker run` on the same port.
+the container: with another port on the host (`-p 127.0.0.1:9000:8000`),
+change it in the address. Only one container can take a port of the host:
+stop the one of compose (`docker compose down`) before `docker run` on the
+same port.
+
+The `127.0.0.1` of the port opens the web UI to your machine alone. Without
+it (`8000:8000`), Docker opens the port to every machine of the networks of
+yours. They still need the token, but the token travels unencrypted when
+someone opens the web UI from one of them. To use the web UI from another
+machine, an SSH tunnel keeps the port closed and the token encrypted, from
+that other machine:
+
+```bash
+ssh -N -L 8000:127.0.0.1:8000 <user>@<machine that runs the container>
+```
+
+and then the same address, `http://localhost:8000/#token=<token>`, in its
+browser.
 
 `docker-compose.yml` mounts a named volume at `/home/debasher`, so programs
 created through the UI survive container restarts and rebuilds. Without

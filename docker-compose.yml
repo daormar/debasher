@@ -2,7 +2,9 @@ services:
   debasher:
     build: .
     ports:
-      - "8000:8000"
+      # Open to this machine only: without 127.0.0.1, Docker would open the
+      # port to every machine of its networks (see DOCKER.md)
+      - "127.0.0.1:8000:8000"
     volumes:
       - debasher-home:/home/debasher
       - ./demo-data:/data

@@ -934,19 +934,21 @@ run:
   started (`ports:` in `docker-compose.yml`, `-p` of `docker run`) says which
   port of the user's machine leads to which port of the container. The browser
   opens `localhost:8000` on the user's machine, whose port 8000
-  `docker-compose.yml` maps to the port 8000 of the container (`8000:8000`), and
-  Docker forwards each connection to that port on to the address of the
-  container on the bridge. So the connection reaches that address, not the
+  `docker-compose.yml` maps to the port 8000 of the container, and Docker
+  forwards each connection to that port on to the address of the container on
+  the bridge. So the connection reaches that address, not the
   loopback address of the container, and a backend that listened on `127.0.0.1`
   inside the container would see no connection from the browser. The backend
   therefore has to listen on every address of the container: the Docker image
   starts the backend with `--host 0.0.0.0`, and the token URL names `localhost`,
   which on the user's machine reaches the port that Docker maps. The user opens
   the token URL as printed, or, with another port on the user's machine (`-p
-  9000:8000`), changes the port in the URL (see `DOCKER.md`). `8000:8000`
-  publishes the port on every address of the user's machine, so other machines
-  of its networks reach the backend too; `127.0.0.1:8000:8000` would keep the
-  port to the loopback address of the user's machine.
+  127.0.0.1:9000:8000`), changes the port in the URL (see `DOCKER.md`). The
+  mapping names the loopback address (`127.0.0.1:8000:8000`), so only the user's
+  machine reaches the backend. With `8000:8000`, Docker would open the port on
+  every address of that machine, and so to the other machines of its networks.
+  `.github/workflows/docker.yml` checks that the token URL of the image reaches
+  the backend from outside the container.
 - **The browser on another machine.** The safe way is an SSH tunnel to a backend
   that listens on its loopback address: the tunnel carries a port of the user's
   machine to the loopback address of the backend, and the user opens the token
@@ -956,13 +958,13 @@ run:
   Code does not work with the backend (see "The token file"); with every
   address, the user replaces `localhost` in the URL by the name or the address
   of the machine where the backend runs (for a container, the machine that runs
-  the container). A backend that listens on every address does not check the
-  `Host` header, so only the token keeps out a page that uses DNS rebinding (see
-  "What the backend checks"). Over the network, the token travels in clear: HTTP
-  is not encrypted, so whoever can watch the traffic between the browser and the
-  backend (another computer on the same Wi-Fi network, a router on the way)
-  reads the token and every other request and answer (see "What the token does
-  not protect").
+  the container, whose port has to be mapped without `127.0.0.1`). A backend
+  that listens on every address does not check the `Host` header, so only the
+  token keeps out a page that uses DNS rebinding (see "What the backend
+  checks"). Over the network, the token travels in clear: HTTP is not encrypted,
+  so whoever can watch the traffic between the browser and the backend (another
+  computer on the same Wi-Fi network, a router on the way) reads the token and
+  every other request and answer (see "What the token does not protect").
 
 ## How a request carries the token
 
@@ -7797,11 +7799,12 @@ port of the container, whatever port the host maps to it.
 
 A workflow of the continuous integration (`.github/workflows/docker.yml`)
 builds the image when a file that the image is made of changes (the
-`Dockerfile`, the scripts of the image, `frontend/mcp/`, `frontend/claude/`),
-with no conda, and checks inside it what this section states: `debasher_mcp`
-starts under the Node.js copied from the stage of the frontend,
-`debasher_claude` starts, the plugin is in the package data, and
-`~/.local/bin` comes first in the `PATH`.
+`Dockerfile`, the scripts of the image, `frontend/mcp/`, `frontend/claude/`, or
+the files of `api/` that start the backend), with no conda, and checks inside it
+what this section states: `debasher_mcp` starts under the Node.js copied from
+the stage of the frontend, `debasher_claude` starts, the plugin is in the
+package data, and `~/.local/bin` comes first in the `PATH`. The workflow then
+starts a container and reaches the web UI from outside it (see "The token").
 
 ## Building and testing debasher_claude
 
