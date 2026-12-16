@@ -1,8 +1,9 @@
-// CRAP report of the frontend.
+// CRAP report of the frontend and of the MCP server.
 //
 // Runs the vitest suite with V8 coverage, measures the cyclomatic complexity
-// of every function of src/ with the TypeScript compiler, and combines both
-// into the CRAP score (Change Risk Anti-Patterns) of each function:
+// of every function of src/ and of mcp/src/ with the TypeScript compiler, and
+// combines both into the CRAP score (Change Risk Anti-Patterns) of each
+// function:
 //
 //     CRAP(f) = comp(f)^2 * (1 - cov(f))^3 + comp(f)
 //
@@ -39,6 +40,7 @@ import ts from "typescript";
 const FRONTEND_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ROOT = path.dirname(FRONTEND_DIR);
 const SRC_DIR = path.join(FRONTEND_DIR, "src");
+const MCP_SRC_DIR = path.join(FRONTEND_DIR, "mcp", "src");
 
 function crapScore(complexity, coverageFraction) {
   return complexity ** 2 * (1 - coverageFraction) ** 3 + complexity;
@@ -58,6 +60,7 @@ function runCoverage() {
         "--coverage.reporter=json",
         `--coverage.reportsDirectory=${workDir}`,
         "--coverage.include=src/**/*.{ts,tsx}",
+        "--coverage.include=mcp/src/**/*.ts",
       ],
       { cwd: FRONTEND_DIR, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } },
     );
@@ -74,14 +77,16 @@ function runCoverage() {
   }
 }
 
-// Source files of src/, without tests, type declarations and the test setup.
+// Takes a directory of sources; returns its files, without the tests, the type
+// declarations, the test setup and the backend that the tests of the MCP server
+// fake.
 function sourceFiles(dir) {
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (full !== path.join(SRC_DIR, "test")) files.push(...sourceFiles(full));
-    } else if (/\.tsx?$/.test(entry.name) && !/\.(test|d)\.tsx?$/.test(entry.name)) {
+    } else if (/\.tsx?$/.test(entry.name) && !/(\.(test|d)\.tsx?|^fakeBackend\.ts)$/.test(entry.name)) {
       files.push(full);
     }
   }
@@ -298,7 +303,7 @@ function main() {
   const top = values.top === undefined ? undefined : Number(values.top);
 
   const { status, summary, coverage } = runCoverage();
-  const rows = sourceFiles(SRC_DIR).flatMap((file) => rowsOf(file, coverage[file]));
+  const rows = [SRC_DIR, MCP_SRC_DIR].flatMap(sourceFiles).flatMap((file) => rowsOf(file, coverage[file]));
 
   const logic = rows.filter((r) => !isView(r.file)).sort((a, b) => b.crap - a.crap);
   const flagged = logic.filter((r) => r.crap > threshold);
@@ -307,7 +312,7 @@ function main() {
     .sort((a, b) => b.complexity - a.complexity || b.crap - a.crap);
   const complex = views.filter((r) => r.complexity > viewComplexity);
 
-  console.log(`CRAP report of ${path.relative(ROOT, SRC_DIR)} (tests: vitest)`);
+  console.log(`CRAP report of ${path.relative(ROOT, SRC_DIR)} and ${path.relative(ROOT, MCP_SRC_DIR)} (tests: vitest)`);
   console.log(`vitest: ${summary}`);
   if (status !== 0) {
     console.log(

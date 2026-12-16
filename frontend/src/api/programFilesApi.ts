@@ -52,7 +52,8 @@ export async function createFolder(
   return postForTree("/api/program-files/mkdir", { homeDir, programName, path }, `Failed to create folder ${path}.`);
 }
 
-// The version of a file, without reading it; null when there is no file.
+// Takes a home directory and a relative path; returns the version of the file
+// there, without reading the file, or null when there is none.
 export async function getFileVersion(homeDir: string, path: string): Promise<string | null> {
   const response = await postJson("/api/program-files/version", { homeDir, path });
   await throwIfFailed(response, `Failed to read the version of ${path}.`);
@@ -77,8 +78,9 @@ async function postWriteContent(request: WriteContentRequest): Promise<{ entries
   return { entries, version: version ?? null };
 }
 
-// Writes the content of a user file. Without `create`, only a file that
-// exists, as the panel's editor does; with it, also a new file, with the
+// Takes a home directory, the program name, a relative path, the content and
+// `create`; writes the content there and returns the tree. Without `create`,
+// only a file that exists is written; with it, also a new one, with the
 // directories above it, as "Add test" and the MCP server do.
 export async function writeFileContent(
   homeDir: string,
@@ -91,10 +93,11 @@ export async function writeFileContent(
   return entries;
 }
 
-// Writes the content of a file that exists, as the panel's editor does, only
-// if it still holds `expectedVersion`, the version read; throws a
-// FileVersionConflict (see api/fileVersionConflict.ts) otherwise. Answers
-// with the tree and the version written.
+// Takes a home directory, the program name, the path of a file that exists,
+// the content and the version read; writes the content, as the panel's editor
+// does, and returns the tree with the version written. Throws a
+// FileVersionConflict (see api/fileVersionConflict.ts) when the file holds
+// another version.
 export async function saveFileContent(
   homeDir: string,
   programName: string,

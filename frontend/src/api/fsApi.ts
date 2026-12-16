@@ -21,8 +21,10 @@ export interface ListDirsOptions {
   extensions?: string[];
 }
 
-// Lists the immediate contents of `path` (the server's home directory
-// when omitted), for a filesystem-browser picker.
+// Takes a path, the home directory of the server when it is blank, and whether
+// files are listed too, with which extensions; returns what the directory
+// holds, for a dialog that browses directories. Throws what the backend
+// answers when it refuses.
 export async function listDirs(
   path: string,
   options: ListDirsOptions = {}

@@ -70,13 +70,11 @@ export function computeFlippedOptionIds(program: Program): Set<string> {
 
 }
 
-/**
- * Which edge of its process node `option` renders at, used both by
- * ProcessNode (to group options into its top/bottom flex rows) and by
- * the Inspector's option-reorder UI (so dragging there matches what's
- * actually adjacent on the canvas, including a flipped option, see
- * computeFlippedOptionIds).
- */
+// Takes an option and the ids of the flipped ones (see
+// computeFlippedOptionIds); returns the edge of its canvas node where its
+// handle is drawn. The canvas and the list of the Inspector that reorders the
+// options share it, so that the list shows as neighbors those that are so on
+// the canvas.
 export function optionRow(
   option: ProgramOption,
   flippedOptionIds: Set<string>
@@ -86,11 +84,10 @@ export function optionRow(
     : "bottom";
 }
 
-/**
- * The options of the process with those of one row put in the given order,
- * the other row left in place, or null when there is no such process or the
- * order does not list the whole row.
- */
+// Takes a program, the id of a process, one of its two rows and the ids of the
+// options of the row in their new order; returns the options of the process
+// with the row in that order and the other one left in place, or null when
+// there is no such process or the order does not list the whole row.
 export function reorderOptionRow(
   program: Program,
   processId: string,

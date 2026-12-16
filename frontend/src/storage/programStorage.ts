@@ -23,8 +23,8 @@ export async function saveProgram(
   return { digest };
 }
 
-// The digest of the artifact in `homeDir`, null when there is
-// none, without loading the program.
+// Takes a home directory; returns the digest of the program saved there,
+// without loading it, or null when there is none.
 export async function getProgramDigest(homeDir: string): Promise<string | null> {
   const response = await postJson("/api/programs/digest", { homeDir });
 
@@ -54,9 +54,10 @@ export async function loadProgram(homeDir: string): Promise<Program> {
   return response.json();
 }
 
-// Imports the module at `scriptPath`, whose processes, about whose
-// positions the module says nothing, are placed in layers by their
-// connections (see layoutProcesses).
+// Takes the path of a module and the DEBASHER_MOD_DIR to read it with; returns
+// the program, with its processes placed in layers by their connections, since
+// a module says nothing of positions (see layoutProcesses). Throws what the
+// backend answers when it refuses the module.
 export async function importProgram(
   scriptPath: string,
   debasherModDir: string
@@ -99,10 +100,8 @@ export async function getAllEnvVars(
   return envVars;
 }
 
-/**
- * Not persisted yet: just builds a blank program in memory.
- * It only gets stored once the user actually saves it.
- */
+// Takes a name, a program type and a durability mode; returns a new program
+// with nothing in it, which is not on disk until the user saves it.
 export function createEmptyProgram(
   name: string,
   programType: ProgramType = "general",

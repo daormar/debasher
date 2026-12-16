@@ -72,8 +72,9 @@ export default function AdditionalMethodsEditor({ process, onClose }: Props) {
 
 }
 
-// Whether the process defines the method: a body, or, for the Conda
-// environments and the Docker images, the data that it is written from.
+// Takes a process and a method; returns true when the process defines the
+// method: a body, or, for the Conda environments and the Docker images, the
+// data that it is written from.
 function isDefined(process: ProgramProcess, method: ProcessMethod): boolean {
   const methods = process.additionalMethods;
   return Boolean(

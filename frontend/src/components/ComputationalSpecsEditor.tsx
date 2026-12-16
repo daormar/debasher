@@ -14,9 +14,9 @@ interface Props {
   onClose: () => void;
 }
 
-// The text of a specification in the editor: a yes or no one shows as such,
-// an unset one as empty, which leaves the default of the class. The backend
-// gives null for a specification unset in a program loaded or imported.
+// Takes the value of a specification; returns its text in the editor: a yes or
+// no one as such, an unset one as empty, which leaves the default of the
+// class. The backend gives null for one unset in a program loaded or imported.
 function specText(value: number | string | boolean | null | undefined): string {
   if (value === undefined || value === null) {
     return "";

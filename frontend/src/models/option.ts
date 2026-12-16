@@ -92,8 +92,8 @@ export function getOptionDirection(label: string): OptionDirection {
     : "input";
 }
 
-// A new option with the given label, its direction from the label and every
-// other field at its default unless `fields` gives it.
+// Takes an id, a label and the fields to give; returns a new option with them,
+// its direction taken from the label and every other field at its default.
 export function createOption(
   id: string,
   label: string,
@@ -158,11 +158,8 @@ export interface FanoutFamily {
   count: number;
 }
 
-/**
- * Command line options declared across all of a program's processes,
- * deduplicated by label (the same option can be declared on more than
- * one process).
- */
+// Takes the processes of a program; returns their command line options, the
+// first one of each label, since several processes may have the same option.
 export function getCommandLineOptions(
   processes: { options: ProgramOption[] }[]
 ): ProgramOption[] {

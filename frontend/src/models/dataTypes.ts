@@ -13,8 +13,9 @@ import type { Program } from "./program";
 // data type. It also receives it through the channel of that output, so its
 // own channel follows from the output too (see getConnectedInputChannel).
 
-// The data type that an option channel fixes, or null when the data type
-// is free: the directory channels name a directory, whatever is in it.
+// Takes an option channel; returns the data type that it fixes, or null when
+// the data type is free. A directory channel names a directory, whatever is in
+// it.
 export function getChannelDataType(channel: OptionChannel): OptionDataType | null {
   return channel === "shared_dir" || channel === "process_outdir" ? "dir" : null;
 }
@@ -57,13 +58,16 @@ export function findConnectedInputChannelProblem(
   return null;
 }
 
-// The incoming edge of an input, if it is connected. Only inputs on a
-// shared directory take several, all of which name the same directory.
+// Takes a program and the ids of a process and of one of its inputs; returns
+// the edge into the input, or undefined. Only an input on a shared directory
+// has several, which all name the same directory.
 function findIncomingEdge(program: Program, processId: string, optionId: string) {
   return program.edges.find(edge => edge.targetProcessId === processId && edge.targetOptionId === optionId);
 }
 
-// The output that a connected input reads, and its process, or null.
+// Takes a program and the ids of a process and of one of its inputs; returns
+// the output that the input reads, with its process, or null when it is not
+// connected.
 export function findConnectedSource(
   program: Program,
   processId: string,
@@ -75,14 +79,15 @@ export function findConnectedSource(
   return process && option ? { process, option } : null;
 }
 
-// The data type of an option that nothing but its own fields decide, as
-// that of an output, which no connection fixes.
+// Takes an option; returns the data type that its own fields decide, as they
+// do for an output, which no connection fixes.
 export function getOwnDataType(option: ProgramOption): OptionDataType {
   return getChannelDataType(option.channel) ?? option.dataType;
 }
 
-// The data type that the option channel or the connection of an option
-// fixes, or null when the user chooses it.
+// Takes a program, the id of a process and one of its options; returns the
+// data type that the option channel or the connection of the option fixes, or
+// null when the user chooses it.
 export function getFixedDataType(program: Program, processId: string, option: ProgramOption): OptionDataType | null {
   const fromChannel = getChannelDataType(option.channel);
   if (fromChannel) {
@@ -92,10 +97,10 @@ export function getFixedDataType(program: Program, processId: string, option: Pr
   return source ? getOwnDataType(source.option) : null;
 }
 
-// The option channel through which the data of an option gets to its
-// process: its own, or, for a connected input, that of the output it
-// reads, since a connected input's own channel is "none" (or
-// "shared_dir").
+// Takes a program, the id of a process and one of its options; returns the
+// option channel through which the data of the option gets to the process: its
+// own, or that of the output that a connected input reads, whose own channel
+// is "none" or "shared_dir".
 export function getDeliveryChannel(program: Program, processId: string, option: ProgramOption): OptionChannel {
   if (option.channel !== "none") {
     return option.channel;
@@ -103,10 +108,11 @@ export function getDeliveryChannel(program: Program, processId: string, option: 
   return findConnectedSource(program, processId, option.id)?.option.channel ?? "none";
 }
 
-// Whether the process receives a path rather than the data itself: through
-// a FIFO, a value descriptor or a directory channel. A Bash process is the
-// exception for a value descriptor that it reads, whose value
-// debasher::read_opt_value_from_func_args gives instead of the path.
+// Takes a program, a process and one of its options; returns true when the
+// process receives a path and not the data itself: through a FIFO, a value
+// descriptor or a directory channel. A Bash process gets the value of a value
+// descriptor that it reads, which debasher::read_opt_value_from_func_args
+// gives in place of the path.
 export function receivesPath(program: Program, process: ProgramProcess, option: ProgramOption): boolean {
   const channel = getDeliveryChannel(program, process.id, option);
   if (channel === "none") {
@@ -115,9 +121,9 @@ export function receivesPath(program: Program, process: ProgramProcess, option: 
   return !(channel === "value_desc" && option.direction === "input" && process.language === "bash");
 }
 
-// The program with the data type of every option that its option channel or
-// its connection fixes set to that type, which keeps a connected input in
-// step with the output it reads.
+// Takes a program; returns it with the data type of each option that its
+// option channel or its connection fixes set to that type, which keeps a
+// connected input in step with the output it reads.
 export function normalizeDataTypes(program: Program): Program {
   let changed = false;
   const processes = program.processes.map(process => {
@@ -181,8 +187,9 @@ export function findConnectedChannelProblem(program: Program, process: ProgramPr
   return source ? findConnectedInputChannelProblem(process, option, source.process, source.option) : null;
 }
 
-// Why the data type of an option cannot be the one it has, or null: the
-// one that its option channel or its connection fixes is another.
+// Takes a program, a process and one of its options; returns why the option
+// cannot have its data type, when its option channel or its connection fixes
+// another, or null.
 export function findDataTypeProblem(program: Program, process: ProgramProcess, option: ProgramOption): string | null {
   const fixed = getFixedDataType(program, process.id, option);
   if (fixed === null || fixed === option.dataType) {

@@ -276,7 +276,8 @@ export interface ProcessInfo {
 
 }
 
-// A new option from what the library brings for it.
+// Takes what the library brings for an option and an id; returns a new option
+// with it.
 export function createOptionFromInfo(info: ProcessInfoOption, id: string): ProgramOption {
   return createOption(id, info.label, {
     dataType: info.dataType,
@@ -300,12 +301,10 @@ export interface NewProcessSource {
 
 }
 
-/**
- * A new process, with the ids of its options from `newId`. A node is written
- * in Python, in the parts of NodeCode, and a Supervisor has no code of its
- * own. A new node gets the options that its class relies on (see
- * makeStandardNodeOptions).
- */
+// Takes an id, a name, what the process is created from and what gives new
+// ids; returns the new process. A node is written in Python, in the parts of
+// NodeCode, with the options that its class relies on (see
+// makeStandardNodeOptions), and a Supervisor has no code of its own.
 export function createProcess(
   id: string,
   name: string,
@@ -363,13 +362,10 @@ function makeNodeFields(
   return {};
 }
 
-/**
- * Why `name` cannot name a process, or null if it can, given the names
- * already taken in the program: those of the other processes and of the
- * sequential processes, which share one set of names with them in the
- * engine. Whether the engine accepts the name at all is a question for the
- * backend (see processApi's fetchProcessNameProblem).
- */
+// Takes the names already taken in the program, those of its processes and
+// sequential processes, a name and the program type; returns why the name
+// cannot name a process, or null. Whether the engine accepts it is a question
+// for the backend (see processApi's fetchProcessNameProblem).
 export function findProcessNameProblem(
   takenNames: string[],
   name: string,
@@ -395,14 +391,12 @@ export function findProcessNameProblem(
 
 }
 
-/**
- * Why `label` cannot label an option of `process`, or null if it can: it
- * has no spaces around it, the engine takes it (see isValidOptionLabel), it is not a label of the Supervisor wiring
- * in a resident program, and no other option of the process has it, since
- * the engine treats a label as the key of an option of a process and merges
- * two options with the same label. `exceptOptionId` is the option being
- * relabeled, whose own label does not count.
- */
+// Takes a process, a label, the program type and the id of the option being
+// relabeled, whose own label does not count; returns why the label cannot
+// label an option of the process, or null: blanks around it, one that the
+// engine refuses (see isValidOptionLabel), one of the Supervisor wiring in a
+// resident program, or one that another option has, since the engine merges
+// two options with the same label.
 export function findOptionLabelProblem(
   process: ProgramProcess,
   label: string,
@@ -432,9 +426,9 @@ export function findOptionLabelProblem(
 
 }
 
-// The labels that more than one option of the process has, which only a
-// program loaded from program metadata edited by hand can hold, since loading
-// refuses a topology file with one (see findOptionLabelProblem).
+// Takes a process; returns the labels that more than one of its options has.
+// Only a program loaded from program metadata edited by hand holds one, since
+// loading refuses a topology file with one (see findOptionLabelProblem).
 export function listRepeatedOptionLabels(process: ProgramProcess): string[] {
   const seen = new Set<string>();
   const repeated = new Set<string>();

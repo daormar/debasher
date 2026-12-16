@@ -36,9 +36,9 @@ npm run crap
 ```
 
 runs the vitest suite with coverage and weighs the cyclomatic complexity of
-every function of `src/` against its test coverage (its CRAP score). The
-report lists the logic functions (everything but the views, the store
-included) whose score is above 30, and apart from them the functions of the
+every function of `src/` and of `mcp/src/`, the MCP server, against its test
+coverage (its CRAP score). The report lists the logic functions (everything but
+the views, the store and the MCP server included) whose score is above 30, and apart from them the functions of the
 views (the `.tsx` files of `components/` and of the top of `src/`) whose
 complexity is above 10: in a view, a high complexity points to logic that
 belongs in `adapters/` or `store/`. See `scripts/crap_report.mjs` for the

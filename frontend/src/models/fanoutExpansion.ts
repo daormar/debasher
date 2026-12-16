@@ -9,8 +9,9 @@ import type { FanoutFamily, ProgramOption } from "./option";
 // that shows one index at a time instead.
 const MAX_FANOUT_INLINE = 10;
 
-// The number of options "<base>0", "<base>1", ... in `resolvedValues`,
-// counted up to the first missing index.
+// Takes a base and the values of the options of a task by label; returns how
+// many options "<base>0", "<base>1", ... there are, up to the first index
+// missing.
 function countIndexedOptions(base: string, resolvedValues: Record<string, string>): number {
   let count = 0;
   while (`${base}${count}` in resolvedValues) {

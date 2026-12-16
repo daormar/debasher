@@ -33,8 +33,8 @@ interface Props {
   onPathChange: (path: string) => void;
 }
 
-// The directory that holds `path`, from its text alone (it may not
-// exist), or null for a path with no directory above it.
+// Takes a path, which may not exist; returns the directory that holds it, from
+// its text alone, or null for a path with no directory above it.
 export function textualParent(path: string): string | null {
   const trimmed = path.replace(/\/+$/, "");
   const slash = trimmed.lastIndexOf("/");

@@ -57,7 +57,7 @@ help:
 	@echo "                   (installable without npm; needs npm here)"
 	@echo ""
 	@echo "Code analysis reports (see test/utils/README.md):"
-	@echo "  crap             CRAP score of the Python code and of the frontend"
+	@echo "  crap             CRAP score of the Python code, the frontend and the MCP server"
 	@echo "  bash-complexity  complexity of the Bash functions of the engine"
 	@echo "  hotspots         files both complex and often changed"
 	@echo "  coupling         files that change together in the same commits"

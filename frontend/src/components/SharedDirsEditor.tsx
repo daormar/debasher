@@ -8,8 +8,8 @@ interface Props {
   onClose: () => void;
 }
 
-// One shared directory name per line: blank lines are dropped on save,
-// so stray empty lines left while editing don't turn into bogus entries.
+// Takes the text of the editor, with a shared directory on each line; returns
+// their names, without the blank lines left while editing.
 function linesToSharedDirs(text: string): string[] {
   return text
     .split("\n")

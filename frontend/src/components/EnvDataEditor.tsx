@@ -63,15 +63,15 @@ export default function EnvDataEditor({ data, onChange }: Props) {
 
 }
 
-// Whether a row of `data` lacks one of its fields, which the editor does
-// not save.
+// Takes the data of the editor; returns true when a row lacks one of its
+// fields, which the editor does not save.
 export function hasIncompleteRow(data: EnvData): boolean {
   return data.kind === "conda"
     ? data.rows.some(env => env.name.trim() === "" || env.file.trim() === "")
     : data.rows.some(img => img.trim() === "");
 }
 
-// The entries of `data`, trimmed.
+// Takes the data of the editor; returns it with each entry trimmed.
 export function trimmedRows(data: EnvData): EnvData {
   return data.kind === "conda"
     ? { kind: "conda", rows: data.rows.map(env => ({ name: env.name.trim(), file: env.file.trim() })) }

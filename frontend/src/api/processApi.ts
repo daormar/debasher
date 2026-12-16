@@ -43,10 +43,10 @@ export async function suggestNodes(
   return nodes;
 }
 
-/**
- * A node of the preamble, to add it to a resident program. A node that the
- * web UI cannot hold throws an Error whose message says why, line by line.
- */
+// Takes a preamble, the environment variables and the name of a node that a
+// module of the preamble defines; returns the node, to add it to a resident
+// program. Throws an Error for a node that the web UI cannot hold, whose
+// message says why, line by line.
 export async function getNodeInfo(
   preamble: string,
   envVars: Record<string, string>,
@@ -58,10 +58,10 @@ export async function getNodeInfo(
   return info;
 }
 
-// The code of the hooks that a node of `kind` inherits from its class of the
-// runtime library (a ProgramLauncher or a DirectoryWatcher implements every
-// hook), read from the library itself, by field of NodeCode: the node code
-// editor shows it read only next to each hook. Empty for an FBPProcess.
+// Takes a node kind; returns the code of the hooks that a node of it inherits
+// from its class of the runtime library, by field of NodeCode, none for an
+// FBPProcess, or why it could not be read. The node code editor shows each one
+// read only next to its hook.
 export async function getInheritedHooks(
   kind: string
 ): Promise<{ hooks: Partial<Record<NodeHookPart, string>>; error: string | null }> {
@@ -70,8 +70,8 @@ export async function getInheritedHooks(
   return response.json();
 }
 
-// The reference of the runtime library that the code prompt of a node of
-// `kind` carries, read by the backend from the library itself.
+// Takes a node kind; returns the reference of the runtime library that the
+// code prompt of a node of it carries, or why it could not be read.
 export async function getNodeReference(
   kind: string
 ): Promise<{ reference: string; error: string | null }> {

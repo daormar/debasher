@@ -7,12 +7,10 @@
 // Matches engine/debasher_lib.sh's DEBASHER_MOD_DIR_SEP.
 export const MOD_DIR_SEP = ":";
 
-/**
- * The directories of a DEBASHER_MOD_DIR value, whether they are separated by
- * MOD_DIR_SEP, by line breaks or by both, without surrounding blanks and
- * without empty entries (an empty entry would make the engine look for
- * modules in the root directory).
- */
+// Takes a DEBASHER_MOD_DIR value, or the text of its editor; returns its
+// directories, separated by MOD_DIR_SEP, by line breaks or by both, trimmed
+// and without empty entries, for which the engine would look for modules in
+// the root directory.
 export function splitModDir(value: string): string[] {
   return value
     .split(/[:\n]/)
@@ -20,12 +18,14 @@ export function splitModDir(value: string): string[] {
     .filter(Boolean);
 }
 
-/** The value kept in the program for the directories typed in the editor. */
+// Takes the text of the editor, with a directory on each line; returns the
+// value kept in the program.
 export function modDirFromLines(text: string): string {
   return splitModDir(text).join(MOD_DIR_SEP);
 }
 
-/** The text that the editor shows for a value kept in the program. */
+// Takes the value kept in the program; returns the text that the editor shows,
+// with a directory on each line.
 export function modDirToLines(value: string): string {
   return splitModDir(value).join("\n");
 }

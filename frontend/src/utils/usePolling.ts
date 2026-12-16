@@ -13,15 +13,13 @@ interface PollingOptions {
   immediate?: boolean;
 }
 
-/**
- * Calls `poll` every `intervalMs` while `enabled` holds, the page is visible
- * and the backend has not refused the token of the tab, against which every
- * poll would only be refused again. A poll never starts while the one before
- * is in flight, however long it takes, and `isCancelled` tells a poll in flight
- * that polling stopped or started over, so that it changes nothing. The latest `poll` is
- * the one called, so a new one on every render does not restart the polling.
- * A poll that fails is left to the next one.
- */
+// Takes `poll` and its options (see PollingOptions); returns nothing. Calls
+// the latest `poll` every `intervalMs` while `enabled` holds, the page is
+// visible and the backend has not refused the token of the tab, for which it
+// would refuse every poll. A poll never starts while the one before is in
+// flight, and `isCancelled` tells one in flight that polling stopped or
+// started over, so that it changes nothing. A poll that fails is left to the
+// next one.
 export function usePolling(
   poll: (isCancelled: () => boolean) => Promise<void>,
   { intervalMs, enabled, resetKey = "", immediate = false }: PollingOptions

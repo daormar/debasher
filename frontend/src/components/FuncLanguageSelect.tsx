@@ -33,10 +33,11 @@ export default function FuncLanguageSelect({ value, onChange }: Props) {
 
 }
 
-// The drafts of an editor whose code may be in either language: one per
-// language, so that switching back and forth loses nothing until Save,
-// each starting from the saved code in its own language or from the
-// template of the language.
+// Takes the language and the code saved and the template of each language;
+// returns the language chosen, its draft and the functions that set them.
+// There is a draft for each language, so that switching back and forth loses
+// nothing until Save, which starts from the code saved in that language or
+// from its template.
 export function useLanguageDrafts(
   savedLanguage: FuncLanguage,
   savedCode: string | undefined,

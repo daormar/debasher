@@ -15,7 +15,7 @@ the project with its `make` target, or directly with the options its
 
 | Target | Script | Measures | Needs |
 |------------------------|------------------------|------------------------------|------------------------------|
-| `make crap` | `crap_report.py`, and `crap_report.mjs` in `frontend/scripts/` | CRAP score of the Python code and of the frontend | the virtual environment of the API with its `requirements-dev.txt`, and npm |
+| `make crap` | `crap_report.py`, and `crap_report.mjs` in `frontend/scripts/` | CRAP score of the Python code, of the frontend and of the MCP server | the virtual environment of the API with its `requirements-dev.txt`, and npm |
 | `make bash-complexity` | `bash_complexity.py` | complexity of the Bash functions of the engine | Python 3 |
 | `make hotspots` | `hotspots.py` | files both complex and often changed, in every language | Python 3, git |
 | `make coupling` | `coupling.py` | files that change together in the same commits | Python 3, git |

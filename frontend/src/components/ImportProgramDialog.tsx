@@ -11,8 +11,8 @@ interface Props {
   onClose: () => void;
 }
 
-// The directory a file path lives in, or "" (browse from the server's
-// home directory) when there's no path yet to anchor on.
+// Takes the path of a file; returns its directory, or "" when there is none,
+// for which the dialog browses the home directory of the server.
 function parentDirOf(path: string): string {
   const slash = path.lastIndexOf("/");
   return slash <= 0 ? "" : path.slice(0, slash);

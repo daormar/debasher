@@ -62,15 +62,16 @@ export function findEdgeEnds(program: Program, edge: ProgramEdge): EdgeEnds {
   };
 }
 
-// What names one end of an edge to the user, in the stub of a label edge and
-// wherever an input is connected by name: "<process> <option>".
+// Takes the name of a process and the label of an option; returns the text
+// that names that end of an edge to the user, "<process> <option>", in the
+// stub of a label edge and where an input is connected by name.
 export function edgeEndText(processName: string, optionLabel: string): string {
   return `${processName} ${optionLabel}`;
 }
 
-// The "[proc;opt]" sentinel a connected option's value takes, shared by
-// the edits that derive it (see programEdits.ts) and any UI that needs to
-// display the same thing read-only.
+// Takes the name of a process and the label of one of its outputs; returns the
+// connection sentinel, "[proc;opt]", that is the value of an input connected
+// to the output.
 export function buildConnectionSentinel(
   sourceProcessName: string,
   sourceOptionLabel: string

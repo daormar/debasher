@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import type { RefObject } from "react";
 
-// Calls `onOutside` when a mouse button is pressed outside the element of
-// `ref`, while `active` holds: what closes a menu that is open.
+// Takes the ref of an element, whether it is active and a function; calls the
+// function when a mouse button is pressed outside the element while it is
+// active, as to close an open menu. Returns nothing.
 export function useClickOutside(
   ref: RefObject<HTMLElement | null>,
   active: boolean,
