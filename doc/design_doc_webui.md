@@ -3130,7 +3130,10 @@ A save is refused:
   writes the script that a run in the old one reads.
 
 The last four are refusals of the endpoints of the backend: `debasher_build`
-and the SDK save without them (see "The doors and the regeneration tool").
+and the SDK save without them (see "The doors and the regeneration tool"). The
+"Save" dialog also refuses another directory while the program has a session of
+Claude Code in the page, which the backend does not check (see "The session in
+the page").
 
 Running also saves. "Run program", "Validate program", "Check program options"
 and running the business tests (see "Running the tests") all save the program
@@ -7926,6 +7929,16 @@ had saved stays, and no edit is left half done, since every MCP tool saves the
 program whole, under its digest (see "The digest of the artifact"). A session
 started again with the last conversation takes the conversation up where it
 was.
+
+A session works on the home directory where it started. While a session is
+starting or running, "Save" in the toolbar refuses to save the program into
+another directory: the editor would go on with the copy in the new directory and
+Claude Code with the one in the old directory, so the changes that Claude Code
+makes would not show on the canvas. The "Save" dialog
+(`components/SaveDialog.tsx`) gives the reason, and the user has to end the
+session before saving there. A save into the home directory of the program works
+as usual. The conversations stay with the old directory: a session started in
+the new one does not continue them.
 
 A tab that asks for a session on a program that already has one, in another tab
 or another browser, is told so, and can take the session over (a takeover):

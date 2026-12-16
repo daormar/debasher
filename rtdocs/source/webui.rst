@@ -141,7 +141,9 @@ keeps naming the same file. The other files of the old home directory,
 such as the business tests in ``test/`` or the files added with the
 "Program files" panel, stay there: copy them yourself when the program
 needs them, or copy the whole directory and open the copy with "Load
-program".
+program". While a session of Claude Code is open in the editor, "Save"
+refuses another directory: end the session first (see `A Session in the
+Editor`_).
 
 Another tab, or an AI agent through ``debasher_mcp`` (see the
 :ref:`tools` Section), may save the same program meanwhile, and so may
@@ -867,6 +869,13 @@ changes is where it runs:
   and the browser or the **Close** of the toolbar asks first. Claude
   Code keeps the conversation: open the session again from the Help
   menu, with "Continue the last conversation", to take it up.
+* The session works on the home directory of the program. While it is
+  open, even hidden, "Save" refuses to save the program into another
+  directory, where Claude Code would not follow it: end the session
+  first. A session started in the new directory begins a new
+  conversation, since Claude Code keeps them by home directory. A
+  session in a terminal of your own is not noticed: end it yourself
+  before such a save.
 * Drag the upper edge of the terminal to change its height. **Hide**
   folds it into a mini window in the bottom left corner of the canvas,
   next to the zoom buttons, which tells how the session goes and brings
