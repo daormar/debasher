@@ -99,7 +99,8 @@ export function makeTokenFileSource(url: URL, env: NodeJS.ProcessEnv = process.e
   if (!isLoopbackHost(url.hostname)) {
     return {
       token: () => null,
-      describe: () => "debasher_mcp sends no token to a backend on another machine.",
+      describe: () =>
+        `debasher_mcp sends the token only to a loopback address, such as 127.0.0.1, and ${url.hostname} is not one.`,
     };
   }
 

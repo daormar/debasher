@@ -90,7 +90,7 @@ describe("the token file", () => {
 
     const remote = makeTokenFileSource(new URL("http://lab-server:8000"), { XDG_RUNTIME_DIR: dir });
     expect(remote.token()).toBeNull();
-    expect(remote.describe()).toMatch(/no token to a backend on another machine/);
+    expect(remote.describe()).toMatch(/only to a loopback address, .*, and lab-server is not one/);
     expect(makeTokenFileSource(new URL("http://127.0.0.1:9000"), { XDG_RUNTIME_DIR: dir }).token()).toBeNull();
   });
 

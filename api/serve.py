@@ -95,14 +95,24 @@ def write_token_file(path: Path, token: str, pid: int, started: str) -> None:
         raise
 
 
+def holds_token(path: Path, token: str) -> bool:
+    """Takes the path of a token file and a token; returns True when the file
+    holds that token, and False for a file that holds another one, is not a
+    token file or does not exist."""
+    try:
+        return json.loads(path.read_text()).get("token") == token
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def remove_token_file(path: Path, token: str) -> None:
     """Takes the path of the token file and the token; returns nothing.
     Removes the token file if it still holds `token`, and not another's."""
-    try:
-        if json.loads(path.read_text()).get("token") == token:
+    if holds_token(path, token):
+        try:
             path.unlink()
-    except (OSError, ValueError, AttributeError):
-        pass
+        except OSError:
+            pass
 
 
 def bind(host: str, port: int) -> socket.socket:

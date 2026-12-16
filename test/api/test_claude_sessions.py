@@ -10,11 +10,12 @@ import pytest
 # The routes under test import fastapi, which the system Python used by
 # `make check` may not have (see test_fs_browse.py).
 pytest.importorskip("fastapi")
+pytest.importorskip("uvicorn")
 
 from fastapi import HTTPException  # noqa: E402
 from starlette.websockets import WebSocket  # noqa: E402
 
-from api import claude_sessions  # noqa: E402
+from api import claude_sessions, serve  # noqa: E402
 from api.claude_sessions import (  # noqa: E402
     CLOSE_BAD_TICKET,
     CLOSE_TAKEN_OVER,
@@ -127,6 +128,10 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setenv(PORT_ENV_VAR, "8000")
     monkeypatch.setenv(HOST_ENV_VAR, "127.0.0.1")
     monkeypatch.setenv(TOKEN_ENV_VAR, "s3cret")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+    token_file = serve.get_token_file_path(8000)
+    assert serve.prepare_private_dir(token_file.parent)
+    serve.write_token_file(token_file, "s3cret", os.getpid(), "started")
     monkeypatch.setenv("FAKE_DIR", str(fake_dir))
     monkeypatch.delenv(CLAUDE_CODE_ENV_VAR, raising=False)
     monkeypatch.setattr(claude, "registry", Registry())
@@ -580,6 +585,8 @@ def test_a_program_that_is_not_saved_gets_no_session(fake, tmp_path):
     [
         (CLAUDE_CODE_ENV_VAR, "no"),
         (PORT_ENV_VAR, None),
+        (HOST_ENV_VAR, "192.168.1.5"),
+        (TOKEN_ENV_VAR, "another"),
         ("DEBASHER_WEBUI_BIN_DIR", "/nonexistent"),
     ],
 )

@@ -4,7 +4,15 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..paths import find_bin_tool
-from ..token_auth import HOST_ENV_VAR, PORT_ENV_VAR, is_every_address, format_url_host
+from ..serve import get_token_file_path, holds_token
+from ..token_auth import (
+    HOST_ENV_VAR,
+    PORT_ENV_VAR,
+    TOKEN_ENV_VAR,
+    format_url_host,
+    is_every_address,
+    is_loopback,
+)
 
 router = APIRouter(prefix="/api/webui", tags=["webui"])
 
@@ -59,13 +67,33 @@ def find_claude_in_page_refusal() -> str | None:
     """
     if os.environ.get(CLAUDE_CODE_ENV_VAR) == "no":
         return f"This web UI does not offer Claude Code ({CLAUDE_CODE_ENV_VAR} is no)"
-    # A backend that uvicorn started by hand knows no URL of its own and
-    # writes no token file, so the MCP server of a session would not reach it
+
+    # The MCP server of a session has to reach the backend, or every tool of
+    # the session would fail. First it needs the URL of the backend, which one
+    # that uvicorn started by hand does not know
     if get_backend_url() is None:
         return (
             "This backend does not know its own address: start it with "
             "debasher_webui to run Claude Code in the page"
         )
+    # It sends the token only to a loopback address
+    host = os.environ.get(HOST_ENV_VAR, "")
+    if not is_every_address(host) and not is_loopback(host):
+        return (
+            f"This backend listens on {host} alone, and the MCP server sends the "
+            "token only to a loopback address: start it with --host 127.0.0.1 or "
+            "0.0.0.0 to run Claude Code in the page"
+        )
+    # And it reads the token from the token file of the port, which the backend
+    # may not have written, or another backend on that port may have replaced
+    token_file = get_token_file_path(int(os.environ[PORT_ENV_VAR]))
+    if not holds_token(token_file, os.environ.get(TOKEN_ENV_VAR, "")):
+        return (
+            f"The token of this backend is not in {token_file}, where the MCP "
+            "server reads it: start debasher_webui again, which says why when it "
+            "cannot write it"
+        )
+
     if find_bin_tool("debasher_claude") is None:
         return "debasher_claude is not installed with this backend"
     return None

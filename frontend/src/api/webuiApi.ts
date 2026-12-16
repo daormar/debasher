@@ -18,8 +18,9 @@ export interface WebuiInfo {
   // not know its port (uvicorn started by hand).
   backendUrl: string | null;
   // Whether the backend runs Claude Code in the page, in the terminal panel
-  // of the editor: not where it is turned off, nor for a backend that does not
-  // know its own URL, nor without debasher_claude.
+  // of the editor: not where it is turned off, nor for a backend that the MCP
+  // server of a session could not reach (it does not know its own URL, or the
+  // MCP server would not send it the token), nor without debasher_claude.
   claudeCodeInPage: boolean;
 }
 

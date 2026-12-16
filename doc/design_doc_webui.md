@@ -938,7 +938,8 @@ run:
   machine to the loopback address of the backend, and the user opens the token
   URL as printed (with the local port of the tunnel, if it is another). A
   backend that listens on an address of the network can also be reached
-  directly. With that address, the token URL works as printed; with every
+  directly. With that address alone, the token URL works as printed, but Claude
+  Code does not work with the backend (see "The token file"); with every
   address, the user replaces `localhost` in the URL by the name or the address
   of the machine where the backend runs (for a container, the machine that runs
   the container). A backend that listens on every address does not check the
@@ -1175,14 +1176,16 @@ Without `ps` the backend cannot tell when it started, so it writes no token
 file, on purpose. Without the start time, the MCP server could not tell the
 backend from a later process with the same PID (see the example below). The
 backend still runs with its token, prints the token URL and serves the editor;
-only the MCP server, and so Claude Code, cannot reach the backend. The backend
-says so when it starts ("cannot tell when this process started (is ps
-installed?)"), and the error of the MCP server names the token file in which it
-found no token. The MCP server needs `ps` as well, to compare the start time.
-`ps` comes with the system on Linux (the package `procps`) and on macOS. So the
-case arises in a slim container image without `procps`, and installing `procps`
-is the remedy. The Docker image of DeBasher installs it; the conda package of
-DeBasher uses the `ps` of the system and does not depend on one of its own.
+only the MCP server, and so Claude Code, cannot reach the backend. For the same
+reason, such a backend offers no session in the page (see "Where the session
+runs"). The backend says so when it starts ("cannot tell when this process
+started (is ps installed?)"), and the error of the MCP server names the token
+file in which it found no token. The MCP server needs `ps` as well, to compare
+the start time. `ps` comes with the system on Linux (the package `procps`) and
+on macOS. So the case arises in a slim container image without `procps`, and
+installing `procps` is the remedy. The Docker image of DeBasher installs it; the
+conda package of DeBasher uses the `ps` of the system and does not depend on one
+of its own.
 
 `debasher_webui` starts the backend through `api/serve.py` instead of running
 uvicorn itself, so that the token file always belongs to the backend that holds
@@ -1213,8 +1216,8 @@ token file so:
 - it reads the token file of the port of its URL, again for every request,
   since the backend may restart with another token while the agent works, and
   `apiFetch` sends the token with the request;
-- it uses the token only if the host of the URL is a loopback address: it
-  never sends the token to another machine;
+- it uses the token only if the host of the URL is a loopback address, so that
+  it never sends the token to another machine;
 - it uses the token only while the backend that wrote the token file is alive,
   since a backend killed with no chance to clean up leaves its token file
   behind, and the token would then go to whatever listens on the port. Two
@@ -1235,6 +1238,9 @@ token file so:
   debasher_webui writes when it starts on this machine with port <port>:
   is it running there?
   ```
+
+  For any other host, the error says instead that the token goes only to a
+  loopback address, and names the host.
 
 The start time is compared because a PID does not identify a process for good:
 once a process dies, the system may give its PID to another. Suppose that a
@@ -1269,11 +1275,21 @@ Further properties of the token file:
   Claude Code and its MCP server run on the machine of the backend and reach the
   backend at `127.0.0.1`, or at the loopback address that the backend listens
   on, so the session in the page works whatever machine the browser is on,
-  through an SSH tunnel included; the MCP server of a backend that listens on
-  one address that is not a loopback one gets no token.
+  through an SSH tunnel included.
+- Claude Code does not work with a backend that listens on one address that is
+  not a loopback one (`--host 192.168.1.5`), even on the same machine. The MCP
+  server cannot tell from such an address whether it belongs to its own machine:
+  a laptop that moves to another network, for example, leaves the address to
+  another machine. So the MCP server sends no token to it. Such a backend offers
+  no session in the page, and, in a terminal of the user's own, every MCP tool
+  fails with an error that says why. The remedy is to start the backend with
+  `--host 127.0.0.1` or, to reach it from the network too, `--host 0.0.0.0`.
 - The token file is named after the port alone: two backends on the same port
-  of two loopback addresses (`127.0.0.1` and `[::1]`) write the same token
-  file, and the last one to start wins.
+  of two addresses (such as `127.0.0.1` and `[::1]`) write the same token file,
+  and the last one to start wins. The backend that started first then offers no
+  session in the page (see "Where the session runs"), unless the user gave both
+  the same token. The last one removes the token file when it stops, and the
+  other one has none until it starts again.
 
 ## Running the web UI from the source tree
 
@@ -7381,8 +7397,11 @@ it with `models/claudeCommand.ts`).
   `127.0.0.1`, and the user corrects the URL in the dialog. A backend that
   uvicorn started by hand does not know its port and gives none; the URL is then
   the origin of the page, which the backend serves (under the dev server, which
-  forwards `/api` to the backend, that origin reaches the API as well). The user
-  can change the URL in the dialog.
+  forwards `/api` to the backend, that origin reaches the API as well). With
+  a backend that listens on one address that is not a loopback one, the dialog
+  still gives the command, with that address, but the MCP tools fail: the MCP
+  server sends no token to that address (see "The token file"). The user can
+  change the URL in the dialog.
 - **The token** is not in the command: the MCP server reads it from the token
   file (see "The token file").
 - **Quoting.** The home directory and the URL are quoted for a POSIX shell when
@@ -7422,6 +7441,8 @@ nor the MCP tools would find the program by its home directory; and a backend
 in a container, where the command runs through `docker compose exec`. The
 backend learns this from its environment: from variables that whoever starts
 it sets, and from the address and the port that `api/serve.py` puts there.
+Whether the backend runs Claude Code in the page also depends on its token file
+and on `debasher_claude`, for which it looks at each request.
 When the dialog opens, it asks the backend (`GET /api/webui/info`,
 `routers/webui.py`), and shows only its title and "Close" until the backend
 answers. The answer holds:
@@ -7437,7 +7458,8 @@ answers. The answer holds:
 A backend that does not answer is taken to offer the command as it is, with the
 origin of the page as the URL, since a command that does not work there harms
 nothing. The tests of the backend check the answer for each value of the
-variables (`test/api/test_webui_info.py`), those of the Help menu what the
+variables, each kind of address and each state of the token file
+(`test/api/test_webui_info.py`), those of the Help menu what the
 dialog shows for each answer (`components/HelpMenu.test.tsx`), and those of
 the model the command itself (`frontend/src/models/claudeCommand.test.ts`):
 the quoting of the home directory and of the URL for a POSIX shell, the
@@ -8249,6 +8271,19 @@ A backend offers no session in the page when:
   that a developer starts with uvicorn by hand (see "The parts of the web UI").
   Such a backend also writes no token file (see "Running the web UI from the
   source tree");
+- the backend listens on one address that is not a loopback one, such as
+  `192.168.1.5`, to which the MCP server sends no token (see "The token file").
+  A backend that listens on every address (`0.0.0.0`) does offer the session,
+  since the MCP server reaches the backend at `127.0.0.1`. The exception is a
+  backend on `::` in a system whose IPv6 sockets take no IPv4 (see "The command
+  in the Help menu"), which offers a session whose MCP tools fail;
+- the token file of the port does not hold the token of the backend, so the MCP
+  server would find no token, or the token of another backend. The backend may
+  have written no token file when it started, as without `ps`, or another
+  backend on the same port of another address may have written over it. The
+  system may also have removed the runtime directory of the user, which holds
+  the token file, when the user logged out, while the backend goes on (see "The
+  token file"). Starting the backend again writes the token file;
 - `paths.py` finds no `debasher_claude`.
 
 The user opens a session in the page from the "Claude Code" dialog of the Help
@@ -8430,7 +8465,7 @@ resident program".
 - **The token file belongs to the backend that owns the port.** It is written
   only once the port is bound, readable only by the user, removed before the
   port is released when the backend stops in order, and used by `debasher_mcp`
-  only while its backend is alive and only towards the local machine (see "The
+  only while its backend is alive and only towards a loopback address (see "The
   token file").
 - **A refused token loses no unsaved change.** The editor stops and says how to
   get a new token, and keeps the program as it is (see "The editor without a
@@ -8452,6 +8487,9 @@ resident program".
 - **Leaving the editor asks before it ends a session.** Closing or reloading
   the tab, and "Close", ask first while a session runs (see "The terminal
   panel").
+- **No session is offered whose MCP server would get no token.** The backend
+  offers a session in the page only when its URL names a loopback address and
+  the token file of its port holds its token (see "Where the session runs").
 
 ## Non-goals
 

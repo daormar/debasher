@@ -676,6 +676,9 @@ only by the user (``webui-<port>.token`` under
     $ debasher_webui [--host <string>] [--port <int>] [--token <string>]
 
 * ``--host <string>``: address to bind to (``127.0.0.1`` by default).
+  Claude Code works with a server on the local machine (the default) or
+  on every address (``0.0.0.0``), not with one on a single address of
+  the network.
 * ``--port <int>``: port to listen on (``8000`` by default).
 * ``--token <string>``: the token, instead of a new random one at every
   start. The ``DEBASHER_WEBUI_TOKEN`` environment variable gives it as
@@ -730,8 +733,9 @@ included) since it read the program, and, called with
 It sends the token of the server with every request, which it reads by
 itself from the file that ``debasher_webui`` leaves for its port (see
 `debasher_webui`_), so neither its command line nor its registration
-with an agent holds the token. It does so only for a server on the local
-machine that is still running.
+with an agent holds the token. It does so only for a server that is
+still running and whose URL names the local machine by a loopback address
+(``127.0.0.1``, ``localhost``), not by its address on a network.
 
 The tool needs Node.js: it runs under the ``node`` named by the
 ``DEBASHER_MCP_NODE`` environment variable, or else the one found when

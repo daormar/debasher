@@ -802,7 +802,9 @@ Starting a Session
    change it in the dialog if Claude Code has to reach it at another
    address. The command holds no token: ``debasher_mcp`` reads it by
    itself from the file that ``debasher_webui`` leaves for its port, so
-   it works with a ``debasher_webui`` that runs on the same machine.
+   it works with a ``debasher_webui`` that runs on the same machine and
+   listens on it (the default) or on every address
+   (``--host 0.0.0.0``), not on one address of the network alone.
 
    "Conversation" chooses how the session starts: with a new
    conversation, with the last one held on this program (the command
@@ -854,9 +856,12 @@ changes is where it runs:
   Whoever holds the token of the server can therefore use that
   account, as they can already run any command as that user.
 * The choice of "Where", and with it the button, is there only when
-  the server was started with ``debasher_webui`` and finds
-  ``debasher_claude``; otherwise, the dialog gives the command
-  alone.
+  the server was started with ``debasher_webui``, finds
+  ``debasher_claude``, and can be reached by the tools of Claude Code:
+  it listens on the local machine (the default) or on every address
+  (``--host 0.0.0.0``), and the file with its token is in place
+  (``debasher_webui`` says when it starts if it could not write it).
+  Otherwise, the dialog gives the command alone.
 * The session lasts as long as the page and the server: reloading or
   closing the tab, closing the program, or stopping the server ends it,
   and the browser or the **Close** of the toolbar asks first. Claude
