@@ -4,9 +4,10 @@ import type { Program } from "./program";
 // Where the canvas places processes whose position nobody chose: those of an
 // imported program, whose module says nothing about positions, those that an
 // agent adds, and those that "Add program" brings in. The rule of the layers is
-// written again in api/layout.py, for a program described with the SDK: a
-// change here goes there too, or the two kinds of program open with their
-// processes placed in different ways.
+// written again in api/layout.py, for the processes to which a topology file
+// gives no position, as those of a program described with the SDK: a change
+// here goes there too, or the two kinds of program open with their processes
+// placed in different ways.
 
 const START_X = 100;
 const START_Y = 100;

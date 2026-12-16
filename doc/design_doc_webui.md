@@ -345,11 +345,11 @@ See "Access to the backend: the token".
 ## Translation
 
 - **script generation**: turning the program model into a runnable module
-  (`script_generation.py` and the Python modules it relies on, such as
-  `option_handler_generation.py`).
+  (`api/script_generation.py` and the Python modules it relies on, such as
+  `api/option_handler_generation.py`).
 - **import**: rebuilding the program model from a module that has no program
-  metadata, such as one written by hand (`program_import.py` and the modules it
-  relies on).
+  metadata, such as one written by hand (`api/program_import.py` and the Python
+  modules it relies on).
 - **module documentation**: the Markdown that `debasher_doc_mod` prints about a
   module after loading it: its name, description and shared directories, and for
   each process its options, its option definition functions, its code, its
@@ -612,7 +612,7 @@ The web UI is made of these parts:
 - **The engine**, which is not a library of the backend: the backend runs its
   command line tools (`debasher_exec`, `debasher_status`, `debasher_stop`,
   `debasher_doc_mod`, ...) as subprocesses and reads what they print and the
-  files they leave. The backend finds the tools with `paths.py`: in the
+  files they leave. The backend finds the tools with `api/paths.py`: in the
   directories that the installed `debasher_webui` exports, else in `engine/` of
   a build that has not been installed.
 - **`debasher_webui`**, a Bash script (`api/debasher_webui.sh`) that picks the
@@ -737,7 +737,8 @@ channels, all under `/api`:
 - **The requests of the editor**, from the page in the browser: requests over
   HTTP, most with JSON bodies, which every module of the frontend that talks to
   the backend (`src/api/`, `src/storage/`) sends through one function,
-  `apiFetch`.
+  `apiFetch`. What those modules share, sending JSON and reading the reason of
+  an error, is in `src/api/backendRequests.ts`.
 - **The WebSocket** (see the Glossary) **of the terminal panel** of the editor,
   where the backend runs Claude Code on the open program (see "Claude Code in
   the page"): the one connection that does not go through `apiFetch`.
@@ -1790,7 +1791,7 @@ connection:
 | The canvas and `connect` | accept a connection into an input on a channel of its own, which the connection replaces: `connect` gives the input the channel and the value that the connection gives it. A resident program is the exception: only an input on `none` that the class of its node does not read by name takes a connection, which makes it a business input (see "The program model of a resident program") |
 | The checks of the edits that an agent makes | refuse an `updateOption` that gives a connected input another channel, or another directory, than its connection gives it: the refusal says which, so that the agent learns it rather than seeing its edit undone |
 | `normalizeProgram` | puts every connected input on the channel that its connection gives it, without the fifo tag, the mirror and the subpath that only the channel it leaves takes, when a program is loaded and after every edit: it keeps the directory of an input in step with its output, makes an input follow its output when the output leaves `shared_dir`, and repairs a program saved against the rule |
-| Script generation | applies the same rule to the program it receives (`normalize_connected_inputs` in `option_handler_generation.py`), so that it never writes the channel field of a connected input, even in a program edited by hand; in a resident program, after the refusals of "What script generation refuses of a resident program" (in "Script generation and import of a resident program"), which see the fields as the program holds them |
+| Script generation | applies the same rule to the program it receives (`normalize_connected_inputs` in `api/option_handler_generation.py`), so that it never writes the channel field of a connected input, even in a program edited by hand; in a resident program, after the refusals of "What script generation refuses of a resident program" (in "Script generation and import of a resident program"), which see the fields as the program holds them |
 
 ## Connections
 
@@ -1878,8 +1879,11 @@ and the canvas refuses it with the rest.
 Every cycle has at least one edge whose target sits at or above its source on
 the canvas, a self-loop included. The canvas routes such an edge around the
 processes instead of through them, and a self-loop around its own process. For
-two processes that answer each other through FIFOs, it instead moves the
-handles of the answering pair to the other side, so that the edge stays short.
+two processes that answer each other through FIFOs, it instead moves the handles
+of the answering pair to the other side, so that the edge stays short
+(`computeFlippedOptionIds` of `models/optionLayout.ts`, whose `optionRow` says
+whether an option goes along the top or the bottom of its canvas node, for the
+canvas and for the list of the Inspector that reorders the options).
 
 ## Directory channels and subpaths
 
@@ -2090,7 +2094,7 @@ of its target.
 
 # From the model to a module: script generation
 
-Script generation (`generate_script()` in `script_generation.py`) turns a
+Script generation (`generate_script()` in `api/script_generation.py`) turns a
 program into the text of a DeBasher module. The backend runs it on every save
 and before every run, and writes the result as the generated script. It
 depends on nothing but the program model, except for one check that queries
@@ -2180,7 +2184,7 @@ two directories only matter to the web UI.
 ## Option definitions
 
 Script generation writes the option definition functions of a process with the
-functions of `option_handler_generation.py`, which also maps the connections
+functions of `api/option_handler_generation.py`, which also maps the connections
 and the readers of each option, and normalizes and refuses connected inputs. In
 `standard`, `array` and `generator` mode, it writes one definition for each
 option that is not a task shaping option, taken from the first rule that
@@ -2456,7 +2460,7 @@ no name gives an empty list.
 
 # From a module to the model: import
 
-Import (`import_program_from_script()` in `program_import.py`) rebuilds a
+Import (`import_program_from_script()` in `api/program_import.py`) rebuilds a
 program from an existing module. It does not interpret the module itself: it
 asks the engine, which loads the module and describes it, and reads the answer.
 Only the option definition functions and the preamble are read as text. The
@@ -2493,8 +2497,8 @@ and are not a group.
 The functions in the module documentation are in canonical form, without
 comments. Import replaces each one by its verbatim source, read from the module
 with the engine tool `debasher_get_verbatim_func_source`, through
-`verbatim_source.py` (which every part of import that keeps a function or a body
-as written goes through), and keeps the canonical form of a function whose
+`api/verbatim_source.py` (which every part of import that keeps a function or a
+body as written goes through), and keeps the canonical form of a function whose
 verbatim source it cannot find. The code of a process may bundle several
 functions (the engine includes the helpers of the same file that the process
 calls), and each is replaced on its own. Import tells one function from the next
@@ -2512,7 +2516,7 @@ generation indents it again when it writes the function back.
 ## Recovering the options handler
 
 The option definition functions are the one part of a module that import parses
-(`option_handler_import.py`). It matches them against a closed grammar: the
+(`api/option_handler_import.py`). It matches them against a closed grammar: the
 calls that define an option (`define_opt`, `define_fifo_opt`,
 `define_opt_from_proc_out`, `define_cmdline_opt`, `define_opt_from_shared_dir`
 and `define_opt_from_process_outdir` with their optional `--subdir`, and the
@@ -2550,7 +2554,7 @@ Docker images may come as data. Import recognizes the bodies that script
 generation writes for them (see "Options handler modes" and "Processes and
 options"), with the fixed arguments that it gives each call, compared once
 their indentation, blank lines and comment lines are left out
-(`function_files_import.py`):
+(`api/function_files_import.py`):
 
 | The body | What goes into the model |
 |------------|----------------|
@@ -3054,7 +3058,7 @@ the module has loaded and a file run on its own would not have. A Bash program
 meant to run on its own is a script file (`script`), not a process file.
 
 **A process of another language is an external alias of its process file**
-(`refer_to_process_files` in `script_generation.py`), not a heredoc. At
+(`refer_to_process_files` in `api/script_generation.py`), not a heredoc. At
 run time both give the interpreter the code and the arguments, `"$@"`, but a
 heredoc gives the code as text (`python3 -c "<code>"`) and an external alias as
 a file (`python3 <file>`), and only a file knows where it is:
@@ -3093,11 +3097,11 @@ The topology file has a model of its own, Pydantic as the program model is, with
 no ids and with the connections on the inputs, which refuses an unknown key, so
 that a misspelt key is an error and not a silently ignored one; the backend
 converts between it and the program model in both directions (see "The topology
-file"). Its JSON Schema is exported from it (`topology.get_json_schema`, printed
-by `debasher_build --schema`), published with the documentation
-(`rtdocs/source/_static/schema/program-<version>.json`, a copy that
-`test/api/test_topology.py` keeps equal to the model's), and named on the first
-line of every topology file written by the backend, for the editors that
+file"). Its JSON Schema is exported from it (`get_json_schema` of
+`api/topology.py`, printed by `debasher_build --schema`), published with the
+documentation (`rtdocs/source/_static/schema/program-<version>.json`, a copy
+that `test/api/test_topology.py` keeps equal to the model's), and named on the
+first line of every topology file written by the backend, for the editors that
 validate against a schema. The frontend defines nothing of it: the program model
 stays the one form it edits and receives.
 
@@ -3178,9 +3182,12 @@ the engine refuses a run with it.
 ## Saving a program
 
 The user saves into a directory of their choice, which becomes the program's
-home directory. Every save goes through one function, `save` of
-`api/persistence.py`, whether it comes from the editor, the MCP server, the
-SDK or `debasher_build`, and takes these steps:
+home directory. The dialogs that ask for a directory or for a module show the
+directories of the machine of the backend (`api/routers/fs_browse.py`): any that
+the user who started the backend can read, since the home directory of a program
+may be anywhere. Every save goes through one function, `save` of
+`api/persistence.py`, whether it comes from the editor, the MCP server, the SDK
+or `debasher_build`, and takes these steps:
 
 1. It generates the script, takes the program apart into its topology file and
    its files, and checks their paths (see "The process files"), so that a
@@ -3416,8 +3423,8 @@ from it (see "Keeping the canvas in step with the store").
 
 ## Reserved names and user files
 
-Inside the home directory, `is_reserved_name()` in `persistence.py` is the one
-source of truth about what belongs to the engine or to the web UI: the local
+Inside the home directory, `is_reserved_name()` in `api/persistence.py` is the
+one source of truth about what belongs to the engine or to the web UI: the local
 state and the program metadata, the engine's files (`.conda`, `.sched_opts`,
 `__exec__`, `__fifos__`, `command_line.sh`, ...) if the engine ever writes
 there, and any file the engine adds later under the same conventions. It is a
@@ -3426,9 +3433,9 @@ rule also covers the dotfiles that the user writes, which are therefore not user
 files: the user manages a `.gitignore` or a `.env` of the home directory outside
 the panel and the MCP server, which neither show nor write them.
 
-The program files panel (`routers/program_files.py`) shows and manages the user
-files: it lists the tree, shows a text file (and not a binary one), edits an
-existing file (and, for "Add test" and the MCP server, creates a new one, see
+The program files panel (`api/routers/program_files.py`) shows and manages the
+user files: it lists the tree, shows a text file (and not a binary one), edits
+an existing file (and, for "Add test" and the MCP server, creates a new one, see
 "Adding a test"), creates a directory, deletes, renames or moves an entry, and
 uploads files of any type, which is also how the script of an `ext_alias` added
 in the editor reaches the home directory. The process files are user files: the
@@ -3502,25 +3509,26 @@ read, the backend does not know the files of the program, and refuses none.
 
 The panel also follows what someone else, such as an agent through the MCP
 server, writes into the home directory, by the file version of a file: its
-modification time and its size, which the backend reads without reading the
-file (`read_file_version` of `api/routers/program_files.py`), and which any
-write that changes the file changes. The panel shows one file at a time, the
-one selected in its tree, and follows the file version of that file only. While
-the panel is open and the page is visible, it reads the tree again every few
+modification time and its size, which the backend reads without reading the file
+(`read_file_version` of `api/routers/program_files.py`), and which any write
+that changes the file changes. The panel shows one file at a time, the one
+selected in its tree, and follows the file version of that file only. While the
+panel is open and the page is visible, it reads the tree again every few
 seconds, and the file version of the file it shows (`/version`, which reads no
-content); when the version changed, a
-buffer that holds no edit since the file was read is read again in place, and a
-buffer with such edits shows a banner above the file that offers to load the
-file, losing them, or to save the buffer over it (only to load it, when the file
-was deleted). Its saves name the version they read (`expectedVersion` of
-`/write-content`), and a file that holds another version is refused with a
-conflict and the same banner, so that the editor never overwrites what someone
-else wrote since it read the file unless the user chooses to. The version is
-compared just before the write, with no lock, and a write that keeps both the
-size and the modification time of a file goes unseen. "Add test", the MCP
-server and an upload, which overwrites a user file of the same name, name no
-version. This rule is the panel's; the program as a whole is guarded by the
-digest (see "The digest of the artifact").
+content); when the version changed, a buffer that holds no edit since the file
+was read is read again in place, and a buffer with such edits shows a banner
+above the file that offers to load the file, losing them, or to save the buffer
+over it (only to load it, when the file was deleted). Its saves name the version
+they read (`expectedVersion` of `/write-content`), and a file that holds another
+version is refused with a conflict, which
+`frontend/src/api/fileVersionConflict.ts` tells from the other refusals, and the
+same banner, so that the editor never overwrites what someone else wrote since
+it read the file unless the user chooses to. The version is compared just before
+the write, with no lock, and a write that keeps both the size and the
+modification time of a file goes unseen. "Add test", the MCP server and an
+upload, which overwrites a user file of the same name, name no version. This
+rule is the panel's; the program as a whole is guarded by the digest (see "The
+digest of the artifact").
 
 ## The output directory
 
@@ -3903,9 +3911,9 @@ process apart, each with its value:
 **Limits.**
 
 - **Long outputs.** The output of a tool ("Show stdout", "Show scheduler
-  output", "Watch FIFO", the error of "Inspect node", the answer of a launch that
-  the backend waits for, of a stop, a restart or a relaunch, the report of the
-  tests) shows its last 10,000 lines, where the error of a process and the
+  output", "Watch FIFO", the error of "Inspect node", the answer of a launch
+  that the backend waits for, of a stop, a restart or a relaunch, the report of
+  the tests) shows its last 10,000 lines, where the error of a process and the
   newest lines of a FIFO are. The `.opts` file of "Show options", a file opened
   and a listing show their first 10,000 lines. A warning comes first when lines
   were left out. The answers of a validation and of `debasher_status` are not
@@ -3921,9 +3929,9 @@ process apart, each with its value:
   would have to change with the way the engine quotes that file. For a resident
   program the backend reads the last line of `command_line.sh` the same way, and
   tells a program option from an option of `debasher_exec` by a list of the
-  options of `debasher_exec` (`DEBASHER_EXEC_OPTIONS` in `launch_record.py`),
-  which has to change with its parser; a test checks the list against
-  `debasher_exec.sh`.
+  options of `debasher_exec` (`DEBASHER_EXEC_OPTIONS` in
+  `api/launch_record.py`), which has to change with its parser; a test checks
+  the list against `debasher_exec.sh`.
 
 ## FIFOs
 
@@ -4296,10 +4304,13 @@ nobody chose:
 - `layoutProcesses` places the processes of an imported program, whose module
   says nothing about positions, in layers by the depth of their connections: a
   process that feeds another is placed above it, so that edges run down the
-  canvas, and the processes of one layer are placed side by side, in their
-  order in the program. The number of passes is bounded, so a cycle ends with
-  some layering rather than none, and a self-loop, which says nothing about the
-  order of two processes, is left out.
+  canvas, and the processes of one layer are placed side by side, in their order
+  in the program. The number of passes is bounded, so a cycle ends with some
+  layering rather than none, and a self-loop, which says nothing about the order
+  of two processes, is left out. `api/layout.py` holds the same rule for the
+  processes to which a topology file gives no position, such as those of a
+  program described with the SDK, which the backend places when it loads the
+  file: a change of one goes in the other too.
 - `findNextFreePosition` gives the place to the right of the rightmost process,
   at the height of the first layer. A process that the user or an agent adds
   goes there, and "Add program" moves there the processes it brings, as a
@@ -5863,11 +5874,11 @@ nothing of a node of an array or a generator, whose FIFOs differ by task (see
 "FIFOs"). The MCP tools that talk to a resident program list and reach the same
 FIFOs. The backend refuses to write into or read from any other FIFO of the
 program, whatever FIFO the client names (`get_talk_role` in
-`resident_fifos.py`), judged by the saved program and not by the one that the
-request carries, which may hold edits made during the run (see "Which program
-decides" in "FIFOs"): a write into a business input would mix with the messages
-of the node that writes into it, and a read from an output that a node reads
-would take messages from that node. The rule is kept in two copies, in the
+`api/resident_fifos.py`), judged by the saved program and not by the one that
+the request carries, which may hold edits made during the run (see "Which
+program decides" in "FIFOs"): a write into a business input would mix with the
+messages of the node that writes into it, and a read from an output that a node
+reads would take messages from that node. The rule is kept in two copies, in the
 backend and in the models of the frontend (`listTalkCandidates`), and a shared
 case, `test/api/talk_candidates_case.json`, checks both.
 
@@ -6275,14 +6286,13 @@ directory, in five steps, the last four in the backend (`/run-tests`):
    with its digest (see "The digest of the artifact"), so that the tests run
    the program as it is in the editor: a test reads the generated script,
    never the program model.
-4. **Run the test runner.** The backend runs `debasher_test <home directory>`
-   in a session of its own (`tool_sessions.py`), with the environment of a run
+4. **Run the test runner.** The backend runs `debasher_test <home directory>` in
+   a session of its own (`api/tool_sessions.py`), with the environment of a run
    of the program (its `DEBASHER_MOD_DIR`, see "Environment variables of a
    program"). A program with conda or docker support in its execution options
    gets `--conda-support` or `--docker-support` too, so that the test runner
-   prepares its Conda environments and Docker images before the tests, as a
-   run would (see "The test runner: `debasher_test`" in
-   `doc/design_doc_engine.md`).
+   prepares its Conda environments and Docker images before the tests, as a run
+   would (see "The test runner: `debasher_test`" in `doc/design_doc_engine.md`).
 5. **Wait, within a bound.** The tests of a program are meant to be quick, so
    the backend waits for them within the request, as it does for a validation,
    rather than starting them in the background and following them. After
@@ -7728,7 +7738,7 @@ it sets, and from the address and the port that `api/serve.py` puts there.
 Whether the backend runs Claude Code in the page also depends on its token file
 and on `debasher_claude`, for which it looks at each request.
 When the dialog opens, it asks the backend (`GET /api/webui/info`,
-`routers/webui.py`), and shows only its title and "Close" until the backend
+`api/routers/webui.py`), and shows only its title and "Close" until the backend
 answers. The answer holds:
 
 | What the backend answers, and from where | What the dialog does with it |
@@ -8611,7 +8621,7 @@ A backend offers no session in the page when:
   system may also have removed the runtime directory of the user, which holds
   the token file, when the user logged out, while the backend goes on (see "The
   token file"). Starting the backend again writes the token file;
-- `paths.py` finds no `debasher_claude`.
+- `api/paths.py` finds no `debasher_claude`.
 
 The user opens a session in the page from the "Claude Code" dialog of the Help
 menu (see "The command in the Help menu"). When the dialog opens, it asks the
