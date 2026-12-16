@@ -47,9 +47,10 @@ function FifoSelect({ id, value, candidates, onChange }: {
 // they happened.
 export default function ResidentTalkDialog({ onClose }: Props) {
 
-  // The program as it was when the dialog opened, as in NodeStateModal.
-  const { program: currentProgram } = useProgram();
-  const [program] = useState(currentProgram);
+  // The program of the run as it was when the dialog opened, as in
+  // NodeStateModal.
+  const { programOfRun } = useProgram();
+  const [program] = useState(programOfRun);
 
   const { inputs, outputs } = listTalkCandidates(program);
 

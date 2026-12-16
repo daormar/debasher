@@ -161,6 +161,7 @@ export default function ProgramCanvas() {
     processStatuses,
     residentPhase,
     diskLoads,
+    programOfRun,
   } = useProgram();
 
   const isResident = program.programType === "resident";
@@ -604,7 +605,10 @@ export default function ProgramCanvas() {
       return;
     }
 
-    const { process } = processContextMenu;
+    // As the run knows it: the user may have renamed or edited it since
+    const process =
+      programOfRun.processes.find(candidate => candidate.id === processContextMenu.process.id) ??
+      processContextMenu.process;
 
     setProcessOutputPending(true);
 
@@ -656,10 +660,10 @@ export default function ProgramCanvas() {
     } else if (action === "restart") {
       await askRestartNode(process);
     } else if (action === "relaunch") {
-      const result = await relaunchNode(program, process.name);
+      const result = await relaunchNode(programOfRun, process.name);
       setProcessCommandOutput({
         title: `${process.name}: relaunch`,
-        message: describeRelaunchOutcome(result.relaunched, result.exitCode, isDurable(program)),
+        message: describeRelaunchOutcome(result.relaunched, result.exitCode, isDurable(programOfRun)),
         output: result.output,
       });
     } else {
@@ -689,15 +693,15 @@ export default function ProgramCanvas() {
   // with one only when it was launched with -no-hold-fifos.
   async function askRestartNode(process: ProgramProcess) {
 
-    const supervised = hasSupervisor(program.processes);
+    const supervised = hasSupervisor(programOfRun.processes);
 
     const losesHeldChannel =
-      restartsWithBothEnds(program.edges, process.id) &&
-      (!supervised || await wasLaunchedWithNoHoldFifos(program));
+      restartsWithBothEnds(programOfRun.edges, process.id) &&
+      (!supervised || await wasLaunchedWithNoHoldFifos(programOfRun));
 
     setRestartConfirm({
       process,
-      warning: buildRestartNodeWarning(process, supervised, losesHeldChannel, isDurable(program)),
+      warning: buildRestartNodeWarning(process, supervised, losesHeldChannel, isDurable(programOfRun)),
     });
 
   }
@@ -712,10 +716,10 @@ export default function ProgramCanvas() {
     setRestartConfirm(null);
 
     try {
-      const result = await restartNode(program, process.name);
+      const result = await restartNode(programOfRun, process.name);
       setProcessCommandOutput({
         title: `${process.name}: restart`,
-        message: describeRestartOutcome(hasSupervisor(program.processes), result, isDurable(program)),
+        message: describeRestartOutcome(hasSupervisor(programOfRun.processes), result, isDurable(programOfRun)),
         output: result.output,
       });
     } catch (err) {
@@ -908,7 +912,7 @@ export default function ProgramCanvas() {
           residentInspections={listResidentInspections(processContextMenu.process)}
           onSelect={handleProcessMenuSelect}
           onClose={() => setProcessContextMenu(null)}
-          nodeActions={getNodeActions(program, processContextMenu.process, residentPhase, isRunInProgress)}
+          nodeActions={getNodeActions(programOfRun, processContextMenu.process, residentPhase, isRunInProgress)}
           onAddTest={
             offersAddTest(program, processContextMenu.process)
               ? () => handleAddTest(processContextMenu.process)

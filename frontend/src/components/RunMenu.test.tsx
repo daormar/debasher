@@ -30,6 +30,7 @@ afterEach(() => {
 function findDisabledActions(runPhase: string, isRunInProgress: boolean): string[] {
   store.current = {
     program: { ...createEmptyProgram("p"), homeDir: "/home/p", outputDir: "/out" },
+    programOfRun: createEmptyProgram("p"),
     runPhase,
     isRunInProgress,
     residentPhase: "new",
@@ -94,6 +95,7 @@ function openResidentMenu(
 ): Record<string, unknown> {
   store.current = {
     program: { ...createEmptyProgram("p"), programType: "resident", homeDir: "/home/p", outputDir: "/out" },
+    programOfRun: createEmptyProgram("p", "resident"),
     runPhase: "idle",
     isRunInProgress: false,
     residentPhase,
@@ -118,6 +120,12 @@ describe("RunMenu of a resident program", () => {
   it("never offers to reset the output directory, which holds the program state", () => {
     openResidentMenu("stopped");
     expect(screen.queryByRole("button", { name: "Reset output directory" })).toBeNull();
+  });
+
+  it("takes snapshots of a program that runs in the durable mode, whatever the tab was changed to", () => {
+    const edited = { ...createEmptyProgram("p", "resident"), outputDir: "/out", durability: "non-durable" };
+    openResidentMenu("live", { program: edited });
+    expect(listEnabledItems()).toContain("Take snapshot");
   });
 
   it("offers to reset the program state only while the program is stopped", () => {

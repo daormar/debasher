@@ -122,7 +122,7 @@ function FifoSelect({ label, placeholder, candidates, value, onChange }: {
 
 export default function TalkToFifosDialog({ onClose }: Props) {
 
-  const { program } = useProgram();
+  const { programOfRun: program } = useProgram();
 
   const optionCandidates = {
     input: collectCandidates(program.processes, program.edges, "input"),

@@ -901,6 +901,22 @@ describe("changes saved from elsewhere", () => {
     expect(result.current.unsavedChanges).toBe(false);
   });
 
+  it("gives what acts on a run the program last saved, in the directories of the tab", async () => {
+    backend({ digest: "2", program: onDisk() });
+    const { result } = renderStore({ ...onDisk(), homeDir: "", outputDir: "/out" });
+    act(() => result.current.setDescription("saved"));
+    // Never saved: the tab holds the only version
+    expect(result.current.programOfRun).toEqual(result.current.program);
+    await act(async () => {
+      await result.current.save("/home/p");
+    });
+
+    act(() => result.current.setDescription("edited during the run"));
+    act(() => result.current.setOutputDir("/other"));
+
+    expect(result.current.programOfRun).toMatchObject({ description: "saved", homeDir: "/home/p", outputDir: "/other" });
+  });
+
   it("keeps the changes made while a save is in flight as unsaved", async () => {
     let finishSave: (response: Response) => void = () => {};
     vi.stubGlobal("fetch", vi.fn((url: string) =>

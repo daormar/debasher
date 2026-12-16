@@ -164,10 +164,10 @@ function LogView({ log }: { log: InputLogView }) {
 // is shown and again with Refresh, never polled.
 export default function NodeStateModal({ process, taskIndex, onClose }: Props) {
 
-  // The program as it was when the modal opened: a change of the store
-  // must not read the node again, only a change of view or Refresh.
-  const { program: currentProgram } = useProgram();
-  const [program] = useState(currentProgram);
+  // The program of the run as it was when the modal opened: a change of the
+  // store must not read the node again, only a change of view or Refresh.
+  const { programOfRun } = useProgram();
+  const [program] = useState(programOfRun);
 
   const [view, setView] = useState<View>("summary");
   const [summary, setSummary] = useState<NodeSummary | null>(null);

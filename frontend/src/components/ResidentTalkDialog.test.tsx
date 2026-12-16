@@ -36,7 +36,7 @@ const FREE_OUTPUT = createOption("free", "-outfree", { channel: "fifo", directio
 // with that node, and lets the reading loop send its first read.
 async function openDialog(options: ProgramOption[] = [EXTERNAL_INPUT, FREE_OUTPUT]) {
   const node = { id: "n", name: "Node", nodeKind: "FBPProcess", optionsHandler: { mode: "standard" }, options };
-  store.current = { program: { ...createEmptyProgram("p", "resident"), processes: [node as unknown as ProgramProcess] } };
+  store.current = { programOfRun: { ...createEmptyProgram("p", "resident"), processes: [node as unknown as ProgramProcess] } };
   render(<ResidentTalkDialog onClose={() => {}} />);
   await act(async () => {});
 }

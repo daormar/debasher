@@ -133,6 +133,7 @@ export default function RunMenu() {
     stopProgram,
     killResidentProgram,
     resetProgramState,
+    programOfRun,
   } = useProgram();
 
   const isResident =
@@ -141,7 +142,7 @@ export default function RunMenu() {
   // A non-durable program takes no snapshots, and a stop or a kill leaves
   // nothing to resume (see "The non-durable mode" in
   // doc/design_doc_resident.md)
-  const durable = isDurable(program);
+  const durable = isDurable(programOfRun);
 
   // The program is being launched or stopped: a request of this tab has not
   // been answered yet, or, for a resident program, a launch of anyone

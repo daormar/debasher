@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getNodeActions } from "./nodeActions";
 import type { ProgramProcess } from "./process";
 
-const step = { name: "step", nodeKind: null } as unknown as ProgramProcess;
+const step = { id: "step", name: "step", nodeKind: null } as unknown as ProgramProcess;
 
 describe("getNodeActions", () => {
 
@@ -16,8 +16,8 @@ describe("getNodeActions", () => {
     expect(getNodeActions(general, step, "new", false)[0].disabled).toBe(true);
   });
 
-  const node = { name: "node", nodeKind: "FBPProcess" } as unknown as ProgramProcess;
-  const supervisor = { name: "sup", nodeKind: "Supervisor" } as unknown as ProgramProcess;
+  const node = { id: "node", name: "node", nodeKind: "FBPProcess" } as unknown as ProgramProcess;
+  const supervisor = { id: "sup", name: "sup", nodeKind: "Supervisor" } as unknown as ProgramProcess;
   const labelsOf = (actions: ReturnType<typeof getNodeActions>) => actions.map(action => action.label);
 
   it("offers on a node of a resident program with a Supervisor only Restart node, and nothing on the Supervisor", () => {
@@ -31,6 +31,13 @@ describe("getNodeActions", () => {
     const unsupervised = { programType: "resident" as const, processes: [node] };
 
     expect(labelsOf(getNodeActions(unsupervised, node, "live", true))).toEqual(["Relaunch node", "Restart node"]);
+  });
+
+  it("offers nothing on a process that the run does not have", () => {
+    const added = { ...node, id: "added" };
+
+    expect(getNodeActions({ programType: "resident", processes: [node] }, added, "live", true)).toEqual([]);
+    expect(getNodeActions({ programType: "general", processes: [step] }, added, "new", true)).toEqual([]);
   });
 
   it.each(["new", "stopped", "launching", "stopping"] as const)(

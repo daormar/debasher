@@ -1211,6 +1211,69 @@ def test_nothing_but_what_talk_to_fifos_offers_is_written_or_read_from_outside(t
     assert "Only a business output that no node reads is read from outside" in read.error
 
 
+# --- what is decided from the program that runs, not from the request -------------
+
+
+def test_a_fifo_is_judged_by_the_saved_program_not_by_the_edits_of_a_tab(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_find_existing_fifo", lambda request: pytest.fail("the FIFO was looked for"))
+    program = _relay(tmp_path)
+    persistence.save(program.homeDir, program)
+    # The connection removed in the tab: -outf of Relay looks unread
+    edited = program.model_copy(update={"edges": []})
+
+    read = execution.read_resident_fifo(
+        execution.FifoRequest(program=edited, processName="Relay", optionLabel="-outf")
+    )
+
+    assert "Only a business output that no node reads is read from outside" in read.error
+
+
+def test_a_node_is_not_relaunched_when_the_saved_program_has_a_supervisor(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_refuse_unless_live", lambda *args: pytest.fail("the relaunch went on"))
+    program = _relay(tmp_path)
+    persistence.save(program.homeDir, program)
+    # The Supervisor removed in the tab
+    edited = program.model_copy(update={"processes": [p for p in program.processes if p.name != "Sup"]})
+
+    with pytest.raises(execution.HTTPException) as refused:
+        execution.relaunch_node(_node_request(edited, "Sink"))
+
+    assert refused.value.status_code == 400
+
+
+def test_a_restarted_node_is_left_to_the_supervisor_of_the_saved_program(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_refuse_unless_live", lambda *args: None)
+    monkeypatch.setattr(execution, "_run_debasher_dir_tool_in_own_session", lambda *args: ("stopped", 0))
+    monkeypatch.setattr(node_relaunch, "relaunch_down_tasks", lambda *args: pytest.fail("a task was relaunched"))
+    program = _relay(tmp_path)
+    persistence.save(program.homeDir, program)
+    edited = program.model_copy(update={"processes": [p for p in program.processes if p.name != "Sup"]})
+
+    assert execution.restart_node(_node_request(edited, "Sink")).relaunched == []
+
+
+def test_a_snapshot_goes_by_the_durability_mode_of_the_saved_program(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_run_debasher_dir_tool_in_own_session", lambda *args: ("", 0))
+    program = _relay(tmp_path)
+    persistence.save(program.homeDir, program)
+
+    assert execution.take_snapshot(program.model_copy(update={"durability": "non-durable"})).exitCode == 0
+
+
+def test_the_program_of_a_run_is_the_saved_one_in_the_output_directory_of_the_request(tmp_path):
+    program = _relay(tmp_path)
+    never_saved = program.model_copy(update={"homeDir": ""})
+    assert execution._get_program_of_run(program) is program
+    assert execution._get_program_of_run(never_saved) is never_saved
+
+    persistence.save(program.homeDir, program)
+    edited = program.model_copy(update={"edges": [], "outputDir": str(tmp_path / "other")})
+
+    of_run = execution._get_program_of_run(edited)
+    assert len(of_run.edges) == 1
+    assert of_run.outputDir == str(tmp_path / "other")
+
+
 # --- relaunching a node without a Supervisor ---------------------------------------
 
 

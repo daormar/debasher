@@ -30,8 +30,19 @@ if int(pydantic.VERSION.split(".")[0]) < 2:
         allow_module_level=True,
     )
 
-from api import paths  # noqa: E402
-from api.models import ExecutionOptions, Program  # noqa: E402
+from api import paths, persistence  # noqa: E402
+from api.models import (  # noqa: E402
+    AdditionalMethods,
+    AdditionalSpecs,
+    ComputationalSpecs,
+    ExecutionOptions,
+    OptionsHandler,
+    Position,
+    Program,
+    ProgramEdge,
+    ProgramOption,
+    ProgramProcess,
+)
 from api.routers import execution  # noqa: E402
 
 
@@ -436,3 +447,83 @@ def test_a_long_listing_keeps_its_first_entries_after_a_warning(tmp_path, monkey
     entries = _inspect(tmp_path).entries
 
     assert entries == ["Warning: directory has 6 entries, showing only the first 3.", "a", "b", "c"]
+
+
+# --- the FIFOs that the endpoints of a general program refuse ---------------------
+
+
+def _connected_program(tmp_path):
+    """writer writes -outf, a FIFO that reader reads, and -outg, a FIFO that
+    nobody reads."""
+    def make_process(name, *options):
+        return ProgramProcess(
+            id=name, name=name, description="", position=Position(x=0, y=0), options=list(options),
+            optionsHandler=OptionsHandler(mode="standard"), language="bash", code=f"{name}()\n{{\n    :\n}}",
+            computationalSpecs=ComputationalSpecs(), additionalSpecs=AdditionalSpecs(force=False),
+            additionalMethods=AdditionalMethods(),
+        )
+
+    def make_option(label, channel, value=""):
+        return ProgramOption(
+            id=label, label=label, direction="output" if label.startswith("-out") else "input",
+            dataType="string", channel=channel, description="", value=value, commandLine=False,
+        )
+
+    edge = ProgramEdge(id="e", sourceProcessId="writer", sourceOptionId="-outf",
+                       targetProcessId="reader", targetOptionId="-inf")
+    return _program(tmp_path).model_copy(update={
+        "processes": [
+            make_process("writer", make_option("-outf", "fifo", "data"), make_option("-outg", "fifo", "free")),
+            make_process("reader", make_option("-inf", "none")),
+        ],
+        "edges": [edge],
+    })
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_a_fifo_connected_in_the_saved_program_is_never_written_or_read(tmp_path, monkeypatch, edited):
+    monkeypatch.setattr(execution, "_find_existing_fifo", lambda request: pytest.fail("the FIFO was looked for"))
+    program = _connected_program(tmp_path)
+    persistence.save(program.homeDir, program)
+    if edited:
+        # The connection removed in a tab, and not saved
+        program = program.model_copy(update={"edges": []})
+
+    read = execution.read_fifo(execution.FifoRequest(program=program, processName="writer", optionLabel="-outf"))
+    write = execution.write_fifo(
+        execution.FifoWriteRequest(program=program, processName="reader", optionLabel="-inf", text="x")
+    )
+
+    assert "connected inside the program" in read.error
+    assert not write.ok and "connected inside the program" in write.error
+
+
+def test_a_member_of_a_connected_fanout_family_is_never_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_find_existing_fifo", lambda request: pytest.fail("the FIFO was looked for"))
+    program = _connected_program(tmp_path)
+    program.processes[0].options[0].label = "-outf-ith"
+
+    read = execution.read_fifo(execution.FifoRequest(program=program, processName="writer", optionLabel="-outf12"))
+
+    assert "connected inside the program" in read.error
+
+
+def test_a_fifo_that_nobody_reads_in_the_program_is_looked_for(tmp_path):
+    program = _connected_program(tmp_path)
+    persistence.save(program.homeDir, program)
+
+    read = execution.read_fifo(execution.FifoRequest(program=program, processName="writer", optionLabel="-outg"))
+
+    assert "has not defined" in read.error
+
+
+def test_the_fifo_endpoints_of_a_general_program_refuse_a_resident_one(tmp_path):
+    program = _program(tmp_path).model_copy(update={"programType": "resident"})
+    read = execution.FifoRequest(program=program, processName="Relay", optionLabel="-outf")
+    write = execution.FifoWriteRequest(program=program, processName="Relay", optionLabel="-outf", text="x")
+
+    for request in (lambda: execution.read_fifo(read), lambda: execution.write_fifo(write)):
+        with pytest.raises(execution.HTTPException) as refused:
+            request()
+        assert refused.value.status_code == 400
+        assert "/resident-fifo-" in refused.value.detail

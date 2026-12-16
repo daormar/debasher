@@ -17,15 +17,20 @@ export interface NodeAction {
   destructive: boolean;
 }
 
-// Takes a program, one of its processes, the run phase of a resident program
-// and whether a run is in progress in the output directory; returns the
-// actions on the process itself that its context menu offers.
+// Takes the program of the run, a process of the canvas, the run phase of a
+// resident program and whether a run is in progress in the output directory;
+// returns the actions on the process itself that its context menu offers,
+// none on a process that the run does not have, such as one added since.
 export function getNodeActions(
   program: Pick<Program, "programType" | "processes">,
   process: ProgramProcess,
   residentPhase: ResidentRunPhase,
   isRunInProgress: boolean
 ): NodeAction[] {
+
+  if (!program.processes.some(candidate => candidate.id === process.id)) {
+    return [];
+  }
 
   // Without a run there is nothing to stop
   if (program.programType !== "resident") {

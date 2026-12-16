@@ -331,6 +331,16 @@ def is_fanout_label(label: str) -> bool:
     return _get_fanout_base_label(label).lstrip("-") != ""
 
 
+def is_fanout_member(label: str, family_label: str) -> bool:
+    """Takes the label of an option as a task defines it and that of an option
+    of the model; returns True when the second names a fanout family and the
+    first one of its members, its base followed by an index."""
+    if not is_fanout_label(family_label):
+        return False
+    base = _get_fanout_base_label(family_label)
+    return label.startswith(base) and label[len(base):].isdigit()
+
+
 def _get_fanout_count_var(count_source_label: str) -> str:
     """Takes the label of a count source option; returns the name of the
     Bash variable that holds its count ("-w" -> "count_w")."""

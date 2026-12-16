@@ -47,6 +47,13 @@ export type ProgramRunPhase = GeneralRunPhase;
 interface ProgramContextType {
   program: Program;
 
+  // The program that a run in progress runs: the one last loaded or saved,
+  // since every launch saves it and no save goes through during a run. What
+  // acts on a run goes by it, as the backend does, and not by `program`,
+  // which may hold edits made since. For a program never saved it is
+  // `program`, the only version there is.
+  programOfRun: Program;
+
   selectedProcess: ProgramProcess | null;
 
   selectProcess: (processId: string | null) => void;
@@ -377,6 +384,16 @@ export function ProgramProvider({
   const unsavedChanges = useMemo(
     () => hasUnsavedChanges(program, savedProgram),
     [program, savedProgram]
+  );
+
+  // In the output directory of the tab, whose run is the one shown, and in
+  // its home directory, which a first save gives to the program of the tab
+  // alone
+  const programOfRun = useMemo(
+    () => program.homeDir
+      ? { ...savedProgram, homeDir: program.homeDir, outputDir: program.outputDir }
+      : program,
+    [savedProgram, program]
   );
 
   const writesRef =
@@ -783,6 +800,8 @@ export function ProgramProvider({
   const value = {
 
     program,
+
+    programOfRun,
 
     selectedProcess,
 

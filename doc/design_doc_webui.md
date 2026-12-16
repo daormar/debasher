@@ -3907,10 +3907,24 @@ the tasks that started later.
   progress, and only for unconnected FIFOs that are not part of a fanout family,
   since reading a FIFO that another process also reads would steal its data. A
   second reader from outside the program, such as another tab, is not kept
-  apart: the two readers compete for the lines. It is the frontend that keeps
-  these rules: the backend opens the FIFO it is asked for, and refuses a path
-  that is not a FIFO (for a resident program the backend keeps them too, see
-  "The FIFOs of a live program").
+  apart: the two readers compete for the lines. The backend refuses too a FIFO
+  connected inside the program, a path that is not a FIFO, and a resident
+  program, whose FIFOs have endpoints of their own (see "The FIFOs of a live
+  program").
+- **Which program decides.** The user may go on editing the program during a
+  run, and may remove a connection that the run still uses. So the dialog and
+  the backend judge the connections of the program that runs, not of the one in
+  the tab: the saved one, since every launch saves the program first and no save
+  goes through during a run. The dialog takes the program that the tab last
+  loaded or saved (`programOfRun` of the store), and the backend loads the one
+  in the home directory (`_get_program_of_run` of `api/routers/execution.py`).
+  So do the other actions on a run that depend on the program: those of the
+  context menu of a process, "Show node state", "Take snapshot", and what the
+  Run menu says that a stop or a kill loses. Two limits: a program never saved
+  has only the version of the tab, as when the user follows a run launched from
+  the command line; and a topology file edited by hand during the run is no
+  longer what runs. When the saved program cannot be read, the backend goes by
+  the program of the request.
 - **Finding the FIFO.** "Watch FIFO" and "Talk to FIFOs" name a FIFO by its
   process, the label of its option and the task; the dialog that talks to a
   resident program, and the MCP tools that do, name it by its process and the
@@ -4055,7 +4069,8 @@ program, and the editor. Opening a program in the editor creates a store with it
 the store, which stops nothing (see "A run that outlives the tab"). The store
 holds:
 
-- the program, and the program as it was last loaded or saved;
+- the program, and the program as it was last loaded or saved, by which what
+  acts on a run goes (see "Which program decides" in "FIFOs");
 - the selected process;
 - what follows the run, kept apart from the edits, in `store/useProgramRun.ts`:
   the polling of the process statuses, the run phase derived from them, and the
@@ -5459,6 +5474,13 @@ directory with a run in progress, so that "Run program" refuses to launch until
 the node is stopped. `/restart-node` also refuses a general program and the
 `Supervisor`, for which the context menu does not offer "Restart node";
 `/relaunch-node` refuses any program but a resident one without a `Supervisor`.
+
+Whether the program has a `Supervisor`, and its other nodes and connections, are
+those of the program that runs, the saved one, and not of the program of the
+tab, where the user may have removed the `Supervisor` during the run (see "Which
+program decides" in "FIFOs"). Otherwise the backend and the `Supervisor` could
+relaunch the same node at the same time.
+
 **Restarting a node.** "Stop process" runs `debasher_stop -p <process>`, which
 kills every task of the process at once. In a resident program that is a crash
 of the node, not a stop: the node leaves no mark of a clean end, and once it is
@@ -5780,16 +5802,18 @@ sorts of FIFO:
 - An external input, into which the user writes.
 - A business output with no connection, from which the user reads.
 
-The dialog names a FIFO by its process and its label, with no task, so it
-offers nothing of a node of an array or a generator, whose FIFOs differ by task
-(see "FIFOs"). The MCP tools that talk to a resident program list and reach the
-same FIFOs. The backend refuses to write into or read from any other FIFO of the
-program model that the request carries, whatever FIFO the client names
-(`get_talk_role` in `resident_fifos.py`): a write into a business input would
-mix with the messages of the node that writes into it, and a read from an output
-that a node reads would take messages from that node. The rule is kept in two
-copies, in the backend and in the models of the frontend (`listTalkCandidates`),
-and a shared case, `test/api/talk_candidates_case.json`, checks both.
+The dialog names a FIFO by its process and its label, with no task, so it offers
+nothing of a node of an array or a generator, whose FIFOs differ by task (see
+"FIFOs"). The MCP tools that talk to a resident program list and reach the same
+FIFOs. The backend refuses to write into or read from any other FIFO of the
+program, whatever FIFO the client names (`get_talk_role` in
+`resident_fifos.py`), judged by the saved program and not by the one that the
+request carries, which may hold edits made during the run (see "Which program
+decides" in "FIFOs"): a write into a business input would mix with the messages
+of the node that writes into it, and a read from an output that a node reads
+would take messages from that node. The rule is kept in two copies, in the
+backend and in the models of the frontend (`listTalkCandidates`), and a shared
+case, `test/api/talk_candidates_case.json`, checks both.
 
 The control ports, the manual trigger port of the `Supervisor` and the rest of
 the Supervisor wiring are not offered. Their commands have actions of their

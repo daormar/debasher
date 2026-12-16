@@ -5,7 +5,7 @@ import TalkToFifosDialog from "./TalkToFifosDialog";
 import { createOption } from "../models/option";
 import type { ProgramEdge } from "../models/edge";
 import { createProcess, type ProgramProcess } from "../models/process";
-import { ProgramProvider } from "../store/ProgramContext";
+import { ProgramProvider, useProgram } from "../store/ProgramContext";
 import { createEmptyProgram } from "../storage/programStorage";
 
 // The requests of the dialog, answered by each test
@@ -61,6 +61,30 @@ describe("TalkToFifosDialog", () => {
 
     expect(screen.getByText(/Input:/)).toHaveTextContent("Input: echo -inf");
     expect(screen.getByText(/Output:/)).toHaveTextContent("Output: echo -outf");
+  });
+
+  it("goes by the program that runs, not by the edits of the tab made since", async () => {
+    const fifo = (id: string, label: string, direction: "input" | "output") =>
+      createOption(id, label, { direction, channel: direction === "output" ? "fifo" : "none", value: "x" });
+    const writer = { ...createProcess("w", "writer", {}, () => "o"), options: [fifo("out", "-outf", "output"), fifo("free", "-outg", "output")] };
+    const reader = { ...createProcess("r", "reader", {}, () => "o"), options: [fifo("in", "-inf", "input")] };
+    const edge = { id: "e", sourceProcessId: "w", sourceOptionId: "out", targetProcessId: "r", targetOptionId: "in" };
+    function RemoveConnection() {
+      const { program, removeFromCanvas } = useProgram();
+      return <button onClick={() => removeFromCanvas([], ["e"])}>{`${program.edges.length} connections`}</button>;
+    }
+    render(
+      <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), homeDir: "/home/p", processes: [writer, reader], edges: [edge] }}>
+        <RemoveConnection />
+        <TalkToFifosDialog onClose={() => {}} />
+      </ProgramProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "1 connections" }));
+
+    expect(screen.getByRole("button", { name: "0 connections" })).toBeInTheDocument();
+    await screen.findByRole("option", { name: "writer: -outg" });
+    expect(screen.queryByRole("option", { name: "writer: -outf" })).toBeNull();
   });
 
   it("offers a FIFO of an array once for each of its tasks, and talks to the task chosen", async () => {

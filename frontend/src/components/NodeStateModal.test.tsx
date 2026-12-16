@@ -59,7 +59,7 @@ function openModal(durability: "durable" | "non-durable" = "durable") {
     processes: [sink],
     edges: [{ id: "e", sourceProcessId: "src", sourceOptionId: "out", targetProcessId: "sink", targetOptionId: "in" }],
   };
-  store.current = { program };
+  store.current = { programOfRun: program };
   render(<NodeStateModal process={sink} onClose={() => {}} />);
 }
 

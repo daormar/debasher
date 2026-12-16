@@ -24,6 +24,7 @@ from .. import (
     tool_sessions,
 )
 from ..models import Program
+from ..option_handler_generation import is_fanout_member
 from ..resident_supervisor_wiring import NO_HOLD_FIFOS_LABEL
 
 router = APIRouter(prefix="/api/execution", tags=["execution"])
@@ -792,6 +793,52 @@ class FifoUnavailable(Exception):
     why."""
 
 
+def _get_program_of_run(program: Program) -> Program:
+    """Takes the program of a request; returns the one saved in its home
+    directory, with the output directory of the request, or the program of the
+    request when none can be loaded from there."""
+    # What a run in progress runs is the saved program: every launch saves it
+    # first, and no save goes through during the run. That of a tab may hold
+    # edits made since
+    if not program.homeDir.strip():
+        return program
+    try:
+        saved = persistence.load_program(program.homeDir)
+    except (OSError, ValueError):
+        return program
+    return saved.model_copy(update={"outputDir": program.outputDir})
+
+
+def _refuse_resident_program(program: Program, endpoint: str) -> None:
+    """Takes a program and the endpoint of a resident program that does what
+    was asked for; returns nothing. Raises HTTPException 400 for a resident
+    program."""
+    if program.programType == "resident":
+        raise HTTPException(
+            status_code=400,
+            detail=f"A resident program exchanges messages through its FIFOs, not lines of text: use {endpoint}.",
+        )
+
+
+def _refuse_connected_fifo(program: Program, process_name: str, option_label: str) -> None:
+    """Takes a program, a process name and the label of an option, which may
+    be a member of a fanout family; returns nothing. Raises FifoUnavailable
+    when a connection of the program reaches the option or leaves it."""
+    options = {
+        (process.id, option.id)
+        for process in program.processes
+        for option in process.options
+        if process.name == process_name
+        and (option.label == option_label or is_fanout_member(option_label, option.label))
+    }
+    for edge in program.edges:
+        if options & {(edge.sourceProcessId, edge.sourceOptionId), (edge.targetProcessId, edge.targetOptionId)}:
+            raise FifoUnavailable(
+                f"{process_name} {option_label} is connected inside the program, whose processes "
+                "would lose the lines read here, or get those written here."
+            )
+
+
 def _find_fifo_path(request: FifoRequest) -> Path:
     """Takes a request that names a FIFO by its process, option and task;
     returns the path that the task gave the option. Raises FifoUnavailable
@@ -865,11 +912,16 @@ class FifoWriteResponse(BaseModel):
 
 @router.post("/fifo-write", response_model=FifoWriteResponse)
 def write_fifo(request: FifoWriteRequest) -> FifoWriteResponse:
-    """Takes a program, a FIFO by its process, option and task, and a text;
-    writes the text, as one line, into the FIFO. Returns whether it did and, if
-    not, the error: a FIFO that cannot be used (see _find_existing_fifo), or no
-    reader within _FIFO_WRITE_TIMEOUT_SECS."""
+    """Takes a general program, a FIFO by its process, option and task, and a
+    text; writes the text, as one line, into the FIFO. Returns whether it did
+    and, if not, the error: a FIFO connected inside the program or that cannot
+    be used (see _find_existing_fifo), or no reader within
+    _FIFO_WRITE_TIMEOUT_SECS. Raises HTTPException 400 for a resident
+    program."""
+    program = _get_program_of_run(request.program)
+    _refuse_resident_program(program, "/resident-fifo-write")
     try:
+        _refuse_connected_fifo(program, request.processName, request.optionLabel)
         path = _find_existing_fifo(request)
     except FifoUnavailable as exc:
         return FifoWriteResponse(ok=False, error=str(exc))
@@ -909,10 +961,14 @@ class FifoReadResponse(BaseModel):
 
 @router.post("/fifo-read", response_model=FifoReadResponse)
 def read_fifo(request: FifoRequest) -> FifoReadResponse:
-    """Takes a program and a FIFO by its process, option and task; reads one
-    line from the FIFO. Returns the line, that none came within
-    _FIFO_READ_TIMEOUT_SECS, or the error."""
+    """Takes a general program and a FIFO by its process, option and task;
+    reads one line from the FIFO. Returns the line, that none came within
+    _FIFO_READ_TIMEOUT_SECS, or the error, as for a FIFO connected inside the
+    program. Raises HTTPException 400 for a resident program."""
+    program = _get_program_of_run(request.program)
+    _refuse_resident_program(program, "/resident-fifo-read")
     try:
+        _refuse_connected_fifo(program, request.processName, request.optionLabel)
         path = _find_existing_fifo(request)
     except FifoUnavailable as exc:
         return FifoReadResponse(error=str(exc))
@@ -964,7 +1020,8 @@ def write_resident_fifo(request: ResidentFifoWriteRequest) -> FifoWriteResponse:
     not once the node has logged it."""
     # A write into a FIFO that a node reads from another node, or into a
     # control port, would mix with the messages of the program
-    if resident_fifos.get_talk_role(request.program, request.processName, request.optionLabel) != "input":
+    role = resident_fifos.get_talk_role(_get_program_of_run(request.program), request.processName, request.optionLabel)
+    if role != "input":
         return FifoWriteResponse(
             ok=False,
             error=f"Only an external input of a node is written from outside: {request.processName} "
@@ -988,7 +1045,8 @@ def read_resident_fifo(request: FifoRequest) -> ResidentFifoReadResponse:
     Returns the envelope, the line as it was when it is not one, that none came
     in time, or the error."""
     # A read from a FIFO that a node reads would take its messages
-    if resident_fifos.get_talk_role(request.program, request.processName, request.optionLabel) != "output":
+    role = resident_fifos.get_talk_role(_get_program_of_run(request.program), request.processName, request.optionLabel)
+    if role != "output":
         return ResidentFifoReadResponse(
             error=f"Only a business output that no node reads is read from outside: {request.processName} "
             f"{request.optionLabel} is not one."
@@ -1292,7 +1350,7 @@ def restart_node(request: StopProcessRequest) -> RelaunchNodeResponse:
     or 0, and the tasks relaunched here. Raises HTTPException 400 for a
     general program and for the Supervisor, and 409 unless the program is
     live."""
-    program = request.program
+    program = _get_program_of_run(request.program)
 
     if program.programType != "resident":
         raise HTTPException(status_code=400, detail="Only a node of a resident program is restarted.")
@@ -1343,7 +1401,7 @@ def relaunch_node(request: StopProcessRequest) -> RelaunchNodeResponse:
     relaunches the tasks of the process that are down. Returns what the tool
     printed, its exit code and the tasks relaunched. Raises HTTPException 400
     for any other program, and 409 unless the program is live."""
-    program = request.program
+    program = _get_program_of_run(request.program)
 
     if program.programType != "resident" or _has_supervisor(program):
         raise HTTPException(
@@ -1394,7 +1452,7 @@ def take_snapshot(program: Program) -> SnapshotResponse:
     at which it did not close. Raises HTTPException 400 for a non-durable
     program."""
     # The tool refuses it too: the nodes keep no checkpoints
-    if program.durability == "non-durable":
+    if _get_program_of_run(program).durability == "non-durable":
         raise HTTPException(
             status_code=400,
             detail="A non-durable program takes no snapshots: its nodes keep no checkpoints.",
