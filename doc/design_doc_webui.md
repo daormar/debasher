@@ -8026,6 +8026,11 @@ or another browser, is told so, and can take the session over (a takeover):
    conversation on disk is complete;
 3. the backend opens the new session with the last conversation.
 
+A program may have no conversation yet, as when the other page had opened Claude
+Code and nobody had typed anything. Claude Code then has no conversation to
+continue: Claude Code says so in the terminal and ends, and the user opens a new
+session from the "Claude Code" dialog.
+
 A pending session is taken over too: the backend drops the pending session, so
 the ticket of the other tab is refused when that tab opens its WebSocket. The
 other tab then says that the session could not open, and that another page may
@@ -8330,9 +8335,17 @@ conversation continues the last one when asked. What the launcher itself prints
 reaches the terminal as it is: its errors, such as a Claude Code that it does
 not find, and the login that Claude Code asks for on its first start.
 
-The editor asks before it ends a session. Closing or reloading the tab while a
-session runs asks first, as with unsaved changes (see "Screens and the store"),
-and so does "Close", which says that it also ends the session of Claude Code.
+The editor asks before the user leaves it while a session is starting or
+running, since leaving the editor ends the session:
+
+- **"Close" in the toolbar of the editor**, which closes the program, asks and
+  says that the session of Claude Code ends.
+- **Closing or reloading the tab** asks with the words of the browser, as with
+  unsaved changes (see "Screens and the store").
+
+The buttons of the panel do not ask. "End" ends the session, which is what the
+user asked for, and the conversation stays on disk. The panel offers its own
+"Close" only when no session is left, so "Close" ends nothing.
 
 ## Where the session runs
 
@@ -8590,8 +8603,8 @@ resident program".
   the controlling terminal of its process, which hangs it up too (see "The
   pseudo-terminal").
 - **Leaving the editor asks before it ends a session.** Closing or reloading
-  the tab, and "Close", ask first while a session runs (see "The terminal
-  panel").
+  the tab, and "Close" in the toolbar, ask first while a session is starting or
+  running (see "The terminal panel").
 - **No session is offered whose MCP server would get no token.** The backend
   offers a session in the page only when its URL names a loopback address and
   the token file of its port holds its token (see "Where the session runs").
