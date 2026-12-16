@@ -8,20 +8,23 @@ interface PollingOptions {
   enabled: boolean;
   // Polling starts over, with a poll in flight cancelled, when it changes.
   resetKey?: string;
+  // Whether the first poll comes at once each time that polling starts, and
+  // not `intervalMs` later.
+  immediate?: boolean;
 }
 
 /**
  * Calls `poll` every `intervalMs` while `enabled` holds, the page is visible
  * and the backend has not refused the token of the tab, against which every
- * poll would only be refused again. A poll never starts while the one before is in flight, however
- * long it takes, and `isCancelled` tells a poll in flight that polling
- * stopped or started over, so that it changes nothing. The latest `poll` is
+ * poll would only be refused again. A poll never starts while the one before
+ * is in flight, however long it takes, and `isCancelled` tells a poll in flight
+ * that polling stopped or started over, so that it changes nothing. The latest `poll` is
  * the one called, so a new one on every render does not restart the polling.
  * A poll that fails is left to the next one.
  */
 export function usePolling(
   poll: (isCancelled: () => boolean) => Promise<void>,
-  { intervalMs, enabled, resetKey = "" }: PollingOptions
+  { intervalMs, enabled, resetKey = "", immediate = false }: PollingOptions
 ) {
 
   const pollRef =
@@ -57,6 +60,9 @@ export function usePolling(
       }
     }
 
+    if (immediate) {
+      tick();
+    }
     const interval = window.setInterval(tick, intervalMs);
 
     return () => {
@@ -64,6 +70,6 @@ export function usePolling(
       window.clearInterval(interval);
     };
 
-  }, [enabled, tokenRefused, intervalMs, resetKey]);
+  }, [enabled, tokenRefused, intervalMs, resetKey, immediate]);
 
 }

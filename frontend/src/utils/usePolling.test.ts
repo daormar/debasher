@@ -1,6 +1,7 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { markTokenRefused, unmarkTokenRefused } from "../api/apiFetch";
 import { usePolling } from "./usePolling";
 
 describe("usePolling", () => {
@@ -12,6 +13,7 @@ describe("usePolling", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    act(() => unmarkTokenRefused());
   });
 
   it("polls every interval while enabled", async () => {
@@ -52,6 +54,36 @@ describe("usePolling", () => {
     hidden.mockReturnValue(false);
     await vi.advanceTimersByTimeAsync(100);
     expect(poll).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops once the backend refuses the token, and polls again once it takes one", async () => {
+    const poll = vi.fn(async () => {});
+    renderHook(() => usePolling(poll, { intervalMs: 100, enabled: true }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(poll).toHaveBeenCalledTimes(1);
+
+    act(() => markTokenRefused());
+    await vi.advanceTimersByTimeAsync(500);
+    expect(poll).toHaveBeenCalledTimes(1);
+
+    act(() => unmarkTokenRefused());
+    await vi.advanceTimersByTimeAsync(100);
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
+  it("polls at once each time that it starts, when asked to", async () => {
+    const poll = vi.fn(async () => {});
+    const { rerender } = renderHook(
+      ({ key }) => usePolling(poll, { intervalMs: 100, enabled: true, immediate: true, resetKey: key }),
+      { initialProps: { key: "a" } },
+    );
+    expect(poll).toHaveBeenCalledTimes(1);
+
+    rerender({ key: "b" });
+    expect(poll).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(poll).toHaveBeenCalledTimes(3);
   });
 
   it("tells a poll in flight that polling started over", async () => {

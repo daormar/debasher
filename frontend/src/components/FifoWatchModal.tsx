@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Program } from "../models/program";
-import { isTokenRefused } from "../api/apiFetch";
 import { getFifoMirror } from "../api/executionApi";
+import { usePolling } from "../utils/usePolling";
 import Dialog, { DialogButtons } from "./Dialog";
 
 // Fast enough to feel "live" for an interactive debugging panel, unlike
@@ -23,6 +23,9 @@ interface Props {
   onClose: () => void;
 }
 
+// Takes the mirrored option of a process, with the program, and what to do
+// when the dialog closes; shows what goes through the FIFO of that option,
+// read again every two seconds while the page is visible.
 export default function FifoWatchModal({
   title,
   program,
@@ -41,60 +44,30 @@ export default function FifoWatchModal({
   const textareaRef =
     useRef<HTMLTextAreaElement>(null);
 
-  // The program as it is now, which a reading sends: the other edits of the
-  // program reach the reading through it, without restarting the readings
-  const programRef =
-    useRef(program);
-
-  useEffect(() => {
-    programRef.current = program;
-  });
-
-  // The readings of the mirror log, every two seconds while the dialog is
-  // open. React runs this effect again only when what names the FIFO changes:
-  // the output directory, DEBASHER_MOD_DIR, the process, the option, the task.
-  useEffect(() => {
-
-    // Set by the cleanup below, which React calls when the dialog closes and
-    // before it runs this effect again: a reading still on its way then
-    // changes nothing, and the next round of readings has its own
-    let cancelled = false;
-
-    // Takes and returns nothing; shows the mirror log as it is now, or the
-    // error of the reading, keeping the text shown until then.
-    async function poll() {
-      // Against a refused token every poll would only be refused again.
-      if (isTokenRefused()) {
-        return;
+  // The readings of the mirror log while the dialog is open, the first one at
+  // once. A reading sends the program as it is now; only what names the FIFO
+  // starts the readings over, and not the other edits of the program.
+  usePolling(async isCancelled => {
+    try {
+      const result = await getFifoMirror(program, { processName, optionLabel, taskIndex });
+      if (!isCancelled()) {
+        setOutput(result);
+        setError(null);
       }
-      try {
-        const result = await getFifoMirror(programRef.current, { processName, optionLabel, taskIndex });
-        if (!cancelled) {
-          setOutput(result);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to get mirrored fifo output.");
-        }
+    } catch (err) {
+      // The text shown until then stays
+      if (!isCancelled()) {
+        setError(err instanceof Error ? err.message : "Failed to get mirrored fifo output.");
       }
     }
-
-    // The first reading at once, not two seconds later
-    poll();
-    const timer = window.setInterval(poll, FIFO_WATCH_POLL_INTERVAL_MS);
-
-    // The cleanup: stops this round of readings and drops what they still
-    // bring
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-
-    // Only what names the FIFO restarts the readings (see above): the whole
-    // program would restart them at every edit
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [program.outputDir, program.envVars.DEBASHER_MOD_DIR, processName, optionLabel, taskIndex]);
+  }, {
+    intervalMs: FIFO_WATCH_POLL_INTERVAL_MS,
+    enabled: true,
+    immediate: true,
+    resetKey: JSON.stringify([
+      program.outputDir, program.envVars.DEBASHER_MOD_DIR, processName, optionLabel, taskIndex,
+    ]),
+  });
 
   // Keeps the view pinned to the newest lines as they arrive, matching
   // what a `tail -f` reader of this fifo would expect to see.

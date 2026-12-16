@@ -3779,9 +3779,10 @@ process apart, each with its value:
 
 **Watch FIFO** shows what a process writes into a FIFO defined with
 `--mirror`. It reads the mirror log with `debasher_get_fifo_mirror` every two
-seconds, and so never takes anything from the FIFO's real reader. For a process
-that runs as several tasks, it asks which task, as the other actions of the
-context menu do.
+seconds while the page is visible, and so never takes anything from the FIFO's
+real reader. Nothing is lost while the page is hidden, since each reading brings
+the whole mirror log. For a process that runs as several tasks, it asks which
+task, as the other actions of the context menu do.
 
 **Talk to FIFOs** lets a person act as the other end of the unconnected FIFOs of
 a running program. The user picks an input to write into and an output to read
