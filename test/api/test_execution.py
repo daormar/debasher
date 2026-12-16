@@ -1672,7 +1672,7 @@ def test_a_launch_that_ends_well_leaves_its_record(tmp_path, monkeypatch):
     record = launch_record.read(program.outputDir)
     assert record is not None
     assert not launch_record.differs(record, program)
-    assert set(record) == {"script"}
+    assert set(record) == {"script", "tasksCodes"}
 
 
 def test_a_launch_that_fails_leaves_the_previous_record(tmp_path, monkeypatch):
@@ -1910,6 +1910,41 @@ def test_a_launch_since_the_record_that_did_not_end_well_asks(tmp_path, monkeypa
 
     assert execution.check_launch(changed).needsConfirmation
     assert execution.check_launch(program).needsConfirmation
+
+
+def _with_tasks_file(program, mode, code):
+    """Puts Sink in `mode`, with `code` as its tasks file in Python."""
+    changed = program.model_copy(deep=True)
+    handler = {"array": "arrayCode", "generator": "generatorSizeCode"}[mode]
+    changed.processes[1].optionsHandler = OptionsHandler(mode=mode, language="python", **{handler: code})
+    return changed
+
+
+@pytest.mark.parametrize("mode", ["array", "generator"])
+def test_a_changed_tasks_file_in_python_asks_before_resuming(tmp_path, monkeypatch, mode):
+    # The generated script names the file alone, and another number of tasks
+    # needs a fresh start
+    _fake_debasher_exec(tmp_path, monkeypatch, "echo launched")
+    program = _launched(_with_tasks_file(_relay(tmp_path), mode, "def tasks(run):\n    return [1]\n"))
+    _with_program_state(tmp_path)
+
+    assert not execution.check_launch(program).needsConfirmation
+    assert not execution.check_launch(persistence.load_program(program.homeDir)).needsConfirmation
+    changed = _with_tasks_file(program, mode, "def tasks(run):\n    return [1, 2]\n")
+    assert execution.check_launch(changed).needsConfirmation
+
+
+def test_a_record_with_no_tasks_files_asks_only_where_there_is_one(tmp_path, monkeypatch):
+    _fake_debasher_exec(tmp_path, monkeypatch, "echo launched")
+    program = _launched(_relay(tmp_path))
+    _with_program_state(tmp_path)
+    record_path = tmp_path / "out" / launch_record.RECORD_NAME
+    old_record = {"script": json.loads(record_path.read_text())["script"]}
+    record_path.write_text(json.dumps(old_record))
+
+    assert not execution.check_launch(program).needsConfirmation
+    with_file = _with_tasks_file(program, "array", "def tasks(run):\n    return [1]")
+    assert launch_record.differs({"script": launch_record.make_compared_script(with_file)}, with_file)
 
 
 def test_a_record_written_with_the_program_options_still_counts_by_its_script(tmp_path, monkeypatch):

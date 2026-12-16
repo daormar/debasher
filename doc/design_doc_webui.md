@@ -337,9 +337,10 @@ See "Access to the backend: the token".
 - **launch record**: `.debasher_webui_launch_record.json` in the output
   directory of a resident program: the generated script of the last launch from
   the web UI whose `debasher_exec` ended with 0, with every description left
-  out. The next launch compares the program with it, and the program options
-  with those of the command line that the engine saved (see "The directories of
-  a resident program").
+  out, and the text of the tasks files in Python that the script names. The next
+  launch compares the program with it, and the program options with those of the
+  command line that the engine saved (see "The directories of a resident
+  program").
 
 ## Translation
 
@@ -5256,10 +5257,12 @@ launch gives, when "Run program" asks the user, what the comparison leaves out,
 and two cases that change the question: no launch record, and a change of the
 durability mode.
 
-- **The launch record.** Every launch from the web UI that ends well writes
-  the launch record in the output directory. The launch record holds the
-  generated script of the program, without its descriptions (see "What is
-  compared").
+- **The launch record.** Every launch from the web UI that ends well writes the
+  launch record in the output directory. The launch record holds the generated
+  script of the program, without its descriptions (see "What is compared"), and
+  the text of the tasks files in Python, which the script only names: such a
+  file gives the tasks of a node, and another number of tasks needs a fresh
+  start.
 - **The command line of the last launch.** `debasher_exec` saves its
   command in `command_line.sh` once the preparation of a launch has passed,
   before it launches any process. The web UI reads there the program options
@@ -5299,12 +5302,12 @@ the output directory, the same that `debasher_reset_resident` takes away, and
 has to change with them. `test/api/test_execution.py` checks that the entries of
 the execdir that the backend counts are those that the engine lists for a reset;
 the rule for the output directory of a process is not checked against the
-engine. The comparison sees only the generated script and the program options.
-What the script only names goes unseen, and the program resumes without a
-question: a change in a module that the preamble loads, in a Python tasks file,
-or in a Python module that the code of a node imports, and a change of
-`DEBASHER_MOD_DIR`, which says where the modules of the preamble are and may now
-point to others.
+engine. The comparison sees only the generated script, the tasks files in Python
+and the program options. Any other file that the script only names goes unseen,
+and the program resumes without a question: a change in a module that the
+preamble loads, or in a Python module that the code of a node imports, and a
+change of `DEBASHER_MOD_DIR`, which says where the modules of the preamble are
+and may now point to others.
 
 ## Launching a resident program
 
@@ -8960,9 +8963,9 @@ programs too.
   changed, or if it cannot compare, as when the last launch was made from the
   command line (see "The directories of a resident program"). Exceptions: a
   change in a file that the program only names is not noticed, such as a module
-  that the preamble loads, a Python tasks file or a Python module that the code
-  imports; nor is a change of `DEBASHER_MOD_DIR`, which says where the modules
-  of the preamble are.
+  that the preamble loads or a Python module that the code imports; nor is a
+  change of `DEBASHER_MOD_DIR`, which says where the modules of the preamble
+  are.
 - **A reset moves the state aside and does not delete it, unless the user asks
   to.** After "Reset program state", the next launch starts every node from the
   beginning. The old state stays in the output directory, under `__reset__/`,
@@ -9139,11 +9142,10 @@ a node that does so, launches when it gets a request.
   one node at a time. When no node failed during a round, the checkpoints of the
   round describe every node at the same moment, so together they could show the
   state of the whole program, with the messages that were on their way.
-- **Asking before resuming when a file that the program names changed.** The
-  launch asks when the program changed, but not when a module that its preamble
-  loads changed, nor a Python tasks file, nor when `DEBASHER_MOD_DIR` points to
-  other modules. Keeping a digest of each of those files at the launch would
-  show it.
+- **Asking before resuming when a loaded module changed.** The launch asks when
+  the program changed, but not when a module that its preamble loads changed,
+  nor when `DEBASHER_MOD_DIR` points to other modules. Keeping a digest of each
+  module at the launch would show both.
 - **Using the code of one node for several.** Two nodes with the same code and
   different options need two copies of that code today. A general program avoids
   it with an alias, which the engine does not accept in a resident one.

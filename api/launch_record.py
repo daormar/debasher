@@ -69,10 +69,24 @@ def make_compared_script(program: Program) -> str:
     return generate_script(stripped)
 
 
+def _list_tasks_codes(program: Program) -> dict[str, str]:
+    """Takes a program; returns the code of each process that gives its tasks
+    with a tasks file in Python, by process name."""
+    # The generated script names that file and does not hold its text
+    codes = {}
+    for process in program.processes:
+        handler = process.optionsHandler
+        if handler.language == "python" and handler.mode in ("array", "generator"):
+            code = handler.arrayCode if handler.mode == "array" else handler.generatorSizeCode
+            # A save and a load leave out the newlines at its end
+            codes[process.name] = (code or "").rstrip("\n")
+    return codes
+
+
 def _make_launch_record(program: Program) -> dict:
     """Takes a program; returns the launch record of a launch of it: its
-    compared script."""
-    return {"script": make_compared_script(program)}
+    compared script and the code of its tasks files in Python."""
+    return {"script": make_compared_script(program), "tasksCodes": _list_tasks_codes(program)}
 
 
 def _get_record_path(output_dir: str) -> Path:
@@ -93,9 +107,11 @@ def read(output_dir: str) -> dict | None:
 def differs(record: dict, program: Program) -> bool:
     """Takes a launch record and a program; returns whether the program differs
     from the one that left the record."""
-    # A record written before it kept only the script also holds the program
-    # options, which are now read from the command line of the last launch
-    return record.get("script") != make_compared_script(program)
+    # A record written by an older version may also hold the program options,
+    # which are now read from the command line of the last launch, or lack the
+    # codes, which then counts as having none
+    now = _make_launch_record(program)
+    return record.get("script") != now["script"] or record.get("tasksCodes", {}) != now["tasksCodes"]
 
 
 def write(output_dir: str, program: Program) -> None:
