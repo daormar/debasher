@@ -4011,12 +4011,12 @@ what they add included, applied by the plain functions of the program model in
 `models/programEdits.ts`. Each function takes a program and returns the edited
 one without changing its input, and depends on nothing outside the model,
 neither React nor the browser. The same holds for every file of
-`frontend/src/models/` but the tests (see "Editing a program from an agent: the
-MCP server"). What the store adds around them needs the tab: asking the user
-before a group is dissolved, generating the ids, and keeping the result as the
-program of the tab. Code outside the store that edits a program reuses these
-functions, and so obeys the same rules as the editor. A list of edits can be
-built in one place, shown, and applied in another as one change (`applyEdits`).
+`frontend/src/models/` but the tests (see "One code for the editor and the
+agent"). What the store adds around them needs the tab: asking the user before a
+group is dissolved, generating the ids, and keeping the result as the program of
+the tab. Code outside the store that edits a program reuses these functions, and
+so obeys the same rules as the editor. A list of edits can be built in one
+place, shown, and applied in another as one change (`applyEdits`).
 
 **Normalization.** Every operation passes its result through `normalizeProgram`
 (`applyEdits` does it once at the end), so the rules of "Connections" hold after
@@ -6932,23 +6932,23 @@ The MCP server has two uses:
   canvas; it belongs to future work (see "Assistants, Claude Code and the
   documentation").
 
-The MCP server relies on what the editor relies on too:
+This section starts with what the editor and the agent share: the code that
+edits a program, and the program itself, on disk. It then covers what an agent
+knows of DeBasher, the architecture of the MCP server, how an agent names
+programs, processes and options, how the edits of an agent are applied, the MCP
+tools, the code prompt that the MCP server gives, and how the MCP server is
+built, installed and tested.
 
-- the distinct option labels (see "Processes and options");
-- the guards of the backend against a run in progress (see "Saving a
-  program");
-- the digest of the artifact (see "The digest of the artifact");
-- the resolution of named edits (see "Programs, processes and options by
-  name");
-- the placement of processes (see "From the store to the canvas").
+## One code for the editor and the agent
 
-The design follows from one rule: the MCP server edits a program with the same
-code as the editor. The edits, their validation, the rule of which groups the
-edits touch and the normalization live in `frontend/src/models/` (see "Screens
-and the store"). The MCP server is therefore written in TypeScript and imports
-that code, rather than repeating the code in another language. For the same
-reason, the MCP server sends its requests with the frontend's own clients of
-the backend (`frontend/src/api/` and `frontend/src/storage/`).
+The design of the MCP server follows from one rule: the MCP server edits a
+program with the same code as the editor. The edits, their validation, the rule
+of which groups the edits touch and the normalization live in
+`frontend/src/models/` (see "Screens and the store"). The MCP server is
+therefore written in TypeScript and imports that code, rather than repeating the
+code in another language. For the same reason, the MCP server sends its requests
+with the frontend's own clients of the backend (`frontend/src/api/` and
+`frontend/src/storage/`).
 
 The files of `frontend/src/models/` hold the types of the program model, the
 functions on those types and the logic of the editor that needs no screen (run
@@ -6958,10 +6958,22 @@ the backend (the clients of the backend, the store, the components, the
 adapters, React Flow), so that the MCP server can import any of those files;
 `frontend/src/models/purity.test.ts` checks the imports of each file.
 
-The program itself lives on disk, in its home directory, as its artifact (see
-"The home directory"); neither the backend nor the MCP server keeps it in
-memory between two requests. The editor and the MCP server work on that
-program in two different ways:
+Apart from that code, the MCP server relies on what the editor relies on:
+
+- the distinct option labels (see "Processes and options");
+- the guards of the backend against a run in progress (see "Saving a
+  program");
+- the digest of the artifact (see "The digest of the artifact");
+- the resolution of named edits (see "Programs, processes and options by
+  name");
+- the placement of processes (see "From the store to the canvas").
+
+## The editor and the agent on one program
+
+The program lives on disk, in its home directory, as its artifact (see "The home
+directory"); neither the backend nor the MCP server keeps the program in memory
+between two requests. The editor and the MCP server work on that program in two
+different ways:
 
 - **The editor**, in each tab, loads the program into its store when the
   program is opened (see "Screens and the store"), applies each edit there,
