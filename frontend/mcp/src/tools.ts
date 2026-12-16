@@ -1213,7 +1213,7 @@ const userFileTools = [
 
   makeTool(
     "read_program_file",
-    "Reads a file of the home directory of the program: a user file, the file of a process, program.yaml or the generated script.",
+    "Reads a file of the home directory of the program: a user file, the file of a process, program.yaml or the generated script. Of a file of more than 10,000 lines only the first 10,000 are read, and the answer says so first: never write that text back with write_program_file, which would lose the rest of the file.",
     { home_dir: schemas.homeDir, path: filePath },
     READS,
     async (backend, { home_dir, path }) => {
@@ -1221,14 +1221,19 @@ const userFileTools = [
       if (file.kind === "missing") {
         throw new Refusal(`${path} does not exist.`);
       }
-      return file.kind === "binary" ? `${path} is a binary file.` : file.content;
+      if (file.kind === "binary") {
+        return `${path} is a binary file.`;
+      }
+      return file.truncated
+        ? `Only the first 10,000 lines of ${path}, which has more. Do not write this text back with write_program_file: the rest of the file would be lost. To read the rest or to change the file, work on the file itself in the home directory, with a file editor or a shell.\n\n${file.content}`
+        : file.content;
     }
   ),
 
   makeTool(
     "write_program_file",
     "Creates or replaces a file of the home directory of the program, with the directories above it: a user file, such as a test or the data it reads, or the file of a process, which changes its code as update_process does. The generated script, the topology file program.yaml and the files that DeBasher manages are refused.",
-    { home_dir: schemas.homeDir, path: filePath, content: z.string().describe("The whole content of the file.") },
+    { home_dir: schemas.homeDir, path: filePath, content: z.string().describe("The whole content of the file. Never the text of a file that read_program_file read only in part: the rest of the file would be lost.") },
     EDITS,
     async (backend, { home_dir, path, content }) => {
       const program = await loadProgram(backend, home_dir);

@@ -11,6 +11,7 @@ pytest.importorskip("fastapi")
 
 from fastapi import HTTPException, UploadFile  # noqa: E402
 
+from api.file_inspection import MAX_INSPECT_LINES  # noqa: E402
 from api.routers.program_files import (  # noqa: E402
     DeleteRequest,
     FileContentRequest,
@@ -221,6 +222,18 @@ def test_reading_a_file_gives_its_version_and_writing_it_changes_it(tmp_path):
 
     assert written.version == _version(tmp_path, "notes.txt")
     assert written.version != read.version
+
+
+def test_reading_a_file_says_whether_it_has_more_lines_than_it_gives(tmp_path):
+    lines = [f"{i}\n" for i in range(MAX_INSPECT_LINES + 1)]
+    (tmp_path / "whole.txt").write_text("".join(lines[:-1]))
+    (tmp_path / "long.txt").write_text("".join(lines))
+
+    whole = get_file_content(FileContentRequest(homeDir=str(tmp_path), path="whole.txt"))
+    long = get_file_content(FileContentRequest(homeDir=str(tmp_path), path="long.txt"))
+
+    assert (whole.content, whole.truncated) == ("".join(lines[:-1]), False)
+    assert (long.content, long.truncated) == ("".join(lines[:-1]), True)
 
 
 def test_a_write_on_a_stale_version_is_refused_and_writes_nothing(tmp_path):

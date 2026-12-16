@@ -26,29 +26,32 @@ def looks_binary(path: Path, sample_size: int = 8192) -> bool:
     return False
 
 
+def read_first_lines(path: Path, max_lines: int = MAX_INSPECT_LINES) -> tuple[str, bool]:
+    """Takes the path of a text file; returns its first `max_lines` lines and
+    whether the file has more. Raises OSError when it cannot be read."""
+    lines: list[str] = []
+
+    # Line by line: a much larger file is never loaded into memory
+    with path.open("r", errors="replace") as f:
+        for line in f:
+            if len(lines) == max_lines:
+                return "".join(lines), True
+            lines.append(line)
+
+    return "".join(lines), False
+
+
 def read_text_capped(path: Path, max_lines: int = MAX_INSPECT_LINES) -> str:
     """Takes the path of a text file; returns its first `max_lines` lines, after
     a warning when it has more. Raises OSError when it cannot be read."""
-    lines: list[str] = []
-    truncated = False
+    content, has_more = read_first_lines(path, max_lines)
+    if not has_more:
+        return content
 
-    # Line by line: a much larger file is never loaded into memory
-
-    with path.open("r", errors="replace") as f:
-        for i, line in enumerate(f):
-            if i >= max_lines:
-                truncated = True
-                break
-            lines.append(line)
-
-    content = "".join(lines)
-    if truncated:
-        content = (
-            f"Warning: file has more than {max_lines} lines, "
-            f"showing only the first {max_lines}.\n\n"
-        ) + content
-
-    return content
+    return (
+        f"Warning: file has more than {max_lines} lines, "
+        f"showing only the first {max_lines}.\n\n"
+    ) + content
 
 
 def list_dir_capped(path: Path) -> list[str]:

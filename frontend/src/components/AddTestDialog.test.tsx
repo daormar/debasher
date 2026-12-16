@@ -18,7 +18,7 @@ const work = createProcess("w", "work", {}, () => "o");
 const program = { ...createEmptyProgram("p"), homeDir: "/home/p", processes: [work] };
 
 const missing = { kind: "missing" as const };
-const existing = { kind: "file" as const, content: "@test", version: "1" };
+const existing = { kind: "file" as const, content: "@test", truncated: false, version: "1" };
 
 beforeEach(() => {
   vi.mocked(getFileContent).mockReset();

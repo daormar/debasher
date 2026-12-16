@@ -3369,14 +3369,22 @@ files: the user manages a `.gitignore` or a `.env` of the home directory outside
 the panel and the MCP server, which neither show nor write them.
 
 The program files panel (`routers/program_files.py`) shows and manages the user
-files: it lists the tree, shows a text file (up to a fixed number of lines, and
-not a binary one), edits an existing file (and, for "Add test" and the MCP
-server, creates a new one, see "Adding a test"), creates a directory, deletes,
-renames or moves an entry, and uploads files of any type, which is also how the
-script of an `ext_alias` added in the editor reaches the home directory. The
-process files are user files: the panel shows and edits them, and so does an
-agent through the MCP server or any editor of the machine, and a change to one
-of them is a change to the program. The panel keeps four guarantees:
+files: it lists the tree, shows a text file (and not a binary one), edits an
+existing file (and, for "Add test" and the MCP server, creates a new one, see
+"Adding a test"), creates a directory, deletes, renames or moves an entry, and
+uploads files of any type, which is also how the script of an `ext_alias` added
+in the editor reaches the home directory. The process files are user files: the
+panel shows and edits them, and so does an agent through the MCP server or any
+editor of the machine, and a change to one of them is a change to the program.
+
+**A long file.** Of a text file of more than 10,000 lines, the backend gives
+only the first 10,000, and says so in its answer (`truncated`). The panel shows
+those lines read-only, since saving them from the panel would lose the rest of
+the file. A line above them says so and, but for the generated script and the
+topology file, tells the user to edit the file with another editor. The MCP tool
+`read_program_file` tells the agent not to write them back, for the same reason.
+
+The panel keeps four guarantees:
 
 - It never shows, enters or writes a reserved name, at any depth.
 - Every path is resolved inside the home directory, following symbolic links

@@ -309,8 +309,11 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
   // (see languageExtensions), so that a render does not reconfigure it.
   const previewExtensions = previewLanguage ? languageExtensions(previewLanguage) : NO_EXTENSIONS;
 
+  // Only the beginning of a long file is read: saving it would lose the rest
+  const isPreviewCut = preview?.kind === "file" && preview.truncated;
+
   const canEditPreview =
-    !!selectedEntry && !selectedEntry.readonly && preview?.kind === "file";
+    !!selectedEntry && !selectedEntry.readonly && preview?.kind === "file" && !isPreviewCut;
 
   // What the tree and the preview show instead of their content, if anything
   const treeMessage = describeTreeMessage(loading, tree.length);
@@ -734,6 +737,18 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
                     style={{ padding: "6px 8px", background: "#fff8e1", borderBottom: "1px solid #eee", fontSize: 13 }}
                   >
                     {openNotice.text}
+                  </div>
+                )}
+
+                {isPreviewCut && (
+                  <div
+                    data-testid="cut-notice"
+                    style={{ padding: "6px 8px", background: "#fff8e1", borderBottom: "1px solid #eee", fontSize: 13 }}
+                  >
+                    {/* An edit of a read-only file, made anywhere, is lost at the next save */}
+                    {selectedEntry?.readonly
+                      ? "This file is too long to show whole: only its beginning is shown."
+                      : "This file is too long to edit here: only its beginning is shown. Edit it with another editor."}
                   </div>
                 )}
 

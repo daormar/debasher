@@ -16,6 +16,10 @@ vi.mock("@uiw/react-codemirror", () => ({
 interface Disk {
   content: string;
   version: string | null;
+  // Whether the file has more lines than `content`.
+  truncated?: boolean;
+  // Whether the web UI writes the file, as it does the generated script.
+  readonly?: boolean;
 }
 
 function backend(disk: Disk) {
@@ -24,13 +28,15 @@ function backend(disk: Disk) {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     const tree = disk.version === null
       ? []
-      : [{ name: "notes.txt", path: "notes.txt", type: "file", readonly: false, children: null }];
+      : [{ name: "notes.txt", path: "notes.txt", type: "file", readonly: disk.readonly ?? false, children: null }];
     if (url === "/api/program-files/tree") {
       return new Response(JSON.stringify({ entries: tree }));
     }
     if (url === "/api/program-files/content") {
       return new Response(JSON.stringify(
-        disk.version === null ? { kind: "missing" } : { kind: "file", content: disk.content, version: disk.version }
+        disk.version === null ? { kind: "missing" } : {
+              kind: "file", content: disk.content, truncated: disk.truncated ?? false, version: disk.version,
+            }
       ));
     }
     if (url === "/api/program-files/version") {
@@ -160,6 +166,25 @@ describe("the program files panel and what someone else writes", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/written from elsewhere/);
   });
 
+  it("shows a file too long to read whole without letting the user edit it", async () => {
+    backend({ content: "the beginning", version: "1", truncated: true });
+    await openNotes();
+
+    expect(screen.getByText("the beginning").tagName).toBe("PRE");
+    expect(screen.getByTestId("cut-notice")).toHaveTextContent(/too long to edit here/);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Rename" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
+  });
+
+  it("suggests no other editor for a long file that every save writes again", async () => {
+    backend({ content: "the beginning", version: "1", truncated: true, readonly: true });
+    await openNotes();
+
+    expect(screen.getByTestId("cut-notice")).toHaveTextContent(/too long to show whole/);
+    expect(screen.getByTestId("cut-notice")).not.toHaveTextContent(/another editor/);
+  });
+
   it("offers only to load a file that someone else deleted", async () => {
     const disk: Disk = { content: "v1", version: "1" };
     backend(disk);
@@ -190,7 +215,7 @@ describe("the program files panel and a request to open a file", () => {
         }));
       }
       if (url === "/api/program-files/content") {
-        return new Response(JSON.stringify({ kind: "file", content: "def test_count(): ...", version: "1" }));
+        return new Response(JSON.stringify({ kind: "file", content: "def test_count(): ...", truncated: false, version: "1" }));
       }
       throw new Error(`unexpected request to ${url}`);
     }));
