@@ -744,6 +744,11 @@ available to Claude Code, for example::
 
     $ claude mcp add debasher -- debasher_mcp --url http://127.0.0.1:8000
 
+Registered this way, the agent gets the tools and their descriptions, but
+not what `debasher_claude`_ adds: the plugin of DeBasher (a summary of
+DeBasher and the skills), the permissions of the tools and the home
+directory of the program.
+
 To start Claude Code on one program, with this server already set up,
 see `debasher_claude`_.
 

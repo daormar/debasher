@@ -6924,8 +6924,9 @@ frontend.
 
 The MCP server has two uses:
 
-- an agent outside the editor, started on the program with `debasher_claude`
-  (see "Claude Code on a program");
+- an agent outside the editor: Claude Code, started on the program with
+  `debasher_claude` (see "Claude Code on a program"), or any other agent with
+  which the user registers `debasher_mcp`;
 - an assistant inside the web UI, which would help to design and build a
   program, would call the same MCP tools and show their proposals on the
   canvas; it belongs to future work (see "Assistants, Claude Code and the
@@ -6981,6 +6982,48 @@ the artifact"):
 - a save that carries another digest than the one on disk is refused, from the
   editor as from the MCP server, so that neither the editor nor the agent
   overwrites a save of the other without knowing.
+
+## What an agent knows of DeBasher
+
+A language model knows little of DeBasher on its own. An agent that works on a
+program learns what it needs from texts that DeBasher gives it. This section
+gathers those texts: what each one tells the agent, which agents get the text,
+and where this document describes the text.
+
+The MCP server only answers calls: the agent chooses which MCP tool to call, and
+when to ask for a code prompt. Any agent gets three of the texts from the MCP
+server. The other three come from `debasher_claude`, the command that starts
+Claude Code on a program with the MCP server and the plugin of DeBasher:
+
+| The text | What it tells the agent | Who gets it | Described in |
+|----------|-------------------------|-------------|--------------|
+| the description of each MCP tool and of its parameters | what the MCP tool does, what it takes and the rules it keeps, such as the channel that an input takes when the MCP tool `connect` connects it | any agent, when it connects to the MCP server | "The MCP tools" |
+| the answers of the MCP tools | the program as saved, what the library offers, what a run and the tests left and, for a call that is refused, the reason | any agent, at each call | "The MCP tools" |
+| the code prompt | the rules for the code of one process or node, with its options and connections | any agent, when it calls `get_code_prompt` | "The code prompt from the MCP server" |
+| the reference, `reference/concepts.md` | a summary of DeBasher: programs, processes, options, connections, resident programs, business tests and running | Claude Code with the plugin, when the first skill of a session starts | "The plugin of DeBasher" |
+| the skills | in which order to work, what to ask the user first, and the rules of DeBasher that matter most for that work | Claude Code with the plugin: the description of each skill from the start, the rest when the skill is called | "The plugin of DeBasher" |
+| the line added to the system prompt | among other things, the home directory of the program, that the MCP tools see the program as saved, and what ends the session | Claude Code started by `debasher_claude`, at the start | "The launcher" |
+
+Two limits follow from the table:
+
+- **Some code has no code prompt**: the preamble, the function that defines the
+  options of a process in `manual` mode (see "Options handler modes"), and the
+  code of a sequential process (see "A prompt for the code of a process"). For
+  that code, an agent has the descriptions and the answers of the MCP tools and,
+  with the plugin, the reference and the skills. The same holds for a business
+  test, which starts from the skeleton that the MCP tool `add_test` answers, and
+  for the Python description of a program, for which the plugin points to the
+  pages of the SDK.
+- **An agent without the plugin has less to go by.** A user may register
+  `debasher_mcp` with an agent by hand (see "Building, installing and testing").
+  That agent gets the first three texts of the table, and none of the other
+  three.
+
+A rule of DeBasher that changes, or a new one, has to reach the agent through
+these texts, and several of them may tell the same rule. A reviewer that Claude
+Code runs on a change to DeBasher itself, `ai-guidance-reviewer`
+(`.claude/agents/`), looks for what the change left out of date in the first
+five.
 
 ## Architecture of the MCP server
 
