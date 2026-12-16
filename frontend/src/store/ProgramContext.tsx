@@ -434,10 +434,14 @@ export function ProgramProvider({
     setProgram(current => ({ ...current, homeDir }));
   }
 
-  // Replaces the program of the tab, and the one that unsaved changes are
-  // measured against, with the program saved in its home directory
-  async function reloadFromDisk() {
-    const loaded = await loadProgram(programRef.current.homeDir);
+  // Returns the program saved in the home directory of the tab
+  function loadFromDisk(): Promise<Program> {
+    return loadProgram(programRef.current.homeDir);
+  }
+
+  // Takes the program loaded from the home directory; makes it the program of
+  // the tab, and the one that unsaved changes are measured against
+  function replaceWithLoaded(loaded: Program) {
     setProgram(() => loaded);
     setSavedProgram(programRef.current);
     setDiskLoads(count => count + 1);
@@ -448,13 +452,14 @@ export function ProgramProvider({
     programRef,
     savedProgramRef,
     writesRef,
-    reloadFromDisk,
+    loadFromDisk,
+    replaceWithLoaded,
   });
 
   // Loads the program that someone else saved, which loses the unsaved
   // changes of the tab, and clears the question about it
   async function loadExternal() {
-    await reloadFromDisk();
+    replaceWithLoaded(await loadFromDisk());
     askAbout(null);
   }
 

@@ -3367,15 +3367,18 @@ decided by `decideDiskDigestAction` of `frontend/src/models/externalChanges.ts`:
 | another, and the tab holds no unsaved changes | loads the program again on its own, since the tab loses nothing |
 | another, and the tab holds unsaved changes | opens the banner, for that digest |
 
-Whether the tab holds unsaved changes is decided when the
-digest is read, from the latest program, not from the last render, so that an
-edit made meanwhile is never lost to a load that does not ask. A digest read
-while a write of the tab is in flight, or read before such a write was answered,
-is set aside, since it may be that write's own, which the tab has not taken yet;
-and a reading never starts while the one before has not been answered. A
-program loaded again keeps the selection and the view of the canvas, and the
-canvas takes the positions of its processes from it (see "Keeping the canvas in
-step with the store").
+Whether the tab holds unsaved changes is decided when the digest is read, from
+the latest program, not from the last render, and decided again when the program
+loaded on its own arrives, just before it replaces the one of the tab. If the
+user edited the program while it loaded, the tab keeps its program and opens the
+banner, so that an edit is never lost to a load that does not ask. A digest or a
+program read while a write of the tab is in flight, or read before such a write
+was answered, is set aside: it may be that write's own, which the tab has not
+taken yet, or come from before it, as a program read from the home directory
+that the tab has just left by saving into another. A reading never starts while
+the one before has not been answered. A program loaded again keeps the selection
+and the view of the canvas, and the canvas takes the positions of its processes
+from it (see "Keeping the canvas in step with the store").
 
 ## Reserved names and user files
 

@@ -20,26 +20,31 @@ interface Options {
   homeDir: string;
   // The latest program, and the program as it was last loaded or saved,
   // both ahead of the render: whether the program holds unsaved changes is
-  // decided from them when a digest is read, never from a render before.
+  // decided from them when a digest is read and when a loaded program arrives,
+  // never from a render before.
   programRef: RefObject<Program>;
   savedProgramRef: RefObject<Program>;
   writesRef: RefObject<ProgramWrites>;
-  // Replaces the program of the tab with the one saved in its home
-  // directory.
-  reloadFromDisk: () => Promise<void>;
+  // Returns the program saved in the home directory of the tab.
+  loadFromDisk: () => Promise<Program>;
+  // Takes the program that loadFromDisk returned; makes it the one of the
+  // tab, which loses the unsaved changes.
+  replaceWithLoaded: (loaded: Program) => void;
 }
 
 /**
  * Takes the home directory, the refs of the program, of the program last
- * saved and of the writes in flight, and the function that loads the
- * program again; polls the digest of the artifact there every
- * DISK_DIGEST_POLL_INTERVAL_MS while the page is visible, and loads the
- * program again into a tab with nothing unsaved. Returns
+ * saved and of the writes in flight, and the functions that load the
+ * program again and put it in the tab; polls the digest of the artifact
+ * there every DISK_DIGEST_POLL_INTERVAL_MS while the page is visible, and
+ * loads the program again into a tab with nothing unsaved. Returns
  * `externalDigest`, the digest on disk that the user is asked about, null
  * when there is none, and `askAbout`, which sets it when a write of the
  * tab is refused for it.
  */
-export function useExternalChanges({ homeDir, programRef, savedProgramRef, writesRef, reloadFromDisk }: Options) {
+export function useExternalChanges({
+  homeDir, programRef, savedProgramRef, writesRef, loadFromDisk, replaceWithLoaded,
+}: Options) {
 
   const [externalDigest, setExternalDigest] =
     useState<string | null>(null);
@@ -51,10 +56,12 @@ export function useExternalChanges({ homeDir, programRef, savedProgramRef, write
       return;
     }
     const answered = writes.answered;
+    // What was read is of no use when polling stopped, or when a write of the
+    // tab started, or started and was answered, in the meantime
+    const isOutdated = () => isCancelled() || writes.inFlight > 0 || writes.answered !== answered;
+
     const diskDigest = await getProgramDigest(homeDir);
-    // A write of the tab may have started, or started and been answered,
-    // while the digest was read
-    if (isCancelled() || writes.inFlight > 0 || writes.answered !== answered) {
+    if (isOutdated()) {
       return;
     }
     // Unsaved changes are decided now, from the latest program, so that an
@@ -69,7 +76,16 @@ export function useExternalChanges({ homeDir, programRef, savedProgramRef, write
     } else if (action === "ask") {
       setExternalDigest(diskDigest);
     } else if (action === "reload") {
-      await reloadFromDisk();
+      const loaded = await loadFromDisk();
+      if (isOutdated()) {
+        return;
+      }
+      // The user may have edited the program while it loaded
+      if (hasUnsavedChanges(programRef.current, savedProgramRef.current)) {
+        setExternalDigest(loaded.digest ?? diskDigest);
+        return;
+      }
+      replaceWithLoaded(loaded);
       setExternalDigest(null);
     }
   }, { intervalMs: DISK_DIGEST_POLL_INTERVAL_MS, enabled: Boolean(homeDir), resetKey: homeDir });
