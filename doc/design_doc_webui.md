@@ -67,11 +67,12 @@ design of resident programs are avoided here on their own, because the web UI
 already uses them for something else: a box on the canvas is a **canvas node**,
 never a bare "node", and how an option's value is delivered is its **option
 channel**, never a bare "channel". Bare, both words keep the meaning they have
-in the design of resident programs. Terms of the engine that this glossary
-does not list, such as option list, FIFO owner, exec directory or completion
-marker, have the meaning that the design of the engine
-(`doc/design_doc_engine.md`) gives them, and so do the entries below that
-refer to it.
+in the design of resident programs. Terms of the engine that this glossary does
+not list, such as option list, FIFO owner, exec directory or completion marker,
+have the meaning that the design of the engine (`doc/design_doc_engine.md`)
+gives them, and so do the entries below that refer to it. Those of resident
+programs, such as checkpoint, round, batch run or launcher node, have the
+meaning that their design (`doc/design_doc_resident.md`) gives them.
 
 ## Access to the backend
 
@@ -2915,7 +2916,7 @@ YAML brings three problems; two have an answer, and the third is a limit:
 |---|---|
 | YAML reads a plain `200` as a number and `yes` or `no` as a boolean, while a value or a description is a Bash word or a text | The writer quotes every scalar that YAML would not read back as the string it is, and the reader reads every plain scalar as a string, which the model converts only for its typed fields (a count, a flag). |
 | PyYAML, which the backend already depends on, keeps the last of two equal keys in silence | The reader refuses any key given twice, with its line. |
-| PyYAML drops the comments when it reads the file, and a save from the editor, or `debasher_build`, writes the file again from the program model | None: a comment written by hand is lost at the next save or build. Keeping it needs a library that reads and writes the file keeping its comments and its order (see "Comments in the topology file" in "Future work"). |
+| PyYAML drops the comments when it reads the file, and a save from the editor, or `debasher_build`, writes the file again from the program model | None: a comment written by hand is lost at the next save or build. Keeping it needs a library that reads and writes the file keeping its comments and its order (see "Keeping the comments that the user writes in the topology file" in "Future work"). |
 
 JSON stays where it was: the frontend and the backend exchange the program
 model in it and never see YAML, and the schema of the topology file is written
@@ -3083,7 +3084,7 @@ a file (`python3 <file>`), and only a file knows where it is:
 would treat every language alike, but such a file, run on its own, lacks the
 library of the engine that its function relies on: it would have to load the
 library itself, as a process that keeps to the process contract of the engine
-does (see "A Bash process as a script" in "Future work").
+does (see "Running a Bash process from its own file" in "Future work").
 
 ## The schema and its versions
 
@@ -3612,9 +3613,8 @@ identically:
   was, but for its form: a topology file, or a file it names, not in the form
   the backend writes (a file that does not end with one newline, a path written
   `./post.sh`) is written again in that form, an empty process file or method
-  file is dropped from the topology (see "Comments in the topology file" in
-  "Future work"), and a home directory that holds the program metadata gets its
-  artifact, as at the first save from the editor.
+  file is dropped from the topology, and a home directory that holds the program
+  metadata gets its artifact, as at the first save from the editor.
 - It refuses any other target, with an error that names the accepted ones.
 - It refuses a home directory that holds the Python description of its program
   (`<name>.py`, not a file of its artifact), since a build from the artifact
@@ -5299,8 +5299,12 @@ the output directory, the same that `debasher_reset_resident` takes away, and
 has to change with them. `test/api/test_execution.py` checks that the entries of
 the execdir that the backend counts are those that the engine lists for a reset;
 the rule for the output directory of a process is not checked against the
-engine. The comparison sees only the generated script and the program options: a
-change in a module that the preamble of the script loads goes unseen.
+engine. The comparison sees only the generated script and the program options.
+What the script only names goes unseen, and the program resumes without a
+question: a change in a module that the preamble loads, in a Python tasks file,
+or in a Python module that the code of a node imports, and a change of
+`DEBASHER_MOD_DIR`, which says where the modules of the preamble are and may now
+point to others.
 
 ## Launching a resident program
 
@@ -7068,15 +7072,9 @@ text. To do its work, the MCP server sends the backend the requests that the
 editor sends: the MCP server is a second client of the backend, beside the
 frontend.
 
-The MCP server has two uses:
-
-- an agent outside the editor: Claude Code, started on the program with
-  `debasher_claude` (see "Claude Code on a program"), or any other agent with
-  which the user registers `debasher_mcp`;
-- an assistant inside the web UI, which would help to design and build a
-  program, would call the same MCP tools and show their proposals on the
-  canvas; it belongs to future work (see "Assistants, Claude Code and the
-  documentation").
+The agent is Claude Code, started on the program with `debasher_claude` (see
+"Claude Code on a program"), or any other agent with which the user registers
+`debasher_mcp`.
 
 This section starts with what the editor and the agent share: the code that
 edits a program, and the program itself, on disk. It then covers what an agent
@@ -7358,11 +7356,8 @@ An MCP tool called with `dry_run` stops before the save and answers with a
 - as structured content beside the text, the edits themselves, already
   resolved.
 
-An assistant inside the web UI (see "Editing a program from an agent: the MCP
-server") would let the frontend apply a proposal with `applyEdits` once the user
-accepts it, which needs no other code. A saved edit answers with the same
-lines and the groups that it dissolved, and no digest: the next call loads the
-program again, with the digest then on disk.
+A saved edit answers with the same lines and the groups that it dissolved, and
+no digest: the next call loads the program again, with the digest then on disk.
 
 A process added by an agent has no position chosen by hand. The MCP server
 places it with `findNextFreePosition`, each process that a call adds after the
@@ -7573,8 +7568,7 @@ what the editor does not offer:
 method and the data as the editor does, and refuses, as script generation
 would, a `manual` handler in Python and data given beside a body. An agent
 follows the code prompt to write that code, which it then saves with the MCP
-tools that edit a program, or hands it to another model; an assistant in the
-web UI would compose the code prompt the same way.
+tools that edit a program, or hands it to another model.
 
 ## Building, installing and testing
 
@@ -7971,14 +7965,14 @@ The MCP server takes no part in the build. A new program can be made from a
 Python description alone, with no MCP tool, and the MCP server comes in after,
 to validate, run and test it.
 
-Limit: the MCP tools that edit a program do not refuse a change of the
-topology of a program described in Python. The change is saved, and the next
-build loses it. What warns Claude Code is text: the reference of the plugin and
-the skills, the line that the launcher adds to the system prompt, and some
-texts of the MCP tools (the fields of `update_process`, the refusal of
-`get_code_prompt` for a method given as data). The refusal of such a change,
-with a tool that builds the program, is future work (see "Programs described
-in Python through the MCP server" in "Future work").
+Limit: the MCP tools that edit a program do not refuse a change of the topology
+of a program described in Python. The change is saved, and the next build loses
+it. What warns Claude Code is text: the reference of the plugin and the skills,
+the line that the launcher adds to the system prompt, and some texts of the MCP
+tools (the fields of `update_process`, the refusal of `get_code_prompt` for a
+method given as data). The refusal of such a change, with a tool that builds the
+program, is future work (see "Working on a program described in Python with the
+MCP server alone" in "Future work").
 
 The skills follow the cycle: `design` changes the Python description and has
 the program built again; `implement` writes the code of the processes as
@@ -8938,82 +8932,91 @@ programs too.
 
 **The program model and the round trip**
 
-- **The node kind and the code agree.** Script generation writes the class
-  declaration from the node kind, and the class is named after the process
-  (see "The code of a node").
-- **The Supervisor wiring is always complete.** It is derived every time, and
-  never saved or drawn by hand, so adding or removing a node cannot leave it
-  half done (see "The Supervisor and its wiring").
-- **Only connections that the engine accepts.** The canvas joins a business
-  output to a business input only, and offers neither `value_desc`,
-  `shared_dir`, `process_outdir` nor `--mirror` (see "The program model of a
-  resident program").
-- **The code of a node is imported exactly, or refused.** Import keeps the
-  parts of a node, or refuses the program with an explanation for each node
-  that does not fit; it never keeps an approximation (see "Generating and
-  importing the code of a node").
+- **The kind of a node and its code always match.** The kind, such as
+  `FBPProcess` or `DirectoryWatcher`, is the class that the code derives from.
+  Script generation writes that line from the kind chosen in the editor (see
+  "The code of a node").
+- **In a program with a `Supervisor`, the `Supervisor` watches every node.** Its
+  connections to the nodes are worked out each time from the nodes of the
+  program, never drawn by hand, so a node added later is watched too (see "The
+  Supervisor and its wiring").
+- **The canvas accepts only connections that the engine accepts in a resident
+  program.** It joins an output of a node only to an input meant for messages,
+  and the editor hides the option channels that a resident program cannot use
+  (see "The program model of a resident program").
+- **The code of a node is imported exactly, or not at all.** When import cannot
+  hold the code as it is, it refuses the program and explains what does not fit
+  in each node (see "Generating and importing the code of a node").
 
 **The program's directories**
 
-- **No resume with a changed program without asking.** A launch on program state
-  compares the program with the launch record and its program options with the
-  command line that the engine saved, and asks when they differ, when there is
-  no record, or when a launch since the record did not end well or came from
-  outside the web UI; when in doubt it asks (see "The directories of a resident
-  program"). Exception: a change in a module that the preamble loads goes unseen
-  (see "The launch record and the modules of the preamble" in "Future work").
-- **A reset loses no checkpoint unless asked to.** "Reset program state" sets
-  the program state aside by default, and the backend refuses to empty the
-  output directory of a resident program (see "The directories of a resident
-  program").
-- **No change under a live program.** While there is a run in progress, the
-  frontend refuses to save, to reset the program state and to change the output
-  directory, and the backend refuses them too, also while a `debasher_exec` only
-  validates the program (see "Launching a resident program").
+- **A program that changed since its last launch does not resume without
+  asking.** When a resident program of the durable mode is launched again, its
+  nodes go on from the state that they saved on disk. If the user changed the
+  program meanwhile, for example the code of a node or a connection, that state
+  may no longer fit. So the web UI keeps a copy of the program at each launch,
+  compares it with the program at the next one, and asks before resuming if its
+  code, its options or its connections differ. It also asks if a program option
+  changed, or if it cannot compare, as when the last launch was made from the
+  command line (see "The directories of a resident program"). Exceptions: a
+  change in a file that the program only names is not noticed, such as a module
+  that the preamble loads, a Python tasks file or a Python module that the code
+  imports; nor is a change of `DEBASHER_MOD_DIR`, which says where the modules
+  of the preamble are.
+- **A reset moves the state aside and does not delete it, unless the user asks
+  to.** After "Reset program state", the next launch starts every node from the
+  beginning. The old state stays in the output directory, under `__reset__/`,
+  until the user deletes it (see "The directories of a resident program").
+- **A resident program does not change while it runs.** The web UI and the
+  backend refuse to save it, to change the files that it names, to reset its
+  state and to change its output directory (see "Launching a resident program"
+  and "Reserved names and user files"). The exceptions are those of a general
+  program.
 
 **Execution and observation**
 
-- **A failed launch is reported at once.** `/run` waits for `debasher_exec`
-  and shows what it printed (see "Launching a resident program").
-- **One live program per output directory.** A launch is refused while there is
-  a run in progress (see "Launching a resident program").
-- **A hard kill is never taken for a stop in order.** The exit code with which
-  `debasher_stop_resident` reports that it fell back to `debasher_stop` is
-  shown as such (see "Stopping a resident program").
-- **A relaunch never doubles a task.** "Relaunch node", and "Restart node" in a
-  program without a `Supervisor`, act only on a `live` program with no
-  `debasher_exec` holding the lock of the output directory, and relaunch only a
-  task whose PID no longer exists, under the relaunch lock (see "Restarting and
+- **A launch that fails is reported at once**, with what the engine printed (see
+  "Launching a resident program").
+- **A program never runs twice at the same time in one output directory.** While
+  the program is running there, another launch is refused, whoever asks for it
+  (see "Launching a resident program").
+- **The user always knows whether a stop was in order.** In a stop in order,
+  each node ends by itself and, in the durable mode, saves its state first. When
+  a node cannot do so, or takes too long, the program is killed, and the web UI
+  says so (see "Stopping a resident program").
+- **Relaunching a node never leaves two copies of it running.** Only a node that
+  is down is relaunched, and one relaunch at a time (see "Restarting and
   relaunching a node").
-- **Nothing that the web UI writes can bring a node down.** "Talk to FIFOs"
-  and the MCP tools write only `DATA` envelopes into external inputs, never a
-  raw line, a `CLOSE` or a command into a control port, and the backend
-  refuses a write into any other FIFO (see "The FIFOs of a live program").
-- **Nothing read from outside takes a message from a node.** "Talk to FIFOs"
-  and the MCP tools read only a business output that no connection leaves,
-  and the backend refuses a read from any other FIFO (see "The FIFOs of a
-  live program").
-- **Inspecting takes nothing from the program.** "Show node state" only reads,
-  with the rules of recovery, and the input log shows what arrived through a
-  channel without reading the channel (see "Inspecting a node" and "The FIFOs of
-  a live program").
-- **Any live program is observed and controlled**, whoever launched it (see
-  "Observing a live program").
+- **Writing into an input by hand never mixes with the messages between nodes.**
+  "Talk to FIFOs" lets the user write only into an input that no node writes
+  into, and puts each text in a well formed message (see "The FIFOs of a live
+  program"). Exception: the content is the choice of the user, and a content
+  that the code of the node does not expect can make the node fail.
+- **Reading an output by hand never takes a message meant for a node.** A
+  message in a FIFO reaches only one reader: if the user read it, the node would
+  never get it. So "Talk to FIFOs" lets the user read only an output that no
+  node reads (see "The FIFOs of a live program").
+- **Looking at the state of a node changes nothing.** "Show node state" only
+  reads files (see "Inspecting a node").
+- **Any running program is followed and controlled from the web UI**, also one
+  launched from the command line (see "Observing a live program").
 
 **A program that outlives the tab**
 
-- **Nothing that happens to a tab or to the backend stops the program, or cuts
-  in the middle a tool that acts on it.** No event of a tab stops a resident
-  program, and every tool that acts on it runs in a session of its own and
-  writes into a file (see "A program that outlives the tab"). Exception: a
-  validation asked for with "Validate program", or a check of the program
-  options, ends with the backend, as for a general program. A request that the
-  backend does not finish can still leave its work half done: a launch without
-  its launch record or its periodic snapshots, a round of "Take snapshot" whose
-  result the tab never learns, or a "Restart node" without a `Supervisor` that
-  leaves the node down until "Relaunch node" brings it back.
-- **Nothing is lost when the backend restarts**, as for a general program, with
-  the same exception (see "The backend keeps no state").
+- **The program goes on without the tab and without the backend.** A stop that
+  was under way is completed all the same (see "A program that outlives the
+  tab"). Exceptions: stopping the container, or the service, in which the
+  backend runs stops the program too (see "A run that outlives the tab"). And if
+  the backend goes away in the middle of "Restart node", in a program with no
+  `Supervisor`, the node stays down until the user presses "Relaunch node".
+- **The backend can be restarted at any moment.** The nodes do not depend on the
+  backend, and their state is on disk, so a program that is running goes on, and
+  the web UI finds it again when the backend is back (see "The backend keeps no
+  state"). Exceptions: the sessions in the page end with the backend, and the
+  answer of a request under way is lost. A launch or a "Restart node" under way
+  can also be left half done: the program launched runs without the periodic
+  snapshots until its next launch, which asks before it resumes, and the node
+  may stay down (see "A program that outlives the tab").
 
 **Non-goals**
 
@@ -9040,172 +9043,153 @@ programs too.
 
 # Future work
 
-What is known to be missing from the design of the web UI, or left open by
-it. The items are grouped by what they touch: the editor and the canvas;
-script generation, import and the artifact; resident programs and the engine
-work they wait for; and the assistants, Claude Code and the documentation.
+What is known to be missing from the design of the web UI, or left open by it.
+Each entry says what happens today, what would be gained and what it needs. The
+entries are grouped by what they touch.
 
 ## The editor and the canvas
 
-- **Ordering a reader of a whole shared directory.** An input that reads the
-  whole of a shared directory gets no dependency on the processes that write
-  its shared subdirectories, and its process has to be ordered with explicit
-  dependencies, which replace all its inferred ones (see "Directory channels and
-  subpaths"). The edge that the canvas draws could order it, if the engine
-  inferred a dependency of an input that holds a directory on the outputs that
-  hold paths below it, or let a process add a dependency to its inferred ones
-  (see "Dependencies by containment" in the future work of the design of the
-  engine).
-- **The result of each test.** "Run tests" shows the reports of bats and
-  pytest as text; parsing them would let the canvas mark the processes whose
-  tests fail.
-- **Refusing at edit time what the engine refuses at run time.** Three mistakes
-  reach the engine and stop the preparation of the run, with an error that names
-  them, when `validateEdits` and script generation could refuse them as soon as
-  they are made (see "Screens and the store"): a literal value of an option that
-  starts with `-` or `--` followed by an ASCII letter or an underscore, which a
-  task would read as an option; an option on the option channel `shared_dir`
-  that names a shared directory that neither the program nor a module of its
-  preamble declares; and a `manual` options handler whose code defines neither
-  `<process>_define_opts` nor the pair `<process>_generate_opts_size` and
-  `<process>_generate_opts`. The first check would apply only when the value is
-  a plain word, since a Bash word is known only once it is expanded; the last
-  would keep an unfinished function from being saved, starting with the empty
-  code that the editor opens with. Two partial measures exist: the editor of an
-  option offers, for an option on `shared_dir`, only the declared directories
-  and the one that the option holds, so in the browser an undeclared directory
-  gets through only when its declaration was later removed, or as the value
-  that the option held on another option channel before it was switched to
-  `shared_dir`; and the description of `value` in the schema of the MCP server
-  tells an agent the first two rules, without enforcing them.
+- **Waiting for the processes that write inside a directory.** When a process
+  reads what another one writes, the engine makes the reader wait only if both
+  options hold the same path. It does not make the reader wait when one process
+  writes into a subdirectory and another reads the whole directory, such as a
+  process that writes `data/sample1` and one that reads all of `data`: the
+  second may start too early. The most common case is a shared directory, whose
+  writers the canvas even shows connected to the reader (see "Directory channels
+  and subpaths"). Today the user has to write by hand which processes the reader
+  waits for, and that list replaces the dependencies that the engine finds on
+  its own. If the engine also looked at which paths lie inside a directory, no
+  list would be needed (see "Dependencies by containment" in the future work of
+  `doc/design_doc_engine.md`).
+- **Showing on the canvas which processes fail their tests.** "Run tests" shows
+  the output of bats and pytest as text. If the web UI read the result of each
+  test from it, the canvas could mark the processes with a failed test.
+- **Finding some mistakes while editing, not at the launch.** The editor accepts
+  four mistakes that the engine refuses when the program is launched:
+
+  - a value that looks like an option, such as `-x`;
+  - a shared directory that the program does not declare;
+  - an options handler in `manual` mode whose code does not define the functions
+    that the engine calls;
+  - a cycle of connections left with no FIFO, when an option changes its
+    channel.
+
+  The editor and script generation could refuse them at once. The first one
+  needs care: a value can be a Bash expression, whose result is known only when
+  it runs.
 
 ## Script generation, import and the artifact
 
-- **Round trip at run time.** Running each module of `data/programs/` and the
-  module generated from it, and comparing what they do, beyond the comparison
-  of models that `test/api/test_round_trip.py` makes.
-- **Comments in the topology file.** Writing the topology file with a library
-  that keeps the comments and the order of what the editor did not change
-  (ruamel.yaml in its round-trip mode), so that a comment written by hand
-  survives a save from the editor.
-- **A Bash process as a script.** Running the file of a Bash process as the
-  module runs the file of another language, as an external alias, instead of
-  embedding it as a function: it needs the file to have the library of the
-  engine without being sourced into the module, and so a process that keeps
-  to the process contract of the engine (see "What the module form adds" in
-  `doc/design_doc_engine.md`).
-- **What import loses.** Giving the dependency types of `_define_opt_deps` and
-  the termination handler `_slurm_sigterm_handler` a place in the model.
-- **Lists of attempts and units of `mem`.** Holding `mem` as text, as `time` is,
-  so that a process may give a value with a unit suffix, or a list of values,
-  one for each attempt under Slurm, as the engine takes them; a sequential
-  process would still refuse a list, since a step runs only once. Import
-  refuses both (see "What the round trip preserves"); one function would parse
-  the text for the model, `validateEdits`, the MCP tools and the SDK.
+- **Checking that an imported module still does the same when it runs.** When a
+  module is imported and generated again, the tests compare the two descriptions
+  of the program: its processes, options and connections. They do not run the
+  two modules and compare the results. Doing it with the examples of
+  `data/programs/` would find a difference that the description does not show.
+- **Keeping the comments that the user writes in the topology file.** The user
+  can edit `program.yaml` by hand and add comments, but the next save from the
+  editor loses them, since it writes the whole file again. A library that
+  changes only what the editor changed, such as ruamel.yaml, would keep them.
+- **Running a Bash process from its own file.** A process in Python, R, Perl or
+  Groovy runs from its file in the home directory, so the user can also run that
+  file by hand, and its errors name the file and the line. The code of a Bash
+  process is copied into the generated module instead, because it uses functions
+  of the engine that only the module loads. To run from its file too, that code
+  would have to load those functions itself, or do without them (see "What the
+  module form adds" in `doc/design_doc_engine.md`).
+- **Keeping two methods that import loses today.** A module written by hand can
+  say what kind of dependency an option creates (`_define_opt_deps`), and what a
+  task does when Slurm stops it because its time ran out
+  (`_slurm_sigterm_handler`). The program model has no place for them, so a
+  program imported from that module loses both. They need a place in the model
+  and in the editor.
+- **Giving the memory of a process as the engine accepts it.** The web UI takes
+  the memory (`mem`) only as a whole number of megabytes, such as `4096`. The
+  engine also takes a unit, such as `4G`, and, with Slurm, a list such as
+  `4096,8192`: if the process fails, Slurm runs it again with the next value.
+  Import refuses a module that uses either. The model would have to hold the
+  memory as text, as it already does with the time.
 
 ## Resident programs and the engine
 
-- **Closing an external input.** An action of "Talk to FIFOs" that writes a
-  `CLOSE` into an external input, to tell a node that its source has
-  finished, once the engine has a hook that lets the code of a node learn that
-  a port closed (see "Future work" in `doc/design_doc_resident.md`).
-- **A batch run opened as a program.** Loading the general program of a
-  launcher node with a run directory as its output directory, to follow the
-  batch run on the canvas, colored by the statuses of its processes. The
-  general program may not have been made with the web UI, and opening it must
-  not write into its directory.
-- **Restarting one task of a node.** "Restart node" on a single task of an
-  `array` or `generator` process, which needs `debasher_stop` to stop one
+The entries use three terms of the design of resident programs. A *checkpoint*
+is the state that a node of a program in the durable mode saves on disk, to go
+on from there after a failure. A *round* makes every node save one for the same
+moment. A *batch run* is each run of a general program that a `ProgramLauncher`,
+a node that does so, launches when it gets a request.
+
+- **Telling a node that no more messages will come.** With "Talk to FIFOs", the
+  user writes messages into a node. To tell the node that they have ended, so
+  that a node that adds up numbers gives the total, the user has to agree on a
+  message with its code, such as `{"end": true}` (see "The FIFOs of a live
+  program"). The engine has a message of its own for that, but the code of a
+  node is not told when that message arrives. The engine would have to tell it
+  first (see "Future work" in `doc/design_doc_resident.md`).
+- **Opening a batch run on the canvas.** When a `ProgramLauncher` runs a
+  program, the web UI lists its batch runs and their state. Opening one would
+  show its program on the canvas, with the color of each process, as any run. It
+  would be read only, since that program may not have been made with the web UI.
+- **Restarting a single task.** "Restart node" restarts every task of a process.
+  Restarting only the one that fails needs `debasher_stop` to stop a single
   task.
-- **What the web UI waits for from the engine.** Several parts of the design of
-  resident programs rely on engine work listed in the Future work of
-  `doc/design_doc_resident.md`: what the `Supervisor` knows of each node,
-  written to disk; a single ordered shutdown at a time; a single periodic
-  `debasher_snapshot_resident`; the execution options of the batch runs of a
-  `ProgramLauncher`; and a command to start again a batch run that failed. Other
-  items of this list wait for the engine too, and each one says for what.
-- **The consistent cut of an epoch.** A view of the whole program at a round
-  that closed: the node state and the channel state that every node keeps in
-  its checkpoint of that epoch, together, which is the state that the program
-  could really have been in (see "consistent cut" in the Glossary of
-  `doc/design_doc_resident.md`).
-- **Changing the period of the snapshots of a live program.** Stopping the
-  periodic `debasher_snapshot_resident` of a live program and starting it
-  again with another period, which needs the tool to leave its PID in the
-  output directory (see "Future work" in `doc/design_doc_resident.md`).
-- **The launch record and the modules of the preamble.** Widening the check
-  made at launch time to the modules that the preamble loads, whose changes
-  it does not see today (see "The directories of a resident program"), for
-  example with a digest of each one in the launch record.
-- **The alias of a node.** Offering an alias or an external alias on a node of
-  a resident program, to run the code of a node under another name with its
-  options mapped, as two workers of the same code with options of their own.
-  It needs the engine to accept it (see "Future work" in
-  `doc/design_doc_resident.md`); the web UI would then only show the field
-  again on a node.
-- **Templates of the code of a node.** A first code for the parts of a node when
-  it is added, as the template of a general process gives one: a constructor
-  that gives the node state its first value, a `capture_node_state` that returns
-  all of it and a `restore_node_state` that sets it back, and a `process_data`
-  with a branch for each business input. For a node that sends to a fanout
-  family, a routing that is already deterministic, such as a counter kept in the
-  node state, since a routing that a replay may change would make the sequence
-  numbers of a channel label other messages (see the obligation "`process_data`
-  is deterministic" in "Obligations of module authors" in
-  `doc/design_doc_resident.md`).
+- **Changing how often the state is saved without stopping the program.** Today
+  a new period applies from the next launch, because the web UI has no way to
+  find the tool that starts the rounds. That tool would have to leave its PID on
+  disk.
+- **Seeing the whole program as it was in one round.** "Show node state" shows
+  one node at a time. When no node failed during a round, the checkpoints of the
+  round describe every node at the same moment, so together they could show the
+  state of the whole program, with the messages that were on their way.
+- **Asking before resuming when a file that the program names changed.** The
+  launch asks when the program changed, but not when a module that its preamble
+  loads changed, nor a Python tasks file, nor when `DEBASHER_MOD_DIR` points to
+  other modules. Keeping a digest of each of those files at the launch would
+  show it.
+- **Using the code of one node for several.** Two nodes with the same code and
+  different options need two copies of that code today. A general program avoids
+  it with an alias, which the engine does not accept in a resident one.
+- **A first version of the code of a node.** When the user opens the code of a
+  new process in a general program, the editor has already written the lines
+  that read its options, and the user adds the rest. For a node of a resident
+  program, the editor shows the methods to fill in, but all of them empty,
+  although some are nearly the same in every node: the one that saves the state
+  of the node, the one that recovers it, and the one that receives each message.
+  The editor could write a first version of them too. The one that chooses where
+  a message goes needs care: after a failure, the node has to send each message
+  again to the same place.
+- **What else the web UI would show or do with changes in the engine** (see
+  "Future work" in `doc/design_doc_resident.md`): say whether a node that is
+  down is being relaunched, or the `Supervisor` gave up on it; refuse a second
+  stop while the first one goes on, and a second tool that saves the state
+  periodically; choose more execution options for the batch runs; and launch
+  again a batch run that failed.
 
-## Assistants, Claude Code and the documentation
+## Claude Code, other agents and the documentation
 
-- **An assistant in the web UI.** A chat in the editor that helps to design and
-  build the program, backed by an agent that calls the MCP tools and whose edits
-  reach the canvas as proposals for the user to accept. Not designed beyond what
-  the MCP server, `debasher_claude` and the terminal panel (see "Claude Code on
-  a program" and "Claude Code in the page") give it. It shares the open
-  questions of the assistant on the documentation (see "An assistant on the
-  documentation of DeBasher" below): where the key of the AI service lives on a
-  server whose only guard is the token, and that the program, and maybe its
-  files, leave the machine for that service, which the user has to know.
-- **A session in the page that outlives its tab.** Keeping the process of a
-  session in the page when its WebSocket closes, and attaching a tab to it
-  again, so that a reload loses not even the answer that Claude Code was
-  writing. It needs a registry of sessions that keeps them with no tab, a time
-  after which such a session ends, and a way to draw the screen of Claude Code
-  again from the bytes it wrote, which a terminal that starts on them midway
-  does not always draw right (see "The session in the page").
-- **Sessions of the user's own terminal.** `debasher_claude` could leave a file
-  in the home directory, with its PID and the time it started, for the terminal
-  panel to warn of a session on the program that the backend does not run (see
-  "The session in the page"). It could only warn, since the file outlives a
-  session killed with no chance to remove it.
-- **A code prompt for the rest of the code.** The code prompt for the other code
-  that the user writes: the preamble, and the option definition function of a
-  `manual` process, which is written with the API of the engine for options and
-  would need a reference of it, read from the engine as the node reference is
-  read from the runtime library.
-- **An assistant on the documentation of DeBasher.** A chat in the web UI that
-  answers questions about DeBasher from its documentation (the documentation of
-  the project, the design documents and the module documentation of the modules
-  at hand), through a model of an AI service with a key that the user gives. Not
-  designed. It needs a place for the key that fits a server whose only guard is
-  the token, never the artifact or the local state; it sends the documentation,
-  and maybe the program, to a service outside the machine, which the user has to
-  know; and its answers are only as good as a documentation kept in step with
-  the code.
-- **The documentation installed with DeBasher.** Building the documentation
-  of DeBasher into HTML when the package is made, installing it, and serving it
-  from the backend, so that the Help menu links to the documentation of the
-  installed version, also on a machine with no access to the internet, and to
-  the published documentation only when the installed one is absent. Building
-  it needs Sphinx and its extensions, which a package built from the
-  distributed sources would rather not need.
-- **Programs described in Python through the MCP server.** The MCP server and
-  the plugin know a program described in Python only to leave its topology to
-  the Python description (see "A program described in Python, from Claude
-  Code"): no skill starts a new program from a Python description, no MCP tool
-  builds one, so a client with no shell cannot build it, and the plugin points
-  to the pages of the SDK rather than holding what a Python description needs.
-  Three pieces would let an agent work on such a program through the MCP server
-  alone:
+- **Knowing of a session in a terminal of the user.** The web UI knows the
+  sessions that it opened, not one started with `debasher_claude` in a terminal.
+  If `debasher_claude` left a file in the home directory, the editor could warn
+  that Claude Code is already working on the program. The editor could only
+  warn, and not refuse: if the session is killed, the file stays although no
+  session is open.
+- **An "AI prompt" for the rest of the code.** The button is missing in two
+  editors, that of the preamble and that of the options defined by hand
+  (`manual` mode). The second needs a reference of the functions that the engine
+  gives for options.
+- **The documentation of the installed version.** The Help menu opens the
+  documentation published on the web, which may be of another version and needs
+  a connection. Installing it with DeBasher would solve both, but building it
+  needs Sphinx, which a package should not require.
+- **Other coding agents than Claude Code.** The MCP server already serves any
+  agent. The terminal panel and the instructions of the plugin could serve
+  another one too. What is written for Claude Code is how it is started, with
+  its options and permissions. Each agent needs a launcher of its own. The
+  question to settle for each is whether it can be made to ask every time before
+  it deletes or stops something.
+- **Working on a program described in Python with the MCP server alone.** An
+  agent can change such a program today, but the MCP server does not build it,
+  and accepts changes that the next build loses (see "A program described in
+  Python, from Claude Code"). Working with the MCP server alone needs three
+  things:
 
   - A tool `build_program`, backed by an endpoint of the backend, that runs
     `debasher_build <name>.py` in the home directory and answers with the error
