@@ -35,6 +35,10 @@ HANG_UP_SECONDS = 3.0
 # How long the output of a process that ended may take to reach the page.
 DRAIN_SECONDS = 0.5
 
+# How long the last messages to a page may take, before the session ends
+# without them.
+CLOSE_SECONDS = 1.0
+
 # The terminal that the terminal panel emulates (xterm.js).
 TERM = "xterm-256color"
 
@@ -120,15 +124,13 @@ class TerminalSession:
     """
 
     def __init__(self) -> None:
-        self._stop = asyncio.Event()
+        self._taken_over = asyncio.Event()
         self._ended = asyncio.Event()
-        self._taken_over = False
 
     async def take_over(self) -> None:
         """Takes nothing; returns nothing. Ends the session for another tab
         and waits until the process of the session is gone."""
-        self._taken_over = True
-        self._stop.set()
+        self._taken_over.set()
         # Once the process is gone, its conversation is complete on disk
         await self._ended.wait()
 
@@ -170,28 +172,33 @@ class TerminalSession:
             # A read with nothing to read must not stop the whole backend
             os.set_blocking(master, False)
 
-            # Four things go on at once: what the process writes, what the
-            # user types, the end of the process and a takeover
+            # Five things go on at once: what the process writes, the messages
+            # of the page, the writing of what the user types, the end of the
+            # process and a takeover. The messages and the writing are apart,
+            # since a process that stopped reading holds up the writing, and
+            # the close of the WebSocket must be noticed all the same
+            to_type: asyncio.Queue[bytes] = asyncio.Queue()
             output = asyncio.create_task(_send_output_to_page(master, websocket))
-            typed = asyncio.create_task(_handle_page_messages(master, websocket))
+            messages = asyncio.create_task(_handle_page_messages(master, websocket, to_type))
+            typing = asyncio.create_task(_write_typed(master, to_type))
             exited = asyncio.create_task(process.wait())
-            stopped = asyncio.create_task(self._stop.wait())
-            tasks = [output, typed, exited, stopped]
-            # The first of three ends the session: `typed` ends when the
+            taken_over = asyncio.create_task(self._taken_over.wait())
+            tasks = [output, messages, typing, exited, taken_over]
+            # The first of three ends the session: `messages` ends when the
             # WebSocket closes. `output` is left out: it can end just before
             # the process does, whose exit status the page still has to get
             done, _ = await asyncio.wait(
-                {typed, exited, stopped}, return_when=asyncio.FIRST_COMPLETED
+                {messages, exited, taken_over}, return_when=asyncio.FIRST_COMPLETED
             )
 
             # A WebSocket that closed needs no word to the page
             if exited in done:
                 # The last output still has to reach the page
                 await asyncio.wait({output}, timeout=DRAIN_SECONDS)
-                typed.cancel()
+                messages.cancel()
                 await _close(websocket, json.dumps({"exit": process.returncode}), 1000)
-            elif stopped in done and self._taken_over:
-                typed.cancel()
+            elif taken_over in done:
+                messages.cancel()
                 await _close(websocket, None, CLOSE_TAKEN_OVER)
         finally:
             # However the session ended, also by an error: the program can
@@ -346,18 +353,28 @@ async def _send_output_to_page(master: int, websocket: WebSocket) -> None:
         await websocket.send_bytes(data)
 
 
-async def _handle_page_messages(master: int, websocket: WebSocket) -> None:
-    """Takes the master end of the pseudo-terminal and the WebSocket;
-    returns nothing, once the WebSocket closes. Writes what the user types to
-    the process and applies the control messages of the page."""
+async def _handle_page_messages(
+    master: int, websocket: WebSocket, to_type: asyncio.Queue[bytes]
+) -> None:
+    """Takes the master end of the pseudo-terminal, the WebSocket and a
+    queue; returns nothing, once the WebSocket closes. Puts what the user
+    types in the queue and applies the control messages of the page."""
     while True:
         message = await websocket.receive()
         if message["type"] == "websocket.disconnect":
             return
         if message.get("bytes"):
-            await _write_all(master, message["bytes"])
+            to_type.put_nowait(message["bytes"])
         elif message.get("text"):
             _apply_control_message(master, message["text"])
+
+
+async def _write_typed(master: int, to_type: asyncio.Queue[bytes]) -> None:
+    """Takes the master end of the pseudo-terminal and the queue of what the
+    user types; never returns. Writes to the process what the queue holds, as
+    fast as the process reads it."""
+    while True:
+        await _write_all(master, await to_type.get())
 
 
 def _apply_control_message(master: int, text: str) -> None:
@@ -386,13 +403,19 @@ async def _write_all(fd: int, data: bytes) -> None:
 
 async def _close(websocket: WebSocket, last_text: str | None, code: int) -> None:
     """Takes a WebSocket, a last text to send before closing (or None) and a
-    closing code; returns nothing. Closes the WebSocket, which the page may
-    have closed already."""
-    try:
+    closing code; returns nothing, after CLOSE_SECONDS at most. Closes the
+    WebSocket, which the page may have closed already."""
+    async def send_ending() -> None:
+        """Takes nothing; returns nothing. Sends the last text and the close."""
         if last_text is not None:
             await websocket.send_text(last_text)
         await websocket.close(code=code)
-    except (RuntimeError, OSError):
+
+    try:
+        # A page that stopped reading, with output on its way, leaves no room
+        # to send anything
+        await asyncio.wait_for(send_ending(), CLOSE_SECONDS)
+    except (RuntimeError, OSError, asyncio.TimeoutError):
         pass
 
 

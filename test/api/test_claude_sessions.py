@@ -38,9 +38,12 @@ WAIT = 10.0
 # which takes a terminal on its standard input for its controlling one by
 # itself: it writes down its arguments, its environment, whether it has a
 # controlling terminal and its PID, and answers what it reads, a line at a
-# time, until it is told to end or reads nothing for a while.
+# time, until it is told to end or reads nothing for a while. Some lines make it
+# behave as a process that is hard to end: "deaf" reads nothing more, "flood"
+# writes without end, "stubborn" takes a moment to end at a SIGHUP, and "child"
+# starts another process.
 FAKE_LAUNCHER = r"""
-import fcntl, os, select, struct, sys, termios
+import fcntl, os, select, signal, struct, subprocess, sys, termios, time, tty
 
 out = os.environ["FAKE_DIR"]
 def note(name, text):
@@ -62,6 +65,11 @@ termios.tcsetattr(0, termios.TCSANOW, attrs)
 def say(text):
     os.write(1, (text + "\r\n").encode())
 
+def end_late(signum, frame):
+    note("hangup", "SIGHUP")
+    time.sleep(0.5)
+    os._exit(0)
+
 say("READY")
 line = b""
 while select.select([0], [], [], 20)[0]:
@@ -77,6 +85,23 @@ while select.select([0], [], [], 20)[0]:
             say(f"size:{rows} {cols}")
         elif text.startswith("exit"):
             sys.exit(int(text.split()[1]))
+        elif text == "deaf":
+            # Not a line at a time any more: a full terminal then blocks
+            # whoever writes to it, instead of dropping what it is given
+            tty.setraw(0)
+            say("deaf")
+            time.sleep(60)
+        elif text == "flood":
+            written = 0
+            while True:
+                written += os.write(1, b"x" * 4096)
+                note("written", str(written))
+        elif text == "stubborn":
+            signal.signal(signal.SIGHUP, end_late)
+            say("stubborn")
+        elif text == "child":
+            note("child", str(subprocess.Popen(["sleep", "60"]).pid))
+            say("child")
         else:
             say(f"got:{text}")
 """
@@ -127,9 +152,11 @@ def fake(tmp_path, monkeypatch):
 class Peer:
     """The page at the other end of the WebSocket of a session."""
 
-    def __init__(self) -> None:
+    def __init__(self, room: int = 0) -> None:
+        """Takes how many messages of the backend wait to be read before the
+        backend has to wait to send another (0: any number)."""
         self.to_app: asyncio.Queue = asyncio.Queue()
-        self.from_app: asyncio.Queue = asyncio.Queue()
+        self.from_app: asyncio.Queue = asyncio.Queue(room)
         self.to_app.put_nowait({"type": "websocket.connect"})
         self.output = b""
 
@@ -184,22 +211,29 @@ class Peer:
                 return ending
 
 
-async def _open(home_dir, **request):
-    """A session on `home_dir`: its page, and the task of its WebSocket,
-    once the launcher is ready."""
+async def _open(home_dir, room=0, **request):
+    """A session on `home_dir`: its page, with that room for messages, and the
+    task of its WebSocket, once the launcher is ready."""
     answer = await request_session(SessionRequest(homeDir=str(home_dir), **request))
-    peer = Peer()
+    peer = Peer(room)
     task = asyncio.create_task(relay_terminal(peer.websocket(answer.ticket), answer.ticket))
     await peer.read_until(b"READY")
     return peer, task
 
 
+def is_alive(pid: int) -> bool:
+    """Takes a PID; returns True while that process exists."""
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
 async def _gone(pid: int) -> bool:
     deadline = time.monotonic() + WAIT
     while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        if not is_alive(pid):
             return True
         await asyncio.sleep(0.05)
     return False
@@ -404,6 +438,81 @@ def test_a_take_over_ends_the_other_session_and_continues_its_conversation(fake)
         second.type("exit 0\n")
         await second.closing()
         await second_task
+
+    asyncio.run(scenario())
+
+
+def test_a_take_over_waits_for_the_process_of_the_other_session(fake):
+    async def scenario():
+        first, first_task = await _open(fake.home)
+        first_pid = fake.pid()
+        first.type("stubborn\n")
+        await first.read_until(b"stubborn")
+
+        await request_session(SessionRequest(homeDir=str(fake.home), takeOver=True))
+
+        # Asked as soon as the ticket is there, with no time to end since
+        assert not is_alive(first_pid)
+        # And it had its chance to end in order, before any SIGKILL
+        assert (fake.dir / "hangup").exists()
+        await first_task
+
+    asyncio.run(scenario())
+
+
+def test_a_closed_websocket_ends_a_process_that_reads_nothing(fake):
+    async def scenario():
+        peer, task = await _open(fake.home)
+        pid = fake.pid()
+        peer.type("deaf\n")
+        await peer.read_until(b"deaf")
+
+        # More than the pseudo-terminal holds, so that the writing waits
+        peer.type("y" * 200_000)
+        await asyncio.sleep(0.1)
+        peer.disconnect()
+        await asyncio.wait_for(task, WAIT)
+
+        assert await _gone(pid)
+        assert not claude.registry.has_session(os.path.realpath(fake.home))
+
+    asyncio.run(scenario())
+
+
+def test_a_page_that_reads_nothing_holds_up_the_process_but_not_a_take_over(fake):
+    async def scenario():
+        peer, task = await _open(fake.home, room=4)
+        pid = fake.pid()
+        peer.type("flood\n")
+
+        # The process stops writing: nobody keeps what the page does not read
+        written = fake.dir / "written"
+        await asyncio.sleep(0.5)
+        before = written.read_text()
+        await asyncio.sleep(0.5)
+        assert written.read_text() == before
+
+        request = SessionRequest(homeDir=str(fake.home), takeOver=True)
+        answer = await asyncio.wait_for(request_session(request), WAIT)
+        assert answer.ticket
+        assert not is_alive(pid)
+        await task
+
+    asyncio.run(scenario())
+
+
+def test_what_a_process_that_ended_left_behind_ends_too(fake):
+    async def scenario():
+        peer, task = await _open(fake.home)
+        peer.type("child\n")
+        await peer.read_until(b"child")
+        child = int((fake.dir / "child").read_text())
+
+        peer.type("exit 0\n")
+        await peer.closing()
+        await task
+
+        assert await _gone(child)
 
     asyncio.run(scenario())
 

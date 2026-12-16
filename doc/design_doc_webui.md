@@ -7909,7 +7909,9 @@ A tab that asks for a session on a program that already has one, in another tab
 or another browser, is told so, and can take the session over (a takeover):
 
 1. the backend ends the other session, whose WebSocket it closes with code
-   4001, and the other tab says that the session was opened in another page;
+   4001, and the other tab says that the session was opened in another page (or
+   that the connection was lost, if the other tab had stopped reading: see "The
+   pseudo-terminal");
 2. the backend waits for the process of the other session to end, so that the
    conversation on disk is complete;
 3. the backend opens the new session with the last conversation.
@@ -8086,7 +8088,10 @@ The WebSocket carries two kinds of message:
   page to the pseudo-terminal, and what Claude Code writes, from the
   pseudo-terminal to the page. The backend reads the pseudo-terminal only as
   fast as the WebSocket sends, so a slow page slows Claude Code down instead of
-  filling the memory of the backend.
+  filling the memory of the backend. From the page to the pseudo-terminal,
+  nothing slows the page down: what the user types waits in the memory of the
+  backend until Claude Code reads it. Only what the user types or pastes fills
+  that memory, and the end of the session frees it.
 - **Text messages**, in JSON, that control the session:
   `{"resize": [<columns>, <rows>]}` from the page, when the terminal panel
   changes size (see the diagram of the change of size above); and
@@ -8098,6 +8103,10 @@ How the process of a session ends:
 - **The WebSocket closes first**, or another tab takes the session over: the
   backend sends `SIGHUP` to the group of the process, as a closed terminal does
   to a shell, then `SIGKILL` if the process still lives a few seconds later.
+  When the process has stopped reading what the user types, the pseudo-terminal
+  fills, and the backend has to wait to write more. The backend still notices
+  that the WebSocket closed, since it reads the messages of the page apart from
+  that writing, and neither waits for the other.
 - **The process ends by itself**: the backend sends its exit status and closes
   the WebSocket, and the group still gets `SIGHUP`, for whatever the process
   left behind.
@@ -8108,6 +8117,16 @@ How the process of a session ends:
 
 In the first two cases, the backend then takes the session out of the registry
 of sessions, and the program can have another one.
+
+When the process ends by itself, or another tab takes the session over, the
+backend tells the page why the session ended, with the exit status or with the
+closing code 4001 (see "The session in the page"), and waits 1 second at most to
+send it. A page may stop reading while Claude Code writes, for example because
+its laptop sleeps. The bytes on their way to the page then pile up, up to what a
+connection holds, and the message would have to wait behind them. Without the
+limit of 1 second, a takeover from another tab would wait until the laptop wakes
+up. If the message did not reach the page, the page says, once it reads again,
+that the connection to the backend was lost.
 
 ## The terminal panel
 
@@ -8159,7 +8178,7 @@ while the panel is hidden, except while the session runs:
 | starting    | "Starting..."                                                | "End"                              |
 | running     | nothing (the mini window says "Running")                     | "End"                              |
 | refused     | why, in words: the program is not saved, the session in the page is not offered here and why, the program has a session in another page | "Close", and "Bring it here" for a session in another page (see "The session in the page") |
-| ended       | why: Claude Code ended, with its exit status; the session was opened in another page; the session could not open, since its ticket was refused; the backend stopped. The panel keeps what the terminal last showed | "Close"                            |
+| ended       | why: Claude Code ended, with its exit status; the session was opened in another page; the session could not open, since its ticket was refused; the connection to the backend was lost, as when the backend stopped. The panel keeps what the terminal last showed | "Close"                            |
 
 "End" ends a session that is starting or running and takes the panel and its
 mini window away, and so does "Close" once the session ended or the request for
@@ -8237,13 +8256,18 @@ test, and answer as the test needs) for what is around it:
   its environment and whether it has a controlling terminal, and answers what it
   reads. The program is in Python, not in Bash, since Bash takes a terminal on
   its standard input for its controlling one by itself, which would hide a
-  session without one.
+  session without one. The stand-ins also play the hard cases of the end of a
+  session: the program can stop reading, write without end, take a moment to end
+  at a `SIGHUP` or leave another process behind, and the page can stop reading.
+  The tests check that the session ends all the same, and that a takeover waits
+  for the process of the other session.
 - Those tests call the functions of the backend, with no server between. Other
   tests (`test/api/test_claude_sessions_backend.py`) start the whole backend,
   with uvicorn and the middleware, and reach it through its port, as a page
   does, with the same stand-in for `debasher_claude`. They check the refusals of
-  the request for a session, that a ticket opens the session, and the closing
-  code that an unknown ticket gets.
+  the request for a session, that a ticket opens the session, the closing code
+  that an unknown ticket gets, and that the process of a session ends with its
+  backend, whether the backend stops in order or is killed.
 - The tests of the frontend have a stand-in for the backend: they make up its
   answers to the request for a session, and put a WebSocket of their own in the
   place of the one of the browser. `store/ClaudeTerminalContext.test.tsx` tests

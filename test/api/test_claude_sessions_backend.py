@@ -24,7 +24,7 @@ from websockets.sync.client import connect  # noqa: E402
 from api.claude_sessions import CLOSE_BAD_TICKET  # noqa: E402
 from api.routers.claude import TERMINAL_PATH  # noqa: E402
 from api.topology import TOPOLOGY_FILENAME  # noqa: E402
-from test_claude_sessions import FAKE_LAUNCHER, WAIT  # noqa: E402
+from test_claude_sessions import FAKE_LAUNCHER, WAIT, is_alive  # noqa: E402
 from test_serve import _free_port, _wait_for  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -148,3 +148,20 @@ def test_the_page_learns_that_its_ticket_was_refused(backend):
             websocket.recv(timeout=WAIT)
 
     assert closed.value.rcvd.code == CLOSE_BAD_TICKET
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGKILL])
+def test_no_session_outlives_its_backend(backend, signum):
+    _, answer = backend.ask_session()
+    with backend.open_websocket(answer["ticket"]) as websocket:
+        _read_until(websocket, b"READY")
+        # A process that reads nothing does not notice by itself that its
+        # terminal is gone: only a signal ends it
+        websocket.send(b"deaf\n")
+        _read_until(websocket, b"deaf")
+        pid = int((backend.fake_dir / "pid").read_text())
+
+        backend.process.send_signal(signum)
+        backend.process.wait(WAIT)
+
+        assert _wait_for(lambda: not is_alive(pid))
