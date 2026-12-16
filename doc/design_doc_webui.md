@@ -77,10 +77,15 @@ refer to it.
 
 See "Access to the backend: the token".
 
-- **token**: the random secret that `debasher_webui` draws, or is given, when
-  it starts, and without which the backend obeys no request to the API.
+- **token**: the secret, drawn at random by `api/serve.py` when `debasher_webui`
+  starts or given by the user, without which the backend obeys no request to the
+  API.
 - **token URL**: the address of the web UI with the token in its fragment
   (`/#token=<token>`), which `debasher_webui` prints and the user opens once.
+- **fragment**: the part of an address after `#`, which the browser keeps for
+  the page and never sends to the server.
+- **local storage**: a small store that a browser keeps on disk for each origin,
+  which all the tabs of that origin share and which closing them does not empty.
 - **origin**: what a browser keeps the data of a page apart by: the scheme, the
   host and the port of its address (`http://localhost:8000`). Two ports of one
   host are two origins.
@@ -525,8 +530,11 @@ See "Claude Code on a program".
   the word always has this meaning (see "session of its own" for the session
   of the operating system in which the backend runs a tool).
 - **launcher of Claude Code**: the command, run as `debasher_claude`, that
-  starts Claude Code on one program with the MCP server, the permissions of
-  its MCP tools and the plugin of DeBasher.
+  starts Claude Code on one program with the MCP server, the permissions of its
+  MCP tools and the plugin of DeBasher. In the sections on Claude Code, "the
+  launcher" alone always means `debasher_claude`; `debasher_webui`, which starts
+  the backend, is always called by its name, and a `ProgramLauncher` is a
+  launcher node.
 - **plugin of DeBasher**: the plugin of Claude Code that DeBasher installs,
   which holds its skills and the reference they share
   (`reference/concepts.md`).
@@ -601,24 +609,24 @@ The web UI is made of these parts:
   command line tools (`debasher_exec`, `debasher_status`, `debasher_stop`,
   `debasher_doc_mod`, ...) as subprocesses and reads what they print and the
   files they leave. The backend finds the tools with `paths.py`: in the
-  directories that the installed `debasher_webui` launcher exports, else in
-  `engine/` of a build that has not been installed.
-- **The launcher** `debasher_webui`, a Bash script (`api/debasher_webui.sh`)
-  that picks the Python interpreter, checks that the interpreter has the
-  packages of the backend, exports the directories of the installation (the
-  built frontend, the engine's tools, the runtime library of resident programs),
-  and replaces itself with `api/serve.py`. The script handles two options
-  itself: `--help`, and `--token`, whose value it puts in `DEBASHER_WEBUI_TOKEN`
-  (see "The token"). The script passes every other argument on to
-  `api/serve.py`, which applies the defaults of the address and the port, and
-  refuses an option that is unknown, abbreviated or without a valid value, so
-  that a misspelt option never starts the backend with a default in its place.
-  `api/serve.py` takes the token, binds the address, writes the token file,
-  prints the token URL and runs uvicorn, which serves the backend (see "The
-  token file"). `test/api/test_debasher_webui.py` runs the script with a
-  stand-in for the Python interpreter. The stand-in writes down the arguments
-  and the token that `api/serve.py` would get; `test/api/test_serve.py` tests
-  what `api/serve.py` refuses.
+  directories that the installed `debasher_webui` exports, else in `engine/` of
+  a build that has not been installed.
+- **`debasher_webui`**, a Bash script (`api/debasher_webui.sh`) that picks the
+  Python interpreter, checks that the interpreter has the packages of the
+  backend, exports the directories of the installation (the built frontend, the
+  engine's tools, the runtime library of resident programs), and replaces itself
+  with `api/serve.py`. The script handles two options itself: `--help`, and
+  `--token`, whose value it puts in `DEBASHER_WEBUI_TOKEN` (see "The token").
+  The script passes every other argument on to `api/serve.py`, which applies the
+  defaults of the address and the port, and refuses an option that is unknown,
+  abbreviated or without a valid value, so that a misspelt option never starts
+  the backend with a default in its place. `api/serve.py` takes the token, binds
+  the address, writes the token file, prints the token URL and runs uvicorn,
+  which serves the backend (see "The token file").
+  `test/api/test_debasher_webui.py` runs the script with a stand-in for the
+  Python interpreter. The stand-in writes down the arguments and the token that
+  `api/serve.py` would get; `test/api/test_serve.py` tests what `api/serve.py`
+  refuses.
 - **The MCP server** (`frontend/mcp/`), a second client of the backend, for AI
   agents. It runs under Node.js the parts of the frontend that hold no React:
   the program model and its functions (`src/models/`) and the clients of the
@@ -833,6 +841,27 @@ that happens to a tab stops it, and a tab follows any run of its output
 directory through the process statuses, whoever launched it (see "A run that
 outlives the tab").
 
+What the user keeps follows from where each thing lives: the token in the local
+storage (see the Glossary), the unsaved changes in the tab, a run in its output
+directory, and a session in the page in the backend, tied to its tab.
+
+| The user | The token | Unsaved changes | A run | A session in the page |
+|----------|-----------|-----------------|-------|-----------------------|
+| reloads the tab | kept | lost | goes on | ends |
+| closes the tab, and opens the web UI later | kept | lost | goes on | ends |
+| opens another tab | shared by both tabs | stay in the first tab | goes on, and both tabs can follow it | stays in the first tab; the other can take it over |
+| restarts the backend | a new one, unless the user gave it | stay | goes on | ends |
+
+The browser asks first when reloading or closing the tab would lose unsaved
+changes or end a session (see "Screens and the store"). The token is kept for
+the address at which the web UI was opened: the local storage of
+`http://127.0.0.1:8000` is not that of `http://localhost:8000`. In a browser
+that refuses the local storage, the token lives in the memory of the tab, so a
+reload or a close loses the token, and another tab does not share it (see "How a
+request carries the token"). Whenever the token is lost or new, the user has to
+open the token URL again. The conversation of a session that ended stays on
+disk, and a new session can continue it (see "The session in the page").
+
 # Access to the backend: the token
 
 The backend runs as the user who started it. The engine's tools that the
@@ -854,7 +883,7 @@ token does not protect.
 
 ## The token
 
-`debasher_webui` gives the backend its token and prints the token URL, the
+`debasher_webui` starts the backend with a token and prints the token URL, the
 address of the web UI with the token in its fragment:
 
 ```
@@ -872,15 +901,22 @@ The token comes from one of three places:
 - **`DEBASHER_WEBUI_TOKEN`**, set by the user: the token stays the same across
   restarts, so the open tabs keep working.
 - **`--token` of `debasher_webui`**: the same, but the token shows to every user
-  of the machine in the command line of `debasher_webui`, until the launcher
+  of the machine in the command line of `debasher_webui`, until `debasher_webui`
   gives way to `api/serve.py`, and stays in the history of the shell, so the
   variable, set without typing the token (from a file, say), is the one to
   prefer.
 
 A token that stays the same has a cost (see "What the token does not
-protect"). The backend itself takes its token from `DEBASHER_WEBUI_TOKEN`
-alone, which `debasher_webui` sets, and refuses to start when the variable is
-unset or empty: there is no way to run the backend without a token.
+protect").
+
+The backend (`api/main.py`) reads its token from the variable
+`DEBASHER_WEBUI_TOKEN` alone, and refuses to start when the variable is unset or
+empty: there is no way to run the backend without a token. `debasher_webui` sets
+the variable only when the user gives `--token`. In every case, `debasher_webui`
+then runs `api/serve.py`, which draws a token when the variable is unset or
+empty, sets the variable with the drawn token, and starts the backend. So
+`python3 -m api.serve`, run from the source tree without `debasher_webui`, draws
+a token as well.
 
 The host of the token URL follows the address that the backend listens on,
 given with `--host`:
@@ -1002,9 +1038,14 @@ Every request of the editor and of the MCP server goes through `apiFetch`
 the one place that adds the token and the one place that marks the token refused
 when the backend answers 401 (see "The editor without a valid token"): no module
 adds the token or handles its refusal on its own. `apiFetch` adds the header
-with the token of its token source and calls the `fetch` of the moment, and it
-adds the header only to a request for a path of the backend itself (a relative
-URL), never to another site.
+with the token of its token source and calls the `fetch` of the moment.
+
+`apiFetch` adds the header only to a request whose address starts with a single
+`/`, such as `/api/webui/info`, which names a path of the backend itself. A
+request to another site (`https://...`, or `//...`), which never reaches the
+backend, goes out without the token, on purpose: the token opens the backend to
+whoever holds it, so no other site may receive it. The editor sends no such
+request today; the rule keeps a mistake from giving the token away.
 
 The token is kept in the local storage, not in a cookie, because the browser
 keeps a cookie per host and sends it to every port of that host. A cookie of a
@@ -1160,8 +1201,11 @@ the editor inside another page.
 
 The address that the backend listens on reaches the middleware from
 `api/serve.py`, which binds it (see "The token file"). A backend that uvicorn
-starts by hand, as in development, listens on its default, `127.0.0.1`, and the
-middleware takes it as such.
+starts by hand, as in development, does not know the address that uvicorn
+listens on, and the middleware assumes `127.0.0.1`, the default of uvicorn. With
+another address (`uvicorn --host 192.168.1.5`), the backend answers 400 to every
+request whose `Host` header names that address, unless the developer gives the
+address in `DEBASHER_WEBUI_HOST` too.
 
 The page of the web UI works only as the backend serves it. Opened from a file,
 it reaches no backend: its requests to `/api` resolve against no server.

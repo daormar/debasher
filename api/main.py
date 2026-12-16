@@ -22,7 +22,7 @@ app.include_router(webui.router)
 app.include_router(claude.router)
 
 # Serve the built frontend if it exists. The installed `debasher_webui`
-# launcher sets DEBASHER_WEBUI_STATIC_DIR to the installed location
+# sets DEBASHER_WEBUI_STATIC_DIR to the installed location
 # (<pkgdatadir>/web); outside of that, fall back to the repo-relative
 # frontend/dist path used during development with `npm run build`. During
 # `npm run dev` neither may exist yet: that's fine, the mount is skipped.
