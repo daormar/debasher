@@ -47,6 +47,24 @@ describe("TokenNotice", () => {
     expect(isTokenRefused()).toBe(false);
   });
 
+  it("stays while the backend does not answer", async () => {
+    setTokenSource(() => "old");
+    let fail: () => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((_resolve, reject) => {
+      fail = () => reject(new TypeError("Failed to fetch"));
+    })));
+    render(<TokenNotice />);
+    act(() => markTokenRefused());
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    // Asked, and not answered yet: nothing says that the token is good
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    act(() => fail());
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+    expect(isTokenRefused()).toBe(true);
+  });
+
   it("stays while the backend still refuses the token", async () => {
     setTokenSource(() => "old");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));

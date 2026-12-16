@@ -1415,7 +1415,8 @@ refused (see "How a request carries the token"). The tab
 - leaves the program in the store as it is, with its unsaved changes, and
   offers "Retry", which asks the backend again (`/api/webui/info`) with the
   token that the local storage holds then and, if the backend takes it, takes
-  the notice away and starts the polling again.
+  the notice away and starts the polling again. The notice stays when the
+  backend refuses the token again, and when the backend does not answer.
 
 The token URL can be opened in the tab itself: it differs from the address of
 the tab in its fragment alone, so the browser loads nothing again and only

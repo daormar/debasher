@@ -1,4 +1,4 @@
-import { apiFetch, unmarkTokenRefused } from "./apiFetch";
+import { apiFetch, hasToken, markTokenRefused, takeTokenFromAddress, unmarkTokenRefused } from "./apiFetch";
 import { throwIfFailed } from "./backendRequests";
 
 // What the web UI offers that depends on where the backend runs.
@@ -41,20 +41,36 @@ export async function getWebuiInfo(): Promise<WebuiInfo> {
   return response.json();
 }
 
-// Takes nothing; returns nothing, once the backend has answered. Asks the
-// backend whether it takes the token of the tab, and leaves the token marked as
-// refused only when it does not.
+// Takes nothing; returns nothing, once the backend has answered or failed to.
+// Asks the backend whether it takes the token of the tab, and takes away the
+// mark that the token is refused only when the backend does take it.
 export async function checkToken(): Promise<void> {
-  // Removes the mark, not the token, which the request below still carries:
-  // the token is assumed valid until the backend answers otherwise.
-  unmarkTokenRefused();
   try {
-    // Any request would do, since they all go through apiFetch, which marks the
-    // token refused again on a 401, and never removes the mark on a good
-    // answer: hence the call above. This request is cheap, changes nothing and
-    // needs the token; its answer is not used.
+    // Any request would do, since they all carry the token: this one is cheap
+    // and changes nothing, and its answer is not used.
     await getWebuiInfo();
+    unmarkTokenRefused();
   } catch {
-    // Not refused for its token: left to the requests of the editor.
+    // Refused again, or no answer, which tells nothing of the token: the mark
+    // stays as it was
   }
+}
+
+// Takes nothing; returns nothing. Takes the token that the address of the page
+// brings, when the page loads and whenever the address brings another one, and
+// marks the token as refused when the page has none, which says how to get one
+// before any request.
+export function setUpPageToken(): void {
+  takeTokenFromAddress();
+  if (!hasToken()) {
+    markTokenRefused();
+  }
+  // Opening the address with the token in a tab that is already open changes
+  // only the fragment, which loads nothing again: the tab takes the token as it
+  // is, unsaved changes included
+  window.addEventListener("hashchange", () => {
+    if (takeTokenFromAddress()) {
+      checkToken();
+    }
+  });
 }

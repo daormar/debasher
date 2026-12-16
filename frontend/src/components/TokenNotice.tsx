@@ -19,7 +19,7 @@ export default function TokenNotice() {
   }
 
   // Asks the backend again, with the token that another tab may have stored
-  // meanwhile; the address opened in this tab is taken by main.tsx.
+  // meanwhile; the address opened in this tab is taken by setUpPageToken.
   async function retry() {
     setPending(true);
     try {
