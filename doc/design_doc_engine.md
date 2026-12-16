@@ -668,19 +668,20 @@ The tools that follow or stop a run, such as `debasher_status`, `debasher_stop`
 and `debasher_stats`, therefore read it from the output directory alone. They
 take the processes of the run from `program.procspec` and its scheduler from the
 command line file, and the state, ids and times of each process from its exec
-directory. `debasher_exec` writes those two files whole in the preparation
-directory and then renames them into the output directory, so that a tool that
-reads them while a run starts finds either the old file or the new one, never
-one half written (a final process specification half written would give a run
-with no processes). The tools neither load a module nor need the program file,
-so a module edited or removed after the run does not change what they report
-(see "Tools that read a run"). Running the processes of a run is different: the
-option lists, the process scripts and the execution context hold absolute paths
-into the output directory where the run was prepared. A moved output directory
-can be read anywhere, but `debasher_exec` and `debasher_launch_process` refuse
-to run processes in it. They compare the directory with the one that the command
-line file records by device and inode, so that a path through a symbolic link or
-`..` is not taken for a move.
+directory. `debasher_stop` also takes the `Supervisor` of a resident program
+from the execution context. `debasher_exec` writes these three files whole in
+the preparation directory and then renames them into the output directory, so
+that a tool that reads them while a run starts finds either the old file or the
+new one, never one half written (a final process specification half written
+would give a run with no processes). The tools neither load a module nor need
+the program file, so a module edited or removed after the run does not change
+what they report (see "Tools that read a run"). Running the processes of a run
+is different: the option lists, the process scripts and the execution context
+hold absolute paths into the output directory where the run was prepared. A
+moved output directory can be read anywhere, but `debasher_exec` and
+`debasher_launch_process` refuse to run processes in it. They compare the
+directory with the one that the command line file records by device and inode,
+so that a path through a symbolic link or `..` is not taken for a move.
 
 # Modules and programs
 
@@ -3080,8 +3081,10 @@ next run compares with those, and a change it did not carry out is still found.
 
 The tools that follow or act on a run read it from its output directory alone
 (see "Architecture"): they take the processes from `program.procspec`, the
-scheduler, when they need it, from `command_line.sh`, and everything else from
-the exec directories, and they neither load a module nor need the program file.
+scheduler, when they need it, from `command_line.sh`, the `Supervisor` of a
+resident program, which `debasher_stop` needs, from `.exec_context.sh`, and
+everything else from the exec directories, and they neither load a module nor
+need the program file.
 
 - `debasher_status` gives the status of the processes (see "Process status"),
   with `-i` their ids.
@@ -3096,12 +3099,23 @@ the exec directories, and they neither load a module nor need the program file.
   scheduler it also kills the process group of a task that has not finished and
   whose leader is gone, which holds what the task left behind, such as a
   background job or a mirror tap: the system gives the number of a process group
-  to no new process while the group has members. After it, no task of the run
-  runs and nothing is left that could launch one. With `-p`, it stops the
-  running tasks of that one process, and the rest of the run goes on. A process
-  whose stop fails is reported and makes `debasher_stop` end with status 1, but
-  does not keep the other processes from being stopped; if the `debasher_exec`
-  of the run cannot be stopped, it ends with status 1 and stops no process.
+  to no new process while the group has members. The processes are stopped one
+  after another, and the `Supervisor` of a resident program is the first: while
+  it lives, it relaunches the nodes that it sees killed. The tool finds which
+  process is the `Supervisor` in the execution context of the run. After it, no
+  task of the run runs and nothing is left that could launch one, with two
+  exceptions. The first is a task whose launcher was killed after the task
+  started and before the launcher wrote the `.id` of the task. That launcher is
+  either the `debasher_launch_process` with which a `Supervisor` relaunches a
+  node, when the node failed on its own just before the stop, or a
+  `debasher_exec` that did not end within the thirty seconds. That task goes on
+  running, and no tool sees it, since the tools find a process by its `.id`. The
+  second is a `debasher_launch_process` started from outside the run, by hand or
+  by the web UI, which is not stopped. With `-p`, it stops the running tasks of
+  that one process, once, and the rest of the run goes on. A process whose stop
+  fails is reported and makes `debasher_stop` end with status 1, but does not
+  keep the other processes from being stopped; if the `debasher_exec` of the run
+  cannot be stopped, it ends with status 1 and stops no process.
   Without `-p`, on an output directory whose first run is still being prepared,
   which has no command line file yet, it stops that `debasher_exec` alone (not
   one that only validates the program), since no process is launched before the
@@ -3771,8 +3785,10 @@ leaves, by design, to the program or to whoever runs it.
     a process whose producer is not submitted is not submitted either, and runs
     in a later run (see "The Slurm scheduler").
 15. After `debasher_stop` on a whole program, no task of the run is running,
-    nothing is left that could launch one, and nothing is left half launched
-    (see "Tools that read a run").
+    nothing is left that could launch one, and nothing is left half launched.
+    Exceptions: a task whose launcher was killed after the task started and
+    before its `.id` was written, and a `debasher_launch_process` started from
+    outside the run (see "Tools that read a run").
 16. The methods that define the options of a process run only when every task
     shaping option of the process is given on the command line (see "Command
     line options").

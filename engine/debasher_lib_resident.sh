@@ -631,6 +631,30 @@ debasher::_add_resident_heartbeat_port()
 }
 
 ########
+# Sets DEBASHER_RESIDENT_PROCESS_ROLES to the roles of the processes of the
+# run in the output directory $1, as its execution context holds them, so
+# that a tool knows them without loading the module. Leaves the array empty
+# for a run of a general program, which has no roles, and for one with no
+# execution context.
+debasher::_load_resident_roles_of_run()
+{
+    local context_fname=$(debasher::_get_exec_context_fname "$1")
+
+    declare -gA DEBASHER_RESIDENT_PROCESS_ROLES=()
+    [ -f "${context_fname}" ] || return 0
+
+    # The declaration takes one line, as declare -p prints it
+    local prefix="declare -A DEBASHER_RESIDENT_PROCESS_ROLES="
+    local line
+    while IFS= read -r line; do
+        if [[ "${line}" == "${prefix}"* ]]; then
+            eval "declare -gA DEBASHER_RESIDENT_PROCESS_ROLES=${line#"${prefix}"}"
+            return 0
+        fi
+    done < "${context_fname}"
+}
+
+########
 # Prints the name of the Supervisor of the resident program, or nothing
 # when it has none.
 debasher::_get_resident_supervisor()

@@ -418,8 +418,9 @@ See "Access to the backend: the token".
   one, and so does the escalation of the `Supervisor` for the nodes it does not
   give up on (see "Stopping a resident program").
 - **hard kill**: the stop of a program with `debasher_stop`, which stops the
-  `debasher_exec` of the run if it still runs and then kills every process at
-  once; for a resident program, what its FIFOs held may be lost.
+  `debasher_exec` of the run if it still runs and then kills every process,
+  the `Supervisor` of a resident program first, with no time for any of them to
+  save its state; for a resident program, what its FIFOs held may be lost.
 - **down**: of a task of a resident program, the state in which it has no
   completion marker and the PID in its `.id` file, in the exec directory of
   its process, no longer exists: the test with which the `Supervisor` decides

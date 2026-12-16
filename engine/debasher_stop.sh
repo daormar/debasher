@@ -164,12 +164,24 @@ stop_run()
         debasher::_stop_run_scheduler "${absdirname}" || return 1
     fi
 
+    # The Supervisor of a resident program goes first: while it lives, it
+    # relaunches the nodes that it sees killed
     local exit_code=0
+    local supervisor=""
+    if [ ${p_given} -eq 0 ]; then
+        debasher::_load_resident_roles_of_run "${absdirname}"
+        supervisor=$(debasher::_get_resident_supervisor)
+    fi
+    if [ -n "${supervisor}" ]; then
+        stop_process_of_run "${absdirname}" "${supervisor}" || exit_code=1
+    fi
+
     local processname
     for processname in "${!DEBASHER_PROGRAM_PROCESSES[@]}"; do
         if [ ${p_given} -eq 1 ] && [ "${given_processname}" != "${processname}" ]; then
             continue
         fi
+        [ "${processname}" != "${supervisor}" ] || continue
         stop_process_of_run "${absdirname}" "${processname}" || exit_code=1
     done
 

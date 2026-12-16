@@ -4044,14 +4044,15 @@ If the ordered shutdown does not end within its timeout, as when the node given
 up on was the only path to another one, the tool falls back to `debasher_stop`
 on the program (`engine/debasher_stop.sh`). `debasher_stop` sends `SIGKILL` to
 the process group of every process still running, whatever the shape of the
-graph. That includes the `Supervisor`. So the `Supervisor` runs the tool in a
-session of its own. In the process group of the `Supervisor`, the tool and the
-`debasher_stop` that it runs would be killed together with it. The nodes after
-it in the walk of `debasher_stop` would then go on running. The asymmetry is
-accepted on purpose. The ordered shutdown keeps every guarantee of the
-checkpoints and the input logs. The fallback is a backstop that only ends the
-program, expected only when a failure for good has cut the graph, and it may
-lose whatever was in flight in what it kills.
+graph. The `Supervisor` is the first, so that it relaunches none of the nodes
+killed after it (see "Tools that read a run" in `doc/design_doc_engine.md`). The
+`Supervisor` runs the tool in a session of its own: in the process group of the
+`Supervisor`, the tool and the `debasher_stop` that it runs would be killed
+together with it, and every node would go on running. The asymmetry is accepted
+on purpose. The ordered shutdown keeps every guarantee of the checkpoints and
+the input logs. The fallback is a backstop that only ends the program, expected
+only when a failure for good has cut the graph, and it may lose whatever was in
+flight in what it kills.
 
 The `Supervisor` cannot let the tool stop it, as the tool does by default before
 it touches any node. The escalation waits for the tool on a thread of the
@@ -4122,22 +4123,22 @@ act on such a program from outside it. They are installed in `bin`, next to
 `debasher_exec` and `debasher_stop`. `debasher_stop_resident` gives a running
 program an ordered shutdown. It halts the program in one round, so that every
 node can later resume where it stopped. `debasher_stop`, instead, kills every
-process at once. `debasher_snapshot_resident` starts a snapshot in a running
-program, once or periodically. Its nodes then write checkpoints and prune their
-input logs, whether the program has a `Supervisor` or not.
-`debasher_reset_resident` takes a stopped program back to its first run. It sets
-aside, or deletes, the state that the nodes keep, so that the next
-`debasher_exec` starts every node afresh. `debasher_inspect_resident` shows what
-one node keeps, and changes nothing. The `Supervisor` also uses
-`debasher_stop_resident`, to stop what remains of a program once it gives up on
-a node (see "Escalation on a permanent node failure"). The four share the code
-that loads the program and finds its nodes
+process, the `Supervisor` first, with no halt before.
+`debasher_snapshot_resident` starts a snapshot in a running program, once or
+periodically. Its nodes then write checkpoints and prune their input logs,
+whether the program has a `Supervisor` or not. `debasher_reset_resident` takes a
+stopped program back to its first run. It sets aside, or deletes, the state that
+the nodes keep, so that the next `debasher_exec` starts every node afresh.
+`debasher_inspect_resident` shows what one node keeps, and changes nothing. The
+`Supervisor` also uses `debasher_stop_resident`, to stop what remains of a
+program once it gives up on a node (see "Escalation on a permanent node
+failure"). The four share the code that loads the program and finds its nodes
 (`engine/debasher_lib_resident_tools.sh`), which reads the scheduler and the
 durability mode of the run from its saved command line, so that a tool acts in
-the mode the program was launched in, whatever its module declares now (see
-"The non-durable mode"). Two of them, `debasher_stop_resident`
-and `debasher_snapshot_resident`, also share the code that writes a trigger into
-the control ports of the nodes.
+the mode the program was launched in, whatever its module declares now (see "The
+non-durable mode"). Two of them, `debasher_stop_resident` and
+`debasher_snapshot_resident`, also share the code that writes a trigger into the
+control ports of the nodes.
 
 The sections that follow take the tools in that order. Each one says what its
 tool is for and how it is called. It then goes through what the tool does, step

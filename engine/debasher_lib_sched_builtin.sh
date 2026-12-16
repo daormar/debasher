@@ -116,19 +116,29 @@ debasher::_builtin_sched_id_exists()
 ########
 # Stops the tasks of a process that still run, among those that the ids in
 # $1 name, and what the others left in their process groups.
+# Returns 1, after trying every task, when one could not be stopped.
 debasher::_builtin_sched_stop_process()
 {
     # Initialize variables
     local ids_info=$1
 
     local id pid
+    local exit_code=0
     for id in ${ids_info}; do
         if pid=$(debasher::_builtin_sched_get_running_task_pid "${id}"); then
-            debasher::_stop_pid "${pid}" || { echo "Error while stopping process with id ${pid}" >&2 ; return 1; }
+            # A task may end between the question and the kill, which then
+            # finds nothing to kill: a failure only if the task still runs.
+            # Either way, the other tasks are stopped too
+            if ! debasher::_stop_pid "${pid}" && debasher::_builtin_sched_get_running_task_pid "${id}" > /dev/null; then
+                echo "Error while stopping process with id ${pid}" >&2
+                exit_code=1
+            fi
         else
             debasher::_builtin_sched_stop_task_leftovers "${id}"
         fi
     done
+
+    return ${exit_code}
 }
 
 ########
