@@ -18,6 +18,8 @@ import {
 } from "../api/programFilesApi";
 import type { FileContent, FileEntry } from "../api/programFilesApi";
 import { FileVersionConflict } from "../api/fileVersionConflict";
+import { describeUneditableText, findLineEnds, toEditedText, toFileText } from "../models/fileText";
+import type { LineEnds } from "../models/fileText";
 import { usePolling } from "../utils/usePolling";
 import ChangedElsewhereBanner from "./ChangedElsewhereBanner";
 
@@ -189,6 +191,20 @@ interface Props {
   openRequest?: OpenFileRequest | null;
 }
 
+// The file shown: what was read of it, a text as it is edited (see
+// toEditedText) with the line ends that the file has.
+type Preview = { path: string } & (
+  | Exclude<FileContent, { kind: "file" }>
+  | (Extract<FileContent, { kind: "file" }> & { lineEnds: LineEnds })
+);
+
+// Takes the path of a file and what was read of it; returns it as it is shown.
+function makePreview(path: string, read: FileContent): Preview {
+  return read.kind === "file"
+    ? { path, ...read, content: toEditedText(read.content), lineEnds: findLineEnds(read.content) }
+    : { path, ...read };
+}
+
 export default function ProgramFilesPanel({ openRequest = null }: Props) {
 
   const { program } = useProgram();
@@ -214,7 +230,7 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
     useState<string | null>(null);
 
   const [preview, setPreview] =
-    useState<({ path: string } & FileContent) | null>(null);
+    useState<Preview | null>(null);
 
   const [previewLoading, setPreviewLoading] =
     useState(false);
@@ -309,11 +325,12 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
   // (see languageExtensions), so that a render does not reconfigure it.
   const previewExtensions = previewLanguage ? languageExtensions(previewLanguage) : NO_EXTENSIONS;
 
-  // Only the beginning of a long file is read: saving it would lose the rest
-  const isPreviewCut = preview?.kind === "file" && preview.truncated;
+  // Why a save of the file shown would lose part of it, if it would
+  const uneditableNotice =
+    preview?.kind === "file" ? describeUneditableText(preview, !!selectedEntry?.readonly) : null;
 
   const canEditPreview =
-    !!selectedEntry && !selectedEntry.readonly && preview?.kind === "file" && !isPreviewCut;
+    !!selectedEntry && !selectedEntry.readonly && preview?.kind === "file" && uneditableNotice === null;
 
   // What the tree and the preview show instead of their content, if anything
   const treeMessage = describeTreeMessage(loading, tree.length);
@@ -366,8 +383,9 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
     if (isStale()) {
       return;
     }
-    setPreview({ path, ...result });
-    setDraft(result.kind === "file" ? result.content : null);
+    const shown = makePreview(path, result);
+    setPreview(shown);
+    setDraft(shown.kind === "file" ? shown.content : null);
   }
 
   // Where "Upload files" / "New folder" write to: the selected
@@ -423,7 +441,7 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
     setError(null);
     try {
       const { entries, version } = await saveFileContent(
-        program.homeDir, program.name, selectedEntry.path, draft, overVersion ?? preview.version
+        program.homeDir, program.name, selectedEntry.path, toFileText(draft, preview.lineEnds), overVersion ?? preview.version
       );
       setTree(entries);
       setPreview(current =>
@@ -492,7 +510,11 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
     if (!selectedEntry || selectedEntry.readonly) {
       return;
     }
-    if (!window.confirm(`Delete "${selectedEntry.path}"? This cannot be undone.`)) {
+    // A link to a directory, which the tree lists with no children, goes alone
+    const question = selectedEntry.type === "dir" && selectedEntry.children !== null
+      ? `Delete "${selectedEntry.path}" and everything in it, including any hidden files, which this panel does not show (such as .git)?`
+      : `Delete "${selectedEntry.path}"?`;
+    if (!window.confirm(`${question} This cannot be undone.`)) {
       return;
     }
     setError(null);
@@ -518,10 +540,19 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
     const parent = parentOf(selectedEntry.path);
     const dstPath = parent ? `${parent}/${newName.trim()}` : newName.trim();
     setError(null);
+    // As it is now: a poll during the request may find no file at the old path
+    const shown = preview?.path === selectedEntry.path ? preview : null;
     try {
       const entries = await moveEntry(program.homeDir, program.name, selectedEntry.path, dstPath);
       setTree(entries);
       setSelectedPath(dstPath);
+      if (shown) {
+        // The same file, with what is unsaved of it and what was said of it
+        setPreview({ ...shown, path: dstPath });
+        setDraft(current => current ?? draft);
+        setExternalVersion(current => (current?.version ? { ...current, path: dstPath } : null));
+        setOpenNotice(current => current && { ...current, path: dstPath });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to rename.");
     }
@@ -740,15 +771,12 @@ export default function ProgramFilesPanel({ openRequest = null }: Props) {
                   </div>
                 )}
 
-                {isPreviewCut && (
+                {uneditableNotice !== null && (
                   <div
-                    data-testid="cut-notice"
+                    data-testid="uneditable-notice"
                     style={{ padding: "6px 8px", background: "#fff8e1", borderBottom: "1px solid #eee", fontSize: 13 }}
                   >
-                    {/* An edit of a read-only file, made anywhere, is lost at the next save */}
-                    {selectedEntry?.readonly
-                      ? "This file is too long to show whole: only its beginning is shown."
-                      : "This file is too long to edit here: only its beginning is shown. Edit it with another editor."}
+                    {uneditableNotice}
                   </div>
                 )}
 

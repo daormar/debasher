@@ -506,7 +506,9 @@ again; and the files of the processes are edited like any other file: a
 change saved there is a change to the program, which the editor loads
 on its own when nothing is unsaved, and asks about otherwise (see
 `Where a Program Lives`_). Only the first 10,000 lines of a longer
-file are shown, and it cannot be edited there: use another editor.
+file are shown, and it cannot be edited there: use another editor. The
+same goes for a file that mixes the line ends of Windows and Linux, and
+for one that is not UTF-8, when it is not taken for a binary file.
 During a run or a validation, the files of the processes cannot be
 changed, moved or deleted, since the tasks still to start could run
 other code than those already started; the other files can.

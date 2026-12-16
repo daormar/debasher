@@ -18,29 +18,36 @@ interface Disk {
   version: string | null;
   // Whether the file has more lines than `content`.
   truncated?: boolean;
+  // Whether the file has bytes that are not UTF-8.
+  replaced?: boolean;
   // Whether the web UI writes the file, as it does the generated script.
   readonly?: boolean;
 }
 
 function backend(disk: Disk) {
   const writes: { content: string; expectedVersion?: string }[] = [];
+  let name = "notes.txt";
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     const tree = disk.version === null
       ? []
-      : [{ name: "notes.txt", path: "notes.txt", type: "file", readonly: disk.readonly ?? false, children: null }];
+      : [{ name, path: name, type: "file", readonly: disk.readonly ?? false, children: null }];
     if (url === "/api/program-files/tree") {
       return new Response(JSON.stringify({ entries: tree }));
     }
     if (url === "/api/program-files/content") {
       return new Response(JSON.stringify(
         disk.version === null ? { kind: "missing" } : {
-              kind: "file", content: disk.content, truncated: disk.truncated ?? false, version: disk.version,
+              kind: "file", content: disk.content, truncated: disk.truncated ?? false, replaced: disk.replaced ?? false, version: disk.version,
             }
       ));
     }
     if (url === "/api/program-files/version") {
-      return new Response(JSON.stringify({ version: disk.version }));
+      return new Response(JSON.stringify({ version: body.path === name ? disk.version : null }));
+    }
+    if (url === "/api/program-files/move") {
+      name = body.dstPath;
+      return new Response(JSON.stringify({ entries: [{ ...tree[0], name, path: name }] }));
     }
     if (url === "/api/program-files/write-content") {
       writes.push({ content: body.content, expectedVersion: body.expectedVersion });
@@ -171,7 +178,7 @@ describe("the program files panel and what someone else writes", () => {
     await openNotes();
 
     expect(screen.getByText("the beginning").tagName).toBe("PRE");
-    expect(screen.getByTestId("cut-notice")).toHaveTextContent(/too long to edit here/);
+    expect(screen.getByTestId("uneditable-notice")).toHaveTextContent(/too long to edit here/);
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Rename" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
@@ -181,8 +188,104 @@ describe("the program files panel and what someone else writes", () => {
     backend({ content: "the beginning", version: "1", truncated: true, readonly: true });
     await openNotes();
 
-    expect(screen.getByTestId("cut-notice")).toHaveTextContent(/too long to show whole/);
-    expect(screen.getByTestId("cut-notice")).not.toHaveTextContent(/another editor/);
+    expect(screen.getByTestId("uneditable-notice")).toHaveTextContent(/too long to show whole/);
+    expect(screen.getByTestId("uneditable-notice")).not.toHaveTextContent(/another editor/);
+  });
+
+  it("shows a file that is not UTF-8 without letting the user edit it", async () => {
+    backend({ content: "caf\uFFFD", version: "1", replaced: true });
+    await openNotes();
+
+    expect(screen.getByText("caf\uFFFD").tagName).toBe("PRE");
+    expect(screen.getByTestId("uneditable-notice")).toHaveTextContent(/not UTF-8/);
+  });
+
+  it("saves a file with the line ends that it had", async () => {
+    const writes = backend({ content: "a\r\nb\r\n", version: "1" });
+    await openNotes();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    type("a\nc\n");
+    // An edit undone leaves nothing to save
+    type("a\nb\n");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    type("a\nc\n");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+
+    expect(writes.at(-1)?.content).toBe("a\r\nc\r\n");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("goes on showing a renamed file, with what is unsaved of it", async () => {
+    const writes = backend({ content: "v1", version: "1" });
+    vi.stubGlobal("prompt", () => "renamed.txt");
+    await openNotes();
+    type("mine");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    });
+    await poll();
+
+    expect(screen.getByText("renamed.txt")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(buffer().value).toBe("mine");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+    expect(writes.at(-1)).toEqual({ content: "mine", expectedVersion: "1" });
+  });
+
+  it("keeps a file that a poll does not find while it is being renamed", async () => {
+    backend({ content: "v1", version: "1" });
+    vi.stubGlobal("prompt", () => "renamed.txt");
+    await openNotes();
+    type("mine");
+    const answer = globalThis.fetch;
+    let finishMove = () => {};
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const response = await answer(url, init);
+      if (url === "/api/program-files/move") {
+        await new Promise<void>(resolve => { finishMove = resolve; });
+      }
+      return response;
+    }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    });
+    await poll();
+    expect(screen.getByRole("alert")).toHaveTextContent(/deleted from elsewhere/);
+    await act(async () => { finishMove(); });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(buffer().value).toBe("mine");
+  });
+
+  it("says that hidden files go too before it deletes a directory, and not before a file", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("confirm", (question: string) => { asked.push(question); return false; });
+    const directory = { name: "tools", path: "tools", type: "dir", readonly: false, children: [] };
+    backend({ content: "v1", version: "1" });
+    await openNotes();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ entries: [directory] }))));
+    render(
+      <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), homeDir: "/home/p" }}>
+        <ProgramFilesPanel />
+      </ProgramProvider>
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByText("Program files"));
+    });
+    fireEvent.click(screen.getByText(/tools/));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(asked[0]).toBe('Delete "notes.txt"? This cannot be undone.');
+    expect(asked[1]).toMatch(/^Delete "tools" and everything in it, including any hidden files/);
   });
 
   it("offers only to load a file that someone else deleted", async () => {
@@ -215,7 +318,7 @@ describe("the program files panel and a request to open a file", () => {
         }));
       }
       if (url === "/api/program-files/content") {
-        return new Response(JSON.stringify({ kind: "file", content: "def test_count(): ...", truncated: false, version: "1" }));
+        return new Response(JSON.stringify({ kind: "file", content: "def test_count(): ...", truncated: false, replaced: false, version: "1" }));
       }
       throw new Error(`unexpected request to ${url}`);
     }));

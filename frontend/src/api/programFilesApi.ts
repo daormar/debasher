@@ -16,9 +16,11 @@ interface FileTreeResponse {
 
 // A file read, with the file version of what was read (see read_file_version in
 // api/routers/program_files.py). `truncated` says that the file has more lines
-// than `content` holds, so that `content` is never written back over it.
+// than `content` holds, and `replaced` that `content` has a replacement
+// character for each byte that is not UTF-8: such a text is never written back
+// over the file.
 export type FileContent =
-  | { kind: "file"; content: string; truncated: boolean; version: string }
+  | { kind: "file"; content: string; truncated: boolean; replaced: boolean; version: string }
   | { kind: "binary"; version: string }
   | { kind: "missing" };
 

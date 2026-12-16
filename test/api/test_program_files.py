@@ -236,6 +236,37 @@ def test_reading_a_file_says_whether_it_has_more_lines_than_it_gives(tmp_path):
     assert (long.content, long.truncated) == ("".join(lines[:-1]), True)
 
 
+def test_a_file_is_read_and_written_back_with_its_line_ends(tmp_path):
+    data = b"a\r\nb\nc\r"
+    (tmp_path / "notes.txt").write_bytes(data)
+
+    read = get_file_content(FileContentRequest(homeDir=str(tmp_path), path="notes.txt"))
+    _write(tmp_path, "notes.txt", read.content)
+
+    assert (read.content, read.replaced) == ("a\r\nb\nc\r", False)
+    assert (tmp_path / "notes.txt").read_bytes() == data
+
+
+def test_reading_a_file_says_whether_it_has_bytes_that_are_not_utf_8(tmp_path):
+    # Past the sample that tells a binary file
+    start = "x" * 9000
+    (tmp_path / "latin.txt").write_bytes(start.encode() + "caf\u00e9".encode("latin-1"))
+    (tmp_path / "utf.txt").write_text(f"{start}caf\u00e9 \ufffd", encoding="utf-8")
+
+    latin = get_file_content(FileContentRequest(homeDir=str(tmp_path), path="latin.txt"))
+    utf = get_file_content(FileContentRequest(homeDir=str(tmp_path), path="utf.txt"))
+
+    assert (latin.content, latin.replaced) == (f"{start}caf\ufffd", True)
+    # One that holds the replacement character itself loses nothing
+    assert (utf.content, utf.replaced) == (f"{start}caf\u00e9 \ufffd", False)
+
+
+def test_a_text_whose_sample_ends_inside_a_character_is_not_binary(tmp_path):
+    (tmp_path / "long.txt").write_text("x" * 8191 + "\u00e9 and more", encoding="utf-8")
+
+    assert get_file_content(FileContentRequest(homeDir=str(tmp_path), path="long.txt")).kind == "file"
+
+
 def test_a_write_on_a_stale_version_is_refused_and_writes_nothing(tmp_path):
     (tmp_path / "notes.txt").write_text("old")
     stale = _version(tmp_path, "notes.txt")

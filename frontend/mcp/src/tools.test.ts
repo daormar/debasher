@@ -1153,7 +1153,7 @@ describe("business tests and user files", () => {
         return [];
       },
       getFileContent: async (_homeDir: string, path: string) =>
-        path in files ? { kind: "file" as const, content: files[path], truncated: false, version: "v" } : { kind: "missing" as const },
+        path in files ? { kind: "file" as const, content: files[path], truncated: false, replaced: false, version: "v" } : { kind: "missing" as const },
       writeFileContent: async (_homeDir: string, programName: string, path: string, content: string, create = false) => {
         if (path === `${programName}.sh`) {
           throw new Error("Cannot edit the program's generated script");
@@ -1244,12 +1244,21 @@ describe("business tests and user files", () => {
 
   it("says that a file is too long to read whole, and not to write back what it read", async () => {
     const { backend } = withFiles({});
-    backend.getFileContent = async () => ({ kind: "file", content: "1\n2\n", truncated: true, version: "v" });
+    backend.getFileContent = async () => ({ kind: "file", content: "1\n2\n", truncated: true, replaced: false, version: "v" });
 
     const answer = await text(backend, "read_program_file", { home_dir: HOME, path: "test/a.bats" });
 
     expect(answer).toMatch(/^Only the first 10,000 lines of test\/a\.bats.*Do not write this text back/);
     expect(answer).toContain("\n\n1\n2\n");
+  });
+
+  it("says that a file is not UTF-8, and not to write back what it read", async () => {
+    const { backend } = withFiles({});
+    backend.getFileContent = async () => ({ kind: "file", content: "caf\uFFFD", truncated: false, replaced: true, version: "v" });
+
+    const answer = await text(backend, "read_program_file", { home_dir: HOME, path: "test/a.bats" });
+
+    expect(answer).toMatch(/^test\/a\.bats has bytes that are not UTF-8.*Do not write this text back/);
   });
 
   it("deletes a user file only when the call confirms it", async () => {
@@ -1268,7 +1277,7 @@ describe("business tests and user files", () => {
     const { backend } = withFiles({});
 
     await expect(call(backend, "delete_program_file", { home_dir: HOME, path: "test" }))
-      .rejects.toThrow("the directory test and the 1 files in it");
+      .rejects.toThrow("the directory test and the 1 files in it, and any hidden files");
     await expect(call(backend, "delete_program_file", { home_dir: HOME, path: "nope" }))
       .rejects.toThrow("nope does not exist");
   });

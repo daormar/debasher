@@ -3432,12 +3432,28 @@ in the editor reaches the home directory. The process files are user files: the
 panel shows and edits them, and so does an agent through the MCP server or any
 editor of the machine, and a change to one of them is a change to the program.
 
-**A long file.** Of a text file of more than 10,000 lines, the backend gives
-only the first 10,000, and says so in its answer (`truncated`). The panel shows
-those lines read-only, since saving them from the panel would lose the rest of
-the file. A line above them says so and, but for the generated script and the
-topology file, tells the user to edit the file with another editor. The MCP tool
-`read_program_file` tells the agent not to write them back, for the same reason.
+**A file that a save would change unasked.** What the panel shows of some files
+is not all that they hold, and saving it would lose the rest. The panel shows
+such a file read-only, with a line above it that says why and tells the user to
+edit the file with another editor (`describeUneditableText` of
+`models/fileText.ts`). There are three cases:
+
+- **A long file.** Of a text file of more than 10,000 lines, the backend gives
+  only the first 10,000, and says so in its answer (`truncated`).
+- **A file that is not UTF-8**, such as a text written long ago in another
+  encoding. The backend gives a replacement character for each byte that it
+  cannot read, and says so in its answer (`replaced`). When one of those bytes
+  is among the first 8192 of the file, the backend takes the file for a binary
+  one, and the panel shows no text of it.
+- **A file that mixes line ends**, those of Windows with those of Linux, or that
+  has others. A text area of the browser holds every line end as one character,
+  so the panel could not put back each one as it was. A file with the line ends
+  of Windows alone is edited, and saved with them.
+
+The generated script and the topology file, which the panel never edits, get the
+line above only when they are long. The MCP tool `read_program_file` tells the
+agent not to write back a file of the first two cases. The agent gets the line
+ends as they are, and `write_program_file` writes those that the agent gives.
 
 The panel keeps four guarantees:
 
@@ -3451,9 +3467,11 @@ The panel keeps four guarantees:
   resolved and has to stay inside the home directory, but the entry itself is
   not followed (`resolve_user_path_nofollow`). A symbolic link is removed or
   moved as a link, never the file or directory it points to, so removing a link
-  to a place outside the home directory leaves that place as it was. A path that
-  names no entry, such as `.` or `test/..`, is refused, so the home directory
-  itself is never deleted or moved.
+  to a place outside the home directory leaves that place as it was. A directory
+  goes with the hidden files in it, such as a `.git`, which the panel does not
+  show: the panel and the MCP tool `delete_program_file` say so before they
+  delete a directory. A path that names no entry, such as `.` or `test/..`, is
+  refused, so the home directory itself is never deleted or moved.
 - The generated script and the topology file are shown, read-only: the panel
   never edits, deletes, moves or overwrites them, nor does "Add test" or the
   MCP server through it, since every save writes them again from the program.

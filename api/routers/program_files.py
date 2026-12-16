@@ -252,6 +252,9 @@ class FileContentResponse(BaseModel):
     # Whether the file has more lines than `content` holds: a client that wrote
     # `content` back would lose the rest.
     truncated: bool = False
+    # Whether `content` has a replacement character for each byte of the file
+    # that is not UTF-8, which writing it back would lose too.
+    replaced: bool = False
     # The version of the file read (see read_file_version), None when missing.
     version: str | None = None
 
@@ -259,8 +262,8 @@ class FileContentResponse(BaseModel):
 @router.post("/content", response_model=FileContentResponse)
 def get_file_content(request: FileContentRequest) -> FileContentResponse:
     """Takes a home directory and a relative path; returns the text of the
-    file there, up to a fixed number of lines, with whether the file has
-    more and its version, or only the kind "binary" or "missing". Answers
+    file there, up to a fixed number of lines, with its version and whether
+    the file holds what the text does not, or only the kind "binary" or "missing". Answers
     400 for a path that resolve_user_path refuses, and 500 for a file that
     cannot be read."""
     resolved = resolve_user_path(request.homeDir, request.path)
@@ -276,11 +279,13 @@ def get_file_content(request: FileContentRequest) -> FileContentResponse:
         return FileContentResponse(kind="binary", version=version)
 
     try:
-        content, truncated = file_inspection.read_first_lines(resolved)
+        text = file_inspection.read_user_text(resolved)
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not read {request.path!r}: {e}")
 
-    return FileContentResponse(kind="file", content=content, truncated=truncated, version=version)
+    return FileContentResponse(
+        kind="file", content=text.content, truncated=text.truncated, replaced=text.replaced, version=version
+    )
 
 
 class FileVersionResponse(BaseModel):
@@ -408,7 +413,9 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     try:
         # Only a file that is created may lack them
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(request.content)
+        # As it comes, with the line ends that the client gives
+        with target.open("w", encoding="utf-8", newline="") as f:
+            f.write(request.content)
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"Could not write {request.path!r}: {e}")
 

@@ -1,3 +1,6 @@
+import codecs
+import re
+from dataclasses import dataclass
 from pathlib import Path
 
 # The most lines of a text that any inspection action and the program files
@@ -19,20 +22,47 @@ def looks_binary(path: Path, sample_size: int = 8192) -> bool:
         return True
 
     try:
-        chunk.decode("utf-8")
+        # The sample may end in the middle of a character
+        codecs.getincrementaldecoder("utf-8")().decode(chunk, final=len(chunk) < sample_size)
     except UnicodeDecodeError:
         return True
 
     return False
 
 
-def read_first_lines(path: Path, max_lines: int = MAX_INSPECT_LINES) -> tuple[str, bool]:
-    """Takes the path of a text file; returns its first `max_lines` lines and
-    whether the file has more. Raises OSError when it cannot be read."""
+# What Python reads a byte that is not UTF-8 as, with errors="surrogateescape".
+_SURROGATE_RE = re.compile("[\\udc80-\\udcff]")
+
+
+@dataclass
+class UserText:
+    content: str
+    # Whether the file has more lines than `content`.
+    truncated: bool
+    # Whether `content` has a replacement character for a byte that is not
+    # UTF-8.
+    replaced: bool
+
+
+def read_user_text(path: Path) -> UserText:
+    """Takes the path of a text file; returns its first MAX_INSPECT_LINES lines,
+    with their own line ends, and what a client that writes them back would
+    lose. Raises OSError when it cannot be read."""
+    content, truncated = read_first_lines(path, errors="surrogateescape", newline="")
+    shown = _SURROGATE_RE.sub("\N{REPLACEMENT CHARACTER}", content)
+    return UserText(content=shown, truncated=truncated, replaced=shown != content)
+
+
+def read_first_lines(
+    path: Path, max_lines: int = MAX_INSPECT_LINES, errors: str = "replace", newline: str | None = None
+) -> tuple[str, bool]:
+    """Takes the path of a text file, a number of lines and the `errors` and
+    `newline` of open(); returns its first `max_lines` lines and whether the
+    file has more. Raises OSError when it cannot be read."""
     lines: list[str] = []
 
     # Line by line: a much larger file is never loaded into memory
-    with path.open("r", errors="replace") as f:
+    with path.open("r", encoding="utf-8", errors=errors, newline=newline) as f:
         for line in f:
             if len(lines) == max_lines:
                 return "".join(lines), True

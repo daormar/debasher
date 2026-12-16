@@ -1213,7 +1213,7 @@ const userFileTools = [
 
   makeTool(
     "read_program_file",
-    "Reads a file of the home directory of the program: a user file, the file of a process, program.yaml or the generated script. Of a file of more than 10,000 lines only the first 10,000 are read, and the answer says so first: never write that text back with write_program_file, which would lose the rest of the file.",
+    "Reads a file of the home directory of the program: a user file, the file of a process, program.yaml or the generated script. Of a file of more than 10,000 lines only the first 10,000 are read, and the answer says so first: never write that text back with write_program_file, which would lose the rest of the file. The same goes for a file with bytes that are not UTF-8. The text keeps the line ends of the file, so give the same ones when you write it.",
     { home_dir: schemas.homeDir, path: filePath },
     READS,
     async (backend, { home_dir, path }) => {
@@ -1224,16 +1224,23 @@ const userFileTools = [
       if (file.kind === "binary") {
         return `${path} is a binary file.`;
       }
-      return file.truncated
-        ? `Only the first 10,000 lines of ${path}, which has more. Do not write this text back with write_program_file: the rest of the file would be lost. To read the rest or to change the file, work on the file itself in the home directory, with a file editor or a shell.\n\n${file.content}`
-        : file.content;
+      if (file.truncated) {
+        return `Only the first 10,000 lines of ${path}, which has more. Do not write this text back with write_program_file: the rest of the file would be lost. To read the rest or to change the file, work on the file itself in the home directory, with a file editor or a shell.\n\n${file.content}`;
+      }
+      if (file.replaced) {
+        return (
+          `${path} has bytes that are not UTF-8, shown here as \uFFFD. Do not write this text back with write_program_file, which ` +
+          `would lose them: change the file itself in the home directory, with a tool that keeps its encoding.\n\n${file.content}`
+        );
+      }
+      return file.content;
     }
   ),
 
   makeTool(
     "write_program_file",
     "Creates or replaces a file of the home directory of the program, with the directories above it: a user file, such as a test or the data it reads, or the file of a process, which changes its code as update_process does and, like it, is refused while a run or a validation is in progress. The generated script, the topology file program.yaml and the files that DeBasher manages are refused.",
-    { home_dir: schemas.homeDir, path: filePath, content: z.string().describe("The whole content of the file. Never the text of a file that read_program_file read only in part: the rest of the file would be lost.") },
+    { home_dir: schemas.homeDir, path: filePath, content: z.string().describe("The whole content of the file. Never the text of a file that read_program_file read only in part, or said to be not UTF-8: part of the file would be lost.") },
     EDITS,
     async (backend, { home_dir, path, content }) => {
       const program = await loadProgram(backend, home_dir);
@@ -1244,7 +1251,7 @@ const userFileTools = [
 
   makeTool(
     "delete_program_file",
-    "Deletes a user file of the home directory of the program, or a directory with everything in it. It cannot be undone, so it needs confirm. The generated script, the topology file and the files that DeBasher manages are refused; a file that program.yaml names (the code of a process, its tasks or method files) is not to be deleted here, since the program could not be loaded without it: remove the process with remove_process instead. While a run or a validation is in progress, a file that program.yaml names, or a directory that holds one, is refused; other files are not.",
+    "Deletes a user file of the home directory of the program, or a directory with everything in it, hidden files such as .git included, which list_program_files does not show. It cannot be undone, so it needs confirm. The generated script, the topology file and the files that DeBasher manages are refused; a file that program.yaml names (the code of a process, its tasks or method files) is not to be deleted here, since the program could not be loaded without it: remove the process with remove_process instead. While a run or a validation is in progress, a file that program.yaml names, or a directory that holds one, is refused; other files are not.",
     { home_dir: schemas.homeDir, path: filePath, confirm },
     DELETES,
     async (backend, { home_dir, path, confirm: confirmed }) => {
@@ -1254,8 +1261,9 @@ const userFileTools = [
         if (!entry) {
           throw new Refusal(`${path} does not exist.`);
         }
-        const what = entry.type === "dir"
-          ? `the directory ${path} and the ${countFiles(entry.children ?? [])} files in it`
+        // A link to a directory, listed with no children, goes alone
+        const what = entry.type === "dir" && entry.children !== null
+          ? `the directory ${path} and the ${countFiles(entry.children ?? [])} files in it, and any hidden files, such as .git, which are not listed`
           : path;
         throw new Refusal(`This deletes ${what}, which cannot be undone: call again with confirm.`);
       }
