@@ -810,6 +810,29 @@ describe("running a program", () => {
     expect(launched).toBe(false);
   });
 
+  it.each([
+    [{ started: false, exitCode: 1, output: "Error: no process count", digest: "1" }, /exit code 1\.[^]*Error: no process count/],
+    [{ started: true, exitCode: 1, output: "Error: refused", digest: "1" }, /The launch failed[^]*Error: refused/],
+  ])("says what the engine printed when it refuses the program", async (result, reason) => {
+    const backend = fakeBackend([program()], {
+      fetchProgramStatus: async () => ({ state: "unfinished", output: "" }),
+      getProcessStatuses: async () => ({ statuses: {}, runInProgress: false, hasProgramState: false, output: "", notices: [] }),
+      runProgram: async () => result,
+    });
+
+    await expect(call(backend, "run_program", { home_dir: HOME })).rejects.toThrow(reason);
+  });
+
+  it("says that a program was not launched", async () => {
+    const backend = fakeBackend([program()], {
+      fetchProgramStatus: async () => ({ state: "unfinished", output: "" }),
+      getProcessStatuses: async () => ({ statuses: {}, runInProgress: false, hasProgramState: false, output: "", notices: [] }),
+      runProgram: async () => ({ started: false, exitCode: null, output: null, digest: null }),
+    });
+
+    expect(await text(backend, "run_program", { home_dir: HOME })).toBe("The program was not launched.");
+  });
+
   it("says that the run was launched when the statuses after the launch cannot be read", async () => {
     RUN_START_WAIT.everyMs = 1;
     let readings = 0;
@@ -984,6 +1007,87 @@ describe("talking to a resident program", () => {
     expect(await text(backend, "get_status", { home_dir: HOME })).toContain("starts every node with its initial state");
     node = "IN-PROGRESS";
     expect(await text(backend, "stop_program", { home_dir: HOME })).toContain("with no halt");
+  });
+
+  it("sets the program state aside unless the call asks to delete it", async () => {
+    const asked: boolean[] = [];
+    const backend = fakeBackend([resident()], {
+      resetProgramState: async (_program: Program, deleteState: boolean) => {
+        asked.push(deleteState);
+        return { output: "", exitCode: 0 };
+      },
+    });
+
+    await call(backend, "reset_program_state", { home_dir: HOME, confirm: true });
+    await call(backend, "reset_program_state", { home_dir: HOME, confirm: true, delete: true });
+
+    expect(asked).toEqual([false, true]);
+  });
+
+  it("launches a resident program, and says how to follow it", async () => {
+    const backend = fakeBackend([resident()], {
+      fetchProgramStatus: async () => ({ state: "unfinished", output: "" }),
+      runProgram: async () => ({ started: true, exitCode: 0, output: "", digest: "1" }),
+    });
+
+    expect(await text(backend, "run_program", { home_dir: HOME })).toBe("Launched. Follow the program with get_status.");
+  });
+
+  const live = async () => ({
+    statuses: { n: "IN-PROGRESS" }, runInProgress: true, hasProgramState: true, notices: [], output: "",
+  });
+
+  it("says what a confirmed restart of a node did, with and without a Supervisor", async () => {
+    const restarted: string[] = [];
+    const answers = [
+      { output: "", exitCode: 0, relaunched: ["n"] },
+      { output: "", exitCode: 0, relaunched: [] },
+      { output: "PROCESS: n (Stopping...)", exitCode: 1, relaunched: [] },
+    ];
+    const restartNode = async (_program: Program, name: string) => {
+      restarted.push(name);
+      return answers.shift()!;
+    };
+    const supervised = resident();
+    supervised.processes.push({ ...process("sup", []), nodeKind: "Supervisor" });
+    const restart = (backend: ReturnType<typeof fakeBackend>) =>
+      text(backend, "restart_node", { home_dir: HOME, process: "n", confirm: true });
+
+    expect(await restart(fakeBackend([resident()], { getProcessStatuses: live, restartNode }))).toContain("Relaunched n");
+    const withSupervisor = fakeBackend([supervised], { getProcessStatuses: live, restartNode });
+    expect(await restart(withSupervisor)).toBe(
+      "Restarted: the Supervisor relaunches it from its last checkpoint and its input log."
+    );
+    const failed = await restart(withSupervisor);
+    expect(failed).toContain("It ended with exit code 1.");
+    expect(failed).toContain("PROCESS: n (Stopping...)");
+    expect(restarted).toEqual(["n", "n", "n"]);
+  });
+
+  it("asks for what the call names of a node, and shows what it keeps or why it cannot", async () => {
+    const asked: unknown[] = [];
+    let answer: { result: unknown; error: string | null } = { result: [{ run: "a" }], error: null };
+    const backend = fakeBackend([resident()], {
+      inspectNode: (async (_program: Program, name: string, task: number | undefined, command: unknown) => {
+        asked.push([name, task, command]);
+        return answer;
+      }) as Backend["inspectNode"],
+    });
+    const inspect = (fields: object) => call(backend, "inspect_node", { home_dir: HOME, process: "n", ...fields });
+
+    await inspect({ what: "log", port: "-in", task: 1 });
+    await inspect({ what: "checkpoint", epoch: 7 });
+    expect(await text(backend, "inspect_node", { home_dir: HOME, process: "n", what: "runs" })).toContain('"run": "a"');
+    expect(asked).toEqual([
+      ["n", 1, { command: "log", port: "-in" }],
+      ["n", undefined, { command: "checkpoint", epoch: 7 }],
+      ["n", undefined, { command: "runs" }],
+    ]);
+
+    await expect(inspect({ what: "checkpoint" })).rejects.toThrow("Give the epoch of the checkpoint.");
+    answer = { result: null, error: "Error: n has never run" };
+    await expect(inspect({})).rejects.toThrow("Error: n has never run");
+    expect(asked.at(-1)).toEqual(["n", undefined, { command: "summary" }]);
   });
 
   it("says what to do when the reset is refused for a batch run still running", async () => {

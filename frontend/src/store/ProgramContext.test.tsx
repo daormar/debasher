@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProgramProvider, useProgram } from "./ProgramContext";
@@ -808,6 +808,21 @@ describe("the requests of a run that save the program", () => {
       return answer();
     }));
   }
+
+  it("refuse a save, and send nothing, during a run whoever launched it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url !== "/api/execution/process-statuses") {
+        throw new Error(`unexpected request to ${url}`);
+      }
+      return new Response(JSON.stringify({
+        statuses: { a: "IN-PROGRESS" }, runInProgress: true, hasProgramState: false, output: "", notices: [],
+      }));
+    }));
+    const { result } = renderStore(runnable());
+    await waitFor(() => expect(result.current.isRunInProgress).toBe(true));
+
+    await expect(result.current.save("/home/p")).rejects.toThrow(/Cannot save while a run is in progress/);
+  });
 
   it("take the digest that validating wrote", async () => {
     backend({ "/api/execution/validate": () => new Response(JSON.stringify({ output: "valid", digest: "5" })) });

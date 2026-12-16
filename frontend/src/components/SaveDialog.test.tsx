@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SaveDialog from "./SaveDialog";
 import { ProgramProvider } from "../store/ProgramContext";
 import type { TerminalPhase } from "../models/claudeTerminal";
+import type { Program } from "../models/program";
 import { createEmptyProgram } from "../storage/programStorage";
 
 // The phase of the session of Claude Code in the page of the program.
@@ -22,9 +23,9 @@ vi.mock("../api/fsApi", () => ({
   }),
 }));
 
-async function openDialog() {
+async function openDialog(fields: Partial<Program> = {}) {
   render(
-    <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), id: "p", homeDir: "/link/wc", digest: "2" }}>
+    <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), id: "p", homeDir: "/link/wc", digest: "2", ...fields }}>
       <SaveDialog onClose={vi.fn()} />
     </ProgramProvider>
   );
@@ -49,6 +50,18 @@ describe("SaveDialog", () => {
     cleanup();
     vi.unstubAllGlobals();
     session.phase = "none";
+  });
+
+  it("does not save during a run, and says why", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(
+      url === "/api/execution/process-statuses"
+        ? { statuses: { a: "IN-PROGRESS" }, runInProgress: true, hasProgramState: false, output: "", notices: [] }
+        : { digest: "2" }
+    ))));
+    await openDialog({ outputDir: "/out" });
+
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+    expect(screen.getByText(/Saving is disabled until it finishes/)).toBeInTheDocument();
   });
 
   it.each(["starting", "running"])("saves into no other directory while a session is %s", async phase => {

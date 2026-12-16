@@ -313,7 +313,7 @@ describe("ClaudeTerminalPanel", () => {
     expect(sessionRequests(fetchMock)[1]).toMatchObject({ start: "continue", takeOver: true });
   });
 
-  it("asks before the editor or the tab ends a running session", async () => {
+  it("asks before the editor or the tab ends a session, one that is starting included", async () => {
     stubBackend([{ status: 200, body: { ticket: "t1" } }]);
     renderEditor();
     const unload = () => {
@@ -324,6 +324,8 @@ describe("ClaudeTerminalPanel", () => {
     expect(unload()).toBe(false);
 
     await openInThePage();
+    expect(screen.getByText("Starting...")).toBeInTheDocument();
+    expect(unload()).toBe(true);
     await runningSession();
     expect(unload()).toBe(true);
 

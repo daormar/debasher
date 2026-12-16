@@ -201,3 +201,112 @@ describe("RunMenu of a resident program", () => {
   });
 
 });
+
+// Takes a label; presses the button of that name, which closes or answers.
+function press(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+describe("what the Run menu shows of an action", () => {
+
+  // Opens the menu of a general program in a run, with the actions of the
+  // store to override.
+  function openGeneralMenu(isRunInProgress: boolean, actions: Record<string, unknown>) {
+    store.current = {
+      program: { ...createEmptyProgram("p"), homeDir: "/home/p", outputDir: "/out" },
+      programOfRun: createEmptyProgram("p"),
+      runPhase: isRunInProgress ? "running" : "idle",
+      isRunInProgress,
+      residentPhase: "new",
+      ...actions,
+    };
+    render(<RunMenu />);
+    press("Run");
+  }
+
+  it("shows what the engine printed when it refuses the program", async () => {
+    const runProgram = vi.fn().mockResolvedValue({ started: false, exitCode: 1, output: "Error: no process count" });
+    openGeneralMenu(false, { runProgram });
+
+    press("Run program");
+
+    expect(await screen.findByText("Run program: the launch failed")).toBeInTheDocument();
+    expect(screen.getByText(/debasher_exec ended with exit code 1/)).toBeInTheDocument();
+    expect(screen.getByText("Error: no process count")).toBeInTheDocument();
+  });
+
+  it("shows how a general program stopped", async () => {
+    const stopProgram = vi.fn().mockResolvedValue({ exitCode: 1, output: "Error while stopping" });
+    openGeneralMenu(true, { stopProgram });
+
+    press("Stop program");
+
+    expect(await screen.findByText("Error while stopping")).toBeInTheDocument();
+    expect(screen.getByText(/exit code 1/)).toBeInTheDocument();
+  });
+
+  it("says when a stop in order ended in a hard kill", async () => {
+    const stopProgram = vi.fn().mockResolvedValue({ exitCode: 2, output: "forcing debasher_stop" });
+    openResidentMenu("live", { stopProgram });
+
+    press("Stop program");
+
+    expect(await screen.findByText("forcing debasher_stop")).toBeInTheDocument();
+    expect(screen.getByText(/killed/)).toBeInTheDocument();
+  });
+
+  it("kills a program only once the user confirms it, and shows the outcome", async () => {
+    const killResidentProgram = vi.fn().mockResolvedValue({ exitCode: 1, output: "Error while stopping" });
+    openResidentMenu("live", { killResidentProgram });
+
+    press("Kill program");
+    press("Cancel");
+    expect(killResidentProgram).not.toHaveBeenCalled();
+
+    press("Run");
+    press("Kill program");
+    press("Kill");
+    expect(await screen.findByText("Error while stopping")).toBeInTheDocument();
+    expect(screen.getByText(/debasher_stop ended with exit code 1/)).toBeInTheDocument();
+    expect(killResidentProgram).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets the program state only once confirmed, set aside unless the user asks to delete it", async () => {
+    const resetProgramState = vi.fn().mockResolvedValue({ exitCode: 1, output: "Error: still running" });
+    openResidentMenu("stopped", { resetProgramState });
+
+    press("Reset program state");
+    press("Cancel");
+    expect(resetProgramState).not.toHaveBeenCalled();
+
+    press("Run");
+    press("Reset program state");
+    press("Reset");
+    expect(await screen.findByText("Error: still running")).toBeInTheDocument();
+    expect(screen.getByText(/debasher_reset_resident ended with exit code 1/)).toBeInTheDocument();
+    expect(resetProgramState.mock.calls).toEqual([[false]]);
+    press("Close");
+
+    press("Run");
+    press("Reset program state");
+    fireEvent.click(screen.getByRole("checkbox"));
+    press("Reset");
+    await waitFor(() => expect(resetProgramState.mock.calls).toEqual([[false], [true]]));
+  });
+
+  it("empties the output directory only once confirmed, and says what was done", async () => {
+    const resetOutputDir = vi.fn().mockResolvedValue(true);
+    openGeneralMenu(false, { resetOutputDir });
+
+    press("Reset output directory");
+    press("Cancel");
+    expect(resetOutputDir).not.toHaveBeenCalled();
+
+    press("Run");
+    press("Reset output directory");
+    press("Reset");
+    expect(await screen.findByText("Cleared /out.")).toBeInTheDocument();
+    expect(resetOutputDir).toHaveBeenCalledTimes(1);
+  });
+
+});

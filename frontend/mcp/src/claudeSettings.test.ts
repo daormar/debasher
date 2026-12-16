@@ -23,7 +23,7 @@ describe("buildClaudeSettings", () => {
 
   it("asks every time before a tool that deletes or stops something", () => {
     expect(named(settings.permissions.ask)).toEqual(
-      expect.arrayContaining(["reset_output_dir", "reset_program_state", "delete_program_file", "stop_program"])
+      expect.arrayContaining(["reset_output_dir", "reset_program_state", "delete_program_file", "stop_program", "restart_node"])
     );
     for (const name of named(settings.permissions.ask)) {
       expect(named(settings.permissions.allow)).not.toContain(name);
