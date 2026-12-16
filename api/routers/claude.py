@@ -88,12 +88,17 @@ async def relay_terminal(websocket: WebSocket, ticket: str = "") -> None:
     Takes the WebSocket and a ticket of /session, which serves once; returns
     nothing, once the session ends. Relays the terminal of a session in the
     page: the bytes of the terminal both ways, and the control messages in
-    JSON (see "The pseudo-terminal" in doc/design_doc_webui.md). Closes the
-    WebSocket with CLOSE_BAD_TICKET for a ticket that is unknown or expired.
+    JSON (see "The pseudo-terminal" in doc/design_doc_webui.md). For a ticket
+    that is unknown or expired, accepts the WebSocket only to close it with
+    CLOSE_BAD_TICKET.
     """
     session = TerminalSession()
     pending = registry.redeem_ticket(ticket, session)
     if pending is None:
+        # A browser tells the page the closing code only of a WebSocket that
+        # opened: refused before it is accepted, it would read as a lost
+        # connection
+        await websocket.accept()
         await websocket.close(code=CLOSE_BAD_TICKET)
         return
     await session.run(

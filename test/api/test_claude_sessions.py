@@ -163,6 +163,14 @@ class Peer:
     def disconnect(self) -> None:
         self.to_app.put_nowait({"type": "websocket.disconnect", "code": 1001})
 
+    async def expect_refusal(self) -> None:
+        """Checks that the WebSocket was accepted and closed at once as that
+        of a bad ticket: the page learns the code only of a WebSocket that
+        opened."""
+        assert (await self.next())["type"] == "websocket.accept"
+        closing = await self.next()
+        assert (closing["type"], closing["code"]) == ("websocket.close", CLOSE_BAD_TICKET)
+
     async def closing(self) -> dict:
         """The message that ends the session for the page: the exit status
         and the close, or the close alone."""
@@ -307,7 +315,7 @@ def test_a_ticket_serves_once(fake):
 
         again = Peer()
         await relay_terminal(again.websocket(answer.ticket), answer.ticket)
-        assert await again.next() == {"type": "websocket.close", "code": CLOSE_BAD_TICKET, "reason": ""}
+        await again.expect_refusal()
 
         peer.type("exit 0\n")
         await peer.closing()
@@ -316,13 +324,32 @@ def test_a_ticket_serves_once(fake):
     asyncio.run(scenario())
 
 
-def test_an_unknown_ticket_is_refused_before_the_websocket_opens(fake):
+def test_an_unknown_ticket_opens_nothing(fake):
     async def scenario():
         peer = Peer()
         await relay_terminal(peer.websocket("forged"), "forged")
-        message = await peer.next()
-        assert message["type"] == "websocket.close"
-        assert message["code"] == CLOSE_BAD_TICKET
+        await peer.expect_refusal()
+
+    asyncio.run(scenario())
+
+
+def test_the_ticket_of_a_pending_session_taken_over_opens_nothing(fake):
+    async def scenario():
+        first = await request_session(SessionRequest(homeDir=str(fake.home)))
+        second = await request_session(SessionRequest(homeDir=str(fake.home), takeOver=True))
+
+        # The page of the first one comes late with its ticket
+        late = Peer()
+        await asyncio.wait_for(relay_terminal(late.websocket(first.ticket), first.ticket), WAIT)
+        await late.expect_refusal()
+
+        # The ticket of the second one still opens its session
+        peer = Peer()
+        task = asyncio.create_task(relay_terminal(peer.websocket(second.ticket), second.ticket))
+        await peer.read_until(b"READY")
+        peer.type("exit 0\n")
+        await peer.closing()
+        await task
 
     asyncio.run(scenario())
 

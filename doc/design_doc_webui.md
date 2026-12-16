@@ -1115,6 +1115,14 @@ Two kinds of request are spared the check of the token, and only that check:
   token gets a ticket (see the Glossary), and the check of the host still
   applies to the WebSocket.
 
+A WebSocket is refused by the middleware in two cases: when its `Host` header is
+missing or names another host, and when the WebSocket asks for a path other than
+that of a session without the right token. The refusal comes before the backend
+accepts the WebSocket, and the answer is neither 400 nor 401: uvicorn answers
+403 in both cases. The page of the web UI never meets this refusal. The page
+opens no WebSocket but that of a session, and first asks for its ticket, a
+request that goes through the same check of the host.
+
 Sending a request, which the same-origin policy allows, is not enough either. A
 page of another origin cannot act through the user's browser (cross-site request
 forgery): it has no token to send, the browser adds none on its own, and it
@@ -7837,7 +7845,7 @@ token well:
 | the token in the address (`?token=...`) | the address reaches the access log of the backend and the log of any proxy on the way, while the token lives as long as the backend, or longer when the user gives it in `DEBASHER_WEBUI_TOKEN` or with `--token` |
 | the token in the header of the subprotocols (`Sec-WebSocket-Protocol`) | a proxy may log that header, which is not meant to carry a secret |
 | a cookie, which the browser sends with a WebSocket on its own | the browser keeps a cookie per host and sends it to every port (see "How a request carries the token"); and the browser would also send the cookie with a WebSocket that a page of another origin opens, since the same-origin policy does not apply to a WebSocket (cross-site WebSocket hijacking), so the backend would have to check the `Origin` header |
-| the token in the first message of the WebSocket | the backend would accept a WebSocket before knowing who opened it, while the middleware refuses whatever carries no credential before the backend accepts it |
+| the token in the first message of the WebSocket | the backend would have to keep a WebSocket open, and read from it, before knowing who opened it; with the credential in the address, the backend checks the credential first, and closes a WebSocket with a bad one at once |
 
 The first way, the address, is the simplest of the four: a page always chooses
 the address of its WebSocket, the backend reads the address before it accepts
@@ -7907,7 +7915,9 @@ or another browser, is told so, and can take the session over (a takeover):
 3. the backend opens the new session with the last conversation.
 
 A pending session is taken over too: the backend drops the pending session, so
-the ticket of the other tab is refused when that tab uses it (code 1008).
+the ticket of the other tab is refused when that tab opens its WebSocket. The
+other tab then says that the session could not open, and that another page may
+have taken the program over.
 
 The registry of sessions, with its pending sessions, is the only state that the
 backend keeps between two requests (see "The backend keeps no state"):
@@ -7950,7 +7960,9 @@ what the page sends and what the backend checks and answers in each:
    starts with the last conversation. The token is checked as for any request,
    and the backend answers:
    - 503 when it offers no session in the page (see "Where the session runs");
-   - 400 for an empty home directory, and 422 for a size out of range;
+   - 400 for an empty home directory, and 422 for a request that does not have
+     the expected form: a size out of range, or a way of starting the
+     conversation other than `new`, `continue` and `resume`;
    - 404 when no program is saved in the home directory;
    - 409 when the program already has a session, pending or running, and the
      request does not take it over;
@@ -7962,15 +7974,21 @@ what the page sends and what the backend checks and answers in each:
    The middleware lets this path alone through without the token, and still
    checks its `Host` header (see "What the backend checks"). The route takes
    the pending session of the ticket out of the memory of the backend, so that
-   the ticket serves once. An unknown or expired ticket closes the WebSocket
-   before it is accepted (code 1008). With a valid ticket, the route accepts
-   the WebSocket and starts the pending session, and nothing else.
+   the ticket serves once. With a valid ticket, the route accepts the WebSocket
+   and starts the pending session, and nothing else. With an unknown or expired
+   ticket, the route accepts the WebSocket and closes it at once with code 1008.
+   A closing code is the number with which the side that closes a WebSocket says
+   why. The route accepts the WebSocket first because only a WebSocket that
+   opened has a closing code from the backend. For a WebSocket refused before it
+   opens, the browser itself gives the page the code 1006, the same as for a
+   backend that stopped, so the page would say that the connection was lost.
 
 Two things follow from asking first and opening afterwards:
 
 - **Refusals in words.** The answers of the request let the terminal panel say
-  what went wrong, which it could not do with the WebSocket alone: a browser
-  that is refused a WebSocket tells the page only that it closed.
+  what went wrong, which it could not do with the WebSocket alone: a WebSocket
+  refused before it opens gives the page no reason, and one that the backend
+  closes gives a closing code, not an answer with a status and its detail.
 - **One session per program.** Since the pending session counts as the session
   of the program from the request on, two tabs that ask at once never both get a
   session.
@@ -8141,7 +8159,7 @@ while the panel is hidden, except while the session runs:
 | starting    | "Starting..."                                                | "End"                              |
 | running     | nothing (the mini window says "Running")                     | "End"                              |
 | refused     | why, in words: the program is not saved, the session in the page is not offered here and why, the program has a session in another page | "Close", and "Bring it here" for a session in another page (see "The session in the page") |
-| ended       | why: Claude Code ended, with its exit status; the session was opened in another page; the backend stopped. The panel keeps what the terminal last showed | "Close"                            |
+| ended       | why: Claude Code ended, with its exit status; the session was opened in another page; the session could not open, since its ticket was refused; the backend stopped. The panel keeps what the terminal last showed | "Close"                            |
 
 "End" ends a session that is starting or running and takes the panel and its
 mini window away, and so does "Close" once the session ended or the request for
@@ -8220,6 +8238,12 @@ test, and answer as the test needs) for what is around it:
   reads. The program is in Python, not in Bash, since Bash takes a terminal on
   its standard input for its controlling one by itself, which would hide a
   session without one.
+- Those tests call the functions of the backend, with no server between. Other
+  tests (`test/api/test_claude_sessions_backend.py`) start the whole backend,
+  with uvicorn and the middleware, and reach it through its port, as a page
+  does, with the same stand-in for `debasher_claude`. They check the refusals of
+  the request for a session, that a ticket opens the session, and the closing
+  code that an unknown ticket gets.
 - The tests of the frontend have a stand-in for the backend: they make up its
   answers to the request for a session, and put a WebSocket of their own in the
   place of the one of the browser. `store/ClaudeTerminalContext.test.tsx` tests
@@ -8231,8 +8255,8 @@ test, and answer as the test needs) for what is around it:
   stand-in for xterm.js, which draws nothing without a browser: an object that
   keeps what it is given to draw.
 
-No test joins the two sides, so nothing checks that they agree on what they say
-to each other, such as a closing code or the form of a message.
+No test joins the frontend with the backend, so nothing checks that they agree
+on what they say to each other, such as a closing code or the form of a message.
 
 # Guarantees and non-goals
 
@@ -8348,7 +8372,9 @@ resident program".
   the API that does not carry its token (see "What the backend checks"), and it
   cannot be started without one (see "The token"). The WebSocket of a session in
   the page carries a ticket instead, which only a request with the token gets,
-  and which serves once (see "The ticket and the pending session").
+  and which serves once (see "The ticket and the pending session"). The backend
+  closes a WebSocket without a valid ticket as soon as it opens: such a
+  WebSocket starts no session, and the backend reads nothing from it.
 - **The browser hands the token to nobody.** It keeps the token for the origin
   of the backend alone and sends it only where the page puts it, and the token
   is never in an address that reaches a server or a log (see "How a request

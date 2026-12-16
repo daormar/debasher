@@ -150,7 +150,8 @@ class TokenAuthMiddleware:
         the request (its type, method, path and headers), and `receive` and
         `send`, the coroutines that read its body and write the answer;
         returns nothing. Passes the request on to the backend, or refuses it
-        for its host (400) or its token (401)."""
+        for its host (400) or its token (401); a WebSocket refused for either
+        gets 403."""
         # What is not a request, such as the start and the stop of the
         # server (lifespan), goes on unchecked
         if scope["type"] not in ("http", "websocket"):
@@ -186,10 +187,12 @@ class TokenAuthMiddleware:
     async def _refuse(self, scope, receive, send, status: int, detail: str):
         """Takes the ASGI `scope`, `receive` and `send` of a request (see
         __call__), the HTTP status of the refusal and the text of its
-        `detail`; returns nothing. Closes a WebSocket with code 1008, or
-        answers an HTTP request with `status` and `{"detail": detail}`."""
+        `detail`; returns nothing. Answers an HTTP request with `status` and
+        `{"detail": detail}`, and closes a WebSocket before it is accepted,
+        which uvicorn answers with 403 whatever the status."""
         if scope["type"] == "websocket":
-            # Policy violation: a websocket is refused before it is accepted.
+            # 1008, a policy violation, says it only to whoever reads this
+            # code: no closing code reaches a WebSocket that never opened
             await send({"type": "websocket.close", "code": 1008})
             return
         await JSONResponse({"detail": detail}, status_code=status)(scope, receive, send)
