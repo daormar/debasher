@@ -41,29 +41,29 @@ usage()
 ########
 read_pars()
 {
-    host="127.0.0.1"
-    port="8000"
+    # Takes the arguments of the command line; returns nothing. Keeps --help
+    # and --token for itself, and leaves the rest in serve_args for
+    # api/serve.py, which gives --host and --port their defaults and refuses
+    # what it does not know.
+    serve_args=()
     while [ $# -ne 0 ]; do
         case $1 in
             "--help") usage
                       exit 0
                       ;;
-            "--host") shift
-                      if [ $# -ne 0 ]; then
-                          host=$1
-                      fi
-                      ;;
-            "--port") shift
-                      if [ $# -ne 0 ]; then
-                          port=$1
-                      fi
-                      ;;
+            # In a variable, which the other users do not see in the list of
+            # processes
             "--token") shift
-                       if [ $# -ne 0 ]; then
-                           DEBASHER_WEBUI_TOKEN=$1
-                           export DEBASHER_WEBUI_TOKEN
+                       if [ $# -eq 0 ]; then
+                           echo "debasher_webui: error: argument --token: expected one argument" >&2
+                           usage >&2
+                           exit 1
                        fi
+                       DEBASHER_WEBUI_TOKEN=$1
+                       export DEBASHER_WEBUI_TOKEN
                        ;;
+            *) serve_args+=("$1")
+               ;;
         esac
         shift
     done
@@ -137,4 +137,4 @@ export DEBASHER_WEBUI_PYTHON_DIR="${debasher_pythondir}"
 # of the web interface with its token, and runs uvicorn (see its docstring).
 # The token goes in DEBASHER_WEBUI_TOKEN, never on the command line.
 PYTHONPATH="${debasher_pkgdatadir}${PYTHONPATH:+:${PYTHONPATH}}" \
-    exec "${PYTHON}" -m api.serve --host "${host}" --port "${port}"
+    exec "${PYTHON}" -m api.serve "${serve_args[@]}"

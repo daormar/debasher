@@ -22,7 +22,14 @@ from pathlib import Path
 
 import uvicorn
 
-from .token_auth import HOST_ENV_VAR, PORT_ENV_VAR, TOKEN_ENV_VAR, is_every_address, format_url_host
+from .token_auth import (
+    DEFAULT_HOST,
+    HOST_ENV_VAR,
+    PORT_ENV_VAR,
+    TOKEN_ENV_VAR,
+    format_url_host,
+    is_every_address,
+)
 
 DEFAULT_PORT = 8000
 
@@ -170,9 +177,17 @@ def stop_on_hangup(signum, frame):
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     """Takes the command line arguments; returns them parsed: `host` and
-    `port`."""
-    parser = argparse.ArgumentParser(prog="debasher_webui")
-    parser.add_argument("--host", default="127.0.0.1")
+    `port`. Ends with SystemExit(2) and the usage on an unknown argument or a
+    value that is missing or does not fit."""
+    # debasher_webui passes on all its arguments but --token and --help, so the
+    # usage is that of debasher_webui. An abbreviated option would make a
+    # misspelt one work by chance
+    parser = argparse.ArgumentParser(
+        prog="debasher_webui",
+        usage="debasher_webui [--host <string>] [--port <int>] [--token <string>] [--help]",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     return parser.parse_args(argv)
 

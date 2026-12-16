@@ -69,6 +69,27 @@ def test_the_backend_listens_only_on_the_local_machine_unless_told_otherwise():
 
 
 @pytest.mark.parametrize(
+    "args, complaint",
+    [
+        (["--prot", "9000"], "unrecognized arguments: --prot 9000"),
+        # Not taken for --port
+        (["--po", "9000"], "unrecognized arguments: --po 9000"),
+        (["--host"], "argument --host: expected one argument"),
+        (["--port", "abc"], "argument --port: invalid int value: 'abc'"),
+    ],
+)
+def test_an_option_that_is_not_understood_is_refused(capsys, args, complaint):
+    with pytest.raises(SystemExit) as refused:
+        serve.parse_args(args)
+
+    assert refused.value.code == 2
+    error = capsys.readouterr().err
+    assert complaint in error
+    # The usage is that of debasher_webui, with the option that it keeps
+    assert "[--token <string>]" in error
+
+
+@pytest.mark.parametrize(
     "host, shown",
     [
         ("127.0.0.1", "127.0.0.1"),

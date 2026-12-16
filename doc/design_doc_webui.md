@@ -604,12 +604,21 @@ The web UI is made of these parts:
   directories that the installed `debasher_webui` launcher exports, else in
   `engine/` of a build that has not been installed.
 - **The launcher** `debasher_webui`, a Bash script (`api/debasher_webui.sh`)
-  that reads its options, picks the Python interpreter, checks that the
-  interpreter has the packages of the backend, exports the directories of the
-  installation (the built frontend, the engine's tools, the runtime library of
-  resident programs), and replaces itself with `api/serve.py`. `api/serve.py`
-  takes the token, binds the address, writes the token file, prints the token
-  URL and runs uvicorn, which serves the backend (see "The token file").
+  that picks the Python interpreter, checks that the interpreter has the
+  packages of the backend, exports the directories of the installation (the
+  built frontend, the engine's tools, the runtime library of resident programs),
+  and replaces itself with `api/serve.py`. The script handles two options
+  itself: `--help`, and `--token`, whose value it puts in `DEBASHER_WEBUI_TOKEN`
+  (see "The token"). The script passes every other argument on to
+  `api/serve.py`, which applies the defaults of the address and the port, and
+  refuses an option that is unknown, abbreviated or without a valid value, so
+  that a misspelt option never starts the backend with a default in its place.
+  `api/serve.py` takes the token, binds the address, writes the token file,
+  prints the token URL and runs uvicorn, which serves the backend (see "The
+  token file"). `test/api/test_debasher_webui.py` runs the script with a
+  stand-in for the Python interpreter. The stand-in writes down the arguments
+  and the token that `api/serve.py` would get; `test/api/test_serve.py` tests
+  what `api/serve.py` refuses.
 - **The MCP server** (`frontend/mcp/`), a second client of the backend, for AI
   agents. It runs under Node.js the parts of the frontend that hold no React:
   the program model and its functions (`src/models/`) and the clients of the
