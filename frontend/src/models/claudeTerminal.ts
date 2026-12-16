@@ -2,6 +2,24 @@
 // (see "The terminal panel" in doc/design_doc_webui.md), from the answer of
 // the request for a session and from how its WebSocket closed.
 
+// "none" while the editor has no panel: before its first session, and once
+// the user ended or closed one; "ended" keeps the panel, with why the session
+// ended on its own.
+export type TerminalPhase = "none" | "starting" | "running" | "ended";
+
+// Takes the phase of the session and the notice of how it ended; returns what
+// the editor says of the session, null when there is nothing to say.
+export function describePhase(phase: TerminalPhase, notice: string | null): string | null {
+  switch (phase) {
+    case "starting":
+      return "Starting...";
+    case "running":
+      return "Running";
+    default:
+      return notice;
+  }
+}
+
 // Closing codes of the WebSocket that the backend gives: the end of the
 // process, after the message with its exit status; a ticket that is unknown
 // or expired; a session that another tab took over.

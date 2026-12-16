@@ -6,6 +6,7 @@ import {
   CLOSE_TAKEN_OVER,
   composeCloseQuestion,
   describeEnding,
+  describePhase,
   readExitStatus,
   describeRefusal,
   buildResizeMessage,
@@ -34,6 +35,12 @@ describe("claudeTerminal", () => {
     expect(describeEnding(CLOSE_BAD_TICKET, null)).toMatch(/could not open/);
     expect(describeEnding(1006, null)).toMatch(/connection to the backend was lost/);
     expect(describeEnding(CLOSE_NORMAL, null)).toMatch(/connection to the backend was lost/);
+  });
+
+  it("says how the session goes, and the notice of how it ended", () => {
+    expect(describePhase("starting", null)).toBe("Starting...");
+    expect(describePhase("running", null)).toBe("Running");
+    expect(describePhase("ended", "Claude Code ended.")).toBe("Claude Code ended.");
   });
 
   it("says why a session could not start", () => {

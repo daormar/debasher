@@ -4,7 +4,8 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
-import { useClaudeTerminal, type ClaudeTerminal, type TerminalPhase } from "../store/ClaudeTerminalContext";
+import { describePhase } from "../models/claudeTerminal";
+import { useClaudeTerminal, type ClaudeTerminal } from "../store/ClaudeTerminalContext";
 
 // The terminal panel: at the bottom of the editor, across its whole width,
 // the terminal of the session of Claude Code in the page (see "The terminal
@@ -49,10 +50,10 @@ export default function ClaudeTerminalPanel() {
   function startResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
     const startY = event.clientY;
-    const startHeight = height;
+    // The height that shows, which a small window makes less than the kept one
+    const startHeight = Math.min(height, getMaxHeight());
     function onMove(move: PointerEvent) {
-      const max = Math.max(MIN_HEIGHT, window.innerHeight - ROOM_ABOVE);
-      setHeight(Math.min(max, Math.max(MIN_HEIGHT, startHeight + startY - move.clientY)));
+      setHeight(Math.min(getMaxHeight(), Math.max(MIN_HEIGHT, startHeight + startY - move.clientY)));
     }
     function onUp() {
       window.removeEventListener("pointermove", onMove);
@@ -62,16 +63,27 @@ export default function ClaudeTerminalPanel() {
     window.addEventListener("pointerup", onUp);
   }
 
-  const status = describeTerminalStatus(phase, notice);
+  // While the session runs, its terminal says it all
+  const status = phase === "running" ? null : describePhase(phase, notice);
 
   return (
 
     <section
       aria-label="Claude Code terminal"
+      // The canvas (React Flow) leaves alone the keys pressed in here, such as
+      // the one that deletes the selected process
+      className="nokey"
+      // Takes the focus when the user presses its head: the browser would give
+      // it to the page, and the next key would reach the canvas
+      tabIndex={-1}
       style={{
+        outline: "none",
         display: visible ? "flex" : "none",
         flexDirection: "column",
         height,
+        // The same limit as getMaxHeight, which the browser keeps when the
+        // window shrinks
+        maxHeight: `max(${MIN_HEIGHT}px, calc(100vh - ${ROOM_ABOVE}px))`,
         flexShrink: 0,
         borderTop: "1px solid #ccc",
         background: TERMINAL_THEME.background,
@@ -126,6 +138,12 @@ export default function ClaudeTerminalPanel() {
 
   );
 
+}
+
+// Takes nothing; returns the greatest height of the panel in the window of the
+// browser as it is now.
+function getMaxHeight(): number {
+  return Math.max(MIN_HEIGHT, window.innerHeight - ROOM_ABOVE);
 }
 
 // Takes nothing; shows the terminal itself, made once for the editor and
@@ -225,13 +243,4 @@ function openTerminal(
 
   return { term, close };
 
-}
-
-// Takes the phase of the session and the notice of how it ended; returns
-// what the head of the panel says of the session, nothing while it runs.
-function describeTerminalStatus(phase: TerminalPhase, notice: string | null): string | null {
-  if (phase === "starting") {
-    return "Starting...";
-  }
-  return phase === "running" ? null : notice;
 }

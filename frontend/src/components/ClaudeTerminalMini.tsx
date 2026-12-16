@@ -1,4 +1,5 @@
-import { useClaudeTerminal, type TerminalPhase } from "../store/ClaudeTerminalContext";
+import { describePhase } from "../models/claudeTerminal";
+import { useClaudeTerminal } from "../store/ClaudeTerminalContext";
 
 // What a hidden terminal panel leaves on the canvas: the state of its session
 // of Claude Code, and "Show" to bring the panel back (see "The terminal panel"
@@ -11,7 +12,7 @@ export default function ClaudeTerminalMini() {
     return null;
   }
 
-  const status = describeMiniStatus(phase, notice);
+  const status = describePhase(phase, notice);
 
   return (
 
@@ -44,13 +45,4 @@ export default function ClaudeTerminalMini() {
 
   );
 
-}
-
-// Takes the phase of the session and the notice of how it ended; returns
-// what the chip says of the session.
-function describeMiniStatus(phase: TerminalPhase, notice: string | null): string | null {
-  if (phase === "starting") {
-    return "Starting...";
-  }
-  return phase === "running" ? "Running" : notice;
 }

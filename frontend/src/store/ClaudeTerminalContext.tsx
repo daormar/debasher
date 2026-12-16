@@ -4,16 +4,12 @@ import type { ReactNode } from "react";
 import { requestClaudeSession, buildTerminalUrl } from "../api/claudeTerminalApi";
 import type { ClaudeConversation } from "../models/claudeCommand";
 import { describeEnding, readExitStatus, describeRefusal, buildResizeMessage } from "../models/claudeTerminal";
+import type { TerminalPhase } from "../models/claudeTerminal";
 
 // The session of Claude Code in the page of the open program (see "Claude
 // Code in the page" in doc/design_doc_webui.md): one per editor, which lives
 // as long as its WebSocket, and which the terminal panel shows. The provider
 // owns the WebSocket; the panel gives it a terminal to write into.
-
-// "none" while the editor has no panel: before its first session, and once
-// the user ended or closed one; "ended" keeps the panel, with why the session
-// ended on its own.
-export type TerminalPhase = "none" | "starting" | "running" | "ended";
 
 // The terminal of the panel, as the session sees it.
 export interface TerminalSink {

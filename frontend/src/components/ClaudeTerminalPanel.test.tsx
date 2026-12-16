@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProgramEditor from "./ProgramEditor";
 import { ProgramProvider } from "../store/ProgramContext";
 import { createEmptyProgram } from "../storage/programStorage";
+import { createProcess } from "../models/process";
+import type { Program } from "../models/program";
 import { DEFAULT_WEBUI_INFO } from "../api/webuiApi";
 import { CLOSE_NORMAL } from "../models/claudeTerminal";
 import { FakeWebSocket } from "../test/fakeWebSocket";
@@ -13,6 +15,7 @@ import { FakeWebSocket } from "../test/fakeWebSocket";
 const terminals = vi.hoisted(() => [] as Array<{
   written: string[];
   type: (data: string) => void;
+  resize: (cols: number, rows: number) => void;
   focused: boolean;
 }>);
 
@@ -23,6 +26,7 @@ vi.mock("@xterm/xterm", () => ({
     written: string[] = [];
     focused = false;
     private dataListener: (data: string) => void = () => {};
+    private sizeListener: (size: { cols: number; rows: number }) => void = () => {};
     constructor() {
       terminals.push(this as never);
     }
@@ -43,8 +47,12 @@ vi.mock("@xterm/xterm", () => ({
     onBinary() {
       return { dispose() {} };
     }
-    onResize() {
+    onResize(listener: (size: { cols: number; rows: number }) => void) {
+      this.sizeListener = listener;
       return { dispose() {} };
+    }
+    resize(cols: number, rows: number) {
+      this.sizeListener({ cols, rows });
     }
     type(data: string) {
       this.dataListener(data);
@@ -91,9 +99,9 @@ function sessionRequests(fetchMock: ReturnType<typeof stubBackend>) {
     .map(call => JSON.parse((call as unknown as [string, RequestInit])[1].body as string));
 }
 
-function renderEditor() {
+function renderEditor(program: Program = createEmptyProgram("p")) {
   render(
-    <ProgramProvider initialProgram={{ ...createEmptyProgram("p"), id: "p", homeDir: "/home/p", digest: "2" }}>
+    <ProgramProvider initialProgram={{ ...program, id: "p", homeDir: "/home/p", digest: "2" }}>
       <ProgramEditor onClose={vi.fn()} />
     </ProgramProvider>
   );
@@ -117,6 +125,14 @@ function panel() {
   const element = document.querySelector<HTMLElement>('section[aria-label="Claude Code terminal"]');
   expect(element).not.toBeNull();
   return element!;
+}
+
+// Drags the upper edge of the panel from one height of the window to another.
+function dragEdge(fromY: number, toY: number) {
+  const edge = screen.getByRole("separator", { name: "Resize the Claude Code terminal" });
+  fireEvent(edge, new MouseEvent("pointerdown", { bubbles: true, clientY: fromY }));
+  fireEvent(window, new MouseEvent("pointermove", { clientY: toY }));
+  fireEvent(window, new MouseEvent("pointerup"));
 }
 
 describe("ClaudeTerminalPanel", () => {
@@ -154,6 +170,73 @@ describe("ClaudeTerminalPanel", () => {
     expect(new TextDecoder().decode(socket.sent.at(-1) as Uint8Array)).toBe("hi");
 
     expect(screen.getByRole("button", { name: "End" })).toBeInTheDocument();
+  });
+
+  it("tells the session the new size of the terminal", async () => {
+    stubBackend([{ status: 200, body: { ticket: "t1" } }]);
+    renderEditor();
+    await openInThePage();
+    const socket = await runningSession();
+
+    terminals[0].resize(132, 40);
+
+    expect(socket.sent.at(-1)).toBe(JSON.stringify({ resize: [132, 40] }));
+  });
+
+  it("changes its height with its edge, leaving room above it", async () => {
+    vi.stubGlobal("innerHeight", 1000);
+    stubBackend([{ status: 200, body: { ticket: "t1" } }]);
+    renderEditor();
+    await openInThePage();
+    expect(panel()).toHaveStyle({ height: "320px" });
+
+    dragEdge(680, 600);
+    expect(panel()).toHaveStyle({ height: "400px" });
+
+    // No taller than the window less the toolbar and some canvas, nor
+    // shorter than a few lines
+    dragEdge(600, 10);
+    expect(panel()).toHaveStyle({ height: "800px" });
+    dragEdge(200, 990);
+    expect(panel()).toHaveStyle({ height: "120px" });
+  });
+
+  it("follows its edge from the height that shows, once the window is smaller", async () => {
+    vi.stubGlobal("innerHeight", 1000);
+    stubBackend([{ status: 200, body: { ticket: "t1" } }]);
+    renderEditor();
+    await openInThePage();
+    dragEdge(680, 200);
+    expect(panel()).toHaveStyle({ height: "800px" });
+
+    // The browser, which lays the panel out, then shows 400 pixels of its 800
+    // (jsdom writes the same limit in another order)
+    expect(panel().style.maxHeight).toMatch(/^max\(120px, (calc\(100vh - 200px\)|-200px \+ 100vh)\)$/);
+    vi.stubGlobal("innerHeight", 600);
+    dragEdge(200, 250);
+
+    expect(panel()).toHaveStyle({ height: "350px" });
+  });
+
+  it("keeps the keys pressed in it from the canvas", async () => {
+    stubBackend([{ status: 200, body: { ticket: "t1" } }]);
+    renderEditor({ ...createEmptyProgram("p"), processes: [createProcess("s1", "step", {}, () => "o1")] });
+    await openInThePage();
+    await runningSession();
+    const getNode = () => document.querySelector<HTMLElement>(".react-flow__node");
+    fireEvent.click(getNode()!);
+    expect(getNode()).toHaveClass("selected");
+
+    // A press on the head of the panel gives the panel the focus (jsdom does
+    // not), and the key goes to what has the focus
+    act(() => panel().focus());
+    fireEvent.keyDown(document.activeElement!, { key: "Backspace", code: "Backspace" });
+    await act(async () => {});
+    expect(getNode()).not.toBeNull();
+
+    // The same key out of the panel does delete the selected process
+    fireEvent.keyDown(document.body, { key: "Backspace", code: "Backspace" });
+    await waitFor(() => expect(getNode()).toBeNull());
   });
 
   it("hides into a mini window on the canvas, keeping its session, and shows again from it", async () => {

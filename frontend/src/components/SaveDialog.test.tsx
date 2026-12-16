@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SaveDialog from "./SaveDialog";
 import { ProgramProvider } from "../store/ProgramContext";
-import type { TerminalPhase } from "../store/ClaudeTerminalContext";
+import type { TerminalPhase } from "../models/claudeTerminal";
 import { createEmptyProgram } from "../storage/programStorage";
 
 // The phase of the session of Claude Code in the page of the program.

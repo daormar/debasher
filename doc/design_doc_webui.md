@@ -8207,14 +8207,29 @@ The panel looks and behaves as follows:
   measures its characters in that font, and draws nothing where the browser maps
   the generic family to no font.
 - **Height.** The user drags the upper edge of the panel to change its height,
-  which the tab keeps in its memory only.
+  which the tab keeps in its memory only. The panel leaves at least 200 pixels
+  of the window above it, for the toolbar and some of the canvas, unless the
+  window is so small that the panel would be shorter than 120 pixels, its
+  minimum height. When the user makes the window smaller, the panel shrinks to
+  leave that room, which keeps in sight the last rows of the terminal, where
+  Claude Code has the box in which the user types. The panel gets its height
+  back when the window grows again.
 - **Hide.** The button "Hide", at the right of the head of the panel, folds the
   panel away while the session goes on. A hidden panel leaves a mini window in
   the bottom left corner of the canvas (`components/ClaudeTerminalMini.tsx`),
   beside the controls of the canvas, with the state of the session and the
   button "Show", which brings the panel back.
-- **Keys.** The keys typed in the terminal go to the terminal alone, never to
-  the shortcuts of the canvas.
+- **Keys.** The keys typed in the terminal go to Claude Code, and no key pressed
+  in the panel deletes the selected process of the canvas. The canvas listens to
+  the keys pressed anywhere in the page, and leaves alone the keys typed in a
+  text field. The panel carries a mark (the class `nokey` of React Flow) that
+  makes the canvas treat the whole panel as a text field, whatever xterm.js uses
+  inside to take the keys. The browser sends a key to the element that has the
+  focus, the last one that the user pressed. The panel can have the focus
+  itself, so that a key typed after pressing the head of the panel goes to the
+  panel, and not to the page, where the canvas would take the key. Only the keys
+  that the canvas reads while they are held (Shift, and Control or Command)
+  still reach the canvas.
 
 The "Claude Code" dialog opens the panel; its choice "Where" is described in
 "The command in the Help menu". With "In this editor", which the dialog
@@ -8344,7 +8359,8 @@ test, and answer as the test needs) for what is around it:
   `components/ClaudeTerminalPanel.test.tsx` tests the panel in the whole editor,
   through what the user presses and sees. The tests of the panel also have a
   stand-in for xterm.js, which draws nothing without a browser: an object that
-  keeps what it is given to draw.
+  keeps what it is given to draw. Nothing is laid out without a browser either,
+  so the tests check the height that the panel asks for, not the one that shows.
 
 No test joins the frontend with the backend, so nothing checks that they agree
 on what they say to each other, such as a closing code or the form of a message.
