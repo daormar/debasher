@@ -1,4 +1,6 @@
 import asyncio
+import importlib
+import sys
 
 import pytest
 
@@ -107,6 +109,52 @@ def test_the_backend_does_not_start_without_a_token(monkeypatch):
 
 
 TICKETED = frozenset({"/api/claude/terminal"})
+
+
+def test_no_page_of_another_origin_is_let_read_an_answer_or_send_the_token(monkeypatch):
+    # The whole backend, where a CORS middleware would be added
+    monkeypatch.setenv(token_auth.TOKEN_ENV_VAR, TOKEN)
+    monkeypatch.delenv(token_auth.HOST_ENV_VAR, raising=False)
+    monkeypatch.delitem(sys.modules, "api.main", raising=False)
+    app = importlib.import_module("api.main").app
+
+    def ask(method, headers):
+        scope = {
+            "type": "http",
+            "method": method,
+            "path": "/api/webui/info",
+            "root_path": "",
+            "query_string": b"",
+            "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+        }
+        sent = []
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        asyncio.run(app(scope, receive, send))
+        return sent[0]["status"], {name.decode().lower() for name, _ in sent[0]["headers"]}
+
+    def grants(names):
+        return {name for name in names if name.startswith("access-control-")}
+
+    # What a browser asks before it lets the page add the header of the token
+    status, names = ask("OPTIONS", {
+        "host": "127.0.0.1:8000",
+        "origin": "https://attacker.example",
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization",
+    })
+    assert status == 401
+    assert grants(names) == set()
+
+    # Nor may the page read the answer of a request that reached the backend
+    status, names = ask("GET", {**_with_token(), "origin": "https://attacker.example"})
+    assert status == 200
+    assert grants(names) == set()
 
 
 async def _ok_websocket_app(scope, receive, send):

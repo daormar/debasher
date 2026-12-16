@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("fastapi")
 pytest.importorskip("uvicorn")
 
-from api import serve  # noqa: E402
+from api import serve, token_auth  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,10 +68,24 @@ def test_the_backend_listens_only_on_the_local_machine_unless_told_otherwise():
     assert serve.parse_args(["--host", "0.0.0.0"]).host == "0.0.0.0"
 
 
-def test_the_token_url_names_a_host_that_a_browser_opens():
-    assert serve.make_token_url("127.0.0.1", 8000, "t") == "http://127.0.0.1:8000/#token=t"
-    assert serve.make_token_url("0.0.0.0", 8000, "t") == "http://localhost:8000/#token=t"
-    assert serve.make_token_url("::1", 8001, "t") == "http://[::1]:8001/#token=t"
+@pytest.mark.parametrize(
+    "host, shown",
+    [
+        ("127.0.0.1", "127.0.0.1"),
+        ("127.0.0.2", "127.0.0.2"),
+        ("localhost", "localhost"),
+        ("::1", "[::1]"),
+        ("192.168.1.5", "192.168.1.5"),
+        ("0.0.0.0", "localhost"),
+        ("::", "localhost"),
+    ],
+)
+def test_the_token_url_names_a_host_that_a_browser_opens_and_the_backend_accepts(host, shown):
+    assert serve.make_token_url(host, 8001, "t") == f"http://{shown}:8001/#token=t"
+
+    allowed = token_auth.get_allowed_hosts(host)
+    # None: the backend checks no host
+    assert allowed is None or token_auth.parse_host_name(f"{shown}:8001") in allowed
 
 
 def _free_port() -> int:

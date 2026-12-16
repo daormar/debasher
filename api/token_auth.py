@@ -73,14 +73,12 @@ def format_url_host(host: str) -> str:
 def get_allowed_hosts(listen_host: str) -> frozenset[str] | None:
     """
     Takes the host that the backend listens on; returns the hosts that a
-    request may name in its Host header, or None when the backend listens on
-    every address.
+    request may name in its Host header (the loopback names and that host), or
+    None when the backend listens on every address.
     """
     # A backend on every address cannot know every name that it is reached by.
     if is_every_address(listen_host):
         return None
-    if is_loopback(listen_host):
-        return LOOPBACK_NAMES
     return LOOPBACK_NAMES | {format_url_host(listen_host).lower()}
 
 

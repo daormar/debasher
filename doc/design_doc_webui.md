@@ -89,6 +89,9 @@ See "Access to the backend: the token".
 - **DNS rebinding**: an attack in which the name of a page is made to point to
   the user's machine, so that the browser takes the answers of a local server
   for answers of the origin of the page.
+- **clickjacking**: an attack in which a page shows another page, invisible, in
+  a frame (an area of a page that shows another page) over a button of its own,
+  so that the user presses a button of the other page without knowing.
 - **ASGI**: the standard interface of Python between a web server, such as
   uvicorn, and an application, such as one of FastAPI: the server describes each
   request and hands it to the application, with a function to read the request
@@ -665,7 +668,9 @@ keeps its copy of the page but asks the backend whether it is still current each
 time the page is opened. Otherwise a browser may take the page from its cache
 without asking, and show the web UI of a version that an installation has
 replaced, even when the address carries a new token after `#`, since the part
-after `#` is not sent with the request. `debasher_webui` starts the server,
+after `#` is not sent with the request. The server also forbids other pages to
+show the page of the web UI in a frame (see "What the backend checks").
+`debasher_webui` starts the server,
 listening only on `127.0.0.1` unless told otherwise. It runs every tool as the
 user who launched it, so it obeys only the requests that carry its token (see
 "Access to the backend: the token"). During development the dev server of Vite
@@ -1088,16 +1093,15 @@ middleware before it reaches an endpoint, and the middleware either lets the
 request on or answers it with a refusal, so that no endpoint checks the host or
 the token on its own. The middleware makes two checks, in this order:
 
-1. **The `Host` header**. A backend that listens on a loopback address accepts
-   only `localhost`, `127.0.0.1` and `[::1]`, with any port; one that listens on
-   another address accepts that address as well; and one that listens on every
-   address checks nothing, since its machine can be reached by any of its
-   addresses, and by any name that points to one of those addresses; the backend
-   cannot list those names. A request with another host, or with none, is
-   answered with 400, which stops DNS rebinding. The token stops the page of
-   `attacker.example` as well, since that page holds no token of the backend;
-   the check of the host keeps the page out even of a path that a mistake would
-   leave open.
+1. **The `Host` header**. A backend that listens on a single address accepts
+   `localhost`, `127.0.0.1`, `[::1]` and the address given with `--host`, with
+   any port. A backend that listens on every address checks nothing, since its
+   machine can be reached by any of its addresses, and by any name that points
+   to one of those addresses; the backend cannot list those names. A request
+   with another host, or with none, is answered with 400, which stops DNS
+   rebinding. The token stops the page of `attacker.example` as well, since that
+   page holds no token of the backend; the check of the host keeps the page out
+   even of a path that a mistake would leave open.
 2. **The token**, in the `Authorization` header. A request without it, or with
    another, is answered with 401 and the usual error body of the API
    (`{"detail": "..."}`).
@@ -1131,6 +1135,17 @@ cannot even add an `Authorization` header to a request to another origin without
 first asking the backend, which grants no such request (it answers no
 cross-origin request with permission). A form, which sends no header of its own,
 is refused for the same reason. No check of the `Origin` header is needed.
+
+The two checks do not stop an attack in which the editor itself sends the
+request. A page can show another page inside an area of its own, called a frame.
+The page of an attacker could show the editor in an invisible frame, laid over a
+visible button of that page. The user, who means to press the visible button,
+would press a button of the editor instead (clickjacking), and the editor would
+send a request with the right host and, where the browser gives the editor in
+the frame its token, with the right token. The backend therefore sends the page
+of the web UI with the header `X-Frame-Options: DENY` (`api/page_files.py`),
+which tells the browser to show the page in no frame. No use of DeBasher shows
+the editor inside another page.
 
 The address that the backend listens on reaches the middleware from
 `api/serve.py`, which binds it (see "The token file"). A backend that uvicorn
@@ -1352,7 +1367,9 @@ work, and each gets its token in its own way:
 In every way the backend obeys no request without the token. In the first two,
 the dev server forwards each request as it comes, with the `Authorization`
 header that the page gave the request and with its `Host`, so the backend makes
-the same checks as without a dev server (see "What the backend checks").
+the same checks as without a dev server (see "What the backend checks"). The
+page itself comes from the dev server, without the header of the backend that
+forbids showing the page in a frame.
 
 The dev server could add the token to the requests itself. That would be more
 convenient: the developer would give the token to the dev server once, and the
@@ -8489,8 +8506,9 @@ resident program".
   (see "What the token does not protect").
 - **No page of another origin acts through the browser.** Its requests carry
   no token, and one that names a host that is not the backend's is refused
-  when the backend listens on a single address (see "What the backend
-  checks").
+  when the backend listens on a single address. Nor can such a page show the
+  editor in a frame, to have the user press a button of the editor without
+  knowing (see "What the backend checks").
 - **The token file belongs to the backend that owns the port.** It is written
   only once the port is bound, readable only by the user, removed before the
   port is released when the backend stops in order, and used by `debasher_mcp`

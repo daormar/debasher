@@ -42,3 +42,11 @@ def test_the_page_is_served_for_the_browser_to_check_each_time_it_opens_it(tmp_p
     status, headers = _get(app, "/", {"if-none-match": headers["etag"]})
     assert status == 304
     assert headers["cache-control"] == "no-cache"
+
+
+def test_no_page_may_show_the_editor_in_a_frame(tmp_path):
+    (tmp_path / "index.html").write_text("<html></html>")
+    app = PageFiles(directory=tmp_path, html=True)
+
+    for path in ("/", "/index.html"):
+        assert _get(app, path)[1]["x-frame-options"] == "DENY"
