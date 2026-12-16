@@ -73,6 +73,21 @@ def is_run_or_validation_in_progress(output_dir: str, debasher_mod_dir: str) -> 
     return result.returncode == STATUS_IN_PROGRESS
 
 
+def refuse_while_dir_in_use(output_dir: str, debasher_mod_dir: str, action: str) -> None:
+    """Takes an output directory, the DEBASHER_MOD_DIR of its program and an
+    action in words ("save the program"); returns nothing. Raises
+    HTTPException 409 when a run or a validation is in progress there."""
+    if is_run_or_validation_in_progress(output_dir, debasher_mod_dir):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Cannot {action} while a run or a validation is in progress for "
+                f"this output directory. Wait for it to finish, or stop the run "
+                f"first (a validation cannot be stopped)."
+            ),
+        )
+
+
 def refuse_while_running(program: Program, action: str, home_dir: str | None = None) -> None:
     """
     Takes a program, an action in words ("save the program") and, for a
@@ -83,15 +98,7 @@ def refuse_while_running(program: Program, action: str, home_dir: str | None = N
     """
     debasher_mod_dir = program.envVars.get("DEBASHER_MOD_DIR", "")
 
-    if is_run_or_validation_in_progress(program.outputDir, debasher_mod_dir):
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Cannot {action} while a run or a validation is in progress for "
-                f"this output directory. Wait for it to finish, or stop the run "
-                f"first (a validation cannot be stopped)."
-            ),
-        )
+    refuse_while_dir_in_use(program.outputDir, debasher_mod_dir, action)
 
     # Only a caller that writes the script of a home directory has a second
     # directory to ask about

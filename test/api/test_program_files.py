@@ -1,4 +1,3 @@
-import asyncio
 import io
 
 import pytest
@@ -11,6 +10,7 @@ pytest.importorskip("fastapi")
 
 from fastapi import HTTPException, UploadFile  # noqa: E402
 
+from api import persistence, run_guard  # noqa: E402
 from api.file_inspection import MAX_INSPECT_LINES  # noqa: E402
 from api.routers.program_files import (  # noqa: E402
     DeleteRequest,
@@ -272,7 +272,7 @@ def _upload(home, *names, path=""):
     """Takes a home directory, the names of the files and the directory to
     upload them into; uploads them, each with the text "uploaded"."""
     files = [UploadFile(io.BytesIO(b"uploaded"), filename=name) for name in names]
-    return asyncio.run(upload_files(homeDir=str(home), programName="prog", path=path, files=files))
+    return upload_files(homeDir=str(home), programName="prog", path=path, files=files)
 
 
 def test_an_upload_writes_the_files_and_replaces_a_user_file(layout):
@@ -357,3 +357,112 @@ def test_the_topology_file_is_shown_read_only_and_never_written_by_the_panel(tmp
         lambda: move_entry(MoveRequest(homeDir=str(tmp_path), programName="prog", srcPath="program.yaml", dstPath="p.yaml"))
     ) == 400
     assert (tmp_path / "program.yaml").exists()
+
+
+# --- the files of the program ------------------------------------------------------
+
+_TOPOLOGY = """\
+schema_version: 1
+name: saved
+processes:
+  step:
+    code: code/step.py
+    options: {}
+"""
+
+
+@pytest.fixture
+def program_home(tmp_path):
+    """A home directory with a saved program: its topology file, the process
+    file that it names, its generated script and a user file."""
+    (tmp_path / "program.yaml").write_text(_TOPOLOGY)
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "step.py").write_text("print(1)\n")
+    (tmp_path / "saved.sh").write_text("script\n")
+    (tmp_path / "notes.txt").write_text("notes\n")
+    return tmp_path
+
+
+def test_the_generated_script_stays_protected_when_the_program_is_renamed_and_not_saved(program_home):
+    # Every helper here names the program "prog", as a tab that renamed it
+    assert _refused(program_home, "saved.sh") == 400
+    assert _status(lambda: _delete(program_home, "saved.sh")) == 400
+    assert _status(lambda: _move(program_home, "saved.sh", "copy.sh")) == 400
+    tree = get_file_tree(FileTreeRequest(homeDir=str(program_home), programName="prog")).entries
+    assert {entry.name: entry.readonly for entry in tree if entry.type == "file"} == {
+        "program.yaml": True, "saved.sh": True, "notes.txt": False,
+    }
+
+
+_CHANGES_OF_THE_PROGRAM = {
+    "write": lambda home: _write(home, "code/step.py", "print(2)"),
+    "delete": lambda home: _delete(home, "code/step.py"),
+    "delete its directory": lambda home: _delete(home, "code"),
+    "move": lambda home: _move(home, "code/step.py", "step.py"),
+    "move its directory": lambda home: _move(home, "code", "src"),
+    "upload": lambda home: _upload(home, "step.py", path="code"),
+}
+
+
+@pytest.mark.parametrize("change", _CHANGES_OF_THE_PROGRAM.values(), ids=_CHANGES_OF_THE_PROGRAM)
+def test_a_file_of_the_program_is_not_changed_during_a_run(program_home, monkeypatch, change):
+    monkeypatch.setattr(run_guard, "is_run_or_validation_in_progress", lambda *args: True)
+
+    assert _status(lambda: change(program_home)) == 409
+    assert (program_home / "code" / "step.py").read_text() == "print(1)\n"
+
+
+@pytest.mark.parametrize("change", _CHANGES_OF_THE_PROGRAM.values(), ids=_CHANGES_OF_THE_PROGRAM)
+def test_a_file_of_the_program_is_changed_with_no_run(program_home, monkeypatch, change):
+    monkeypatch.setattr(run_guard, "is_run_or_validation_in_progress", lambda *args: False)
+
+    change(program_home)
+
+
+def test_a_process_file_behind_a_link_is_not_changed_during_a_run(program_home, monkeypatch):
+    monkeypatch.setattr(run_guard, "is_run_or_validation_in_progress", lambda *args: True)
+    (program_home / "shared.py").write_text("print(1)\n")
+    (program_home / "code" / "step.py").unlink()
+    (program_home / "code" / "step.py").symlink_to(program_home / "shared.py")
+
+    assert _status(lambda: _delete(program_home, "code/step.py")) == 409
+    assert _status(lambda: _write(program_home, "shared.py", "print(2)")) == 409
+
+
+def test_a_directory_behind_a_link_that_holds_a_process_file_is_not_changed_during_a_run(program_home, monkeypatch):
+    monkeypatch.setattr(run_guard, "is_run_or_validation_in_progress", lambda *args: True)
+    (program_home / "code").rename(program_home / "lib")
+    (program_home / "code").symlink_to("lib")
+
+    for path in ("code", "lib"):
+        assert _status(lambda: _delete(program_home, path)) == 409
+    assert _status(lambda: _write(program_home, "lib/step.py", "print(2)")) == 409
+
+
+def test_a_program_that_cannot_be_loaded_is_repaired_from_the_panel(program_home):
+    (program_home / "code" / "step.py").unlink()
+    with pytest.raises(ValueError):
+        persistence.load_program(str(program_home))
+
+    _write(program_home, "code/step.py", "print(1)\n", create=True)
+
+    assert persistence.load_program(str(program_home)).processes[0].code == "print(1)"
+
+
+def test_a_topology_file_that_is_not_text_hides_no_file(program_home):
+    (program_home / "program.yaml").write_bytes(b"\xff\xfe")
+
+    _write(program_home, "code/step.py", "print(2)")
+
+    tree = get_file_tree(FileTreeRequest(homeDir=str(program_home), programName="prog")).entries
+    assert "notes.txt" in {entry.name for entry in tree}
+
+
+def test_the_other_files_are_changed_during_a_run(program_home, monkeypatch):
+    monkeypatch.setattr(run_guard, "is_run_or_validation_in_progress", lambda *args: pytest.fail("asked"))
+
+    _write(program_home, "notes.txt", "more")
+    _write(program_home, "code/data.txt", "1", create=True)
+    _move(program_home, "notes.txt", "old.txt")
+    _upload(program_home, "other.txt", path="code")
+    _delete(program_home, "old.txt")

@@ -156,6 +156,19 @@ def read_saved_output_dir(home_dir: str) -> str:
     return os.path.expanduser(saved)
 
 
+def read_saved_name(home_dir: str) -> str | None:
+    """Takes a home directory; returns the name of the program saved there,
+    from its topology file or its program metadata, or None when there is none
+    or it cannot be read."""
+    topology_path = _expand_home_dir(home_dir) / TOPOLOGY_FILENAME
+    if not topology_path.is_file():
+        return (read_raw_metadata(home_dir) or {}).get("name")
+    try:
+        return topology.parse_topology_text(topology_path.read_text()).name
+    except (OSError, ValueError):
+        return None
+
+
 # --- the artifact on disk ------------------------------------------------------
 
 
@@ -288,23 +301,12 @@ def delete_stale_script(home_dir: str, new_name: str) -> None:
     script of that name, so that a renamed program leaves no stale
     script beside the new one. Returns nothing and raises nothing.
     """
-    home = _expand_home_dir(home_dir)
-    # The old name is read from the topology file, or from the program
-    # metadata; one that cannot be read means nothing to delete
-    old_name = None
-    topology_path = home / TOPOLOGY_FILENAME
-    if topology_path.is_file():
-        try:
-            old_name = topology.parse_topology_text(topology_path.read_text()).name
-        except (OSError, TopologyError):
-            old_name = None
-    else:
-        old_name = (read_raw_metadata(home_dir) or {}).get("name")
-
+    # A name that cannot be read means nothing to delete
+    old_name = read_saved_name(home_dir)
     if not old_name or old_name == new_name:
         return
 
-    stale_script_path = home / f"{old_name}.sh"
+    stale_script_path = _expand_home_dir(home_dir) / f"{old_name}.sh"
     if stale_script_path.is_file():
         stale_script_path.unlink()
 

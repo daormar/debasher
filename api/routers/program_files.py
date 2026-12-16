@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import stat
 from pathlib import Path
@@ -8,7 +9,8 @@ from typing import Literal
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from .. import file_inspection, persistence
+from .. import file_inspection, persistence, run_guard
+from ..topology import Topology, parse_topology_text
 
 router = APIRouter(prefix="/api/program-files", tags=["program-files"])
 
@@ -96,11 +98,14 @@ def _entry_exists(path: Path) -> bool:
     return path.exists() or path.is_symlink()
 
 
-def _get_owned_names(program_name: str) -> set[str]:
-    """Takes the program name; returns the names of the files that the web UI
-    writes at the top of the home directory, the generated script and the
-    topology file."""
-    return {f"{program_name}.sh", persistence.TOPOLOGY_FILENAME}
+def _get_owned_names(home_dir: str, program_name: str) -> set[str]:
+    """Takes a home directory and the program name; returns the names of the
+    files that the web UI writes at the top of the home directory, the
+    generated script and the topology file."""
+    # The script is named as the saved program, and a client may have renamed
+    # the program since without saving it
+    names = {program_name, persistence.read_saved_name(home_dir) or program_name}
+    return {f"{name}.sh" for name in names} | {persistence.TOPOLOGY_FILENAME}
 
 
 def _refuse_owned_file(target: Path, home_dir: str, program_name: str, message: str) -> None:
@@ -108,8 +113,50 @@ def _refuse_owned_file(target: Path, home_dir: str, program_name: str, message: 
     message; returns nothing. Answers 400 with the message when the path is
     the generated script or the topology file."""
     # Every save writes both from the program, over what is written here
-    if target.parent == Path(home_dir).expanduser().resolve() and target.name in _get_owned_names(program_name):
+    if target.parent == Path(home_dir).expanduser().resolve() and target.name in _get_owned_names(home_dir, program_name):
         raise HTTPException(status_code=400, detail=message)
+
+
+def _read_topology(home: Path) -> Topology | None:
+    """Takes a resolved home directory; returns the topology of the program
+    saved there, or None when no topology file can be read."""
+    try:
+        return parse_topology_text((home / persistence.TOPOLOGY_FILENAME).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _list_places_of(home: Path, path: str) -> list[Path]:
+    """Takes a resolved home directory and a path that its topology file
+    names; returns the path as it is written, as the entry of its directory and
+    as the file that it leads to, which differ when there are links on the
+    way."""
+    entry = Path(os.path.normpath(home / path))
+    return [entry, entry.parent.resolve() / entry.name, entry.resolve()]
+
+
+def _refuse_program_files_while_running(home_dir: str, targets: list[Path], action: str) -> None:
+    """Takes a home directory, the resolved paths that a request changes and
+    the action in words ("write 'step.py'"); returns nothing. Raises
+    HTTPException 409 when one of them is a file that the topology file names,
+    or a directory that holds one, and a run or a validation of the program is
+    in progress."""
+    home = Path(home_dir).expanduser().resolve()
+    # Not the program: one that cannot be loaded, for a fault in the code of a
+    # process, is repaired by writing these files
+    topology = _read_topology(home)
+    if topology is None:
+        return
+    places = [place for path in persistence.list_named_files(topology) for place in _list_places_of(home, path)]
+    if not any(target == place or target in place.parents for target in targets for place in places):
+        return
+    # The engine runs the code in another language than Bash, and the script of
+    # an external alias, from its file when it starts each task: a change would
+    # leave the tasks of a run on two versions of the program
+    run_guard.refuse_while_dir_in_use(
+        persistence.read_saved_output_dir(str(home)), topology.env.get("DEBASHER_MOD_DIR", ""),
+        f"{action}, part of the program,",
+    )
 
 
 class FileEntry(BaseModel):
@@ -175,7 +222,7 @@ def _build_tree_response(home_dir: str, program_name: str) -> FileTreeResponse:
     home = Path(home_dir).expanduser().resolve()
     if not home.is_dir():
         return FileTreeResponse(entries=[])
-    return FileTreeResponse(entries=_build_tree(home, "", _get_owned_names(program_name)))
+    return FileTreeResponse(entries=_build_tree(home, "", _get_owned_names(home_dir, program_name)))
 
 
 class FileTreeRequest(BaseModel):
@@ -329,8 +376,9 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     creating it with the directories above it when `create` is given, and
     returns the tree with the version written. Answers 400 for a path that
     resolve_user_path refuses, the generated script, the topology file or a
-    directory, 404 for a file that does not exist without `create`, 409,
-    with the code "file-version", for a file that holds another version
+    directory, 404 for a file that does not exist without `create`, 409 for a
+    file of the program during a run (see _refuse_program_files_while_running)
+    and, with the code "file-version", for a file that holds another version
     than `expectedVersion`, and 500 when it cannot be written.
     """
     if not request.path:
@@ -350,6 +398,8 @@ def write_file_content(request: WriteContentRequest) -> WriteContentResponse:
     # meanwhile; "Add test" and the MCP server create theirs
     if not target.is_file() and not request.create:
         raise HTTPException(status_code=404, detail=f"{request.path!r} does not exist")
+
+    _refuse_program_files_while_running(request.homeDir, [target], f"write {request.path!r}")
 
     # Compared just before the write, with no lock: a write by someone else
     # in between goes unseen
@@ -379,8 +429,9 @@ def delete_entry(request: DeleteRequest) -> FileTreeResponse:
     deletes the entry it names (see resolve_user_path_nofollow), a
     directory with its contents and a link as a link, and returns the tree.
     Answers 400 for a path refused or for the generated script or the
-    topology file, 404 when nothing is there, and 500 when it cannot be
-    deleted."""
+    topology file, 404 when nothing is there, 409 for a file of the program
+    during a run (see _refuse_program_files_while_running), and 500 when it
+    cannot be deleted."""
     target = resolve_user_path_nofollow(request.homeDir, request.path)
 
     _refuse_owned_file(
@@ -390,6 +441,8 @@ def delete_entry(request: DeleteRequest) -> FileTreeResponse:
 
     if not _entry_exists(target):
         raise HTTPException(status_code=404, detail=f"{request.path!r} does not exist")
+
+    _refuse_program_files_while_running(request.homeDir, [target], f"delete {request.path!r}")
 
     try:
         if target.is_dir() and not target.is_symlink():
@@ -416,7 +469,9 @@ def move_entry(request: MoveRequest) -> FileTreeResponse:
     resolve_user_path_nofollow), creating the directories above it, and
     returns the tree. Answers 400 for a path refused, the generated script
     or the topology file at either end, or a destination that exists, 404
-    when nothing is at the source, and 500 when it cannot be moved."""
+    when nothing is at the source, 409 for a file of the program during a run
+    (see _refuse_program_files_while_running), and 500 when it cannot be
+    moved."""
     if not request.srcPath or not request.dstPath:
         raise HTTPException(status_code=400, detail="srcPath and dstPath must not be empty")
 
@@ -435,6 +490,8 @@ def move_entry(request: MoveRequest) -> FileTreeResponse:
     if _entry_exists(dst):
         raise HTTPException(status_code=400, detail=f"{request.dstPath!r} already exists")
 
+    _refuse_program_files_while_running(request.homeDir, [src], f"move {request.srcPath!r}")
+
     try:
         dst.parent.mkdir(parents=True, exist_ok=True)
         src.rename(dst)
@@ -445,7 +502,7 @@ def move_entry(request: MoveRequest) -> FileTreeResponse:
 
 
 @router.post("/upload", response_model=FileTreeResponse)
-async def upload_files(
+def upload_files(
     homeDir: str = Form(...),
     programName: str = Form(...),
     path: str = Form(""),
@@ -456,7 +513,8 @@ async def upload_files(
     of the same name and creating the directory, and returns the tree.
     Answers 400 for a directory refused, a file without a name or whose
     path resolve_user_path refuses, and the generated script or the
-    topology file, with nothing written, and 500 when a file cannot be
+    topology file, and 409 for a file of the program during a run (see
+    _refuse_program_files_while_running), with nothing written, and 500 when a file cannot be
     written."""
     # Any type of file: this is also how the script of an external alias
     # added in the editor reaches the home directory
@@ -476,6 +534,9 @@ async def upload_files(
         )
 
         destinations.append((dest, upload))
+
+    names = ", ".join(repr(dest.name) for dest, _ in destinations)
+    _refuse_program_files_while_running(homeDir, [dest for dest, _ in destinations], f"upload {names}")
 
     try:
         target_dir.mkdir(parents=True, exist_ok=True)

@@ -720,8 +720,10 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   `live`.
 - **While a run or a validation is in progress** in the output directory,
   saving, running, validating, running the tests, resetting the output directory
-  and resetting the program state are refused: wait for it to end, or stop a run
-  with `stop_program` (a validation cannot be stopped).
+  and resetting the program state are refused, and so is writing, moving or
+  deleting, with the tools for program files, a file that `program.yaml` names
+  (other files, such as tests and data, can be changed): wait for it to end, or
+  stop a run with `stop_program` (a validation cannot be stopped).
 - **Running a general program again on the same output directory** resumes
   it: it launches what did not finish (for an array, the tasks that did not
   finish) and leaves alone what finished, except a process with `force`, one

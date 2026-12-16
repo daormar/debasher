@@ -1232,7 +1232,7 @@ const userFileTools = [
 
   makeTool(
     "write_program_file",
-    "Creates or replaces a file of the home directory of the program, with the directories above it: a user file, such as a test or the data it reads, or the file of a process, which changes its code as update_process does. The generated script, the topology file program.yaml and the files that DeBasher manages are refused.",
+    "Creates or replaces a file of the home directory of the program, with the directories above it: a user file, such as a test or the data it reads, or the file of a process, which changes its code as update_process does and, like it, is refused while a run or a validation is in progress. The generated script, the topology file program.yaml and the files that DeBasher manages are refused.",
     { home_dir: schemas.homeDir, path: filePath, content: z.string().describe("The whole content of the file. Never the text of a file that read_program_file read only in part: the rest of the file would be lost.") },
     EDITS,
     async (backend, { home_dir, path, content }) => {
@@ -1244,7 +1244,7 @@ const userFileTools = [
 
   makeTool(
     "delete_program_file",
-    "Deletes a user file of the home directory of the program, or a directory with everything in it. It cannot be undone, so it needs confirm. The generated script, the topology file and the files that DeBasher manages are refused; a file that program.yaml names (the code of a process, its tasks or method files) is not to be deleted here, since the program could not be loaded without it: remove the process with remove_process instead.",
+    "Deletes a user file of the home directory of the program, or a directory with everything in it. It cannot be undone, so it needs confirm. The generated script, the topology file and the files that DeBasher manages are refused; a file that program.yaml names (the code of a process, its tasks or method files) is not to be deleted here, since the program could not be loaded without it: remove the process with remove_process instead. While a run or a validation is in progress, a file that program.yaml names, or a directory that holds one, is refused; other files are not.",
     { home_dir: schemas.homeDir, path: filePath, confirm },
     DELETES,
     async (backend, { home_dir, path, confirm: confirmed }) => {
@@ -1266,7 +1266,7 @@ const userFileTools = [
 
   makeTool(
     "move_program_file",
-    "Renames or moves a user file or directory of the home directory of the program, creating the directories above the new path. Refused when the new path exists, so nothing is overwritten; the generated script and the topology file are refused too, and a file that program.yaml names (the code of a process, its tasks or method files) is not to be moved here, since the program could not be loaded without it: rename it in program.yaml as well, or leave it.",
+    "Renames or moves a user file or directory of the home directory of the program, creating the directories above the new path. Refused when the new path exists, so nothing is overwritten; the generated script and the topology file are refused too, and a file that program.yaml names (the code of a process, its tasks or method files) is not to be moved here, since the program could not be loaded without it: rename it in program.yaml as well, or leave it. While a run or a validation is in progress, a file that program.yaml names, or a directory that holds one, is refused; other files are not.",
     { home_dir: schemas.homeDir, path: filePath, new_path: filePath.describe("The new path, relative to the home directory.") },
     EDITS,
     async (backend, { home_dir, path, new_path }) => {

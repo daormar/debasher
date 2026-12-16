@@ -3458,7 +3458,26 @@ The panel keeps four guarantees:
   never edits, deletes, moves or overwrites them, nor does "Add test" or the
   MCP server through it, since every save writes them again from the program.
   The canvas is the editor of the topology file, which the MCP tools also
-  change, and so can anyone by hand outside the web UI.
+  change, and so can anyone by hand outside the web UI. The generated script has
+  the name of the saved program, which the backend reads from the topology file:
+  when the user renames the program and has not saved it yet, the script of the
+  old name is still protected.
+
+**The files of the program during a run.** While a run or a validation of the
+program is in progress, the backend refuses to write, delete, move or upload
+over a file that the topology file names (the code of a process, its script, its
+tasks file, the files of its methods), or a directory that holds one, with the
+guard of a save (see "Saving a program"). The engine runs the code in another
+language than Bash, and the script of an external alias, from its file when it
+starts each task, so a change would leave the tasks of one run on two versions
+of the program. Bash code and the code of a node are embedded in the generated
+script, which no save writes during the run; their files are refused too, so
+that one rule covers every file of the program. Every other file can be changed,
+since preparing the data of the next run while one goes on is ordinary work. Two
+changes are not seen: one made with an editor outside the web UI, and one of a
+file that the code of a process uses and the topology file does not name, such
+as a Python module that the code imports. With a topology file that cannot be
+read, the backend does not know the files of the program, and refuses none.
 
 The panel also follows what someone else, such as an agent through the MCP
 server, writes into the home directory, by the file version of a file: its
@@ -7480,6 +7499,9 @@ The backend refuses, for any client:
 - the two directories of a program in one;
 - a save, a reset of the output directory or a change of it while there is a
   run in progress;
+- a write, a move or a deletion of a file that the topology file names, or of a
+  directory that holds one, while a run or a validation is in progress (see
+  "Reserved names and user files");
 - a reset of the output directory of a resident program at any time.
 
 ## The code prompt from the MCP server
