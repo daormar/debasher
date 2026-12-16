@@ -326,6 +326,74 @@ def test_a_tool_runs_in_a_session_of_its_own_and_writes_into_a_file(tmp_path):
     assert stderr_line == "to stderr"
 
 
+def _make_reporting_tool(tmp_path):
+    """Takes a directory; writes there a tool that says which session it runs
+    in, whether it writes into a pipe, and its arguments, and that ends with 3.
+    Returns its path."""
+    tool = tmp_path / "reporting_tool"
+    tool.write_text(f"#!{sys.executable}\n{_REPORT_SESSION_AND_OUTPUT}".replace(
+        "print('to stderr', file=sys.stderr)", "print(*sys.argv[1:])"
+    ))
+    tool.chmod(0o755)
+    return tool
+
+
+@pytest.mark.parametrize("act, resident, extra_args", [
+    (lambda program: execution.stop_program(program), False, ""),
+    (lambda program: execution.stop_program(program), True, ""),
+    (lambda program: execution.kill_program(program), True, ""),
+    (lambda program: execution.stop_process(_node_request(program, "Sink")), False, " -p Sink"),
+    (lambda program: execution.restart_node(_node_request(program, "Sink")), True, " -p Sink"),
+    (lambda program: execution.take_snapshot(program), True, ""),
+    (lambda program: execution.reset_program_state(execution.ResetProgramStateRequest(program=program)), True, ""),
+], ids=["stop", "stop in order", "kill", "stop process", "restart node", "snapshot", "reset state"])
+def test_what_acts_on_a_run_goes_on_when_the_backend_ends(tmp_path, monkeypatch, act, resident, extra_args):
+    # In a session of its own no signal meant for the backend reaches it, and a
+    # file takes what it prints once nobody would read a pipe
+    tool = _make_reporting_tool(tmp_path)
+    monkeypatch.setattr(execution.paths, "find_bin_tool", lambda name: tool)
+    monkeypatch.setattr(execution, "_refuse_unless_live", lambda *args: None)
+    program = _relay(tmp_path) if resident else _general(tmp_path)
+    Path(program.outputDir).mkdir(exist_ok=True)
+
+    response = act(program)
+
+    session, is_pipe, args = response.output.splitlines()
+    assert int(session) != os.getsid(0)
+    assert is_pipe == "False"
+    assert args == f"-d {program.outputDir}{extra_args}"
+    assert response.exitCode == 3
+
+
+def test_a_launch_with_slurm_goes_on_when_the_backend_ends(tmp_path, monkeypatch):
+    # debasher_exec ends once it has submitted the jobs: cut in the middle, it
+    # would leave a run half submitted
+    tool = _make_reporting_tool(tmp_path)
+    monkeypatch.setattr(execution.paths, "find_bin_tool", lambda name: tool)
+    program = _general(tmp_path)
+    program.executionOptions.scheduler = "SLURM"
+
+    response = execution.run_program(program)
+
+    session, is_pipe, args = response.output.splitlines()
+    assert int(session) != os.getsid(0)
+    assert is_pipe == "False"
+    assert "--sched SLURM" in args
+    assert response.started is False and response.exitCode == 3
+
+
+def test_a_stop_that_ended_in_a_hard_kill_is_told_from_one_in_order(tmp_path, monkeypatch):
+    # 2 is the only sign of it (see debasher_stop_resident)
+    monkeypatch.setattr(
+        execution, "_run_debasher_dir_tool_in_own_session",
+        lambda program, tool: (f"{tool}: forced\n", 2),
+    )
+
+    response = execution.stop_program(_relay(tmp_path))
+
+    assert (response.output, response.exitCode) == ("debasher_stop_resident: forced\n", 2)
+
+
 def test_a_tool_with_a_temporary_output_file_leaves_no_file_behind(tmp_path, monkeypatch):
     monkeypatch.setattr(tool_sessions.tempfile, "tempdir", str(tmp_path))
 
