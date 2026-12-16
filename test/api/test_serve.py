@@ -176,6 +176,36 @@ def test_a_backend_owns_its_token_file_from_bind_to_stop(tmp_path):
     assert not path.exists()
 
 
+@pytest.mark.parametrize(
+    "signum, status",
+    [
+        # Ctrl+C
+        (signal.SIGINT, 128 + signal.SIGINT),
+        (signal.SIGTERM, 128 + signal.SIGTERM),
+        # A closed terminal, which the backend takes as a SIGTERM
+        (signal.SIGHUP, 128 + signal.SIGTERM),
+    ],
+)
+def test_a_backend_that_a_signal_stops_removes_its_token_file(tmp_path, signum, status):
+    runtime_dir = tmp_path / "runtime"
+    runtime_dir.mkdir(mode=0o700)
+    port = _free_port()
+    path = runtime_dir / "debasher" / f"webui-{port}.token"
+
+    backend = _start(port, {**os.environ, "XDG_RUNTIME_DIR": str(runtime_dir)})
+    try:
+        assert _wait_for(lambda: path.exists() and _get(f"http://127.0.0.1:{port}/") == 200)
+
+        backend.send_signal(signum)
+        backend.communicate(timeout=20)
+    finally:
+        if backend.poll() is None:
+            backend.kill()
+
+    assert backend.returncode == status
+    assert not path.exists()
+
+
 def test_a_backend_without_ps_starts_with_no_token_file(tmp_path):
     runtime_dir = tmp_path / "runtime"
     runtime_dir.mkdir(mode=0o700)
