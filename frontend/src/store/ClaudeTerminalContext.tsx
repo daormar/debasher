@@ -91,7 +91,7 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
   const pendingRef = useRef<Uint8Array[]>([]);
   // Each start supersedes the ones before it.
   const attemptRef = useRef(0);
-  // Whether a request for a session waits for its answer.
+  // Whether the request of the latest start waits for its answer.
   const requestingRef = useRef(false);
 
   // Takes bytes of the session; writes them to the terminal of the panel, or
@@ -173,7 +173,10 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
       }
       return;
     } finally {
-      requestingRef.current = false;
+      // After "End", another start may have its own request under way
+      if (attempt === attemptRef.current) {
+        requestingRef.current = false;
+      }
     }
 
     // The user pressed "End", or left the editor, while the request waited
@@ -196,8 +199,10 @@ export function ClaudeTerminalProvider({ homeDir, children }: Props) {
   // Takes nothing; returns nothing. Ends the session, if any, and takes the
   // panel away.
   const end = useCallback(() => {
-    // A request still waiting for its answer opens nothing once it comes.
+    // A request still waiting for its answer opens nothing once it comes, and
+    // holds up no other start
     attemptRef.current++;
+    requestingRef.current = false;
     const socket = socketRef.current;
     socketRef.current = null;
     socket?.close();

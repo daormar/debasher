@@ -460,6 +460,31 @@ def test_a_take_over_waits_for_the_process_of_the_other_session(fake):
     asyncio.run(scenario())
 
 
+def test_a_request_waits_for_a_session_that_no_page_has_any_more(fake):
+    async def scenario():
+        first, first_task = await _open(fake.home)
+        first_pid = fake.pid()
+        first.type("stubborn\n")
+        await first.read_until(b"stubborn")
+        first.disconnect()
+        # The process got its SIGHUP, and takes a moment to end
+        while not (fake.dir / "hangup").exists():
+            await asyncio.sleep(0.01)
+        assert is_alive(first_pid)
+
+        second, second_task = await _open(fake.home, start="resume")
+
+        assert not is_alive(first_pid)
+        # The conversation starts as asked, unlike that of a takeover
+        assert fake.args()[-2:] == ["--", "--resume"]
+        await first_task
+        second.type("exit 0\n")
+        await second.closing()
+        await second_task
+
+    asyncio.run(asyncio.wait_for(scenario(), 2 * WAIT))
+
+
 def test_a_closed_websocket_ends_a_process_that_reads_nothing(fake):
     async def scenario():
         peer, task = await _open(fake.home)

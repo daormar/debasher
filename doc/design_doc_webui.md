@@ -561,7 +561,7 @@ See "Claude Code in the page".
 - **WebSocket**: a connection that a page opens to a server and keeps open, over
   which either side sends a message whenever it has one to send, unlike a
   request over HTTP, which gets one answer and ends.
-- **ticket**: a secret random text that serves once, within 30 seconds, which
+- **ticket**: a secret random text that serves once, within 5 seconds, which
   the backend gives to a request with the token for a session in the page, and
   which the WebSocket of the session carries instead of the token. A ticket
   opens the pending session that the backend keeps under it.
@@ -7811,7 +7811,7 @@ WebSocket (see the end of this section):
 
 1. The page asks for a session with an ordinary request, which carries the
    token, and gets a **ticket**: a secret random text, such as `kX3v...Q9c`,
-   that serves once, within 30 seconds.
+   that serves once, within 5 seconds.
 2. The page opens the WebSocket of the session with the ticket in the address,
    and the backend starts Claude Code.
 
@@ -7856,7 +7856,7 @@ lives or longer, so whoever reads the token in a log can do everything that the
 user can.
 
 The design therefore keeps the address and changes the secret that the address
-carries. The ticket opens one session, once, within 30 seconds: the ticket still
+carries. The ticket opens one session, once, within 5 seconds: the ticket still
 reaches the access log, but by the time anyone reads the log, the ticket is used
 or expired. The token goes on deciding who gets a session, since only a request
 that carries the token, in its header, gets a ticket. The price is one more
@@ -7921,6 +7921,13 @@ the ticket of the other tab is refused when that tab opens its WebSocket. The
 other tab then says that the session could not open, and that another page may
 have taken the program over.
 
+When the WebSocket of a session closes, the process of the session may take a
+few seconds to end (see "The pseudo-terminal"), and the session lasts until
+then: the session is ending. No page shows a session that is ending, so a
+request for a new session is not refused: the request waits until the old one
+has ended, and then gets its ticket. The new conversation starts as the user
+asked, while a takeover always starts with the last conversation.
+
 The registry of sessions, with its pending sessions, is the only state that the
 backend keeps between two requests (see "The backend keeps no state"):
 restarting the backend ends every session in the page, and their conversations
@@ -7967,10 +7974,12 @@ what the page sends and what the backend checks and answers in each:
      conversation other than `new`, `continue` and `resume`;
    - 404 when no program is saved in the home directory;
    - 409 when the program already has a session, pending or running, and the
-     request does not take it over;
+     request does not take it over. A session that is ending does not count:
+     the answer waits until that session has ended (see "The session in the
+     page");
    - otherwise a new ticket (`{"ticket": "kX3v...Q9c"}`): 32 random bytes from
      the secure generator of Python (`secrets.token_urlsafe`), written as 43
-     characters that an address can hold. The ticket expires 30 seconds after
+     characters that an address can hold. The ticket expires 5 seconds after
      its creation, and the command of its pending session is already built.
 2. **The WebSocket.** The page opens `/api/claude/terminal?ticket=<ticket>`.
    The middleware lets this path alone through without the token, and still
@@ -7994,6 +8003,15 @@ Two things follow from asking first and opening afterwards:
 - **One session per program.** Since the pending session counts as the session
   of the program from the request on, two tabs that ask at once never both get a
   session.
+
+A pending session can be left with no page to open it. The answer to a request
+takes milliseconds, except when the request waits for another session to end,
+which may take a few seconds. If the user presses "End" or reloads the tab
+during that wait, the page never uses the ticket, and the backend cannot know
+it. The pending session then stays until the ticket expires, 5 seconds later,
+and a new request made before that is told that the program has a session in
+another page, though no page shows a session. "Bring it here" opens a session at
+once in that case, with the last conversation.
 
 ## The pseudo-terminal
 
@@ -8259,8 +8277,9 @@ test, and answer as the test needs) for what is around it:
   session without one. The stand-ins also play the hard cases of the end of a
   session: the program can stop reading, write without end, take a moment to end
   at a `SIGHUP` or leave another process behind, and the page can stop reading.
-  The tests check that the session ends all the same, and that a takeover waits
-  for the process of the other session.
+  The tests check that the session ends all the same, and that a takeover, or a
+  request made while a session is ending, waits for the process of the other
+  session.
 - Those tests call the functions of the backend, with no server between. Other
   tests (`test/api/test_claude_sessions_backend.py`) start the whole backend,
   with uvicorn and the middleware, and reach it through its port, as a page
@@ -8423,8 +8442,9 @@ resident program".
   and how the conversation starts.** The backend builds it itself, and runs
   nothing but `debasher_claude` (see "The session in the page").
 - **One session per program.** A backend runs at most one session in the page
-  on a program, whatever tab asks for it, and another tab gets it only by
-  taking it over (see "The session in the page").
+  on a program, whatever tab asks for it. While a page has the session, another
+  tab gets the program only by taking it over, and a request made while the
+  session is ending waits until it has ended (see "The session in the page").
 - **No session outlives its WebSocket or its backend.** A closed WebSocket
   hangs the session up, and a backend that dies closes the pseudo-terminal,
   the controlling terminal of its process, which hangs it up too (see "The

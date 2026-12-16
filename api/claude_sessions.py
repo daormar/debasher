@@ -26,8 +26,9 @@ from .token_auth import TOKEN_ENV_VAR
 
 Start = Literal["new", "continue", "resume"]
 
-# How long a ticket waits for its WebSocket.
-TICKET_SECONDS = 30.0
+# How long a ticket waits for its WebSocket, which the page opens as soon as it
+# gets the ticket. A pending session that no page opens holds its program as long.
+TICKET_SECONDS = 5.0
 
 # How long a session that is hung up has to end before it is killed.
 HANG_UP_SECONDS = 3.0
@@ -120,10 +121,13 @@ class TerminalSession:
     """
     One session in the page: the process of debasher_claude in a
     pseudo-terminal, carried by the WebSocket of one tab, from its start to
-    its end, whichever ends first.
+    its end, whichever ends first. `is_ending` is True from the moment that the
+    session has no page any more, while its process may still take a while to
+    end.
     """
 
     def __init__(self) -> None:
+        self.is_ending = False
         self._taken_over = asyncio.Event()
         self._ended = asyncio.Event()
 
@@ -190,6 +194,7 @@ class TerminalSession:
             done, _ = await asyncio.wait(
                 {messages, exited, taken_over}, return_when=asyncio.FIRST_COMPLETED
             )
+            self.is_ending = True
 
             # A WebSocket that closed needs no word to the page
             if exited in done:
@@ -251,8 +256,9 @@ class Registry:
         the size of its terminal and whether the request takes over the
         session that the program has; returns the ticket of a new pending
         session. Raises SessionInUse when the program has a session, pending or
-        running, and `take_over` is false. With `take_over`, that session is
-        dropped if pending, or ended if running, before the new ticket is
+        running, and `take_over` is false, unless that session is ending: the
+        ticket is then given once it has ended. With `take_over`, that session
+        is dropped if pending, or ended if running, before the new ticket is
         given.
         """
         # First the program must have no session. A loop, since another tab may
@@ -262,7 +268,10 @@ class Registry:
             current = self._sessions.get(home_dir)
             if current is None:
                 break
-            if not take_over:
+            # No page has a session that is ending, so there is none to take
+            # the program from: its end is only waited for
+            ending = isinstance(current, TerminalSession) and current.is_ending
+            if not take_over and not ending:
                 raise SessionInUse(home_dir)
             if isinstance(current, PendingSession):
                 # Not started yet: dropping it is enough

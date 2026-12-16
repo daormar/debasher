@@ -216,6 +216,46 @@ describe("ClaudeTerminalProvider", () => {
     expect(result.current.phase).toBe("none");
   });
 
+  it("asks for a session again after the user ended one whose request was waiting", async () => {
+    const answers: Array<(ticket: string) => void> = [];
+    const fetchMock = vi.fn((..._request: unknown[]) => new Promise<Response>(resolve => {
+      answers.push(ticket => resolve(new Response(JSON.stringify({ ticket }))));
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderTerminal();
+
+    act(() => {
+      result.current.start("new");
+    });
+    // A second press before the answer asks for no other session
+    act(() => {
+      result.current.start("new");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.end());
+    act(() => {
+      result.current.start("continue");
+    });
+    expect(result.current.phase).toBe("starting");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // The answer to the first request, which nobody waits for, neither opens
+    // a session nor lets another start in beside the second one
+    await act(async () => {
+      answers[0]("t1");
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    act(() => {
+      result.current.start("new");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    answers[1]("t2");
+    const socket = await startedSocket(result);
+    expect(socket.url).toMatch(/ticket=t2$/);
+  });
+
   it("offers to take over a session open in another page, and takes it over", async () => {
     const fetchMock = stubSessionAnswers(
       { status: 409, body: { detail: "Claude Code is already open on this program in another page" } },
