@@ -343,10 +343,10 @@ class Program(BaseModel):
     durability: Literal["durable", "non-durable"] = "durable"
     description: str = ""
     # The digest of the artifact that the program was loaded from, or last
-    # saved as (see persistence.compute_artifact_digest): every request
-    # that writes the program names it, and a write into the program's own
-    # home directory is refused when the artifact there holds another (see
-    # persistence.save). Empty for a program not loaded from disk.
+    # saved as, with its output directory (see persistence.compute_digest):
+    # every request that writes the program names it, and a write into the
+    # program's own home directory is refused when the one there is another
+    # (see persistence.save). Empty for a program not loaded from disk.
     digest: str = ""
     preamble: str
     envVars: dict[str, str]

@@ -195,11 +195,14 @@ def read_artifact(home_dir: str) -> tuple[str, Artifact] | None:
     return text, Artifact(topology=loaded, files=files)
 
 
-def compute_artifact_digest(topology_text: str, files: dict[str, str]) -> str:
-    """Takes the text of a topology file and the texts of the files it
-    names, by path; returns their digest, a SHA-256 in hexadecimal."""
+def compute_digest(topology_text: str, files: dict[str, str], output_dir: str) -> str:
+    """Takes the text of a topology file, the texts of the files it names, by
+    path, and the output directory of the local state; returns their digest, a
+    SHA-256 in hexadecimal."""
+    # The output directory is no part of the artifact, but a save writes it
+    # too, and it says where a run leaves its results
     digest = hashlib.sha256()
-    for path, text in [(TOPOLOGY_FILENAME, topology_text), *sorted(files.items())]:
+    for path, text in [(TOPOLOGY_FILENAME, topology_text), *sorted(files.items()), (LOCAL_FILENAME, output_dir)]:
         digest.update(path.encode())
         digest.update(b"\0")
         digest.update(text.encode())
@@ -208,18 +211,19 @@ def compute_artifact_digest(topology_text: str, files: dict[str, str]) -> str:
 
 
 def read_saved_digest(home_dir: str) -> str | None:
-    """Takes a home directory; returns the digest of the artifact there (see
-    compute_artifact_digest), of the text of the topology file alone when
-    it cannot be read, or of the program metadata of before the artifact;
+    """Takes a home directory; returns the digest of the program saved there
+    (see compute_digest), without the files that the topology file names when
+    it cannot be read, or that of the program metadata of before the artifact;
     None when the directory holds neither."""
     home = _expand_home_dir(home_dir)
     topology_path = home / TOPOLOGY_FILENAME
     if topology_path.is_file():
+        output_dir = read_saved_output_dir(home_dir)
         try:
             topology_text, artifact = read_artifact(home_dir)
         except TopologyError:
-            return compute_artifact_digest(topology_path.read_text(), {})
-        return compute_artifact_digest(topology_text, artifact.files)
+            return compute_digest(topology_path.read_text(), {}, output_dir)
+        return compute_digest(topology_text, artifact.files, output_dir)
     metadata_path = home / METADATA_DIRNAME / PROGRAM_FILENAME
     if metadata_path.is_file():
         return hashlib.sha256(metadata_path.read_bytes()).hexdigest()
@@ -243,11 +247,10 @@ def load_program(home_dir: str) -> Program:
         topology_text, artifact = saved
         program = topology.make_program(artifact)
         program.homeDir = str(home)
-        # From the local state, which the artifact does not carry, expanded as
-        # the output directory of a request is (see Program)
-        program.outputDir = os.path.expanduser(str(read_local_state(str(home)).get("outputDir") or ""))
+        # From the local state: the artifact does not carry it
+        program.outputDir = read_saved_output_dir(str(home))
         # For the next write to name
-        program.digest = compute_artifact_digest(topology_text, artifact.files)
+        program.digest = compute_digest(topology_text, artifact.files, program.outputDir)
         return program
 
     program_path = home / METADATA_DIRNAME / PROGRAM_FILENAME
@@ -351,8 +354,8 @@ def copy_ext_alias_files(program: Program, dest_dir: str) -> None:
 
 class DigestConflict(Exception):
     """
-    A write that names a digest of the artifact other than the one the
-    home directory holds: someone else wrote the program since it was
+    A write that names another digest than the one of the program saved in
+    the home directory: someone else wrote the program since it was
     loaded, through the backend, by hand or through git. `digest` is the
     one it holds.
     """
@@ -474,7 +477,7 @@ def save(home_dir: str, program: Program) -> SavedProgram:
     the script with the digest written. Raises ValueError or
     NotImplementedError for a program that script generation or the paths
     of the artifact refuse, and DigestConflict for a save into the
-    program's own home directory over an artifact that changed since it
+    program's own home directory over a program that changed since it
     was loaded; either way nothing is written.
     """
     # Everything that can refuse the program comes before the home

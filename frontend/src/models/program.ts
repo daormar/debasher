@@ -107,11 +107,11 @@ export interface Program {
   // written.
   homeDir: string;
 
-  // The digest of the artifact (a hash of its files) that the program was
-  // loaded with, or saved as; every request that writes the program names
-  // it, and the backend refuses the write when the artifact holds another
-  // (see api/digestConflict.ts). Absent from a program not loaded from
-  // disk.
+  // The digest (a hash of the files of the artifact and of the output
+  // directory) that the program was loaded with, or saved as; every request
+  // that writes the program names it, and the backend refuses the write when
+  // the program on disk has another (see api/digestConflict.ts). Absent from
+  // a program not loaded from disk.
   digest?: string;
 
   outputDir: string;

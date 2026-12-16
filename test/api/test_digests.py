@@ -1,14 +1,14 @@
 """
 The digest of the artifact (see "The digest of the artifact" in
 doc/design_doc_webui.md): loading gives the program the digest of the files
-it read, a save into the program's own home directory is refused when the
-artifact there holds another digest than the one the program names, so
-that a tab or an agent never overwrites what another wrote since, by any
-means. A save that changes nothing keeps the digest, and a program that
-script generation refuses writes nothing. The program metadata of before
-the artifact is read when a home directory holds no topology file, and
-replaced by the artifact at the next save; the output directory is local
-state.
+it read and of its output directory, a save into the program's own home
+directory is refused when the program there has another digest than the one
+that the save names, so that a tab or an agent never overwrites what
+another wrote since, by any means. A save that changes nothing keeps the
+digest, and a program that script generation refuses writes nothing. The
+program metadata of before the artifact is read when a home directory holds
+no topology file, and replaced by the artifact at the next save; the output
+directory is local state.
 """
 
 import json
@@ -399,7 +399,18 @@ def test_the_output_directory_is_local_state_that_a_copied_program_does_not_carr
             (copy / path.name).write_text(path.read_text())
 
     assert persistence.load_program(str(copy)).outputDir == ""
-    assert persistence.load_program(str(copy)).digest == persistence.load_program(program.homeDir).digest
+
+
+def test_a_save_never_writes_its_output_directory_over_one_saved_since(tmp_path):
+    program = _program(tmp_path)
+    _save(program)
+    tab = persistence.load_program(program.homeDir)
+    other = _save(tab.model_copy(update={"outputDir": str(tmp_path / "other_out")}))
+
+    # What the poll of a tab reads, and what the save of a run names
+    assert _digest(program.homeDir) == other.digest != tab.digest
+    assert _conflict(lambda: _save(tab))["digest"] == other.digest
+    assert persistence.load_program(program.homeDir).outputDir == str(tmp_path / "other_out")
 
 
 def test_changing_the_output_directory_alone_is_saved(tmp_path):
@@ -409,6 +420,6 @@ def test_changing_the_output_directory_alone_is_saved(tmp_path):
 
     saved = _save(loaded.model_copy(update={"outputDir": str(tmp_path / "other_out")}))
 
-    assert saved.digest == loaded.digest
+    assert saved.digest == persistence.load_program(program.homeDir).digest != loaded.digest
     assert persistence.load_program(program.homeDir).outputDir == str(tmp_path / "other_out")
     assert persistence.read_saved_output_dir(program.homeDir) == str(tmp_path / "other_out")

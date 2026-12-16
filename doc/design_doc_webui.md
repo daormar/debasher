@@ -297,9 +297,10 @@ See "Access to the backend: the token".
 - **schema version**: the integer `schema_version` of a topology file, the
   version of the schema it is written in, which a reader reads up to its own.
 - **digest**: a hash of the content of the topology file and of every file it
-  names, by path, which loading returns with the program and a write names, so
-  that a write over an artifact that changed since it was loaded is refused
-  (see "The digest of the artifact").
+  names, by path, and of the output directory in the local state, which loading
+  returns with the program and a write names, so that a write over a program
+  that changed since it was loaded is refused (see "The digest of the
+  artifact").
 - **local state**: what the editor keeps on this machine for a program and the
   artifact does not hold: the lock (`.debasher/program.lock`) and the output
   directory (`.debasher/local.json`).
@@ -3201,8 +3202,8 @@ SDK or `debasher_build`, and takes these steps:
    directory yet, from its import directory. A save into the program's own home
    directory therefore copies no script, and leaves the scripts there as the
    user edited them.
-4. It reads the digest of the artifact, which the copied scripts are part of,
-   to answer with it.
+4. It reads the digest of the program saved, which the copied scripts are part
+   of, to answer with it.
 5. It writes the generated script, on every save.
 
 The copy of the third step is needed because the engine resolves a relative
@@ -3218,8 +3219,8 @@ A save is refused:
 - by script generation, and by the checks of the paths of the artifact (the
   first step);
 - with a conflict, when the program goes into its own home directory, the
-  artifact there changed since the program was loaded, and the save would
-  change it (see "The digest of the artifact");
+  artifact or the output directory saved there changed since the program was
+  loaded, and the save would change either (see "The digest of the artifact");
 - into the output directory of the program, or a directory inside it, whether
   the request is `/save` or one that saves before it runs (`save_or_refuse` of
   `api/saving.py`, which every request that saves goes through);
@@ -3271,7 +3272,8 @@ with:
 - `homeDir`, the absolute path of the directory it is loaded from, whatever was
   recorded when it was saved;
 - `outputDir`, what the local state of that directory holds, with a leading `~`
-  expanded, nothing when it has none;
+  expanded; when the local state names none, what the program metadata names, if
+  an older save left it beside the topology file; nothing otherwise;
 - the digest of what it read (see "The digest of the artifact").
 
 A home directory that was copied or moved is therefore saved and run where it
@@ -3321,23 +3323,31 @@ the **digest** of the artifact. A counter of saves would not do: the backend
 would count the saves made through the backend, and never a file that git, a
 person or an agent wrote.
 
-**What it is.** The digest is a hash of the content of the topology file and of
-every file it names, by path (computed by `compute_artifact_digest` of
-`api/persistence.py`). Loading computes the digest over the files it read and
-returns the digest with the program. A topology file that cannot be read has the
-digest of its text alone, and a program still saved as program metadata has the
-digest of that file. The store of the tab keeps the digest, and every request
-that writes the program (saving, and the requests that save before they run,
-such as "Run program") carries the digest and, when the request succeeds,
-answers with the new digest.
+**What it is.** The digest is a hash of the content of the topology file, of
+every file it names, by path, and of the output directory (computed by
+`compute_digest` of `api/persistence.py`). Loading computes the digest over what
+it read and returns the digest with the program. A topology file that cannot be
+read has the digest of its text and of the output directory alone, and a program
+still saved as program metadata has the digest of that file. The store of the
+tab keeps the digest, and every request that writes the program (saving, and the
+requests that save before they run, such as "Run program") carries the digest
+and, when the request succeeds, answers with the new digest.
+
+The output directory is local state and not part of the artifact, so it does not
+travel with the program, but every save writes it. The digest counts it, so that
+a tab does not write the output directory that it holds over one that an agent
+or another tab set since: the next run would leave its results in a directory
+that nobody chose, over those of an earlier run. A program cloned without its
+local state therefore has another digest than the original. Nothing keeps a
+digest on disk, where this would matter.
 
 **When a write is refused.** The backend refuses a write when three things hold
 together:
 
 - the write goes into the program's own home directory, the one the tab loaded
   the program from;
-- the artifact there holds another digest than the one the write carries:
-  someone else wrote the program since the tab loaded it;
+- the program there has another digest than the one the write carries: someone
+  else wrote the program since the tab loaded it;
 - the write would change a file of the artifact or the local state.
 
 The refusal is a conflict (HTTP 409) whose detail gives the digest on disk. A

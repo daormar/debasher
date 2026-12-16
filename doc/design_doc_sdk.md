@@ -68,12 +68,12 @@ entries below that refer to them.
   the topology file `program.yaml` and the files it names, in its home
   directory (see "The artifact: the topology file and the process files"
   in `doc/design_doc_webui.md`).
-- **digest**: as in the design of the web UI: a hash of the topology file
-  and of every file it names, which loading returns with the program and
-  which a write names back, so that a write over an artifact changed since
-  it was loaded is refused (see "The digest of the artifact" in
-  `doc/design_doc_webui.md`). The program model that the SDK builds names
-  none.
+- **digest**: as in the design of the web UI: a hash of the topology file,
+  of every file it names and of the output directory, which loading
+  returns with the program and which a write names back, so that a write
+  over a program changed since it was loaded is refused (see "The digest
+  of the artifact" in `doc/design_doc_webui.md`). The program model that
+  the SDK builds names none.
 - **reserved name**: as in the design of the web UI: a file or directory
   name that the engine or the web UI manages in a home directory (see
   "Reserved names and user files" in `doc/design_doc_webui.md`).
