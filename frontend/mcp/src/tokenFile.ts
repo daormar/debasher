@@ -78,7 +78,7 @@ function readTokenFile(path: string): TokenFileContent | null {
   }
 }
 
-export interface TokenFromFile {
+export interface TokenFileSource {
   // The token to send, read at every request, since the backend may restart
   // with another one while the agent works.
   token: () => string | null;
@@ -92,7 +92,7 @@ export interface TokenFromFile {
 // null (towards a host that is not a loopback one, or when its backend is not
 // alive), and `describe`, which says where the token comes from, for the error
 // of a refused request.
-export function makeTokenFileSource(url: URL, env: NodeJS.ProcessEnv = process.env): TokenFromFile {
+export function makeTokenFileSource(url: URL, env: NodeJS.ProcessEnv = process.env): TokenFileSource {
   const port = getUrlPort(url);
   const path = getTokenFilePath(port, env);
 
@@ -103,10 +103,6 @@ export function makeTokenFileSource(url: URL, env: NodeJS.ProcessEnv = process.e
         `debasher_mcp sends the token only to a loopback address, such as 127.0.0.1, and ${url.hostname} is not one.`,
     };
   }
-
-  // The start time of the process asked for the last content read, whose
-  // comparison is the costly part of the check (it runs ps).
-  let checked: { raw: string; started: string } | null = null;
 
   // Takes nothing; returns the token of the token file, or null.
   function token(): string | null {
@@ -119,11 +115,9 @@ export function makeTokenFileSource(url: URL, env: NodeJS.ProcessEnv = process.e
     if (content.started === "") {
       return null;
     }
-    const raw = JSON.stringify(content);
-    if (checked?.raw !== raw) {
-      checked = { raw, started: readProcessStartTime(content.pid) };
-    }
-    return checked.started === content.started ? content.token : null;
+    // Asked at every call: the backend may die at any moment, and another
+    // process of the user take its PID
+    return readProcessStartTime(content.pid) === content.started ? content.token : null;
   }
 
   return {

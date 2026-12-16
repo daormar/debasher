@@ -62,8 +62,8 @@ function parseArgs(argv: string[]): { url: string } {
 const { url } = parseArgs(process.argv.slice(2));
 
 // The clients of the backend send the token of the token file of its port.
-const token = makeTokenFileSource(new URL(url));
-setTokenSource(token.token);
-sendRequestsTo(url, token.describe);
+const tokenFileSource = makeTokenFileSource(new URL(url));
+setTokenSource(tokenFileSource.token);
+sendRequestsTo(url, tokenFileSource.describe);
 
 await createServer(httpBackend, VERSION).connect(new StdioServerTransport());

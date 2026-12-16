@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isLoopbackHost, readProcessStartTime, getTokenFilePath, makeTokenFileSource, getUrlPort } from "./tokenFile";
 
@@ -26,6 +26,7 @@ describe("the token file", () => {
 
   afterEach(() => {
     children.forEach(child => child.kill());
+    vi.unstubAllEnvs();
   });
 
   it("is named after the port, in the private runtime directory or else under the home", () => {
@@ -72,6 +73,23 @@ describe("the token file", () => {
     writeTokenFile(dir, "8000", { token: "tok", pid: process.pid, started: "Thu Jan  1 00:00:00 1970" });
 
     expect(makeTokenFileSource(new URL("http://127.0.0.1:8000"), { XDG_RUNTIME_DIR: dir }).token()).toBeNull();
+  });
+
+  it("gives no token once another process took the PID of the backend, after having given it", () => {
+    const dir = runtimeDir();
+    // A ps that prints what the test says: the PID of this process, which
+    // stays alive, stands for that of the backend and then of the other one
+    const answer = (started: string) =>
+      writeFileSync(join(dir, "ps"), `#!/bin/sh\necho "${started}"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${dir}:${process.env.PATH}`);
+    answer("Mon Dec 14 10:00:00 2026");
+    writeTokenFile(dir, "8000", { token: "tok", pid: process.pid, started: "Mon Dec 14 10:00:00 2026" });
+    const source = makeTokenFileSource(new URL("http://127.0.0.1:8000"), { XDG_RUNTIME_DIR: dir });
+    expect(source.token()).toBe("tok");
+
+    answer("Mon Dec 14 12:30:00 2026");
+
+    expect(source.token()).toBeNull();
   });
 
   // Root may signal any process, so for root PID 1 is no process of another
