@@ -3057,7 +3057,7 @@ not, for one of these reasons:
   For instance, with `p` failed, `c` an array with `afterany:p`, `c_0` finished
   and `c_1` failed, the new run runs `p` and then `c_1` only. The cost is that
   `c_0` keeps what it read from the `p` of the run before (see the limit "What
-  counts as a change" in "Guarantees and non-goals").
+  counts as a change" in "Limits and non-goals").
 
 The marks then spread until nothing changes: from a process to every process
 that depends on it, and from one end of a FIFO to the other. A process marked to
@@ -3618,7 +3618,7 @@ back:
 
 - For the same command line, every call gives the same number of tasks and,
   for the same task index, the same option list. The engine does not check it
-  (see "Guarantees and non-goals").
+  (see the limit "Option generators" in "Limits and non-goals").
 - A call may happen while the run is prepared, as many times as the engine
   needs, in a subshell whose effects are discarded, or inside a task, where
   only the option list of that task is asked for. A call therefore does
@@ -3709,135 +3709,161 @@ relies on it honors the module form, not the contract alone:
 
 # Guarantees and non-goals
 
-This section gathers the guarantees that the engine gives to a general
-program, stated along the way in the sections above, each with the section
-that describes it, and then the limits of those guarantees and what the engine
-leaves, by design, to the program or to whoever runs it.
+This section first gathers, in "Guarantees", the guarantees that the engine
+gives to a general program, stated along the way in the sections above. They are
+grouped by the part of the engine that they concern, each with the section that
+describes it. "Limits and non-goals" then gives the limits of those guarantees
+and what the engine leaves, by design, to the program or to whoever runs it.
 
-**Guarantees.**
+## Guarantees
 
-1. A run is prepared completely or not at all: an error while the modules are
-   loaded, the options built, the dependencies inferred, the specifications
-   checked or the processes to rerun marked, or a process whose interpreter is
-   missing (see "Processes in other languages, and aliases"), stops
-   `debasher_exec` before any process is launched, and leaves the files with
-   which an earlier run in the output directory describes itself as they were
-   (see "Architecture").
-2. Only one `debasher_exec` prepares or runs a program in an output directory
-   at a time, and it refuses to start while a process of the program is still
-   running from an earlier run in that directory (see "Architecture").
-3. A task runs the code of the modules as it was when its run was prepared;
-   only the external script of an alias and the Python function files of its
-   process are read when the task runs (see "The process script: how code
-   travels" and "Python function files").
-4. The tools that read a run read it from its output directory alone: a module
-   changed or removed after the run does not change what they report. A moved
-   output directory can be read, and is refused by the tools that run its
-   processes (see "Tools that read a run").
-5. Every option of a task has a single value, and two definitions that give it
-   different values stop the preparation of the run (see "Defining the options
-   of a task").
-6. The dependency graph has no cycle, and explicit dependencies are well
-   formed, name processes of the program, and do not ask, in a list joined by
-   `,`, for two things that no run of a process can give together; a program
-   that breaks any of them is refused (see "The dependency graph").
-7. A task is never launched before the dependencies of its process hold for
-   it, with the meaning of "Dependency types and how they merge": a scheduler
-   may make it wait longer, never less. A dependency on a process that finished
-   in an earlier run and does not run again holds unless its type is
-   `afternotok` (see "The scheduler abstraction"); a process that the Slurm
-   scheduler does not submit is described in "The Slurm scheduler". Under the
-   Slurm scheduler, a process with more than one attempt and dependencies
-   joined by `?` is refused when the run is prepared (see "The Slurm
-   scheduler").
-8. Every FIFO has one owner and at most one reader in the program, and it is
-   created again, empty, before its owner runs (see "Declaring and owning a
-   FIFO").
-9. Under the built-in scheduler, the two ends of a FIFO are launched in the same
-   round, or one once the other runs, or once the other only waits for processes
-   to start or to have every task cancelled, or both are cancelled; a
-   dependency other than `none` or `after` between them, or between two
-   processes of a chain of FIFOs, is refused when the run is prepared, and so
-   is an array process with a FIFO between two of its tasks and a throttle
-   smaller than its number of tasks; a program with FIFOs is refused under the
-   Slurm scheduler (see "Running both ends together" and "Tasks that will not
-   be launched").
-10. At the start of a run, the two ends of every FIFO are in the same state:
-    no run launches an end whose other end has finished and will not run again
-    (see "Running both ends together").
-11. A process is `FINISHED` only when every one of its tasks has succeeded or
-    was skipped (see "Process status").
-12. A mirror tap forwards every line that the owner writes, in order and as it
-    was written, to a reader that reads them all, and to the mirror log once a
-    reader has opened the FIFO; once the process function of the owner has
-    returned, a reader that is gone does not keep the task of the owner from
-    ending (see "Mirror taps").
-13. The oneshot mode of the built-in scheduler refuses, before launching
-    anything, a program that it could not run without waiting for something to
-    end (see "The built-in scheduler").
-14. A new run on an output directory runs the tasks that have not finished of
-    every process that has not finished. It runs every task of a process that is
-    forced, whose options changed, whose FIFO has an end that runs again, that
-    owns a FIFO with an external end and has finished, or that has finished and
-    depends through `after`, `afterany` or `afterok` on a process that has not
-    finished, together with every process that depends on them, whether that
-    process has finished or not (see "Reruns"); under the Slurm scheduler, such
-    a process whose producer is not submitted is not submitted either, and runs
-    in a later run (see "The Slurm scheduler").
-15. After `debasher_stop` on a whole program, no task of the run is running,
-    nothing is left that could launch one, and nothing is left half launched.
-    Exceptions: a task whose launcher was killed after the task started and
-    before its `.id` was written, and a `debasher_launch_process` started from
-    outside the run (see "Tools that read a run").
-16. The methods that define the options of a process run only when every task
-    shaping option of the process is given on the command line (see "Command
-    line options").
-17. Every shared subdirectory that an option asks for exists before any
-    process of the run is launched. The engine removes only what a subdivided
-    shared directory holds besides the shared subdirectories of the run, the
-    paths that output options of the run name and the directories on the way
-    to them, while no task is running; never the contents of a shared
-    subdirectory of the run, the shared directory itself or anything outside
-    it (see "Shared subdirectories").
-18. A task subdirectory exists when its process is launched, and is empty when
-    the process function of its task starts, unless the task is skipped, its
-    process has a `_reset_outfiles` method or its program is resident. When a
-    process is prepared, the engine removes from its subdivided process output
-    directory, unless its program is resident, only what is neither a task
-    subdirectory of the run, nor a path that an output option of the run names,
-    nor a directory on the way to one of them; never the process output
-    directory itself or anything outside it. The tasks of an array never
-    share a value descriptor (see "Task subdirectories" and "Output options").
-19. While the run is prepared, `get_process_num_tasks` gives any process the
-    number of tasks that any other process has in the run, or stops the
-    preparation: the answer never depends on the order in which the processes
-    define their options, and a number of tasks that depends on itself is
-    refused (see "Arrays and option generators").
-20. The FIFOs that the tasks of a process declare through the same output option
-    are read inside the program for every task or for none, and a program in
-    which only some of them are is refused (see "Declaring and owning a FIFO").
-21. No task waits for a dependency that can no longer hold in its run: it is
-    cancelled, or, under the Slurm scheduler and for a dependency on a process
-    that the run does not launch, its process is not submitted. Under the
-    built-in scheduler, unless it stops first, with an error or by
-    `debasher_stop`, a process ends in the run once none of its tasks runs or
-    can still be launched, as failed if not all of them finished (see "Tasks
-    that will not be launched").
-22. A task whose `_skip` method returns neither 0 nor 1 fails without touching
-    its process output directory or running its process function: a skip
-    method that could not decide never lets its task run (see "Executing a
-    task").
-23. A `debasher_exec` that waits for its run ends with 0 only when every process
-    of the program finished, and with 3 when one did not (see
-    "The scheduler abstraction").
-24. A failed run of a batch does not keep `debasher_exec_batch` from launching
-    the other lines, and a run of the batch still in progress from an earlier
-    launch is waited for, never launched a second time (see "Batches of runs").
-25. A module that calls a public function of the engine by its name without the
-    prefix `debasher::`, where it has one, gets the same function, with the same
-    arguments and exit status (see "Modules and how they load").
+**Modules and options**
 
-**Limits and non-goals.**
+- **Public functions without their prefix.** A module that calls a public
+  function of the engine by its name without the prefix `debasher::`, where it
+  has one, gets the same function, with the same arguments and exit status (see
+  "Modules and how they load").
+- **One value per option.** Every option of a task has a single value, and two
+  definitions that give it different values stop the preparation of the run (see
+  "Defining the options of a task").
+- **Task shaping options.** The methods that define the options of a process run
+  only when every task shaping option of the process is given on the command
+  line (see "Command line options").
+- **The number of tasks of another process.** While the run is prepared,
+  `get_process_num_tasks` gives any process the number of tasks that any other
+  process has in the run, or stops the preparation: the answer never depends on
+  the order in which the processes define their options, and a number of tasks
+  that depends on itself is refused (see "Arrays and option generators").
+
+**The preparation of a run**
+
+- **All or nothing.** A run is prepared completely or not at all: an error while
+  the modules are loaded, the options built, the dependencies inferred, the
+  specifications checked or the processes to rerun marked, or a process whose
+  interpreter is missing (see "Processes in other languages, and aliases"),
+  stops `debasher_exec` before any process is launched, and leaves the files
+  with which an earlier run in the output directory describes itself as they
+  were (see "Architecture").
+- **One run at a time.** Only one `debasher_exec` prepares or runs a program in
+  an output directory at a time, and it refuses to start while a process of the
+  program is still running from an earlier run in that directory (see
+  "Architecture").
+- **The code of a run.** A task runs the code of the modules as it was when its
+  run was prepared; only the external script of an alias and the Python function
+  files of its process are read when the task runs (see "The process script: how
+  code travels" and "Python function files").
+
+**Dependencies and scheduling**
+
+- **A valid dependency graph.** The dependency graph has no cycle, and explicit
+  dependencies are well formed, name processes of the program, and do not ask,
+  in a list joined by `,`, for two things that no run of a process can give
+  together; a program that breaks any of them is refused (see "The dependency
+  graph").
+- **Dependencies hold before a launch.** A task is never launched before the
+  dependencies of its process hold for it, with the meaning of "Dependency types
+  and how they merge": a scheduler may make it wait longer, never less. A
+  dependency on a process that finished in an earlier run and does not run again
+  holds unless its type is `afternotok` (see "The scheduler abstraction"); a
+  process that the Slurm scheduler does not submit is described in "The Slurm
+  scheduler". Under the Slurm scheduler, a process with more than one attempt
+  and dependencies joined by `?` is refused when the run is prepared (see "The
+  Slurm scheduler").
+- **No wait for a dependency that can no longer hold.** No task waits for a
+  dependency that can no longer hold in its run: it is cancelled, or, under the
+  Slurm scheduler and for a dependency on a process that the run does not
+  launch, its process is not submitted. Under the built-in scheduler, unless it
+  stops first, with an error or by `debasher_stop`, a process ends in the run
+  once none of its tasks runs or can still be launched, as failed if not all of
+  them finished (see "Tasks that will not be launched").
+- **The oneshot mode.** The oneshot mode of the built-in scheduler refuses,
+  before launching anything, a program that it could not run without waiting for
+  something to end (see "The built-in scheduler").
+
+**FIFOs**
+
+- **One owner, one reader.** Every FIFO has one owner and at most one reader in
+  the program, and it is created again, empty, before its owner runs (see
+  "Declaring and owning a FIFO").
+- **Read for every task or for none.** The FIFOs that the tasks of a process
+  declare through the same output option are read inside the program for every
+  task or for none, and a program in which only some of them are is refused (see
+  "Declaring and owning a FIFO").
+- **When the two ends are launched.** Under the built-in scheduler, the two ends
+  of a FIFO are launched in the same round, or one once the other runs, or once
+  the other only waits for processes to start or to have every task cancelled,
+  or both are cancelled; a dependency other than `none` or `after` between them,
+  or between two processes of a chain of FIFOs, is refused when the run is
+  prepared, and so is an array process with a FIFO between two of its tasks and
+  a throttle smaller than its number of tasks; a program with FIFOs is refused
+  under the Slurm scheduler (see "Running both ends together" and "Tasks that
+  will not be launched").
+- **Both ends in the same state at the start.** At the start of a run, the two
+  ends of every FIFO are in the same state: no run launches an end whose other
+  end has finished and will not run again (see "Running both ends together").
+- **Mirror taps.** A mirror tap forwards every line that the owner writes, in
+  order and as it was written, to a reader that reads them all, and to the
+  mirror log once a reader has opened the FIFO; once the process function of the
+  owner has returned, a reader that is gone does not keep the task of the owner
+  from ending (see "Mirror taps").
+
+**Tasks and processes**
+
+- **A skip method that cannot decide.** A task whose `_skip` method returns
+  neither 0 nor 1 fails without touching its process output directory or running
+  its process function: a skip method that could not decide never lets its task
+  run (see "Executing a task").
+- **A finished process.** A process is `FINISHED` only when every one of its
+  tasks has succeeded or was skipped (see "Process status").
+
+**The output directory**
+
+- **Shared subdirectories.** Every shared subdirectory that an option asks for
+  exists before any process of the run is launched. The engine removes only what
+  a subdivided shared directory holds besides the shared subdirectories of the
+  run, the paths that output options of the run name and the directories on the
+  way to them, while no task is running; never the contents of a shared
+  subdirectory of the run, the shared directory itself or anything outside it
+  (see "Shared subdirectories").
+- **Task subdirectories.** A task subdirectory exists when its process is
+  launched, and is empty when the process function of its task starts, unless
+  the task is skipped, its process has a `_reset_outfiles` method or its program
+  is resident. When a process is prepared, the engine removes from its
+  subdivided process output directory, unless its program is resident, only what
+  is neither a task subdirectory of the run, nor a path that an output option of
+  the run names, nor a directory on the way to one of them; never the process
+  output directory itself or anything outside it. The tasks of an array never
+  share a value descriptor (see "Task subdirectories" and "Output options").
+- **A run is read from its output directory.** The tools that read a run read it
+  from its output directory alone: a module changed or removed after the run
+  does not change what they report. A moved output directory can be read, and is
+  refused by the tools that run its processes (see "Tools that read a run").
+
+**Reruns, stops, the end of a run and batches**
+
+- **What a new run runs.** A new run on an output directory runs the tasks that
+  have not finished of every process that has not finished. It runs every task
+  of a process that is forced, whose options changed, whose FIFO has an end that
+  runs again, that owns a FIFO with an external end and has finished, or that
+  has finished and depends through `after`, `afterany` or `afterok` on a process
+  that has not finished, together with every process that depends on them,
+  whether that process has finished or not (see "Reruns"); under the Slurm
+  scheduler, such a process whose producer is not submitted is not submitted
+  either, and runs in a later run (see "The Slurm scheduler").
+- **A stopped program.** After `debasher_stop` on a whole program, no task of
+  the run is running, nothing is left that could launch one, and nothing is left
+  half launched. Exceptions: a task whose launcher was killed after the task
+  started and before its `.id` was written, and a `debasher_launch_process`
+  started from outside the run (see "Tools that read a run").
+- **The exit status of a run.** A `debasher_exec` that waits for its run ends
+  with 0 only when every process of the program finished, and with 3 when one
+  did not (see "The scheduler abstraction").
+- **Batches.** A failed run of a batch does not keep `debasher_exec_batch` from
+  launching the other lines, and a run of the batch still in progress from an
+  earlier launch is waited for, never launched a second time (see "Batches of
+  runs").
+
+## Limits and non-goals
 
 - **Values.** A value of an option cannot contain a newline or the separator
   `<_ARG_SEP_>`, nor start with `-` or `--` followed by an ASCII letter or an
