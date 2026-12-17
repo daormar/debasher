@@ -1183,7 +1183,7 @@ echo ""
 
 if ! "${debasher_bindir}/debasher_build" --help > /dev/null 2>&1; then
     for progname in sdk_hello_world_py sdk_dynamic_fanout_fifos sdk_running_sum sdk_skip_py sdk_conda_envs; do
-        print_skipped_check "${progname}" "debasher_build cannot run: the Python packages of the SDK are not installed"
+        print_skipped_check "${progname}" "debasher_build needs a Python with pydantic 2: activate its virtual environment, or set DEBASHER_WEBUI_PYTHON"
         ((checks_skipped++))
     done
 else
