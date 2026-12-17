@@ -617,6 +617,90 @@ def test_a_process_finds_in_its_environment_where_it_runs(tmp_path, monkeypatch,
         ]
 
 
+# A program whose process runs two steps: a sequential process that another
+# module adds and a function of its own. The skip method of the process says
+# what it finds before the process function runs
+STEP_HOST_MODULE = """\
+debasher::load_debasher_module "other/debasher_stepmod.sh"
+
+host_explain_opts() { :; }
+
+host_define_opts()
+{
+    local optlist=""
+    debasher::save_opt_list optlist
+}
+
+host_skip()
+{
+    echo "skip:${DEBASHER_PROCESS_MODULE_DIR-unset}" >&2
+    return 1
+}
+
+own_function()
+{
+    echo "function:${DEBASHER_PROCESS_MODULE_DIR}"
+}
+
+host()
+{
+    debasher::seq_execute step < /dev/null || return 1
+    debasher::seq_execute own_function < /dev/null || return 1
+    echo "process:${DEBASHER_PROCESS_MODULE_DIR}"
+}
+
+debasher_stephost_program()
+{
+    debasher::add_debasher_program "other/debasher_stepmod.sh"
+    debasher::add_debasher_process "host" "cpus=1 mem=64 time=00:01:00"
+}
+"""
+
+STEP_MODULE = """\
+step()
+{
+    echo "step:${DEBASHER_PROCESS_MODULE_DIR}"
+}
+
+debasher_stepmod_program()
+{
+    debasher::add_debasher_seq_process "step" "cpus=1 mem=32 time=00:01:00" "sched=__SCHED__"
+}
+"""
+
+
+@pytest.mark.parametrize(
+    "step_sched",
+    [
+        "BUILTIN",
+        pytest.param(
+            "SLURM",
+            marks=pytest.mark.skipif(shutil.which("sbatch") is None, reason="Slurm is not installed"),
+        ),
+    ],
+)
+def test_a_step_finds_the_directory_of_its_own_module(tmp_path, monkeypatch, step_sched):
+    pfile = tmp_path / "debasher_stephost.sh"
+    pfile.write_text(STEP_HOST_MODULE)
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "debasher_stepmod.sh").write_text(STEP_MODULE.replace("__SCHED__", step_sched))
+    outdir = tmp_path / "out"
+    # As in a run that a launcher node launches: the variables of the node
+    monkeypatch.setenv("DEBASHER_PROCESS_MODULE_DIR", "/launcher/dir")
+
+    result = run_exec("--pfile", str(pfile), "--outdir", str(outdir), cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+    execdir = outdir / "__exec__" / "host"
+    assert (execdir / "host.stdout").read_text().splitlines() == [
+        f"step:{other}",
+        f"function:{tmp_path}",
+        f"process:{tmp_path}",
+    ]
+    assert "skip:unset" in (execdir / "host.sched_out").read_text()
+
+
 # An array of four tasks whose odd tasks are skipped
 SKIP_ARRAY_MODULE = """\
 arr_explain_opts()

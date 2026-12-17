@@ -52,8 +52,7 @@ _export_process_env_outside_run()
 {
     local processname=$1
 
-    unset DEBASHER_PROCESS_EXECDIR DEBASHER_PROCESS_OUTDIR DEBASHER_PROCESS_TASK_IDX \
-          DEBASHER_PROCESS_COMP_SPECS DEBASHER_PROCESS_PORTS
+    debasher::_unset_process_env
     export DEBASHER_PROCESS_MODULE_DIR="${DEBASHER_PROCESS_PFILE_DIR[${processname}]:-}"
 }
 

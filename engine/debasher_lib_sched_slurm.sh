@@ -1026,6 +1026,11 @@ debasher::seq_execute_slurm()
     # Create script
     create_seq_execute_script "${DEBASHER_PROGRAM_OUTDIR}" "${process_to_launch}" "${script_name}" || { "${RM}" -f "${script_name}"; return 1; }
 
+    # srun hands its environment to the step
+    local module_dir
+    module_dir=$(debasher::_get_module_dir_for_step "${process_to_launch}")
+    local -x DEBASHER_PROCESS_MODULE_DIR="${module_dir}"
+
     # Launch script
     shift
     local ret=0

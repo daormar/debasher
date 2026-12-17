@@ -23,6 +23,10 @@
 # ensure_durability_unchanged_over_state)
 . "${debasher_pkglibdir}"/debasher_lib_resident_tools || exit 1
 
+# A launcher node runs this tool with its own environment: its variables would
+# reach the methods of the processes of this run, and its steps
+debasher::_unset_process_env
+
 #############
 # CONSTANTS #
 #############

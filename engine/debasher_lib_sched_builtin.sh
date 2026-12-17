@@ -236,6 +236,12 @@ debasher::_seq_execute_builtin()
 {
     local process_to_launch=$1
 
+    # Local, so that the process that runs the step finds its own directory
+    # again when the step ends
+    local module_dir
+    module_dir=$(debasher::_get_module_dir_for_step "${process_to_launch}")
+    local -x DEBASHER_PROCESS_MODULE_DIR="${module_dir}"
+
     # Execute process
     shift
     "${process_to_launch}" "$@" || return 1

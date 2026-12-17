@@ -931,6 +931,27 @@ debasher::_reset_task_outdir()
 }
 
 ########
+# Unsets the variables that debasher::_export_process_env exports for a
+# task, so that a tool that a process calls, such as debasher_exec called by
+# a launcher node, does not take those of that process for its own.
+debasher::_unset_process_env()
+{
+    unset DEBASHER_PROCESS_EXECDIR DEBASHER_PROCESS_OUTDIR DEBASHER_PROCESS_MODULE_DIR \
+          DEBASHER_PROCESS_TASK_IDX DEBASHER_PROCESS_COMP_SPECS DEBASHER_PROCESS_PORTS
+}
+
+########
+# Prints the directory of the module that a step finds in its environment:
+# that of the module that adds it, for a sequential process, or the one of
+# the process that runs it, for any other function or command ($1).
+debasher::_get_module_dir_for_step()
+{
+    local step=$1
+
+    echo "${DEBASHER_PROCESS_PFILE_DIR[${step}]:-${DEBASHER_PROCESS_MODULE_DIR:-}}"
+}
+
+########
 # Exports what the process reads about itself from the environment. Exported,
 # not plain assignments, so that they survive both the process's own wrapper
 # function and whatever it execs in turn (e.g. a resident process's "python

@@ -620,15 +620,16 @@ FIFOs and its dependency graph, exists as Bash variables in the shell of
 task computes it again, and no task loads a module. What the tasks need of it
 is written into the output directory before the first process is launched:
 
-- The execution context holds every function that the modules define, those
-  of the engine included, and the variables of the shell, among them the
-  registries of the engine, with the option lists left out. The process
-  script of each process carries a copy of it, so a task runs the code of
-  the modules as it was when the run was prepared, and editing a module
-  afterwards changes nothing in the run. An external script, which an alias
-  runs from its file, and the Python function files of a process, which are
-  loaded from their files whenever they are called, are the exceptions (see
-  "Processes in other languages, and aliases" and "Python function files").
+- The execution context holds every function that the modules define, those of
+  the engine included, and the variables of the shell, among them the registries
+  of the engine, with the option lists left out. The process script of each
+  process carries a copy of it, so a task runs the code of the modules as it was
+  when the run was prepared, and editing a module afterwards changes nothing in
+  the run. The exceptions are an external script, which an alias runs from its
+  file, the Python function files of a process, which are loaded from their
+  files whenever they are called, and a script that the process function runs
+  (see "Processes in other languages, and aliases", "Python function files" and
+  "Files that come with a module").
 - The option list of each task of a process without an option generator is a
   line of `.sched_opts/sched_opts_<process>`, with its connections already
   resolved, which the task reads when it starts. A process with an option
@@ -862,8 +863,8 @@ module whose `_program` method adds the process, so that a program and the
 scripts that ship with it can be moved together; an absolute path is accepted
 with a warning that the program is not portable. The file has to exist when the
 process is added, and the process function runs it from its path, so the script
-is read when the task runs: it is the one piece of the code of a run that
-editing a file after the run was prepared can still change.
+is read when the task runs: editing it after the run was prepared can still
+change what the run does.
 
 **A missing interpreter.** The interpreter of a language is the one that
 `configure` found, in `PYTHON`, `RSCRIPT`, `PERL` and `GROOVY`, and a machine
@@ -1180,14 +1181,15 @@ id of each step with the name of its output.
 
 Everything that a task knows about its inputs and its outputs reaches it as
 options, and the engine learns the structure of the program from the same
-options: an input option whose value another process produces makes a
-dependency (see "The dependency graph"), and an option whose value is a FIFO
-joins two tasks (see "FIFOs"). This section describes how the option list of a
-task is built, what makes an option an output, how a task gets a directory of
-its own below a shared directory or below its process output directory, how
-options connect processes, how a program takes values from its command line, how
-a process gets more than one task, and how the option list of a task travels
-from `debasher_exec` to the task.
+options: an input option whose value another process produces makes a dependency
+(see "The dependency graph"), and an option whose value is a FIFO joins two
+tasks (see "FIFOs"). This section describes how the option list of a task is
+built, what makes an option an output, how a task gets a directory of its own
+below a shared directory or below its process output directory, how options
+connect processes, how a program takes values from its command line, how a
+process gets more than one task, how the files that come with a module reach a
+process, and how the option list of a task travels from `debasher_exec` to the
+task.
 
 ## Defining the options of a task
 
@@ -1815,6 +1817,57 @@ The tool prints data, never Bash: the option definitions of each task remain
 those of the method, so that the loop, the connections and the fanout families
 of a process are written once, in the module, whatever language shapes its
 tasks.
+
+## Files that come with a module
+
+A program often needs files of its own: a script that one of its processes runs,
+a table that another one reads. They are kept in the directory of the module, so
+that the program can be moved or copied as a whole, and no process names them by
+an absolute path, which would tie the program to one machine. A file reaches a
+process in one of four ways, and what the file is decides which one:
+
+- **The file is the whole process**: an external alias (`ext_alias=<file>`). The
+  engine finds the script and runs it with the options of the process (see
+  "Processes in other languages, and aliases").
+- **The file shapes the tasks of the process, or decides whether a task is
+  skipped**: a Python function file (see "Python function files").
+- **The file is data that the process reads**: an option defined with
+  `define_infile_opt` and a relative path (`define_indir_opt` for a directory).
+  The options of a run then show the file.
+- **The file is a part of the code of the process**, whose function does
+  something before or after running the file, such as activating a Conda
+  environment or choosing the arguments: the process function finds the file in
+  the directory that `DEBASHER_PROCESS_MODULE_DIR` names.
+
+```bash
+summarize()
+{
+    local inf=$(read_opt_value_from_func_args "-inf" "$@")
+    local outf=$(read_opt_value_from_func_args "-outf" "$@")
+    conda_activate stats || return 1
+    python "${DEBASHER_PROCESS_MODULE_DIR}/summarize.py" "${inf}" "${outf}"
+}
+```
+
+The variable is for code and not for data. What a process reads and writes goes
+in its options, which define the dependencies of the program and which a run
+records: the engine knows nothing of a file that the process finds through the
+variable.
+
+The four ways look for a relative path in the same directory: that of the module
+whose `_program` method adds the process, which is not necessarily the one that
+defines its functions (see "Programs and subprograms"). A module that adds a
+process of another module by itself, instead of adding the program of that
+module with `add_debasher_program`, or that adds an alias of one, needs the file
+in its own directory.
+
+The process function and the `_post` method find the variable under both
+schedulers, and the process function finds it with `debasher_exec_process` too;
+the methods that run before the process function do not (see "Executing a
+task"). The process script carries the name of the directory and not the files
+in it, so editing a script after the run was prepared can change what the run
+does, as with an external alias. Under Slurm, the directory has to be one that
+the machines of the cluster share.
 
 ## How option values reach a task
 
@@ -2694,11 +2747,12 @@ a message and exits with an error. Then come three parts:
   the task.
 
 Since the context is copied when the script is written, a task runs the code
-that the modules had when its run was prepared, and a later run, which writes
-a new context and new scripts, does not change the scripts of a run that is
-still going. The code read when the task runs is the external script of an
-alias and the Python function files of the process (see "Processes in other
-languages, and aliases" and "Python function files").
+that the modules had when its run was prepared, and a later run, which writes a
+new context and new scripts, does not change the scripts of a run that is still
+going. The code read when the task runs is the external script of an alias, the
+Python function files of the process and any script that the process function
+runs (see "Processes in other languages, and aliases", "Python function files"
+and "Files that come with a module").
 
 ## Executing a task
 
@@ -2769,11 +2823,13 @@ its exec directory (`DEBASHER_PROCESS_EXECDIR`), its process output directory
 specifications (`DEBASHER_PROCESS_COMP_SPECS`), and, for a resident program, the
 ports of the node (`DEBASHER_PROCESS_PORTS`) and the durability mode
 (`DEBASHER_PROGRAM_DURABILITY`). The resident runtime relies on these variables,
-and so does a process that runs a script kept next to its module. The process
-function and the `_post` method find them. The option generator, the `_skip`
-method and the `_reset_outfiles` method, which run before, do not. In a run that
-a launcher node starts, the task would otherwise keep the variables of the node,
-which reach it through the environment and the execution context.
+and so does a process that runs a script of its own (see "Files that come with a
+module"). The process function and the `_post` method find them. The option
+generator, the `_skip` method and the `_reset_outfiles` method, which run
+before, do not. `debasher_exec` unsets them all when it starts, so that a run
+that a launcher node starts never sees those of the node. A step keeps the
+variables of the process that runs it, except `DEBASHER_PROCESS_MODULE_DIR`,
+which names the directory of the module that adds its sequential process.
 
 ## Conda and Docker environments
 
@@ -3663,10 +3719,12 @@ and what it prints on its standard error to the log of the task. It succeeds
 with the status 0 and fails with any other; a body that ends the task itself, by
 `exit` or by a signal, leaves the process `UNFINISHED` (see "Executing a task").
 It also finds in its environment the directories and facts of the task that
-"Executing a task" lists. The body can be in any language: a body in Bash has
-the library of the engine, the Python code of a heredoc process can import the
-Python library of the engine, and any other body reads its options from its
-arguments.
+"Executing a task" lists. One of them, `DEBASHER_PROCESS_MODULE_DIR`, names the
+directory where a body finds the scripts that come with the program, whatever
+runs the process (see "Files that come with a module"). The body can be in any
+language: a body in Bash has the library of the engine, the Python code of a
+heredoc process can import the Python library of the engine, and any other body
+reads its options from its arguments.
 
 **The skip rule.** Called before the process output directory is reset: the
 status 0 skips the task, 1 runs it, and any other fails it.
@@ -3759,9 +3817,10 @@ here.
   program is still running from an earlier run in that directory (see
   "Architecture").
 - **The code of a run.** A task runs the code of the modules as it was when its
-  run was prepared; only the external script of an alias and the Python function
-  files of its process are read when the task runs (see "The process script: how
-  code travels" and "Python function files").
+  run was prepared; only the external script of an alias, the Python function
+  files of its process and the scripts that its process function runs are read
+  when the task runs (see "The process script: how code travels", "Python
+  function files" and "Files that come with a module").
 
 **Dependencies and scheduling**
 
