@@ -3710,10 +3710,13 @@ relies on it honors the module form, not the contract alone:
 # Guarantees and non-goals
 
 This section first gathers, in "Guarantees", the guarantees that the engine
-gives to a general program, stated along the way in the sections above. They are
-grouped by the part of the engine that they concern, each with the section that
-describes it. "Limits and non-goals" then gives the limits of those guarantees
-and what the engine leaves, by design, to the program or to whoever runs it.
+gives to a general program, stated along the way in the sections above.
+"Limits and non-goals" then gives the limits of those guarantees and what the
+engine leaves, by design, to the program or to whoever runs it. Both are grouped
+by the part of the engine that they concern, and each guarantee or limit names
+the section that describes it. The guarantees of a resident program are those of
+`doc/design_doc_resident.md`, which change or replace several of the ones given
+here.
 
 ## Guarantees
 
@@ -3865,17 +3868,44 @@ and what the engine leaves, by design, to the program or to whoever runs it.
 
 ## Limits and non-goals
 
+**Modules and options**
+
 - **Values.** A value of an option cannot contain a newline or the separator
   `<_ARG_SEP_>`, nor start with `-` or `--` followed by an ASCII letter or an
   underscore, and `define_opt` refuses such a value; and the order in which a
   task receives its options is not kept (see "Defining the options of a task").
-- **What counts as a change.** A changed input is a changed option: a file
-  changed in place under the same path is not one, and only the first ten tasks
-  of an array are compared. Outdated code is found only on request, by the
-  modification time of the modules, and against every module of the program (see
-  "Reruns"). The finished tasks of a process that has not finished keep what
-  they read from a producer that has not finished either and is not marked to
-  rerun.
+- **Option generators.** The engine does not check that an option generator
+  gives the same option list every time. A file or a directory that it reads and
+  that changes during a run (for a resident program, while it runs and
+  relaunches its nodes) changes the options of the tasks launched afterwards,
+  against the dependencies and the FIFOs that the engine registered when the run
+  was prepared. Keeping such files unchanged is left to whoever runs the
+  program: the engine checks that the program is consistent with itself, not
+  that what is outside it stays unchanged (see "Arrays and option generators").
+- **The number of tasks of another process.** The engine does not keep the
+  number of tasks of a process that is not defined yet: every process that asks
+  for it before that process defines its options has it computed again, a whole
+  `_define_opts` method for a process without an option generator (see "Arrays
+  and option generators").
+
+**Dependencies and scheduling**
+
+- **Dependencies on processes that the run does not launch, under Slurm.** A
+  process that the Slurm scheduler does not submit, because such a dependency
+  can no longer hold, does not end in the run, so that `afterany` and
+  `afternotok` on it do not hold in it either (see "The Slurm scheduler"). A
+  finished process marked to rerun on such a producer loses its completion
+  markers and waits for a later run too (see "Reruns").
+- **Process ids.** Without `ps`, a process id that the system gives again to an
+  unrelated process can make a task of the built-in scheduler that ended without
+  its completion marker look running, and `debasher_stop`, a new launch of the
+  task or `debasher_stop_resident` may then signal that process (see "The
+  built-in scheduler"). `ps` is left optional, since the conda package cannot
+  bring it on every system and some containers lack it; `debasher_exec` warns
+  when it runs a program on the built-in scheduler without it.
+
+**FIFOs**
+
 - **Cycles through FIFOs.** Whether a loop through FIFOs ends, and whether its
   processes can block waiting for each other, is decided by the protocol
   between the processes, not by the engine (see "Cycles through FIFOs"). The
@@ -3887,22 +3917,30 @@ and what the engine leaves, by design, to the program or to whoever runs it.
 - **An end that goes first.** An end of a FIFO launched before the other,
   because the other only waits for it to start, holds its resources while it
   waits, and the other may then never fit (see "Running both ends together").
-- **Dependencies on processes that the run does not launch, under Slurm.** A
-  process that the Slurm scheduler does not submit, because such a dependency
-  can no longer hold, does not end in the run, so that `afterany` and
-  `afternotok` on it do not hold in it either (see "The Slurm scheduler"). A
-  finished process marked to rerun on such a producer loses its completion
-  markers and waits for a later run too (see "Reruns").
+- **Mirror taps.** A mirror tap forwards lines of text, gives its reader a
+  single writer for the whole task, and keeps its task waiting for a reader that
+  never opens the FIFO, and keeps an owner that writes more than the shim holds
+  blocked once its reader is gone (see "Mirror taps").
+
+**Tasks and processes**
+
 - **Ending a task.** A process function that calls `exit`, or that a signal
   kills, ends its whole task, with no `_post` method and no error message from
   the engine (see "Executing a task").
-- **Process ids.** Without `ps`, a process id that the system gives again to an
-  unrelated process can make a task of the built-in scheduler that ended without
-  its completion marker look running, and `debasher_stop`, a new launch of the
-  task or `debasher_stop_resident` may then signal that process (see "The
-  built-in scheduler"). `ps` is left optional, since the conda package cannot
-  bring it on every system and some containers lack it; `debasher_exec` warns
-  when it runs a program on the built-in scheduler without it.
+- **Steps.** The engine keeps no record of a step: it has no status, no log
+  of its own and no completion marker, and a new run does not know which steps
+  of an earlier one succeeded unless the process records them with step
+  markers, which the engine never invalidates on its own account (see
+  "Sequential processes"). A step of `seq_execute` runs on the built-in
+  scheduler, whatever the scheduler of the run, unless its sequential process
+  has `sched=SLURM`; `seq_execute_slurm` always sends it to Slurm, and is
+  refused without running on a sequential process with `sched=BUILTIN`. A run
+  with a sequential process with `sched=SLURM` does not start unless `srun` is
+  found, but a missing `srun` goes unnoticed until the first step of a process
+  function that calls `seq_execute_slurm` directly.
+
+**The output directory**
+
 - **Names.** A process, or a shared directory, may have the name of a file of
   the engine at the top of the output directory, and the engine does not
   refuse it (see "The output directory").
@@ -3921,40 +3959,20 @@ and what the engine leaves, by design, to the program or to whoever runs it.
   its output options name is removed when the process is prepared again, unless
   it has a `_reset_outfiles` method or belongs to a resident program, though the
   task does not run again (see "Run resources and their life cycle").
-- **Option generators.** The engine does not check that an option generator
-  gives the same option list every time. A file or a directory that it reads and
-  that changes during a run (for a resident program, while it runs and
-  relaunches its nodes) changes the options of the tasks launched afterwards,
-  against the dependencies and the FIFOs that the engine registered when the run
-  was prepared. Keeping such files unchanged is left to whoever runs the
-  program: the engine checks that the program is consistent with itself, not
-  that what is outside it stays unchanged (see "Arrays and option generators").
-- **The number of tasks of another process.** The engine does not keep the
-  number of tasks of a process that is not defined yet: every process that asks
-  for it before that process defines its options has it computed again, a whole
-  `_define_opts` method for a process without an option generator (see "Arrays
-  and option generators").
-- **Steps.** The engine keeps no record of a step: it has no status, no log
-  of its own and no completion marker, and a new run does not know which steps
-  of an earlier one succeeded unless the process records them with step
-  markers, which the engine never invalidates on its own account (see
-  "Sequential processes"). A step of `seq_execute` runs on the built-in
-  scheduler, whatever the scheduler of the run, unless its sequential process
-  has `sched=SLURM`; `seq_execute_slurm` always sends it to Slurm, and is
-  refused without running on a sequential process with `sched=BUILTIN`. A run
-  with a sequential process with `sched=SLURM` does not start unless `srun` is
-  found, but a missing `srun` goes unnoticed until the first step of a process
-  function that calls `seq_execute_slurm` directly.
-- **Mirror taps.** A mirror tap forwards lines of text, gives its reader a
-  single writer for the whole task, and keeps its task waiting for a reader that
-  never opens the FIFO, and keeps an owner that writes more than the shim holds
-  blocked once its reader is gone (see "Mirror taps").
+
+**Reruns and batches**
+
+- **What counts as a change.** A changed input is a changed option: a file
+  changed in place under the same path is not one, and only the first ten tasks
+  of an array are compared. Outdated code is found only on request, by the
+  modification time of the modules, and against every module of the program (see
+  "Reruns"). The finished tasks of a process that has not finished keep what
+  they read from a producer that has not finished either and is not marked to
+  rerun.
 - **Batches.** `debasher_exec_batch` launches a line when the `debasher_exec` of
   the line before returns, so the runs of a batch go one after the other,
   whatever `-m` says, with a `debasher_exec` that waits for its run (see
   "Batches of runs").
-- **Resident programs.** Their guarantees are those of
-  `doc/design_doc_resident.md`, which change or replace several of the above.
 
 # Future work
 
