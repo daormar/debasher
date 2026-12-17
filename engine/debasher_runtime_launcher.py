@@ -514,8 +514,7 @@ class ProgramLauncher(FBPProcess):
             raise RuntimeError(
                 f"{type(self).__name__}: DEBASHER_PROCESS_MODULE_DIR is not set in the "
                 "environment, cannot resolve the general program against the directory "
-                "of the module (only set by the engine's builtin scheduler when it "
-                "launches a process)"
+                "of the module (only set by the engine when it launches a process)"
             )
         # The engine's own search, which looks in the current directory and
         # then in DEBASHER_MOD_DIR: run from the directory of the module, it
@@ -542,8 +541,8 @@ class ProgramLauncher(FBPProcess):
         if not outdir:
             raise RuntimeError(
                 f"{type(self).__name__}: DEBASHER_PROCESS_OUTDIR is not set in the environment, "
-                "cannot locate the output directory of this process (only set by the engine's "
-                "builtin scheduler when it launches a process)"
+                "cannot locate the output directory of this process (only set by the engine "
+                "when it launches a process)"
             )
         return outdir
 

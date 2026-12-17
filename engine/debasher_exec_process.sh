@@ -42,6 +42,22 @@ _exec_process_progress()
 }
 
 ########
+# Takes the name of a process; exports the directory of the module that
+# declares it, which a process may read in its environment, and unsets the
+# other variables that a task has about itself (see
+# debasher::_export_process_env): outside a run there is no output
+# directory, exec directory nor task. The process would otherwise take
+# those of the process that called the tool, such as a launcher node
+_export_process_env_outside_run()
+{
+    local processname=$1
+
+    unset DEBASHER_PROCESS_EXECDIR DEBASHER_PROCESS_OUTDIR DEBASHER_PROCESS_TASK_IDX \
+          DEBASHER_PROCESS_COMP_SPECS DEBASHER_PROCESS_PORTS
+    export DEBASHER_PROCESS_MODULE_DIR="${DEBASHER_PROCESS_PFILE_DIR[${processname}]:-}"
+}
+
+########
 
 _exec_process_quiet=0
 if [ "${1:-}" = "-q" ]; then
@@ -104,6 +120,7 @@ else
     if [ "$1" = "--" ]; then
         shift
         _exec_process_progress "Executing: ${processname} $*"
+        _export_process_env_outside_run "${processname}"
         # The status of the process function, so that a caller (such as a
         # process test) can tell one failure of the process from another
         "${processname}" "$@"

@@ -231,6 +231,43 @@ def test_debasher_exec_process_runs_a_sequential_process_and_refuses_any_other_f
 
 
 @needs_bats
+def test_debasher_exec_process_gives_the_process_the_directory_of_its_module(tmp_path):
+    prgdir = program_dir(tmp_path)
+    (prgdir / "beside.sh").write_text("echo from beside the module\n")
+    # A process and a sequential process, with the same body
+    body = """\
+{
+    bash "${DEBASHER_PROCESS_MODULE_DIR}/beside.sh"
+    echo "outdir:${DEBASHER_PROCESS_OUTDIR-unset} execdir:${DEBASHER_PROCESS_EXECDIR-unset} idx:${DEBASHER_PROCESS_TASK_IDX-unset}"
+}
+"""
+    module = GREET_MODULE.replace(
+        "debasher_handmade_program()\n{\n",
+        "debasher_handmade_program()\n{\n    debasher::add_debasher_seq_process \"step\"\n",
+    )
+    start = module.index("greet()\n") + len("greet()\n")
+    end = module.index("debasher_handmade_program()")
+    (prgdir / "debasher_handmade.sh").write_text(
+        module[:start] + body + "\nstep()\n" + body + "\n" + module[end:]
+    )
+    # The variables of a launcher node that runs the process with -process
+    names = ["MODULE_DIR", "OUTDIR", "EXECDIR", "TASK_IDX"]
+    env = {**os.environ, **{f"DEBASHER_PROCESS_{name}": "/launcher" for name in names}}
+
+    for process in ("greet", "step"):
+        result = subprocess.run(
+            [str(DEBASHER_EXEC_PROCESS), "-q", str(prgdir / "debasher_handmade.sh"), process, "--", "-text", "x"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines() == [
+            "from beside the module",
+            "outdir:unset execdir:unset idx:unset",
+        ]
+
+
 def test_debasher_process_stops_with_its_message_without_a_program_file(tmp_path):
     testfile = tmp_path / "nopfile.bats"
     testfile.write_text(

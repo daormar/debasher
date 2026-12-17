@@ -982,15 +982,15 @@ debasher::_export_process_env()
 # order: the options, the ".opts" file, the start time, the skip method,
 # the reset of the output directory, the process function, the post method
 # and the completion marker. Only the built-in scheduler ($6 is 1) starts
-# the mirror taps of the FIFOs that the process owns and exports the
-# variables of the process. Fails when the task does not finish.
+# the mirror taps of the FIFOs that the process owns. Fails when the task
+# does not finish.
 #
 # $1 - Command line of the run.
 # $2 - Absolute path of the output directory.
 # $3 - Name of the process.
 # $4 - Number of tasks of the process.
 # $5 - Index of the task, 0 for a process that is not an array.
-# $6 - 1 to start the mirror taps and export the variables of the process.
+# $6 - 1 to start the mirror taps of the process.
 debasher::_execute_task()
 {
     local cmdline=$1
@@ -1046,9 +1046,12 @@ debasher::_execute_task()
         # after the .opts file is written, which keeps the real paths, and
         # before the process function, which gets the shim fifos instead
         debasher::_start_fifo_mirror_taps_for_process
-
-        debasher::_export_process_env "${dirname}" "${processname}" "${opt_array_size}" "${task_idx}"
     fi
+
+    # Under both schedulers: a batch process may look for a file next to its
+    # module, and a task of a run that a launcher node starts would otherwise
+    # keep the variables of that node
+    debasher::_export_process_env "${dirname}" "${processname}" "${opt_array_size}" "${task_idx}"
 
     # Execute process function, keeping its stdout
     local stdout_filename=$(debasher::_get_process_stdout_filename "${dirname}" "${processname}" "${opt_array_size}" "${task_idx}")

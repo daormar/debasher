@@ -97,7 +97,10 @@ method fails, before anything runs.
 
 * If ``--`` is given, everything after it is passed as the process's
   own command line options, and the process is executed. The tool
-  then exits with the exit status of the process.
+  then exits with the exit status of the process. The process finds
+  the directory of its module in ``DEBASHER_PROCESS_MODULE_DIR``, as in
+  a run, but not the other variables that a run gives it, such as
+  ``DEBASHER_PROCESS_OUTDIR``, since there is no output directory.
 
 * ``-q`` drops the progress messages of the tool (such as the
   ``Loading module ...`` lines), so that the standard error holds only

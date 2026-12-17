@@ -1168,6 +1168,35 @@ fail_task() {
     [ "$(cat "${marks}")" = "completion skipped 0" ]
 }
 
+# --- the variables of a process ---------------------------------------------
+
+@test "_execute_task gives a process its own variables under both schedulers" {
+    debasher::_get_opts_for_process_and_task() {
+        echo "-x${DEBASHER_ARG_SEP}1"
+    }
+    debasher::_write_task_opts_file() { :; }
+    debasher::_signal_process_completion() { :; }
+    debasher::_reset_task_outdir() { :; }
+    debasher::_start_fifo_mirror_taps_for_process() { :; }
+    debasher::_stop_fifo_mirror_taps() { :; }
+    mkdir -p "${OUTDIR}/__exec__/reader"
+    DEBASHER_PROCESS_PFILE_DIR[reader]="/module/dir"
+    reader() {
+        "${BASH}" -c 'echo "${DEBASHER_PROCESS_MODULE_DIR} ${DEBASHER_PROCESS_TASK_IDX}"' > "${BATS_TEST_TMPDIR}/seen"
+    }
+    # Those of the node that launched the run, which a job of Slurm inherits
+    export DEBASHER_PROCESS_MODULE_DIR="/launcher/dir"
+    export DEBASHER_PROCESS_TASK_IDX=7
+
+    # The last argument: 1 under the built-in scheduler, 0 under Slurm
+    local builtin_sched_steps
+    for builtin_sched_steps in 1 0; do
+        run debasher::_execute_task "" "${OUTDIR}" reader 3 2 "${builtin_sched_steps}"
+        [ "${status}" -eq 0 ]
+        [ "$(cat "${BATS_TEST_TMPDIR}/seen")" = "/module/dir 2" ]
+    done
+}
+
 # --- errors and warnings of the logs of a run -------------------------------
 
 @test "_filter_errwarns_in_script_log_files_pref lists the errors and warnings of the logs of a built-in run" {

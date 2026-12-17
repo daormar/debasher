@@ -1005,14 +1005,14 @@ class _PortWorker:
     def _get_execdir(self):
         """Takes nothing; returns the directory of this process, from
         DEBASHER_PROCESS_EXECDIR. Raises RuntimeError when the variable is
-        not set (only the builtin scheduler of the engine sets it, when it
+        not set (only the engine sets it, when it
         launches a process)."""
         execdir = os.environ.get("DEBASHER_PROCESS_EXECDIR")
         if not execdir:
             raise RuntimeError(
                 f"{type(self).__name__}: DEBASHER_PROCESS_EXECDIR is not set in the "
                 "environment, cannot locate this process's own directory (only set "
-                "by the engine's builtin scheduler when it launches a process)"
+                "by the engine when it launches a process)"
             )
         return execdir
 

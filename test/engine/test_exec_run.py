@@ -552,6 +552,71 @@ def test_the_skip_example_finishes_when_value_reader_is_skipped(tmp_path):
     assert status.returncode == 0, status.stdout + status.stderr
 
 
+# An array whose tasks print what they find in their environment, and run a
+# script kept next to the module
+PROCESS_ENV_MODULE = """\
+envarr_explain_opts()
+{
+    debasher::explain_opt "-idx" "<int>" "Index of the task"
+}
+
+envarr_define_opts()
+{
+    local i
+    for (( i = 0; i < 2; i++ )); do
+        local optlist=""
+        debasher::define_opt "-idx" "${i}" optlist || return 1
+        debasher::save_opt_list optlist
+    done
+}
+
+envarr()
+{
+    echo "${DEBASHER_PROCESS_TASK_IDX}"
+    echo "${DEBASHER_PROCESS_OUTDIR}"
+    echo "${DEBASHER_PROCESS_EXECDIR}"
+    bash "${DEBASHER_PROCESS_MODULE_DIR}/beside.sh"
+}
+
+debasher_envarr_program()
+{
+    debasher::add_debasher_process "envarr" "cpus=1 mem=32 time=00:01:00"
+}
+"""
+
+
+@pytest.mark.parametrize(
+    "sched",
+    [
+        "BUILTIN",
+        pytest.param(
+            "SLURM",
+            marks=pytest.mark.skipif(shutil.which("sbatch") is None, reason="Slurm is not installed"),
+        ),
+    ],
+)
+def test_a_process_finds_in_its_environment_where_it_runs(tmp_path, monkeypatch, sched):
+    (tmp_path / "beside.sh").write_text("echo from beside the module\n")
+    pfile = tmp_path / "debasher_envarr.sh"
+    pfile.write_text(PROCESS_ENV_MODULE)
+    outdir = tmp_path / "out"
+    # As in a run that a launcher node launches: the variables of the node
+    monkeypatch.setenv("DEBASHER_PROCESS_MODULE_DIR", "/launcher/dir")
+
+    extra = ["--wait"] if sched == "SLURM" else []
+    result = run_exec_with_sched(sched, "--pfile", str(pfile), "--outdir", str(outdir), *extra)
+    assert result.returncode == 0, result.stderr
+
+    execdir = outdir / "__exec__" / "envarr"
+    for idx in range(2):
+        assert (execdir / f"envarr_{idx}.stdout").read_text().splitlines() == [
+            str(idx),
+            str(outdir / "envarr"),
+            str(execdir),
+            "from beside the module",
+        ]
+
+
 # An array of four tasks whose odd tasks are skipped
 SKIP_ARRAY_MODULE = """\
 arr_explain_opts()

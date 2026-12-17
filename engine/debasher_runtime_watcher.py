@@ -130,8 +130,7 @@ class DirectoryWatcher(FBPProcess):
                 raise RuntimeError(
                     f"{type(self).__name__}: DEBASHER_PROCESS_MODULE_DIR is not set in the "
                     "environment, cannot resolve the directory to watch against the directory "
-                    "of the module (only set by the engine's builtin scheduler when it launches "
-                    "a process)"
+                    "of the module (only set by the engine when it launches a process)"
                 )
             watch_dir = os.path.join(module_dir, watch_dir)
         return watch_dir

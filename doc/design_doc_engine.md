@@ -2735,15 +2735,16 @@ scripts call the same function of the context for it
    far.
 5. It starts the mirror taps of the mirrored FIFOs it owns (see "Mirror
    taps"), which only the built-in scheduler runs.
-6. It runs the process function with its options as arguments, and sends what
+6. It exports the variables that tell the process about itself, listed below.
+7. It runs the process function with its options as arguments, and sends what
    the function prints to its standard output to its `.stdout` file.
-7. It stops its mirror taps, if it started them, and counts the task as failed
+8. It stops its mirror taps, if it started them, and counts the task as failed
    if one of them ended with an error.
-8. It runs the `_post` method of the process, if there is one, with the
+9. It runs the `_post` method of the process, if there is one, with the
    options of the task, whether the process function succeeded or failed. A
    `_post` method that fails fails the task.
-9. If the process function failed, the task ends with an error. Otherwise it
-   writes its completion marker and logs the time it ended.
+10. If the process function failed, the task ends with an error. Otherwise it
+    writes its completion marker and logs the time it ended.
 
 Everything else that the task prints, the messages of the engine and the
 standard error of the process, goes to the log of the task,
@@ -2759,16 +2760,20 @@ is no `_post`, no error message from the engine and no completion marker, and
 the process is `UNFINISHED` (see "When one end fails"). A process function
 signals a failure by returning a status other than zero.
 
-Under the built-in scheduler, the task also exports, before it runs the
-process function, the directories and the facts that a process may read about
-itself without an option for them: its exec directory
-(`DEBASHER_PROCESS_EXECDIR`), its process output directory
+The variables that the task exports, under both schedulers, give the directories
+and the facts that a process may read about itself without an option for them:
+its exec directory (`DEBASHER_PROCESS_EXECDIR`), its process output directory
 (`DEBASHER_PROCESS_OUTDIR`), the directory of the module that added it
 (`DEBASHER_PROCESS_MODULE_DIR`), its task index in an array process
-(`DEBASHER_PROCESS_TASK_IDX`), its computational specifications
-(`DEBASHER_PROCESS_COMP_SPECS`), and, for a node of a resident program, its
-ports (`DEBASHER_PROCESS_PORTS`). The resident runtime relies on them; the
-Slurm scheduler does not export them.
+(`DEBASHER_PROCESS_TASK_IDX`, empty in any other), its computational
+specifications (`DEBASHER_PROCESS_COMP_SPECS`), and, for a resident program, the
+ports of the node (`DEBASHER_PROCESS_PORTS`) and the durability mode
+(`DEBASHER_PROGRAM_DURABILITY`). The resident runtime relies on these variables,
+and so does a process that runs a script kept next to its module. The process
+function and the `_post` method find them. The option generator, the `_skip`
+method and the `_reset_outfiles` method, which run before, do not. In a run that
+a launcher node starts, the task would otherwise keep the variables of the node,
+which reach it through the environment and the execution context.
 
 ## Conda and Docker environments
 
@@ -3156,6 +3161,9 @@ stop an earlier launch of the task that still runs, and the process may read
 process or sequential process of the program outside any run, after loading its
 module and running its `_program` method, which is useful to try a process on
 its own and is how a process test runs it (see "Testing a process with bats").
+Of the `DEBASHER_PROCESS_*` variables that a task exports (see "Executing a
+task"), the process finds only `DEBASHER_PROCESS_MODULE_DIR`; the others tell
+about a run, and are unset even when the caller has them.
 
 ## Batches of runs
 
@@ -3648,17 +3656,16 @@ order, read by name. The termination handler runs inside the task too,
 whenever the signal arrives, with no arguments.
 
 **The body.** The work of the task. It writes what its output options name, a
-value into its value descriptors, and to the FIFOs it owns, and reads its
-input options and the FIFOs of which it is the reader; the engine checks none
-of it. What it prints on its standard output goes to the `.stdout` file of the
-task, and what it prints on its standard error to the log of the task. It
-succeeds with the status 0 and fails with any other; a body that ends the task
-itself, by `exit` or by a signal, leaves the process `UNFINISHED` (see
-"Executing a task"). Under the built-in scheduler it also finds in its
-environment the directories and facts of the task that "Executing a task"
-lists. The body can be in any language: a body in Bash has the library of
-the engine, the Python code of a heredoc process can import the Python
-library of the engine, and any other body reads its options from its
+value into its value descriptors, and to the FIFOs it owns, and reads its input
+options and the FIFOs of which it is the reader; the engine checks none of it.
+What it prints on its standard output goes to the `.stdout` file of the task,
+and what it prints on its standard error to the log of the task. It succeeds
+with the status 0 and fails with any other; a body that ends the task itself, by
+`exit` or by a signal, leaves the process `UNFINISHED` (see "Executing a task").
+It also finds in its environment the directories and facts of the task that
+"Executing a task" lists. The body can be in any language: a body in Bash has
+the library of the engine, the Python code of a heredoc process can import the
+Python library of the engine, and any other body reads its options from its
 arguments.
 
 **The skip rule.** Called before the process output directory is reset: the

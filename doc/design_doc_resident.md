@@ -2230,8 +2230,8 @@ loads the program (`DEBASHER_RESIDENT_COMP_SPEC_NAMES`,
 `DEBASHER_BATCH_SUPPORT_COMP_SPEC_NAMES`), before anything is launched. An
 `input_log_max_mb` or an `out_backlog_fail_mb` smaller than one message stops
 the node at its first message, which the engine cannot foresee, since it does
-not know the size of the messages. The built-in scheduler exports the
-computational specifications of the process to it as
+not know the size of the messages. The engine exports the computational
+specifications of the process to it as
 `DEBASHER_PROCESS_COMP_SPECS`, from the specification that the process script
 carries, so a relaunch gets them too. Each class sets those that it reads on its
 instance when it is created (`_apply_comp_specs`), and ignores the other fields.
@@ -5167,7 +5167,8 @@ launches it from the run directory, so that a relative path among the options of
 a request lands there (the file that the process writes, for example). There is
 no scheduler in between. `debasher_exec_process` runs the process function and
 ends when it ends, and the options of a request are the arguments of that
-function.
+function. The process finds in `DEBASHER_PROCESS_MODULE_DIR` the directory of
+its own module, not that of the module of the launcher node.
 
 Of the computational specifications of a launcher node, `max_concurrent_runs`
 applies to these batch runs. `batch_sched`, `batch_conda_support` and
