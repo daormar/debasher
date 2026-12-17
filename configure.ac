@@ -45,8 +45,8 @@ AC_PATH_PROGS(SSH, ssh)
 
 # Slurm tool names: resolved via PATH at *run* time (engine/debasher_lib_sched.sh
 # and debasher_lib_sched_slurm.sh use "command -v" on these, not a baked-in
-# absolute path), since a package built in one place (e.g. a bioconda build
-# sandbox with no Slurm at all) may run on a cluster whose Slurm installation
+# absolute path), since a package built in one place (e.g. the conda-forge
+# build, with no Slurm at all) may run on a cluster whose Slurm installation
 # lives somewhere else entirely. Baking whatever path (if any) happened to be
 # on the build machine would be wrong, not just unhelpful, for a relocatable
 # package.
@@ -246,8 +246,8 @@ dnl "make dist-vendored" release tarball (see the root Makefile.am and
 dnl frontend/Makefile.am's dist-hook): always prefer installing that
 dnl as-is over probing for npm, so the build is deterministic regardless
 dnl of whatever npm (if any, and whatever version) happens to be on the
-dnl PATH of the machine building the package, e.g. a bioconda build,
-dnl which has no network access and shouldn't need npm at all.
+dnl PATH of the machine building it, which may have no network access and
+dnl shouldn't need npm at all.
 AS_IF([test "x$enable_frontend" != xno], [
   AS_IF([test -f "$srcdir/frontend/dist/.vendored"], [
     AC_MSG_NOTICE([a prebuilt frontend/dist/ is present: installing it as-is, without invoking npm])

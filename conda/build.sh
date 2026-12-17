@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# The tools that the engine needs are host requirements (see meta.yaml),
+# The tools that the engine needs are host requirements (see recipe.yaml),
 # so configure finds them under $PREFIX and writes paths that conda
 # relocates. Put $PREFIX/bin first, so that neither $BUILD_PREFIX nor the
 # build machine's own tools can win.
@@ -24,25 +24,37 @@ optional_tools=(
     ac_cv_path_SSH=ssh
     ac_cv_path_WGET=wget
     ac_cv_path_PANDOC=pandoc
+    ac_cv_path_BATS=bats
+    ac_cv_path_PYTEST=pytest
 )
+
+# conda, which configure takes from CONDA_EXE or from the PATH: none, as the
+# one of the build machine does not exist where the package runs. The
+# engine then takes the one of CONDA_EXE at run time, which conda sets in
+# every shell where it is initialized.
+unset CONDA_EXE _CONDA_EXE
+optional_tools+=(ac_cv_path_CONDA_CMD=)
 
 # The engine's Python modules: by default automake installs them into
 # lib/python3.X/site-packages, 3.X being the Python of this build, while
-# the package runs with any Python 3 (see conda_build_config.yaml). The
-# installed scripts name that directory by its absolute path, so it can
-# be one that does not depend on the version.
+# the package runs with any Python 3. The installed scripts name that
+# directory by its absolute path, so it can be one that does not depend
+# on the version.
 python_dirs=(
     am_cv_python_pythondir="${PREFIX}/lib/debasher/python"
     am_cv_python_pyexecdir="${PREFIX}/lib/debasher/python"
 )
 
-# No --disable-frontend: this source tarball is expected to be one built
-# with "make dist-vendored", which already contains a prebuilt
-# frontend/dist/ and a marker that makes configure install it as it is,
-# without looking for npm, which this build has no network access for.
+# npm keeps its cache in the work directory of the build, not in the home
+# directory of who builds.
+export npm_config_cache="${PWD}/.npm_cache"
+
 ./configure --prefix="${PREFIX}" "${optional_tools[@]}" "${python_dirs[@]}"
-make -j"${CPU_COUNT}"
-make install
+# NODE only names the Node.js that the launcher of the MCP server tries
+# first: the one of this build does not exist where the package runs, and
+# without it the launcher takes the one in the PATH.
+make -j"${CPU_COUNT}" NODE=
+make install NODE=
 
 # Automake byte-compiles the engine's Python modules into __pycache__
 # directories under $PREFIX. They are not needed (Python compiles them

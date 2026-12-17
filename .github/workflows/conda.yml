@@ -1,10 +1,10 @@
-# Builds the conda package of the bioconda recipe (conda/) on Linux, as
-# bioconda does, and checks it where it has to work too: the package is
+# Builds the conda package of the conda-forge recipe (conda/) on Linux, as
+# conda-forge does, and checks it where it has to work too: the package is
 # noarch, so the one built on Linux is the one that macOS installs.
 #
-# The build job builds the release tarball with "make dist-vendored",
-# builds the recipe from it with conda-build, which also runs the
-# recipe's test, and passes the package on as a local channel. The
+# The build job builds the release tarball with "make dist", builds the
+# recipe from it with rattler-build, which also runs the recipe's test,
+# and passes the package on as a local channel. The
 # macOS jobs install it from that channel, with a Python other than the
 # one of the build, and run the recipe's test there.
 
@@ -29,37 +29,34 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # What "make dist-vendored" needs: configure, and npm to build the
-      # frontend that the tarball carries
+      # What "make dist" needs. The tarball carries no built frontend: the
+      # recipe builds it, with the Node.js of its own requirements
       - name: Install the requirements
         run: |
           sudo apt-get update
           sudo apt-get install -y autoconf automake make graphviz python3
 
-      - name: Install Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
       - name: Build the release tarball
         run: |
           ./reconf
-          ./configure
-          make dist-vendored
+          ./configure --disable-frontend
+          make dist
 
-      - name: Install Miniforge, with conda-build
+      - name: Install Miniforge, with rattler-build
         run: |
           curl -fsSL -o "$RUNNER_TEMP/miniforge.sh" \
             "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
           bash "$RUNNER_TEMP/miniforge.sh" -b -p "$RUNNER_TEMP/miniforge"
-          "$RUNNER_TEMP/miniforge/bin/conda" install -y -n base conda-build conda-index
+          "$RUNNER_TEMP/miniforge/bin/conda" install -y -n base rattler-build conda-index
 
       - name: Build and test the package
         run: |
           conda/make_local_recipe.sh debasher-*.tar.gz "$RUNNER_TEMP/recipe"
-          "$RUNNER_TEMP/miniforge/bin/conda-build" "$RUNNER_TEMP/recipe" \
-            --croot "$RUNNER_TEMP/cbuild" --output-folder "$RUNNER_TEMP/channel" \
-            -c conda-forge --override-channels
+          "$RUNNER_TEMP/miniforge/bin/rattler-build" build \
+            --recipe "$RUNNER_TEMP/recipe/recipe.yaml" \
+            --output-dir "$RUNNER_TEMP/rbuild" -c conda-forge
+          mkdir -p "$RUNNER_TEMP/channel"
+          cp -r "$RUNNER_TEMP/rbuild/noarch" "$RUNNER_TEMP/channel/"
 
       # A channel has an index for each platform that installs from it,
       # even an empty one: the package itself is under noarch

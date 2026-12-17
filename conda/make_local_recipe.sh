@@ -2,7 +2,7 @@
 # Usage: make_local_recipe.sh <tarball> <outdir>
 #
 # Writes into <outdir> a copy of this recipe whose source is the local
-# release tarball <tarball> (one built with "make dist-vendored"), with
+# release tarball <tarball> (one built with "make dist"), with
 # its sha256, instead of the asset of a published release: the recipe
 # can then be built before that release exists.
 
@@ -18,22 +18,22 @@ outdir=$2
 recipedir=$(cd "$(dirname "$0")" && pwd)
 
 mkdir -p "${outdir}"
-cp "${recipedir}/meta.yaml" "${recipedir}/build.sh" "${recipedir}/run_test.sh" \
-   "${recipedir}/conda_build_config.yaml" "${outdir}/"
+cp "${recipedir}/recipe.yaml" "${recipedir}/build.sh" "${recipedir}/run_test.sh" \
+   "${outdir}/"
 
 # Python rather than sed -i and sha256sum, which differ between Linux and
 # macOS
-python3 - "${tarball}" "${outdir}/meta.yaml" <<'EOF'
+python3 - "${tarball}" "${outdir}/recipe.yaml" <<'EOF'
 import hashlib, re, sys
-tarball, meta = sys.argv[1], sys.argv[2]
+tarball, recipe = sys.argv[1], sys.argv[2]
 with open(tarball, "rb") as f:
     sha = hashlib.sha256(f.read()).hexdigest()
-with open(meta) as f:
+with open(recipe) as f:
     text = f.read()
 text, nurl = re.subn(r"(?m)^  url: .*$", f"  url: file://{tarball}", text)
 text, nsha = re.subn(r"(?m)^  sha256: .*$", f"  sha256: {sha}", text)
 if nurl != 1 or nsha != 1:
-    sys.exit(f"{meta}: expected one source url and one sha256")
-with open(meta, "w") as f:
+    sys.exit(f"{recipe}: expected one source url and one sha256")
+with open(recipe, "w") as f:
     f.write(text)
 EOF

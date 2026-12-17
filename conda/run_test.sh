@@ -10,9 +10,11 @@ trap 'rm -rf "${tmpdir}"' EXIT
 # machine would not exist, or would be another tool, where the package
 # runs.
 echo "## Tool paths of the installed scripts"
-leaks=$(grep -HnE '^(#! +/|[A-Z][A-Z_]*="/)' \
-             "${PREFIX}"/bin/debasher_* "${PREFIX}"/libexec/debasher_* \
-             "${PREFIX}"/lib/debasher/debasher_* |
+# The names of the files are relative, so that only what the lines hold is
+# looked up for the path of the environment.
+leaks=$(cd "${PREFIX}" &&
+            grep -HnE '^(#! +/|[A-Za-z_]+="/)' \
+                 bin/debasher_* libexec/debasher_* lib/debasher/debasher_* |
             grep -vF "${PREFIX}/" || true)
 if [ -n "${leaks}" ]; then
     echo "Paths outside ${PREFIX}:" >&2

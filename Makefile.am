@@ -5,8 +5,8 @@ SUBDIRS = m4 engine api sdk frontend doc data test
 # Like "make dist", but also vendors a freshly-built frontend/dist/ into
 # the tarball (see frontend/Makefile.am's dist-hook and configure.ac's
 # npm check), so the result can be configured/installed without npm on
-# the machine that consumes it, e.g. a bioconda build with no network
-# access. Requires npm on the machine running this target.
+# the machine that consumes it, e.g. one with no network access. Requires
+# npm on the machine running this target.
 .PHONY: dist-vendored
 dist-vendored:
 	$(MAKE) -C frontend all
