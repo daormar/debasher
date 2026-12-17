@@ -900,6 +900,15 @@ when the Python of `debasher_build` lacks the dependencies of the SDK, and
 
 # Installation, and finding the API and the engine
 
+The SDK is installed in two parts, the library that a Python description imports
+and the tool `debasher_build`, and relies on two other parts of DeBasher: the
+API of the web UI, for the program model, its saving and script generation, and
+the engine, for the tool that script generation calls, `debasher_get_proc_info`.
+This section describes where each part of the SDK is installed and how Python
+finds the library ("Installation"), and then how the library finds the API and
+the engine, both in an installation and in a source tree ("Finding the API and
+the engine").
+
 ## Installation
 
 The library is the package `debasher` in `sdk/python/debasher`, and
@@ -985,6 +994,11 @@ Nothing of the library imports the routers of the API or FastAPI. It uses:
   splits it into.
 
 # Guarantees and non-goals
+
+This section gathers what the SDK promises about the programs it builds and
+about the act of building them ("Guarantees"), and then what the SDK
+deliberately does not do, and which part of DeBasher, if any, does it instead
+("Non-goals").
 
 ## Guarantees
 
