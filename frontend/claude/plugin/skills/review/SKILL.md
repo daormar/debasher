@@ -45,7 +45,8 @@ its code. Offer to run the tests when what they do matters to a finding.
   directory, and the data as of the type declared?
 - **Failure.** On bad or missing input, does it fail with a non-zero status,
   or write a wrong output and succeed? Does it check what a command it calls
-  returns?
+  returns? Does it run the scripts of the program with their interpreter, from
+  the directory that `DEBASHER_PROCESS_MODULE_DIR` names?
 - **Connections.** Does a process that writes a FIFO close it when it is
   done, and one that reads a FIFO read it to its end? Does it write its
   outputs where its options say, and nothing outside its output directory

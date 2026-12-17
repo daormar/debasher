@@ -78,6 +78,14 @@ describe("buildMethodPrompt", () => {
       .toContain("right after the process function returns, whether the function succeeded or failed.");
   });
 
+  it("says in the methods that run before the process function that they have no directory of the module", () => {
+    const rule = "`DEBASHER_PROCESS_MODULE_DIR`, which the code of the process may use, is not set here.";
+    for (const key of ["skipCode", "resetOutfilesCode"] as const) {
+      expect(buildMethodPrompt(program, align, key, "", "")).toContain(rule);
+    }
+    expect(buildMethodPrompt(program, align, "postCode", "", "")).not.toContain(rule);
+  });
+
   it("says that a reset_outfiles that fails fails the task", () => {
     expect(buildMethodPrompt(program, align, "resetOutfilesCode", "", ""))
       .toContain("A `reset_outfiles` that fails fails the task, which then runs neither the process function nor `post`.");

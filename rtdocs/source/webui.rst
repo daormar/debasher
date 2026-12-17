@@ -498,7 +498,9 @@ Program Files
 
 The "Program files" panel, in the corner of the canvas, manages the
 files of the home directory: it shows, edits, uploads, renames, moves
-and deletes them, and creates directories. It never shows the files
+and deletes them, and creates directories. A script or a table that the
+program needs goes there (:ref:`module-files` explains how a process
+uses it). It never shows the files
 that belong to the engine or what the web interface keeps in
 ``.debasher``; the generated script and the topology file
 ``program.yaml`` are shown read only, since every save writes them

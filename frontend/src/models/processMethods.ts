@@ -19,6 +19,9 @@ export interface ProcessMethod {
 const READ_OPTIONS =
   "It receives the options of the task as its arguments, as the process function does: read one with `debasher::read_opt_value_from_func_args \"<label>\" \"$@\"` and test a flag with `debasher::read_flag_from_func_args \"<label>\" \"$@\"`.";
 
+const NO_MODULE_DIR =
+  "`DEBASHER_PROCESS_MODULE_DIR`, which the code of the process may use, is not set here.";
+
 // The rules of the skip method that hold whatever its language.
 const SKIP_RULES_OF_ANY_LANGUAGE = [
   "A skipped task counts as finished: the output directory of the process is left as it is, neither the process function nor `post` runs, and the processes that depend on it run with the outputs it already has. It is decided task by task.",
@@ -36,6 +39,7 @@ export const PROCESS_METHODS: ProcessMethod[] = [
       "The task runs it right before the process function, to remove what an earlier run left, such as a stale output file.",
       READ_OPTIONS,
       "It replaces the default reset, which empties the output directory of the process when the process has a single task and leaves it as it is when its tasks share it.",
+      NO_MODULE_DIR,
       "It does not run when the task is skipped.",
       "A `reset_outfiles` that fails fails the task, which then runs neither the process function nor `post`.",
       "End the body with a command that succeeds, such as `rm -f` or `return 0`, rather than with a test that may be false (`[ -e \"$f\" ] && rm \"$f\"` returns 1 when the file is absent) and would fail the task.",
@@ -63,6 +67,7 @@ export const PROCESS_METHODS: ProcessMethod[] = [
       "The task calls it once it has its options, before it resets the output directory of the process. Returning 0 skips the task and returning 1 lets it run; any other status is an error, which fails the task.",
       "End each path of the body with `return 0` or `return 1` rather than with the status of its last command, which can be another one (`grep -q` and `cmp -s` return 2 on an error) and would fail the task.",
       READ_OPTIONS,
+      NO_MODULE_DIR,
       ...SKIP_RULES_OF_ANY_LANGUAGE,
     ],
   },

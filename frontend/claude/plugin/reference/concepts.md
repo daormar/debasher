@@ -211,6 +211,18 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   and `return 0` on success. The functions of the engine also answer to their
   names without the prefix (`read_opt_value_from_func_args`): new code uses the
   `debasher::` form, and existing code that uses the other one is left as it is.
+  A script that comes with the program is a user file of the home directory,
+  which the function runs with its interpreter, as in
+  `python "${DEBASHER_PROCESS_MODULE_DIR}/<script>.py" <arguments> || return 1`,
+  never by an absolute path; data that the process reads comes through its
+  options. Run a script this way only when the function does something around it
+  (activates an environment, chooses the arguments): when the script is the
+  whole process, write the process in that language or give the script as
+  `externalAlias`. The variable is set for the code of a process, in any
+  language, and of a node, and for `postCode`, and not for the options handler
+  nor the other methods. A process that `add_process` takes from a library
+  module looks for its scripts in the home directory of this program: copy them
+  there.
   In another language, a whole program, the process file that `program.yaml`
   names, which the engine runs with its interpreter (`python3 <file>`) and the
   options as command-line arguments; it exits 0 on success and may import a
@@ -235,8 +247,10 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   and `run.args`, and `run.process` and `run.outdir`; an array returns a list or
   another iterable of strings, numbers or paths, a generator an integer, 0 or
   more. The values of the options of each task stay Bash words (`${task_idx}`,
-  `${array[$task_idx]}`), and relative paths are taken from the directory where
-  `debasher_exec` runs. The rules, for `skip(task)` too:
+  `${array[$task_idx]}`). A relative path that the Python code itself opens is
+  taken from the directory where `debasher_exec` runs, while one that becomes
+  the value of an input of type `file` or `dir` is taken from the home
+  directory. The rules, for `skip(task)` too:
   https://debasher.readthedocs.io/en/latest/implem_bash.html#the-tasks-in-python;
   the objects `run` and `task`, member by member:
   https://debasher.readthedocs.io/en/latest/api_sdk.html#python-functions-of-a-process.
@@ -340,7 +354,11 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   (always an input, so its label does not start with `-out` or `--out`, on
   channel `none`; it feeds no connection). An input of type `file` or `dir`,
   given on the command line or as a value, has to name an existing regular
-  file or directory, and the engine makes its path absolute.
+  file or directory, and the engine makes its path absolute. A data file that
+  comes with the program is the fixed `value` of such an input, as a path
+  relative to the home directory (in a `manual` handler,
+  `debasher::define_infile_opt "<label>" "<path>" optlist "<process>"`, or
+  `debasher::define_indir_opt` for a directory).
 - **channel**, how the data gets to the process: `none` (a value or a
   connection; the process receives the data itself), `fifo` (`value` is the name
   of the FIFO), `value_desc` (an output into which the task writes a value),
@@ -722,8 +740,10 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   saving, running, validating, running the tests, resetting the output directory
   and resetting the program state are refused, and so is writing, moving or
   deleting, with the tools for program files, a file that `program.yaml` names
-  (other files, such as tests and data, can be changed): wait for it to end, or
-  stop a run with `stop_program` (a validation cannot be stopped).
+  (other files, such as tests and data, can be changed; do not change a script
+  that a process runs, which nothing refuses: the tasks left would run the new
+  one): wait for it to end, or stop a run with `stop_program` (a validation
+  cannot be stopped).
 - **Running a general program again on the same output directory** resumes
   it: it launches what did not finish (for an array, the tasks that did not
   finish) and leaves alone what finished, except a process with `force`, one

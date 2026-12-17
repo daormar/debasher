@@ -571,10 +571,11 @@ export function buildLanguageRules(language: ProcessLanguage, processName: strin
           '- Read the value of an option with `debasher::read_opt_value_from_func_args "<label>" "$@"`, which prints `${DEBASHER_OPT_NOT_FOUND}` when the option is not given, and test a flag with `debasher::read_flag_from_func_args "<label>" "$@"`.',
           "- Declare the variables of the function with `local`, and end it with `return 0` on success and another status on failure.",
           "- Call the functions of the engine by their `debasher::` names. They also answer to their names without the prefix, so existing code that uses those works and is left as it is.",
+          '- A script that comes with the program is a user file of its home directory: run it with its interpreter, as in `python "${DEBASHER_PROCESS_MODULE_DIR}/<script>.py" <arguments> || return 1`, never by an absolute path nor one relative to the current directory. Data that the process reads comes through its options instead.',
         ]
       : [
           `- The process is a whole ${LANGUAGE_NAMES[language]} program, written in its process file (\`${file}\`, the one program.yaml names), which the engine runs as \`${INTERPRETERS[language]} ${file}\` with the option list of a task as its command line arguments: each option as its label followed by its value, and a flag as its label alone.`,
-          "- The code runs from its file, so it may import a module beside it in the home directory.",
+          "- The code runs from its file, so it may import a module beside it in the home directory. It finds a script that comes with the program, to run it, in the home directory too, which the environment variable `DEBASHER_PROCESS_MODULE_DIR` names; data that it reads comes through its options instead.",
           "- The program ends with exit status 0 on success and another status on failure.",
         ];
   return [

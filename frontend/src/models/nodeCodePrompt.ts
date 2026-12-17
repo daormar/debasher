@@ -116,6 +116,7 @@ function buildRulesSection(process: ProgramProcess, kind: NodeKind, durable: boo
       (durable
         ? ", set again in `restore_node_state` when it follows from the node state."
         : ", set where the state it follows from is set, since every start of the node begins without a notice."),
+    "- A script or another file that comes with the program is found with `os.path.join(os.environ[\"DEBASHER_PROCESS_MODULE_DIR\"], \"<file>\")`, read in the constructor or in a hook, never in the node preamble nor in a class attribute, since the tests load the class before they set the variable. The code has no file of its own (`__file__`).",
     "- What `self.send_data()` and `self.inject()` send is strict JSON: a payload holding NaN or an infinity raises ValueError, so turn a float result that can be one into `None` or a string before sending it.",
     crashRule,
     stateRule,

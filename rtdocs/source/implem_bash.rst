@@ -287,11 +287,10 @@ function with such a name. For instance, if we want to implement the
 Besides its options, a process finds in its environment where it runs:
 ``DEBASHER_PROCESS_OUTDIR``, its output directory;
 ``DEBASHER_PROCESS_EXECDIR``, its directory under ``__exec__``;
-``DEBASHER_PROCESS_MODULE_DIR``, the directory of the module that
-defines it, where a script shipped next to the module is found (the
-process ``read_lengths`` of the :doc:`webui_readfish` runs one this
-way); and ``DEBASHER_PROCESS_TASK_IDX``, its index when the process has
-several tasks.
+``DEBASHER_PROCESS_MODULE_DIR``, the directory of its module, where it
+finds the scripts that come with the program (see
+:ref:`module-files`); and ``DEBASHER_PROCESS_TASK_IDX``, its index when
+the process has several tasks.
 
 .. _process-naming:
 
@@ -448,6 +447,76 @@ would look as follows:
         cat < "${inf}"
     }
 
+
+.. _module-files:
+
+Files That Come with a Module
+-----------------------------
+
+A program often needs files of its own, such as a script that one of its
+processes runs or a table that another one reads. Keep them in the
+directory of the module, and never name them by an absolute path, so
+that the program still works when its directory is moved or copied to
+another machine. What the file is decides how the process uses it:
+
+* **The file is the whole process**: give it as an external alias, with
+  the additional specification ``ext_alias=summarize.py`` (see
+  :doc:`hello_world_ext_alias`). DeBasher finds the script and runs it
+  with the options of the process.
+
+* **The file is a part of the code of the process**, which does
+  something before or after it, such as activating a conda environment
+  or choosing the arguments: run it from the directory that
+  ``DEBASHER_PROCESS_MODULE_DIR`` names:
+
+  .. code-block:: bash
+
+      summarize()
+      {
+          local inf=$(read_opt_value_from_func_args "-inf" "$@")
+          local outf=$(read_opt_value_from_func_args "-outf" "$@")
+
+          conda_activate stats || return 1
+          python "${DEBASHER_PROCESS_MODULE_DIR}/summarize.py" "${inf}" "${outf}"
+      }
+
+  The process of ``webui_read_lengths``, the program that the
+  :doc:`webui_readfish` runs for each file, works this way (it is
+  installed under ``<prefix>/share/debasher/webui_programs``).
+
+* **The file is data that the process reads**: give it as the value of
+  an option, with ``define_infile_opt`` in the ``define_opts`` method of
+  the process (``define_indir_opt`` for a directory). It takes one more
+  argument than ``define_opt``, the name of the process:
+
+  .. code-block:: bash
+
+      define_infile_opt "-regions" "regions.bed" optlist "${process_name}" || return 1
+
+* **The file defines the tasks of the process, or decides which ones are
+  skipped**: see `The Tasks in Python`_ and the ``skip`` method in
+  `Process Methods`_.
+
+Use ``DEBASHER_PROCESS_MODULE_DIR`` for code and not for data: what a
+process reads and writes goes in its options, which connect it to the
+other processes and are recorded with each run.
+
+In all these cases, a relative path is looked for in the directory of
+the module whose ``program`` method adds the process. A module that adds
+a process of another module by itself therefore needs the file in its
+own directory; one that adds the whole program with
+``add_debasher_program`` does not. Two other paths are looked for
+elsewhere: one given in the command line is relative to the directory
+where ``debasher_exec`` runs, and the ``.yml`` file of a conda
+environment is looked for in the directories of ``DEBASHER_YML_DIR``
+(see ``conda_envs`` in `Process Methods`_).
+
+The variable is set for the process function and the ``post`` method,
+with either scheduler, and for a process run with
+``debasher_exec_process``. The methods that run before the process
+function (``define_opts``, ``generate_opts``, ``skip``,
+``reset_outfiles``) do not have it. On a Slurm cluster, the directory
+has to be one that all the machines share.
 
 Process Documentation
 ----------------------
@@ -1845,7 +1914,9 @@ a module whose last command fails (for instance a final ``[ ... ] &&
 the status.
 
 After loading the required modules, the option related code can be
-modified just by redefining the corresponding functions.
+modified just by redefining the corresponding functions. A process that
+uses files of its own looks for them in the directory of the new module
+(see :ref:`module-files`).
 
 For instance, let us assume that we want to create an alternative
 version of the ``debasher_file_example`` module discussed above. In the

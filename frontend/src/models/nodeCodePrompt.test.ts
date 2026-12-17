@@ -94,6 +94,11 @@ describe("buildNodeCodePrompt", () => {
     expect(prompt).toContain("This node has to give a body to `process_data`, `capture_node_state`, `restore_node_state` and `initialize_runtime` (`pass` when it has nothing to open), and to `observe` only if it looks at something outside the program, with `OBSERVE_PORT` set in the class body.");
   });
 
+  it("says how the code finds a file that comes with the program", () => {
+    const prompt = buildNodeCodePrompt(program, accumulate, makeEmptyNodeCode(), "", library);
+    expect(prompt).toContain("`os.path.join(os.environ[\"DEBASHER_PROCESS_MODULE_DIR\"], \"<file>\")`");
+  });
+
   it("says what a replay needs of the code, and how a node test checks it", () => {
     const prompt = buildNodeCodePrompt(program, accumulate, makeEmptyNodeCode(), "", library);
     expect(prompt).toContain("so it is deterministic");

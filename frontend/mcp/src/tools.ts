@@ -347,7 +347,7 @@ const readingTools = [
 
   makeTool(
     "import_module",
-    "Imports a DeBasher module (a .sh file) as a program, places its processes in layers by their connections, and saves it into a new home directory. A process that the module runs from a file of another language comes as an external alias of that file: when its path is relative and has no `..`, the file is copied into the home directory, where read_program_file reads it and write_program_file changes it, and later saves leave it as it is. Import refuses a module that gives a process cpus or mem other than one positive whole number (mem in MB, so a unit such as 4G or a list of attempts included): give one whole number in the module first.",
+    "Imports a DeBasher module (a .sh file) as a program, places its processes in layers by their connections, and saves it into a new home directory. A process that the module runs from a file of another language comes as an external alias of that file: when its path is relative and has no `..`, the file is copied into the home directory, where read_program_file reads it and write_program_file changes it, and later saves leave it as it is. Other files that the module uses (a script that a process function runs, a data file given by a relative path) are not copied: copy them into the home directory at the same relative path. Import refuses a module that gives a process cpus or mem other than one positive whole number (mem in MB, so a unit such as 4G or a list of attempts included): give one whole number in the module first.",
     {
       script_path: z.string().min(1).describe("The path of the module."),
       home_dir: schemas.homeDir.describe("A directory that holds no program yet."),
@@ -1201,7 +1201,7 @@ const userFileTools = [
 
   makeTool(
     "list_program_files",
-    "Lists the files of the home directory of the program: the topology file program.yaml and the files of its processes (the first read-only, the others holding the code of each process), the generated script, and the user files, such as its tests and the data they read, or the Python description that debasher_build built the program from; the files that DeBasher manages (.debasher/ and the engine's) are not shown.",
+    "Lists the files of the home directory of the program: the topology file program.yaml and the files of its processes (the first read-only, the others holding the code of each process), the generated script, and the user files, such as its tests and the data they read, a script that a process runs, or the Python description that debasher_build built the program from; the files that DeBasher manages (.debasher/ and the engine's) are not shown.",
     { home_dir: schemas.homeDir },
     READS,
     async (backend, { home_dir }) => {
@@ -1239,7 +1239,7 @@ const userFileTools = [
 
   makeTool(
     "write_program_file",
-    "Creates or replaces a file of the home directory of the program, with the directories above it: a user file, such as a test or the data it reads, or the file of a process, which changes its code as update_process does and, like it, is refused while a run or a validation is in progress. The generated script, the topology file program.yaml and the files that DeBasher manages are refused.",
+    "Creates or replaces a file of the home directory of the program, with the directories above it: a user file, such as a test, the data it reads or a script that a process runs, or the file of a process, which changes its code as update_process does and, like it, is refused while a run or a validation is in progress. The generated script, the topology file program.yaml and the files that DeBasher manages are refused.",
     { home_dir: schemas.homeDir, path: filePath, content: z.string().describe("The whole content of the file. Never the text of a file that read_program_file read only in part, or said to be not UTF-8: part of the file would be lost.") },
     EDITS,
     async (backend, { home_dir, path, content }) => {

@@ -286,11 +286,13 @@ describe("buildCodePrompt", () => {
     expect(bash).toContain("- The process is a Bash function named `count`");
     expect(bash).toContain("`debasher::read_flag_from_func_args \"<label>\" \"$@\"`");
     expect(bash).toContain("Call the functions of the engine by their `debasher::` names. They also answer to their names without the prefix");
+    expect(bash).toContain('run it with its interpreter, as in `python "${DEBASHER_PROCESS_MODULE_DIR}/<script>.py" <arguments> || return 1`');
     expect(bash).not.toContain("here-document");
     for (const [language, command] of [["python", "python3 count.py"], ["perl", "perl count.pl"], ["r", "Rscript count.R"], ["groovy", "groovy count.groovy"]] as const) {
       const prompt = buildCodePrompt(program, withLanguage(count, language), "", "");
       expect(prompt).toContain(`which the engine runs as \`${command}\``);
       expect(prompt).toContain("may import a module beside it");
+      expect(prompt).toContain("which the environment variable `DEBASHER_PROCESS_MODULE_DIR` names");
       expect(prompt).not.toContain("here-document");
     }
     const loaded = { ...withLanguage(count, "python"), files: { code: "src/counter.py", tasks: "", methods: {} } };
