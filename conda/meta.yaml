@@ -77,7 +77,15 @@ test:
 about:
   home: http://daormar.github.io/debasher/
   license: LGPL-3.0-or-later
-  license_file: COPYING.LESSER
+  # After the two of DeBasher (the LGPL adds to the GPL), the licenses of
+  # the npm packages bundled in the page of the web UI and in the MCP
+  # server.
+  license_file:
+    - COPYING
+    - COPYING.LESSER
+    - frontend/dist/third_party_licenses_uiw.md
+    - frontend/dist/third_party_licenses_web.md
+    - frontend/mcp/dist/third_party_licenses_mcp.md
   summary: Flow-based-programming extension for Bash, for building and running bioinformatics workflows.
   description: |
     DeBasher lets you write workflows ("programs") as Bash (or Python/R/

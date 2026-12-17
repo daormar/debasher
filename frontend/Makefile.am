@@ -21,7 +21,7 @@ NPM_ENV = PATH="$(NODE_BINDIR):$$PATH"
 # frontend.
 $(FRONTEND_STAMP): package.json package-lock.json vite.config.ts \
                     mcp/vite.config.ts \
-                    $(shell find $(srcdir)/src $(srcdir)/mcp/src -type f 2>/dev/null)
+                    $(shell find $(srcdir)/src $(srcdir)/mcp/src $(srcdir)/public -type f 2>/dev/null)
 	$(NPM_ENV) $(NPM) ci
 	$(NPM_ENV) $(NPM) run build
 	touch $@
@@ -39,7 +39,8 @@ install-data-local: $(FRONTEND_STAMP)
 	$(MKDIR_P) $(DESTDIR)$(pkgdatadir)/web
 	cp -r dist/. $(DESTDIR)$(pkgdatadir)/web/
 	$(MKDIR_P) $(DESTDIR)$(pkgdatadir)/mcp
-	cp mcp/dist/debasher_mcp.mjs $(DESTDIR)$(pkgdatadir)/mcp/
+	cp mcp/dist/debasher_mcp.mjs mcp/dist/third_party_licenses_mcp.md \
+	   $(DESTDIR)$(pkgdatadir)/mcp/
 	$(MKDIR_P) $(DESTDIR)$(pkgdatadir)/claude/plugin
 	cp -r $(srcdir)/claude/plugin/. $(DESTDIR)$(pkgdatadir)/claude/plugin/
 
@@ -119,6 +120,7 @@ dist-hook:
 	if test "x$(DEBASHER_VENDOR_FRONTEND)" = "xyes"; then \
 	  $(MKDIR_P) $(distdir)/dist $(distdir)/mcp/dist; \
 	  cp -r dist/. $(distdir)/dist/; \
-	  cp mcp/dist/debasher_mcp.mjs $(distdir)/mcp/dist/; \
+	  cp mcp/dist/debasher_mcp.mjs mcp/dist/third_party_licenses_mcp.md \
+	     $(distdir)/mcp/dist/; \
 	  : > $(distdir)/dist/.vendored; \
 	fi

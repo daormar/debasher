@@ -600,11 +600,12 @@ The web UI is made of these parts:
 
 - **The frontend** (`frontend/src`), a single-page React application that runs
   in the browser. Its build is one self-contained `index.html`, which holds all
-  the scripts and styles, beside two icons. The frontend holds the program being
-  edited in its store, with its unsaved changes, and draws it on a canvas, where
-  each process is a canvas node and each connection an edge between two of them.
-  The frontend also checks the edits and writes the code prompts in the browser,
-  and polls the backend for the state of a run: the backend renders no page.
+  the scripts and styles, beside two icons and the licenses of the npm packages
+  that it bundles. The frontend holds the program being edited in its store,
+  with its unsaved changes, and draws it on a canvas, where each process is a
+  canvas node and each connection an edge between two of them. The frontend also
+  checks the edits and writes the code prompts in the browser, and polls the
+  backend for the state of a run: the backend renders no page.
 - **The backend** (`api/`), a FastAPI application served by uvicorn, which does
   all that touches the disk and the engine: it generates and imports the script
   of a program, stores the artifact in its home directory, and runs the engine's
@@ -1166,11 +1167,11 @@ the token on its own. The middleware makes two checks, in this order:
 Two kinds of request are spared the check of the token, and only that check:
 
 - **The page**: a `GET` or `HEAD` of `/` or of a file of the built frontend
-  (`index.html`, with the scripts in it, and its icons), which is the same for
-  every user and holds none of their data. Every other request asks for the
-  token, so a path that is added later is closed until it is opened on purpose.
-  The pages that FastAPI adds on its own to describe the API (`/docs`,
-  `/redoc`, `/openapi.json`) are turned off.
+  (`index.html`, with the scripts in it, its icons and the licenses of the npm
+  packages it bundles), which is the same for every user and holds none of their
+  data. Every other request asks for the token, so a path that is added later is
+  closed until it is opened on purpose. The pages that FastAPI adds on its own
+  to describe the API (`/docs`, `/redoc`, `/openapi.json`) are turned off.
 - **The WebSocket of a session in the page** (`/api/claude/terminal`), whose
   route checks its ticket instead (see "Opening a session in the page"). The
   exception lets in nothing that the token did not: only a request with the
@@ -7596,6 +7597,13 @@ is built and installed as follows:
   data, beside `web`, with a `debasher_mcp` launcher among the installed
   commands (`bindir`), and `make dist-vendored` vendors it with the built
   frontend;
+- the same build writes the licenses of the npm packages bundled in the page and
+  in the module, since every copy of a package has to carry its license:
+  `third_party_licenses_web.md` beside the page and
+  `third_party_licenses_mcp.md` beside the module. The text of a license that an
+  npm package does not carry is kept by hand in `frontend/public/`
+  (`third_party_licenses_uiw.md`), which the build copies beside the page. The
+  three files are installed and vendored with what they describe;
 - Node.js, which the frontend needs only to be built, is then needed to run the
   MCP server too: the launcher runs the module under the node named by
   `DEBASHER_MCP_NODE`, or else the one that configure found, or else the one
@@ -7610,6 +7618,9 @@ The tests need no backend:
   (`frontend/src/models/programRefs.test.ts`);
 - that `frontend/src/models/` can be imported without React or the clients of
   the backend is checked by `frontend/src/models/purity.test.ts`;
+- `frontend/src/test/licenses.test.ts` builds the page and the module and checks
+  that the licenses of the packages are beside each one, with the text of every
+  license but those kept by hand;
 - each MCP tool, and the server over the protocol, is tested under Node.js
   (`frontend/mcp/src/tools.test.ts`) against a fake client of the backend
   (`frontend/mcp/src/fakeBackend.ts`) that keeps the programs in memory with the

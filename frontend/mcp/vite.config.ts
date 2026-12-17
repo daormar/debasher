@@ -22,6 +22,9 @@ export default defineConfig({
     emptyOutDir: true,
     target: "node22",
     minify: false,
+    // The licenses of the packages bundled in the module, which have to go
+    // with every copy of it.
+    license: { fileName: "third_party_licenses_mcp.md" },
     rollupOptions: {
       output: {
         entryFileNames: "debasher_mcp.mjs",

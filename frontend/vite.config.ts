@@ -1,14 +1,29 @@
 // `vitest/config` re-exports Vite's defineConfig with the `test` option
 // typed, so the same config file covers both `vite build` and `vitest`.
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { viteSingleFile } from 'vite-plugin-singlefile'
+
+// Inlines all the JS and CSS into index.html and deletes their files from the
+// bundle. Its step goes after those of Vite, since build.license (below)
+// finds the packages of the page in the files that this plugin deletes.
+const singleFile = viteSingleFile() as Plugin & { generateBundle: () => void }
+const singleFileAtTheEnd: Plugin = {
+  ...singleFile,
+  generateBundle: { order: 'post', handler: singleFile.generateBundle },
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   // Inline all JS/CSS into index.html, a single file that the backend serves
   // without the token, as it holds none of the user's data.
-  plugins: [react(), viteSingleFile()],
+  plugins: [react(), singleFileAtTheEnd],
+  build: {
+    // The licenses of the packages bundled in the page, which have to go
+    // with every copy of it.
+    license: { fileName: "third_party_licenses_web.md" },
+  },
   server: {
     // Forward API calls to the FastAPI dev server so relative fetch("/api/...")
     // calls work under `npm run dev` too, not just in the same-origin production
