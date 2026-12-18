@@ -19,7 +19,7 @@ project = 'DeBasher'
 copyright = '2024, Daniel Ortiz-Martínez'
 author = 'Daniel Ortiz-Martínez'
 
-release = '2.0.dev0'
+release = '2.0.0'
 version = '2.0'
 
 # -- General configuration

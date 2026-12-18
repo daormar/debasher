@@ -1,12 +1,13 @@
 # DeBasher news
 
-## 2.0 (unreleased)
+## 2.0.0 (2026-12-18)
 
-DeBasher 2.0 adds resident programs, a web interface and support for macOS
-and Windows (through WSL2), and makes the engine stricter about programs
-that were accepted before but did not do what they said. A module written
-for 1.0 needs changes to run on 2.0: they are listed below, with how to
-make each one.
+DeBasher 2.0 adds resident programs, a web interface, a Python SDK, tests
+of programs, tools for AI agents, and support for macOS and Windows
+(through WSL2), and makes the engine stricter about programs that were
+accepted before but did not do what they said. A module written for 1.0
+needs changes to run on 2.0: they are listed below, with how to make each
+one.
 
 ### Incompatible changes
 
@@ -84,8 +85,38 @@ make each one.
   loads itself, are an error that names the cycle, instead of loading
   forever.
 
+- **Modules that would load wrongly are refused.** Two modules with the
+  same file name, a module whose last top-level command fails, and a
+  program file without a `_program` method stop the tool with an error
+  that names the module.
+
+- **The output directory of a process is named after the process.** The
+  method `<process>_outdir_basename` is gone, and a process that defines
+  it is refused.
+
+- **Names of processes.** A process name cannot end with the suffix of a
+  process method (`_post`, `_skip`, `_define_opts`, ...) or of a language
+  (`_py`, `_r`, `_perl`, `_groovy`).
+
+- **Process specifications are checked.** An attribute that the engine
+  does not know (`thottle=2`), or one written in the wrong group of
+  specifications, is an error instead of being ignored.
+
+- **Dependencies that cannot hold are refused.** `processdeps` with an
+  empty element, or with two dependencies on the same process that no run
+  satisfies together, is an error. So is any dependency but `after`
+  between processes linked by fifos, which run at the same time. Under
+  Slurm, a list joined by `?` cannot go with several attempts (several
+  values of `mem` or `time`).
+
 #### Command-line tools
 
+- `debasher_exec` exits with 3 when it waits for a run and some process
+  does not finish; in 1.0 it exited with 0. `debasher_exec_batch` exits
+  with 3 when some run did not complete, and a run that fails no longer
+  stops the others.
+- A process that runs again because its options changed runs all of its
+  tasks, not only those that had not finished.
 - `debasher_exec --reexec-outdated-procs` is now `--rerun-outdated-procs`.
 - `debasher_doc_mod --show-cmdline-opts` is replaced by `--show-opts`,
   among other `--show-*` options.
@@ -121,7 +152,28 @@ make each one.
 - Resident programs: long-running programs of Python nodes that exchange
   data through fifos, with a Supervisor, input logs and snapshots, and
   the tools `debasher_stop_resident`, `debasher_reset_resident`,
-  `debasher_snapshot_resident` and `debasher_inspect_resident`.
+  `debasher_snapshot_resident` and `debasher_inspect_resident`. A program
+  recovers its state after a crash, or is declared non-durable when it has
+  none worth keeping. The class `ProgramLauncher` runs a general program
+  for each message that arrives, with either scheduler, and
+  `DirectoryWatcher` watches a directory for new files.
+- A Python SDK (the package `debasher` and the tool `debasher_build`), to
+  describe a program in Python, with example programs under
+  `<prefix>/share/debasher/sdk_programs`.
+- Tests of programs: `debasher_test` runs the bats tests of the processes
+  of a program and the pytest tests of its resident nodes.
+- Tools for AI agents: an MCP server (`debasher_mcp`) to edit, run and
+  follow programs, `debasher_claude`, which opens Claude Code on a program
+  with that server and skills of DeBasher, and prompts for the code of a
+  process in the web interface.
+- Python files that define the tasks of a process (`tasks_from_file`,
+  `num_tasks_from_file`) or decide which ones are skipped
+  (`skip_from_file`).
+- `get_process_num_tasks`, the number of tasks of another process, and
+  directories of its own for each task of a process.
+- Variables that tell a process where it runs, such as
+  `DEBASHER_PROCESS_MODULE_DIR`, where it finds the scripts that come with
+  the program.
 - A web interface (`debasher_webui`) to build, import, save and run
   programs on a canvas, with example programs under
   `<prefix>/share/debasher/webui_programs`.
@@ -146,4 +198,4 @@ make each one.
   its own, and keeps them through import and "Add program".
 - Tested on Linux, on macOS and on Windows under WSL2 in continuous
   integration, with a Docker image for trying the web interface and a
-  conda recipe.
+  recipe for conda-forge.

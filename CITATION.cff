@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use DeBasher in your research, please cite its article."
+type: software
+title: DeBasher
+version: 2.0.0
+date-released: 2026-12-18
+abstract: >-
+  A flow-based programming extension for Bash, for batch workflows and
+  long-lived streaming programs whose processes exchange data through files
+  and FIFOs, with a web interface and a Python SDK.
+authors:
+  - family-names: Ortiz-Martínez
+    given-names: Daniel
+    orcid: "https://orcid.org/0000-0001-5659-6702"
+license: LGPL-3.0-or-later
+repository-code: "https://github.com/daormar/debasher"
+url: "https://daormar.github.io/debasher/"
+keywords:
+  - workflow
+  - flow-based programming
+  - bash
+  - streaming
+  - bioinformatics
+preferred-citation:
+  type: article
+  title: "DeBasher: a flow-based programming bash extension for the implementation of complex and interactive workflows with stateful processes"
+  authors:
+    - family-names: Ortiz-Martínez
+      given-names: Daniel
+      orcid: "https://orcid.org/0000-0001-5659-6702"
+  journal: BMC Bioinformatics
+  volume: 26
+  start: "106"
+  year: 2025
+  doi: 10.1186/s12859-025-06108-1
