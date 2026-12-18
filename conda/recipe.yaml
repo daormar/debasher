@@ -13,7 +13,7 @@ source:
   # The sha256 is the one of the published tarball: until the release of this
   # version, it is of a local test build (see README.md).
   url: https://github.com/daormar/debasher/releases/download/v${{ version }}/debasher-${{ version }}.tar.gz
-  sha256: 16cccebc513967e0499bb524bca8a224199de48e2e672cd16ac15b77d4d45315
+  sha256: 530a1edda3dbe782dbccad826478ecc4c0b3b554bdfd5f31cc20f93c49e9e8e1
 
 build:
   number: 0
