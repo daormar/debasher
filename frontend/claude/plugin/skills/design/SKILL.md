@@ -24,7 +24,12 @@ it in this session.
 - Read the program with `get_program`: its type (general or resident), its
   preamble, its processes and connections. Look at `search_library` too: a
   process that a module of the preamble already defines is better reused than
-  written again.
+  written again: add it with `add_process` under its name, give it only what
+  the program decides (the values and connections of its options, which come
+  from the command line or are task shaping options, and its options handler),
+  and leave its code and options as the module gives them, since changing them
+  makes this program keep a copy (see "What a process brings and what a
+  program gives it" in the reference).
 - Look at `list_program_files` too: a `<name>.py` beside `<name>.sh` is a Python
   description, written with the SDK, from which `debasher_build` writes the
   saved program (see "Programs described in Python" in the reference). Then the

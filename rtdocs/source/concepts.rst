@@ -44,6 +44,16 @@ other processes exist, and it is the unit of reuse: the same process
 can take part in many programs, and what changes from one program to
 another is how its options are connected.
 
+A process is thus written in two parts. What describes it does not
+change from one program to another: its code, the explanation of the
+options that it receives and the environment in which it runs. What
+each program decides is how the process is wired into it and the shape
+of its tasks: which of its options come from the command line, which
+command line options decide its tasks (the task shaping options
+described below), and where the value of each other option comes from.
+A program that reuses a process gives it again only that second part
+(see the :ref:`reusing_processes` and :ref:`sdk_processes` Sections).
+
 Every process has a name. A name may carry dot-separated qualifiers,
 such as ``org.namespace.name``, which keep processes of different
 modules from clashing when a program combines them.

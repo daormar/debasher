@@ -544,6 +544,8 @@ method would look as follows:
         document_process "Reads a string from a file."
     }
 
+.. _option_explanation:
+
 Option Explanation
 ------------------
 
@@ -1884,6 +1886,8 @@ Two things are left to the process:
   back does not find an old marker for an output that was overwritten
   since.
 
+.. _reusing_processes:
+
 Reusing Processes and Programs
 ------------------------------
 
@@ -1891,6 +1895,30 @@ Code reuse is a fundamental element of DeBasher. As it was explained
 above, the basic reusability unit is the process. This does not include
 the configuration of process options (i.e. the program network), since
 it may be highly dependent on the particular program.
+
+The methods of a process fall into two parts. The first describes the
+process and does not change from one program to another: the function
+that implements it, the explanation of the options that it receives
+(``explain_opts``, see the observation in the :ref:`option_explanation`
+Section), its documentation (``document``), its environments
+(``conda_envs``, ``docker_imgs``) and the other methods of its tasks
+(``skip``, ``post``, ``reset_outfiles``). The second wires the process
+into a particular program and gives it its shape: which options come
+from the command line (``identify_cmdline_opts``), which command line
+options decide its tasks (``explain_task_shaping_opts``, for the task
+shaping options, which no task receives), how the options of its tasks
+are defined (``define_opts``, or ``generate_opts_size`` and
+``generate_opts``) and, less often, the dependency type of an option
+(``define_opt_deps``). A program that reuses a process redefines the
+second part, as a subclass redefines a method, and leaves the first as
+it is. A new option of a process is therefore added to its
+implementation and to ``explain_opts``, and then each program that
+redefines the second part decides whether to give it to the process.
+The Python SDK shows the split most directly: a ``Process`` is created
+with the first part, and the second is split into its ``interface`` and
+its ``task_options``, while a dependency type that ``define_opt_deps``
+would change is given as an explicit dependency of ``add``
+(``processdeps=``; see the :ref:`sdk_processes` Section).
 
 When implementing a new program, we can use the ``load_debasher_module``
 API function to load previously implemented modules. This function will
@@ -1913,8 +1941,8 @@ a module whose last command fails (for instance a final ``[ ... ] &&
 ...`` that is false) stops the tool with an error naming the module and
 the status.
 
-After loading the required modules, the option related code can be
-modified just by redefining the corresponding functions. A process that
+After loading the required modules, the second part of a process can be
+modified just by redefining its methods. A process that
 uses files of its own looks for them in the directory of the new module
 (see :ref:`module-files`).
 

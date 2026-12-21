@@ -128,6 +128,8 @@ those it has loaded and does not look for it again, so ``import api``
 gets the API of the web interface, not the ``api.py`` beside the
 Python description, and nothing says so. Give such a file another name.
 
+.. _sdk_processes:
+
 Processes, options and connections
 ----------------------------------
 

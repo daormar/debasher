@@ -122,9 +122,11 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
 - **Preamble.** Bash code at the top of the generated script, mostly
   `debasher::load_debasher_module "<module>"` lines, which bring in the
   processes that other modules define: the library (`search_library`,
-  `get_library_process`; `add_process` with a library name brings its options
-  and code). Modules are looked for in the directories of the `DEBASHER_MOD_DIR`
-  environment variable, set among the environment variables of the program.
+  `get_library_process`; `add_process` with a library name brings its
+  description, options and code, see "What a process brings and what a program
+  gives it"). Modules are looked for in the directories of the
+  `DEBASHER_MOD_DIR` environment variable, set among the environment variables
+  of the program.
   When the preamble cannot be read (a module that is not found, say),
   `search_library`, `get_library_process` and every `add_process` (or
   `addProcess` edit) fail with the reason: fix the preamble or
@@ -184,6 +186,33 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
 
 ## Processes
 
+- **What a process brings and what a program gives it.** A process has a part
+  that does not change from one program to another, its code, the
+  explanation of the options that it receives, its description, its
+  environments and the other methods of its tasks, and a part that each
+  program gives it: its interface (which options come from the command line,
+  which command line options are task shaping options) and its task options
+  (the value or connection of each option, the tasks of an array or a
+  generator). In a module written by hand the first part is the function of
+  the process, `_explain_opts`, `_document`, `_conda_envs`, `_docker_imgs`,
+  `_skip`, `_post` and `_reset_outfiles`, and the second
+  `_identify_cmdline_opts`, `_explain_task_shaping_opts` and `_define_opts`
+  (or `_generate_opts_size` and `_generate_opts`, and less often
+  `_define_opt_deps`). A program that loads a module redefines the second part
+  of each process that it uses, as a subclass redefines a method: several
+  programs that redefine the same functions are reuse, not duplication to
+  factor out. A new option of such a process goes into its code and the
+  explanation of its options, in its module, and then each program that
+  redefines the second part decides whether to give it to the process. In the
+  editor and the tools, `add_process` with a library name brings the first
+  part (the description, the options with their labels, data types and
+  descriptions, and the code), with the interface of the module as a starting
+  point; the program gives the second part: the `commandLine`, `mandatory` and
+  `taskShaping` fields of each option, its value and its connections, and the
+  options handler. Change a library process in its module, outside this
+  program: changing its code or adding an option to it with the tools makes
+  this program keep a copy of what the module gives (the generated script
+  leaves out the code of the process only while it is the module's).
 - **Name.** Letters, digits and `_`, starting with a letter or `_`; may be
   namespaced with dots (`org.ns.name`). It may not end with the suffix of a
   method (`_define_opts`, `_post`, `_skip`, `_reset_outfiles`,
