@@ -299,6 +299,9 @@ def test_a_request_of_a_new_life_does_not_take_a_directory_of_the_old_one(outdir
         ({"opts": ["-a", "x"]}, "opts"),
         ({"opts": {"a": "x"}}, "dash"),
         ({"opts": {"-a": 3}}, "string"),
+        # Only true asks for a flag: false and 1 are refused
+        ({"opts": {"-a": False}}, "nor true, for a flag"),
+        ({"opts": {"-a": 1}}, "nor true, for a flag"),
         ({"opts": {}, "run": "/abs/s17"}, "relative"),
         ({"opts": {}, "run": "s17/../x"}, "relative"),
         ({"opts": {}, "run": ".hidden"}, "dot"),
@@ -456,6 +459,19 @@ def test_the_options_of_the_request_reach_debasher_exec(outdir, tmp_path):
     assert (outdir / "a" / "fake_args").read_text().split() == [
         "--pfile", str(pfile), "--outdir", str(outdir / "a"), "--sched", "BUILTIN",
         "-bam", "/data/s17.bam", "-k", "3",
+    ]
+
+
+def test_a_flag_of_the_request_reaches_debasher_exec_alone(outdir, tmp_path):
+    node = _node()
+    _request(node, 1, {"opts": {"-bam": "/data/s17.bam", "-exome": True}, "run": "a"})
+
+    _check_until_ended(node, outdir, "a")
+
+    pfile = (tmp_path / "program" / "pipeline.sh").resolve()
+    assert (outdir / "a" / "fake_args").read_text().split() == [
+        "--pfile", str(pfile), "--outdir", str(outdir / "a"), "--sched", "BUILTIN",
+        "-bam", "/data/s17.bam", "-exome",
     ]
 
 
@@ -850,6 +866,18 @@ def test_a_process_launcher_runs_the_process_alone_from_the_run_directory(outdir
         str(pfile), "align", "--", "-bam", "/data/s17.bam", "-outf", "out.txt"
     ]
     assert (outdir / "a" / "exit_code").read_text().strip() == "0"
+
+
+def test_a_flag_of_the_request_reaches_the_process_alone(outdir, tmp_path):
+    node = _process_node()
+    _request(node, 1, {"opts": {"-exome": True, "-outf": "out.txt"}, "run": "a"})
+
+    _check_until_ended(node, outdir, "a")
+
+    pfile = (tmp_path / "program" / "pipeline.sh").resolve()
+    assert (outdir / "a" / "fake_args").read_text().split() == [
+        str(pfile), "align", "--", "-exome", "-outf", "out.txt"
+    ]
 
 
 def test_a_process_writes_its_own_exit_code(outdir, monkeypatch):

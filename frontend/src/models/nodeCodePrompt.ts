@@ -278,7 +278,7 @@ function formatOptionLines(program: Program, process: ProgramProcess, option: Pr
 // DONE_PORT for each batch run that ends (see ProgramLauncher in
 // engine/debasher_runtime_launcher.py).
 const LAUNCHER_REQUEST =
-  '`{"opts": {"-<option>": "<value>", ...}, "run": "<run directory>"}`, both fields optional: `opts`, the options of the general program, names with their dash and values as strings, never an option of `debasher_exec` itself (those of `debasher_exec --help`, such as `--outdir`, `--sched`, `--wait`, `--debug`), as a name or a value; and `run`, the name of the run directory of the batch run, a relative path none of whose parts is empty or starts with a dot. The launcher node drops, with an error in its log, a request that breaks this';
+  '`{"opts": {"-<option>": "<value>", ...}, "run": "<run directory>"}`, both fields optional: `opts`, the options of the general program, names with their dash and values as strings (or `true`, `True` in Python, never the string `"true"`, for a flag, which goes alone, with no value; leave a flag that is not given out of `opts`, since `false` or any other value is refused), never an option of `debasher_exec` itself (those of `debasher_exec --help`, such as `--outdir`, `--sched`, `--wait`, `--debug`), as a name or a value; and `run`, the name of the run directory of the batch run, a relative path none of whose parts is empty or starts with a dot. The launcher node drops, with an error in its log, a request that breaks this';
 const LAUNCHER_DONE_MESSAGE =
   '`{"run": ..., "run_dir": ..., "status": ..., "exit_code": ...}`, with `run_dir` the absolute path of the run directory, where the results of the batch run are, and `status` `"finished"` for an exit code of 0 and `"failed"` for any other';
 

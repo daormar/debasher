@@ -4734,8 +4734,11 @@ A request is a `DATA` whose payload is a JSON object with two fields, both
 optional:
 
 - `opts` holds the options of the general program: an object whose keys are
-  option names, with their leading dash, and whose values are strings. Without
-  it, the general program is launched with no options.
+  option names, with their leading dash, and whose values are strings, or
+  `true` for a flag, which goes on the command line with no value. A request
+  with `false`, or any other value that is neither a string nor `true`, is
+  dropped (see below): a flag that is not given is left out of `opts`. Without
+  `opts`, the general program is launched with no options.
 - `run` is the name of the run directory: a relative path of plain names, none
   of which is empty or starts with a dot. Without it, the name is the request
   number (see the Glossary), which a replay gives the request again in the
@@ -4762,7 +4765,7 @@ The node logs as an error, and drops, these requests:
 
 - a payload that is not a JSON object;
 - `opts` that is not an object, a name in it that does not start with a dash, or
-  a value that is not a string;
+  a value that is neither a string nor `true`;
 - a name or a value in `opts` that `debasher_exec` reads itself;
 - `run` that is given, not `null`, but is not a non-empty string, or that is
   absolute;

@@ -535,10 +535,12 @@ https://debasher.readthedocs.io/en/latest/design_patterns.html).
   node that reads the results of a run takes its directory from `run_dir`. A
   request to a launcher is `{"opts": {"-<option>": "<value>"}, "run": "<run
   directory>"}`, both fields optional: `opts` holds options of the general
-  program (values as strings), never one that `debasher_exec` reads itself
-  (`--outdir`, `--sched`, `--wait`, `--debug`, ...), as a name or a value (the
-  scheduler and the conda or docker support of the batch runs come from the
-  specifications of the launcher, `batch_sched`, `batch_conda_support` and
+  program (values as strings, or `true`, not the string `"true"`, for a flag,
+  which goes alone; leave a flag that is not given out of `opts`, since `false`
+  is refused), never one that `debasher_exec` reads itself (`--outdir`,
+  `--sched`, `--wait`, `--debug`, ...), as a name or a value (the scheduler and
+  the conda or docker support of the batch runs come from the specifications of
+  the launcher, `batch_sched`, `batch_conda_support` and
   `batch_docker_support`), and `run` is a relative path with no part empty or
   starting with a dot. The launcher drops any other request with an error in its
   scheduler output.

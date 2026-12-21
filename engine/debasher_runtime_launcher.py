@@ -353,16 +353,17 @@ class ProgramLauncher(FBPProcess):
 
     Every input port that carries data is a port of requests. A request is
     a JSON object with two optional fields: `opts`, the options of the
-    general program (names with their leading dash, values as strings),
-    and `run`, the name of its run directory, a relative path none of whose
+    general program (names with their leading dash, values as strings, or
+    true for a flag, which goes on the command line with no value), and
+    `run`, the name of its run directory, a relative path none of whose
     parts is empty or starts with a dot:
-    `{"opts": {"-bam": "/data/s17.bam"}, "run": "s17"}`. Without `opts`,
-    the program is launched with no options; without `run`, the run
-    directory is named after the request number: in a durable program the
-    position of the request in the input log, in a non-durable one a
-    counter that the node keeps on disk. Other fields are
-    ignored. A request that does not follow this, that gives an option
-    that debasher_exec reads itself (those of debasher_exec --help, such as
+    `{"opts": {"-bam": "/data/s17.bam", "-exome": true}, "run": "s17"}`.
+    Without `opts`, the program is launched with no options; without `run`,
+    the run directory is named after the request number: in a durable
+    program the position of the request in the input log, in a non-durable
+    one a counter that the node keeps on disk. Other fields are ignored. A
+    request that does not follow this, that gives an option that
+    debasher_exec reads itself (those of debasher_exec --help, such as
     --outdir, --sched, --wait or --debug; the scheduler and the conda or
     docker support of the batch runs are set in the computational
     specifications of the process, see BATCH_SCHED, BATCH_CONDA_SUPPORT and
@@ -694,11 +695,13 @@ class ProgramLauncher(FBPProcess):
                     f"option {name!r} is an option of debasher_exec, which the launcher runs "
                     "itself, not of the general program: remove it from opts"
                 )
-            if not isinstance(value, str):
-                return f"the value of option {name!r} is not a string"
+            # true asks for a flag, which goes alone; false would be a
+            # second way of leaving it out
+            if value is not True and not isinstance(value, str):
+                return f"the value of option {name!r} is neither a string nor true, for a flag"
             # debasher_exec reads its arguments one by one, so it would take
             # such a value for its own option
-            if value in _DEBASHER_EXEC_OPTIONS:
+            if isinstance(value, str) and value in _DEBASHER_EXEC_OPTIONS:
                 return (
                     f"the value of option {name!r} is an option of debasher_exec, which would "
                     "take it for its own: give another value"
@@ -970,7 +973,8 @@ class ProgramLauncher(FBPProcess):
         record = _read_json(os.path.join(run_dir, _LAUNCH_FILE))
         opts = []
         for name, value in record.get("opts", {}).items():
-            opts += [name, value]
+            # A flag is its name alone
+            opts += [name] if value is True else [name, value]
         # debasher_exec, run again on a directory, skips the processes that
         # had finished
         if self._process is None:

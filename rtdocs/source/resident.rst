@@ -721,7 +721,9 @@ exist already.
 of them takes a connection from another node. Every input port of a
 launcher node receives requests. A request is a
 JSON object with two optional fields: ``opts``, the options of the
-general program (names with their dash, values as strings), and
+general program (names with their dash, values as strings, or the
+JSON value ``true``, not the string ``"true"``, for a flag, which goes
+on the command line with no value), and
 ``run``, the name of its run directory:
 
 ::
@@ -732,7 +734,9 @@ Without ``opts``, the program is launched with no options; without
 ``run``, the run directory is named after the position of the request.
 A request may not give an option that ``debasher_exec`` reads itself,
 such as ``--outdir``, ``--wait`` or ``--conda-support``: the node drops
-it, and logs why.
+it, and logs why. A value that is neither a string nor ``true``
+(``false``, a number, ``null``) makes the node drop the request too: to
+leave a flag out, leave it out of ``opts``.
 Other fields of a request are ignored, and do not reach the message
 on ``-outdone``: a node downstream knows a batch run by its ``run``.
 
