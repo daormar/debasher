@@ -9186,6 +9186,60 @@ a node that does so, launches when it gets a request.
   periodically; choose more execution options for the batch runs; and launch
   again a batch run that failed.
 
+## The protection of the backend
+
+- **A reviewer that attacks the backend.** The tests check each defence of the
+  backend against the attacks that its author thought of: a request without the
+  token, a foreign `Host` header, a page of another origin, a ticket that does
+  not serve. A reviewer that Claude Code runs on DeBasher itself, defined in
+  `.claude/agents/` beside the others, would look for the attacks that nobody
+  thought of. The reviewer would start a backend of its own, attack it and
+  report each attack that succeeds, with the steps that repeat it, and the
+  attacks that it tried without success. A report with no successful attack
+  would not show that the backend is safe.
+
+  The reviewer would be as inventive as it can. The security of the web UI turns
+  on the token, but an attack does not have to go against the check of the
+  token: it may go around it, through any part of the web UI, and join several
+  steps that are harmless one by one. The definition of the reviewer would
+  therefore fix what an attack has to achieve and where it may run, never how it
+  is done, and would give examples only as a start:
+
+  - an unusual way of writing a path or a header, or two requests that arrive at
+    the same time;
+  - a text of a program that runs as a script in the page when the user opens
+    the program, and reads the token;
+  - a text of a program that Claude Code reads in a session and takes for an
+    instruction;
+  - another user of the machine who prepares the directory of the token file
+    before the backend starts.
+
+  The reviewer needs three things:
+
+  - A definition of success, taken from "What the backend checks" and "What the
+    token does not protect". The attacker holds no token, and succeeds by
+    getting an answer or an effect that needs the token, by learning the token
+    or a ticket, or by making the editor or Claude Code act for the attacker.
+    The attacker may be a page, another user of the machine, another machine of
+    the network or the author of a program that the user opens. Three things
+    are no finding: what the holder of the token can do, the ways of losing the
+    token that "What the token does not protect" already accepts (such as a
+    program of the user that reads the token file), and what the code of a
+    module does once the user imports or runs the module.
+  - A place where an attack harms nothing: a backend with a port of its own, a
+    scratch home directory and runtime directory of the user, and a token drawn
+    for the occasion, and never a backend that the user has running. The backend
+    listens on a loopback address. Three cases need containers with no network
+    outside the machine: a backend that listens on every address, which checks
+    no host; an attacker that is another user of the machine; and an attacker on
+    another machine, played by a second container. An attack on a session of
+    Claude Code spends the account of the user, so it runs only when the user
+    asks for it.
+  - A test for each attack that succeeds, added with its fix. The reviewer does
+    not give the same result twice, so it does not replace the tests and does
+    not run in `make check`: it runs on request, above all after a change of
+    what the backend checks or of what reaches the page from outside.
+
 ## Claude Code, other agents and the documentation
 
 - **Knowing of a session in a terminal of the user.** The web UI knows the
